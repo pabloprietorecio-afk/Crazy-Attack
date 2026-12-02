@@ -72,6 +72,7 @@ var bullets_mm: MultiMeshInstance3D
 var count_label: Label3D
 var hud: Hud
 var sfx: Sfx
+var fx: Fx
 var bear_meshes: Array = []
 var mat_cache: Dictionary = {}
 var rng := RandomNumberGenerator.new()
@@ -82,6 +83,8 @@ func _ready() -> void:
 	_load()
 	sfx = Sfx.new()
 	add_child(sfx)
+	fx = Fx.new()
+	add_child(fx)
 	_build_environment()
 	world = Node3D.new()
 	add_child(world)
@@ -270,6 +273,8 @@ func setup_level() -> void:
 	shake = 0.0
 	boss_eat_timer = 0.0
 	Engine.time_scale = 1.0
+	if fx:
+		fx.clear()
 	_build_track()
 	var z: float = -26.0
 	var flip: bool = false
@@ -474,7 +479,7 @@ func _make_group(z: float, d: Dictionary) -> void:
 	dm.emission = Color("#9BFF3B")
 	dm.emission_energy_multiplier = 0.6
 	grp["disk"] = _mesh_inst(disk, dm, Vector3(gx * 0.5, 0.06, z - 1.0), level_root, false)
-	var hp_base: float = (3.0 + level * 1.1) * float(d["hp"])
+	var hp_base: float = (3.0 + level * 1.1) * float(d["hp"]) * lerp(0.6, 1.0, _prog)
 	for i in n:
 		var rabid: bool = level >= 3 and rng.randf() < 0.25
 		var pos := Vector3(clamp(gx + rng.randf_range(-2.6, 2.6), -TRACK_HALF + 0.5, TRACK_HALF - 0.5), 0, z + rng.randf_range(-3.5, 1.5))
