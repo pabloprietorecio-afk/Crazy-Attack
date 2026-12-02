@@ -13,6 +13,10 @@ var end_frame: int = -1
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://shots"))
+	_setup.call_deferred()
+
+
+func _setup() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	main.set("skip_save", true)
 	root.add_child(main)
@@ -31,6 +35,8 @@ func _snap(name: String) -> void:
 
 func _process(_delta: float) -> bool:
 	frame += 1
+	if main == null:
+		return false
 	if frame == 40:
 		_snap("menu")
 	if frame == 45:

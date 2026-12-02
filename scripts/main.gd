@@ -19,7 +19,7 @@ const SAVE_PATH := "user://crazy_attack.cfg"
 const DIFF := [
 	{"hp": 0.7, "speed": 0.85, "bad": 0.45, "reward": 0.8, "count": 0.85},
 	{"hp": 1.0, "speed": 1.0, "bad": 0.7, "reward": 1.0, "count": 1.0},
-	{"hp": 1.8, "speed": 1.25, "bad": 0.9, "reward": 1.5, "count": 1.25},
+	{"hp": 1.5, "speed": 1.2, "bad": 0.9, "reward": 1.5, "count": 1.2},
 ]
 
 var state: int = State.MENU
@@ -75,6 +75,7 @@ var sfx: Sfx
 var bear_meshes: Array = []
 var mat_cache: Dictionary = {}
 var rng := RandomNumberGenerator.new()
+var _prog: float = 0.0  # 0 al principio del nivel, 1 al final (rampa de dificultad interna)
 
 
 func _ready() -> void:
@@ -149,29 +150,30 @@ func _build_environment() -> void:
 	env.background_color = Color("#FBE3C6")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.78, 0.84, 1.0)
-	env.ambient_light_energy = 0.75
+	env.ambient_light_energy = 0.5
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.1
+	env.tonemap_exposure = 0.95
+	env.tonemap_white = 6.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.7
+	env.glow_intensity = 0.45
 	env.glow_strength = 1.0
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 1.1
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.fog_enabled = true
-	env.fog_light_color = Color("#FBE3C6")
-	env.fog_density = 0.0065
+	env.fog_light_color = Color("#F6D7B4")
+	env.fog_density = 0.0025
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.18
-	env.adjustment_contrast = 1.05
+	env.adjustment_saturation = 1.25
+	env.adjustment_contrast = 1.1
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52, -28, 0)
 	sun.light_color = Color(1.0, 0.92, 0.8)
-	sun.light_energy = 1.45
+	sun.light_energy = 1.15
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 45.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -180,7 +182,7 @@ func _build_environment() -> void:
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-25, 150, 0)
 	fill.light_color = Color(0.7, 0.8, 1.0)
-	fill.light_energy = 0.35
+	fill.light_energy = 0.25
 	add_child(fill)
 
 
@@ -232,7 +234,7 @@ func _build_squad_nodes() -> void:
 	count_label.font_size = 110
 	count_label.outline_size = 30
 	count_label.outline_modulate = Color("#1B2A4A")
-	count_label.pixel_size = 0.007
+	count_label.pixel_size = 0.009
 	count_label.render_priority = 10
 	count_label.outline_render_priority = 9
 	add_child(count_label)
@@ -272,6 +274,7 @@ func setup_level() -> void:
 	var z: float = -26.0
 	var flip: bool = false
 	while z > -level_len + 25.0:
+		_prog = clamp(-z / level_len, 0.0, 1.0)
 		if not flip:
 			_make_gate_pair(z, d)
 		else:
@@ -298,16 +301,16 @@ func _build_track() -> void:
 	# alfombra-carretera
 	var carpet := BoxMesh.new()
 	carpet.size = Vector3(TRACK_HALF * 2 + 1.0, 0.06, total)
-	_mesh_inst(carpet, _mat(Color("#F3E3C3"), 0.95), Vector3(0, 0.0, -total * 0.5 + 30), level_root, false)
+	_mesh_inst(carpet, _mat(Color("#41557F"), 0.95), Vector3(0, 0.0, -total * 0.5 + 30), level_root, false)
 	for s in [-1, 1]:
 		var edge := BoxMesh.new()
 		edge.size = Vector3(0.45, 0.1, total)
-		_mesh_inst(edge, _mat(Color("#2FA8FF"), 0.5), Vector3(s * (TRACK_HALF + 0.3), 0.02, -total * 0.5 + 30), level_root, false)
+		_mesh_inst(edge, _mat(Color("#E8344E"), 0.4), Vector3(s * (TRACK_HALF + 0.3), 0.02, -total * 0.5 + 30), level_root, false)
 	var dash := BoxMesh.new()
 	dash.size = Vector3(0.22, 0.08, 1.6)
 	var zz: float = 20.0
 	while zz > -total + 30:
-		_mesh_inst(dash, _mat(Color.WHITE, 0.6), Vector3(0, 0.01, zz), level_root, false)
+		_mesh_inst(dash, _mat(Color("#FFE23B"), 0.6), Vector3(0, 0.01, zz), level_root, false)
 		zz -= 4.0
 	# decorado: bloques, pelotas, ceras, libros (escala gigante: somos soldaditos)
 	var cols := [Color("#FF5F5F"), Color("#FFE23B"), Color("#2FA8FF"), Color("#3FBF3F"), Color("#FF9A1F"), Color("#B07CFF"), Color("#2EE6C8"), Color("#FF7EB6")]
@@ -378,7 +381,9 @@ func _gate_value(good: bool, d: Dictionary) -> Dictionary:
 	var rb: float = rng.randf()
 	if rb < 0.25:
 		return {"op": "÷", "v": 2}
-	return {"op": "-", "v": int((rng.randi_range(6, 14) + lv * 3.0) * float(d["count"]))}
+	# las restas crecen a lo largo del nivel: al principio no pueden borrar el pelotón entero
+	var v: float = (rng.randi_range(6, 14) + lv * 3.0) * float(d["count"]) * lerp(0.35, 1.0, _prog)
+	return {"op": "-", "v": max(int(v), 2)}
 
 
 func _op_text(g: Dictionary) -> String:
@@ -452,7 +457,7 @@ func _make_gate_node(x: float, z: float, g: Dictionary) -> Node3D:
 
 
 func _make_group(z: float, d: Dictionary) -> void:
-	var n: int = int((4 + level * 1.3 + rng.randi_range(0, 3)) * float(d["count"]))
+	var n: int = int((4 + level * 1.3 + rng.randi_range(0, 3)) * float(d["count"]) * lerp(0.4, 1.0, _prog))
 	n = min(n, 26)
 	var gx: float = rng.randf_range(-2.0, 2.0)
 	var grp := {"alive": 0, "disk": null, "z": z, "cleared": false}
@@ -1020,11 +1025,12 @@ func _animate_world(delta: float) -> void:
 
 
 func _update_camera(delta: float) -> void:
-	var desired := Vector3(squad_x * 0.45, 10.0, squad_z + 11.5)
-	var look := Vector3(squad_x * 0.55, 0.0, squad_z - 9.0)
+	var spread: float = squad_radius() * 0.6
+	var desired := Vector3(squad_x * 0.45, 6.8 + spread, squad_z + 8.0 + spread)
+	var look := Vector3(squad_x * 0.55, 0.6, squad_z - 8.0)
 	if state == State.BOSS:
-		desired = Vector3(squad_x * 0.45, 11.5, squad_z + 13.0)
-		look = Vector3(squad_x * 0.5, 1.0, squad_z - 11.0)
+		desired = Vector3(squad_x * 0.45, 8.0 + spread, squad_z + 9.5 + spread)
+		look = Vector3(squad_x * 0.5, 2.0, squad_z - 12.0)
 	var k: float = min(delta * 5.0, 1.0)
 	var cp: Vector3 = cam.position.lerp(desired, k) if delta < 0.9 else desired
 	cam.position = cp
