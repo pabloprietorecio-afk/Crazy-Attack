@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 
 env:
-  GODOT_VERSION: "4.4.1"
+  GODOT_VERSION: "4.7.2"
 
 jobs:
   build-apk:
@@ -25,7 +25,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/godot-dl
-          key: godot-${{ env.GODOT_VERSION }}-android-v1
+          key: godot-${{ env.GODOT_VERSION }}-android-v2
 
       - name: Descargar Godot y plantillas de Android
         if: steps.cache-godot.outputs.cache-hit != 'true'

@@ -30,6 +30,7 @@ var diff_buttons: Array = []
 var up_buttons: Dictionary = {}
 var menu_level: Label
 var _shout_tw: Tween
+var weapons: Label
 var count_box: PanelContainer
 var count_lbl: Label
 
@@ -185,6 +186,11 @@ func _build_shout() -> void:
 	hint.offset_bottom = -110
 	hint.visible = false
 	root.add_child(hint)
+	weapons = lbl("", 32, Color("#FFE23B"), 9)
+	weapons.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	weapons.offset_top = -100
+	weapons.offset_bottom = -50
+	root.add_child(weapons)
 
 
 func _build_menu() -> void:
@@ -359,3 +365,7 @@ func shout_text(t: String, c: Color = Color("#FFE23B"), size: int = 72) -> void:
 	_shout_tw.tween_property(shout, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_shout_tw.tween_interval(0.6)
 	_shout_tw.tween_property(shout, "modulate:a", 0.0, 0.3)
+
+
+func set_weapons(text: String) -> void:
+	weapons.text = text

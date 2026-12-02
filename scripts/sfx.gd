@@ -47,6 +47,15 @@ func _build_streams() -> void:
 	_streams["win"] = _make(1.3, _win)
 	_streams["lose"] = _make(1.8, _lose)
 	_streams["click"] = _make(0.05, _click)
+	_streams["growl"] = _buf_to_wav(_growl_buf(0.9, 78.0, 1.0))
+	_streams["growl2"] = _buf_to_wav(_growl_buf(0.6, 95.0, 0.8))
+	_streams["roar"] = _buf_to_wav(_growl_buf(1.6, 48.0, 1.6))
+	_streams["rip"] = _buf_to_wav(_rip_buf(0.32))
+	_streams["whisper"] = _buf_to_wav(_whisper_buf(1.1))
+	_streams["rocket"] = _make(0.35, _rocket)
+	_streams["pickup"] = _make(0.6, _pickup)
+	_streams["squelch"] = _make(0.18, _squelch)
+	_streams["thud"] = _make(0.3, _thud)
 	_streams["music"] = _make_loop(_march_len(), _march)
 	_streams["tension"] = _make_loop(4.0, _tension)
 
@@ -254,3 +263,130 @@ func _tension(t: float, _d: float) -> float:
 	var mb: float = fmod(t, 2.0)
 	s += 0.1 * _bell(mb, 1244.5 * (1.0 + 0.02 * sin(TAU * 4.0 * t)), 0.5)
 	return s
+
+
+# ---------- sonidos de la plaga (con filtros de formantes) ----------
+
+func _buf_to_wav(buf: PackedFloat32Array) -> AudioStreamWAV:
+	var data := PackedByteArray()
+	data.resize(buf.size() * 2)
+	for i in buf.size():
+		data.encode_s16(i * 2, int(clamp(buf[i], -1.0, 1.0) * 32000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.stereo = false
+	w.data = data
+	return w
+
+
+## Filtro paso banda (biquad RBJ) sobre un búfer
+static func _bandpass(x: PackedFloat32Array, f0: float, q: float) -> PackedFloat32Array:
+	var w0: float = TAU * f0 / RATE
+	var alpha: float = sin(w0) / (2.0 * q)
+	var b0: float = alpha
+	var a0: float = 1.0 + alpha
+	var a1: float = -2.0 * cos(w0)
+	var a2: float = 1.0 - alpha
+	var y := PackedFloat32Array()
+	y.resize(x.size())
+	var x1: float = 0.0
+	var x2: float = 0.0
+	var y1: float = 0.0
+	var y2: float = 0.0
+	for i in x.size():
+		var xi: float = x[i]
+		var yi: float = (b0 * xi - b0 * x2 - a1 * y1 - a2 * y2) / a0
+		x2 = x1
+		x1 = xi
+		y2 = y1
+		y1 = yi
+		y[i] = yi
+	return y
+
+
+## Gruñido ahogado por el relleno: voz áspera (diente de sierra con temblor) por formantes graves
+func _growl_buf(dur: float, f0: float, rough: float) -> PackedFloat32Array:
+	var n: int = int(dur * RATE)
+	var src := PackedFloat32Array()
+	src.resize(n)
+	var ph: float = 0.0
+	for i in n:
+		var t: float = float(i) / RATE
+		var f: float = f0 * (1.0 + 0.18 * sin(TAU * 2.3 * t) + 0.06 * randf_range(-1, 1)) * lerp(1.15, 0.8, t / dur)
+		ph += f / RATE
+		var saw: float = 2.0 * (ph - floor(ph + 0.5))
+		var rasp: float = 0.6 + 0.4 * sin(TAU * 27.0 * t) * rough
+		src[i] = (saw * 0.8 + randf_range(-1, 1) * 0.35 * rough) * rasp
+	var f1 := _bandpass(src, 420.0, 3.0)
+	var f2 := _bandpass(src, 950.0, 5.0)
+	var f3 := _bandpass(src, 180.0, 1.5)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		var t: float = float(i) / RATE
+		var env: float = min(t / 0.08, 1.0) * min((dur - t) / 0.25, 1.0)
+		var v: float = (f1[i] * 1.4 + f2[i] * 0.8 + f3[i] * 1.2) * env * 2.2
+		out[i] = tanh(v * 1.6) * 0.75
+	return out
+
+
+## Costura que se rasga: chasquidos de hilo cada vez más seguidos
+func _rip_buf(dur: float) -> PackedFloat32Array:
+	var n: int = int(dur * RATE)
+	var x := PackedFloat32Array()
+	x.resize(n)
+	var next_click: int = 0
+	for i in n:
+		var t: float = float(i) / RATE
+		if i >= next_click:
+			next_click = i + int(RATE * randf_range(0.004, 0.02) * (1.0 - t / dur * 0.7))
+			for k in 40:
+				if i + k < n:
+					x[i + k] += randf_range(-1, 1) * exp(-k / 8.0)
+		x[i] += randf_range(-1, 1) * 0.15 * (1.0 - t / dur)
+	var y := _bandpass(x, 2600.0, 0.8)
+	for i in n:
+		y[i] = y[i] * 1.8
+	return y
+
+
+## Susurro grave de contagio
+func _whisper_buf(dur: float) -> PackedFloat32Array:
+	var n: int = int(dur * RATE)
+	var x := PackedFloat32Array()
+	x.resize(n)
+	for i in n:
+		x[i] = randf_range(-1, 1)
+	var a := _bandpass(x, 1800.0, 6.0)
+	var b := _bandpass(x, 3200.0, 8.0)
+	for i in n:
+		var t: float = float(i) / RATE
+		var env: float = sin(PI * t / dur) * (0.6 + 0.4 * sin(TAU * 3.0 * t))
+		a[i] = (a[i] + b[i] * 0.7) * env * 2.5 + 0.12 * _bell(fmod(t, dur), 1244.5, 0.6)
+	return a
+
+
+func _rocket(t: float, d: float) -> float:
+	var pop: float = 0.7 * randf_range(-1, 1) * exp(-t * 60.0)
+	var whistle: float = 0.18 * sin(TAU * lerp(1800.0, 900.0, t / d) * t) * min(t / 0.03, 1.0) * (1.0 - t / d)
+	return pop + whistle + 0.15 * randf_range(-1, 1) * (1.0 - t / d)
+
+
+func _pickup(t: float, _d: float) -> float:
+	var notes := [783.99, 987.77, 1174.66, 1567.98]
+	var s: float = 0.0
+	for k in notes.size():
+		var st: float = k * 0.05
+		if t >= st:
+			s += 0.25 * _bell(t - st, notes[k], 0.25)
+	return s
+
+
+func _squelch(t: float, d: float) -> float:
+	var f: float = lerp(260.0, 90.0, t / d)
+	return 0.5 * sin(TAU * f * t + 3.0 * sin(TAU * 31.0 * t)) * _env(t, 0.01, 0.06)
+
+
+func _thud(t: float, _d: float) -> float:
+	return 0.8 * sin(TAU * lerp(90.0, 40.0, min(t / 0.2, 1.0)) * t) * _env(t, 0.003, 0.09) + 0.3 * randf_range(-1, 1) * exp(-t * 50.0)
