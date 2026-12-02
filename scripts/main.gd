@@ -166,7 +166,7 @@ func upgrade_cost(key: String) -> int:
 
 func _refresh_menu() -> void:
 	hud.set_top(level, difficulty, coins)
-	hud.set_upgrade("cuartel", "Cuartel +3", upgrades["cuartel"], upgrade_cost("cuartel"), coins >= upgrade_cost("cuartel"))
+	hud.set_upgrade("cuartel", "Cuartel +2", upgrades["cuartel"], upgrade_cost("cuartel"), coins >= upgrade_cost("cuartel"))
 	hud.set_upgrade("taller", "Taller +15%", upgrades["taller"], upgrade_cost("taller"), coins >= upgrade_cost("taller"))
 
 
@@ -291,7 +291,7 @@ func setup_level() -> void:
 	var d: Dictionary = DIFF[difficulty]
 	level_len = min(160.0 + level * 10.0, 330.0)
 	z_stop = -level_len
-	start_count = 10 + 3 * int(upgrades["cuartel"])
+	start_count = 1 + 2 * int(upgrades["cuartel"])
 	count = start_count
 	squad_x = 0.0
 	target_x = 0.0
@@ -461,7 +461,7 @@ func _gate_value(good: bool, d: Dictionary) -> Dictionary:
 	# las restas crecen a lo largo del nivel: al principio no pueden borrar el pelotón entero
 	var v: float = (rng.randi_range(6, 14) + lv * 3.0) * float(d["count"]) * lerp(0.35, 1.0, _prog)
 	if _prog < 0.25:
-		v = min(v, start_count * 0.6)
+		v = min(v, 4.0 + level)
 	return {"op": "-", "v": max(int(v), 2)}
 
 
@@ -495,6 +495,12 @@ func _make_gate_pair(z: float, d: Dictionary) -> void:
 		var tmp := a
 		a = b
 		b = tmp
+	# se empieza con un solo soldado: las dos primeras parejas de puertas siempre suman
+	if gates.size() < 2:
+		a = _gate_value(true, d)
+		b = _gate_value(true, d)
+		if a["op"] == "x" and b["op"] == "x":
+			b = {"op": "+", "v": int(rng.randi_range(6, 12) + level * 2)}
 	var pair := {"z": z, "left": a, "right": b, "used": false, "nodes": []}
 	pair["nodes"].append(_make_gate_node(-TRACK_HALF * 0.5, z, a))
 	pair["nodes"].append(_make_gate_node(TRACK_HALF * 0.5, z, b))
@@ -924,6 +930,17 @@ func _targets() -> Array:
 	return out
 
 
+## ¿Hay algo a tiro por delante (en cualquier carril)? Solo entonces se dispara.
+func _enemy_ahead() -> bool:
+	for tg in _targets():
+		if tg["dead"]:
+			continue
+		var dd: float = squad_z - float(tg["pos"].z)
+		if dd > -1.0 and dd < RANGE:
+			return true
+	return false
+
+
 func dps() -> float:
 	return float(count) * 1.25 * (1.0 + 0.15 * int(upgrades["taller"])) * (1.0 + gun_bonus) * (1.5 if super_timer > 0.0 else 1.0)
 
@@ -931,8 +948,8 @@ func dps() -> float:
 func _step_fire(delta: float) -> void:
 	if count <= 0:
 		return
-	var targets: Array = _targets()
-	if targets.is_empty():
+	# disparo solo hacia delante: cada soldado tira recto; apuntar es mover el pelotón
+	if not _enemy_ahead():
 		return
 	var bps: float = min(float(count) * 2.0, 70.0) * (1.6 if super_timer > 0.0 else 1.0)
 	var dmg: float = dps() / bps
@@ -946,18 +963,8 @@ func _step_fire(delta: float) -> void:
 		var i: int = rng.randi() % max(n_vis, 1)
 		var o: Vector3 = offs[i] if i < offs.size() else Vector3.ZERO
 		var from := Vector3(squad_x, 0, squad_z) + o + Vector3(0.1, 0.43, -0.42)
-		var best: Dictionary = _pick_target(targets, from)
-		if best.is_empty():
-			continue
-		var hgt: float = 0.6
-		if is_same(best, boss):
-			hgt = 2.5
-		elif best.get("big", false):
-			hgt = 1.4
-		var aim: Vector3 = best["pos"] + Vector3(rng.randf_range(-0.2, 0.2), hgt, 0)
-		var dir: Vector3 = (aim - from).normalized()
 		b_pos.append(from)
-		b_vel.append(dir * BULLET_SPEED)
+		b_vel.append(Vector3(0, 0, -BULLET_SPEED))
 		b_life.append(RANGE / BULLET_SPEED + 0.25)
 		b_dmg.append(dmg)
 		if flashes < 3:
@@ -972,10 +979,7 @@ func _step_fire(delta: float) -> void:
 			var i2: int = rng.randi() % max(n_vis, 1)
 			var o2: Vector3 = offs[i2] if i2 < offs.size() else Vector3.ZERO
 			var from2 := Vector3(squad_x, 0, squad_z) + o2 + Vector3(0, 0.6, -0.3)
-			var tg: Dictionary = _pick_target(targets, from2)
-			if tg.is_empty():
-				break
-			_fire_rocket(from2, tg)
+			_fire_rocket(from2)
 
 
 func _step_bullets(delta: float) -> void:
@@ -983,7 +987,8 @@ func _step_bullets(delta: float) -> void:
 	var impacts: int = 0
 	var i: int = b_pos.size() - 1
 	while i >= 0:
-		var p: Vector3 = b_pos[i] + b_vel[i] * delta
+		var prev: Vector3 = b_pos[i]
+		var p: Vector3 = prev + b_vel[i] * delta
 		b_pos[i] = p
 		b_life[i] = float(b_life[i]) - delta
 		var hit: bool = false
@@ -992,7 +997,8 @@ func _step_bullets(delta: float) -> void:
 				continue
 			var tp: Vector3 = tg["pos"]
 			var rr: float = float(tg["r"]) + 0.15
-			if abs(p.z - tp.z) < rr and abs(p.x - tp.x) < rr:
+			# barrido entre el fotograma anterior y este, para no atravesar sin tocar
+			if tp.z > p.z - rr and tp.z < prev.z + rr and abs(p.x - tp.x) < rr:
 				hit = true
 				if impacts < 4:
 					impacts += 1
@@ -1559,31 +1565,14 @@ func _step_tiles(delta: float) -> void:
 				sfx.play("squelch" if tl["kind"] == "glue" else "clac", -8.0, rng.randf_range(0.8, 1.3), 0.08)
 
 
-func _pick_target(targets: Array, from: Vector3) -> Dictionary:
-	var best: Dictionary = {}
-	var bd: float = RANGE
-	for tg in targets:
-		if tg["dead"]:
-			continue
-		var tp: Vector3 = tg["pos"]
-		var dd: float = squad_z - tp.z
-		if dd < -1.0 or dd > RANGE:
-			continue
-		var d2: float = Vector2(tp.x - from.x, dd).length() + rng.randf() * 3.0
-		if d2 < bd:
-			bd = d2
-			best = tg
-	return best
-
-
-func _fire_rocket(from: Vector3, tg: Dictionary) -> void:
+func _fire_rocket(from: Vector3) -> void:
 	var node := MeshInstance3D.new()
 	node.mesh = rocket_mesh
 	level_root.add_child(node)
 	node.global_position = from
-	var aim: Vector3 = tg["pos"] + Vector3(0, 0.8, 0)
-	var v: Vector3 = (aim - from).normalized() * 17.0 + Vector3(0, 3.0, 0)
-	rockets.append({"node": node, "pos": from, "vel": v, "life": 2.0, "dmg": (8.0 + level * 3.0) * (1.0 + gun_bonus), "target": tg})
+	# recto hacia delante, con un pequeño arco
+	var v := Vector3(rng.randf_range(-0.4, 0.4), 2.2, -17.0)
+	rockets.append({"node": node, "pos": from, "vel": v, "life": RANGE / 17.0 + 0.2, "dmg": (8.0 + level * 3.0) * (1.0 + gun_bonus)})
 	sfx.play("rocket", -6.0, rng.randf_range(0.9, 1.1), 0.08)
 
 
@@ -1591,12 +1580,8 @@ func _step_rockets(delta: float) -> void:
 	var i: int = rockets.size() - 1
 	while i >= 0:
 		var rk: Dictionary = rockets[i]
-		var tg: Dictionary = rk["target"]
 		var v: Vector3 = rk["vel"]
-		if not tg["dead"]:
-			var want: Vector3 = (tg["pos"] + Vector3(0, 0.8, 0) - rk["pos"]).normalized() * 18.0
-			v = v.lerp(want, min(delta * 4.0, 1.0))
-		v.y -= 2.0 * delta
+		v.y -= 3.5 * delta
 		rk["vel"] = v
 		var p: Vector3 = rk["pos"] + v * delta
 		rk["pos"] = p
@@ -1608,8 +1593,12 @@ func _step_rockets(delta: float) -> void:
 		if rng.randf() < 0.8:
 			fx.emit(p, Fx.K_PUFF, [Color("#EDEAE4"), Color("#D5D0C8")], 1, 0.1, 0.5, 0.5, 0.5, 0.3, 0.7, 2.0)
 			fx.emit(p, Fx.K_SPARK, [Color(3.0, 1.6, 2.4), Color(2.0, 2.6, 3.0)], 1, 0.2, 1.0, 0.25, 0.0, 0.0, 0.6, 1.0)
-		var tp: Vector3 = tg["pos"]
-		var close: bool = not tg["dead"] and Vector2(p.x - tp.x, p.z - tp.z).length() < float(tg["r"]) + 0.3
+		var close: bool = false
+		for tg in _targets():
+			var tp: Vector3 = tg["pos"]
+			if not tg["dead"] and Vector2(p.x - tp.x, p.z - tp.z).length() < float(tg["r"]) + 0.3:
+				close = true
+				break
 		if close or p.y < 0.1 or float(rk["life"]) <= 0.0:
 			_explode(p, float(rk["dmg"]))
 			node.queue_free()
@@ -1827,6 +1816,29 @@ func _bot() -> void:
 		for k in cands.size():
 			if absf(float(cands[k]) - float(bb["pos"].x)) < float(bb["r"]) + r * 0.75 + 0.3:
 				scores[k] -= 30.0
+	# apuntar: como los disparos van rectos, ponerse delante de barriles, osos y jefe
+	for bb in barrels:
+		if bb["dead"]:
+			continue
+		var dz6: float = squad_z - float(bb["pos"].z)
+		if dz6 < 7.0 or dz6 > RANGE or _bot_ignores("a" + str(bb["pos"].z)):
+			continue
+		for k in cands.size():
+			if absf(float(cands[k]) - float(bb["pos"].x)) < float(bb["r"]) + 0.6:
+				scores[k] += 25.0
+	for zb in zombies:
+		if zb["dead"]:
+			continue
+		var dz7: float = squad_z - float(zb["pos"].z)
+		if dz7 < -1.0 or dz7 > RANGE:
+			continue
+		for k in cands.size():
+			if absf(float(cands[k]) - float(zb["pos"].x)) < float(zb["r"]) + r * 0.6 + 0.3:
+				scores[k] += 6.0 if zb["big"] else 3.0
+	if not boss.is_empty() and not boss["dead"] and squad_z - float(boss["pos"].z) < RANGE:
+		for k in cands.size():
+			if absf(float(cands[k]) - float(boss["pos"].x)) < float(boss["r"]) + 0.5:
+				scores[k] += 30.0
 	for c in crates:
 		if c["taken"]:
 			continue

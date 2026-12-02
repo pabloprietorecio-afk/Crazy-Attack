@@ -86,10 +86,16 @@ jobs:
             && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Capturas ${{ github.sha }}" \
             && git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" capturas
 
-      - name: Exportar APK de depuración
+      - name: Exportar APK (plantilla release firmada con la clave de pruebas)
+        # Se usa la plantilla release porque Godot publica sus símbolos nativos: así un cierre
+        # del móvil se puede traducir a funciones del motor (ver simbolizar.yml).
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/android_firma/debug.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
         run: |
           mkdir -p build/android
-          $GODOT --headless --path . --export-debug "Android Debug" build/android/CrazyAttack-debug.apk
+          $GODOT --headless --path . --export-release "Android Debug" build/android/CrazyAttack-debug.apk
           ls -lh build/android/CrazyAttack-debug.apk
 
       - uses: actions/upload-artifact@v4

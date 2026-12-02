@@ -4,11 +4,13 @@ extends Node
 ## Juguete para los soldados y recompensas; caja de música desafinada para la plaga.
 
 const RATE := 22050
+const PAD := 256
 
 static var _cache: Dictionary = {}
 var _streams: Dictionary = {}
-var _players: Array = []
-var _next: int = 0
+## Un reproductor fijo por sonido (con varias voces): nunca se cambia el stream de un
+## reproductor que está sonando, que es lo que hacía antes el carrusel de 12 reproductores.
+var _players: Dictionary = {}
 var _last_play: Dictionary = {}
 var music: AudioStreamPlayer
 var tension: AudioStreamPlayer
@@ -16,15 +18,19 @@ var muted: bool = false
 
 
 func _ready() -> void:
-	for i in 12:
-		var pl := AudioStreamPlayer.new()
-		add_child(pl)
-		_players.append(pl)
 	if not _cache.is_empty():
 		_streams = _cache
 	else:
 		_build_streams()
 		_cache = _streams
+	for name in _streams:
+		if name == "music" or name == "tension":
+			continue
+		var pl := AudioStreamPlayer.new()
+		pl.stream = _streams[name]
+		pl.max_polyphony = 4
+		add_child(pl)
+		_players[name] = pl
 	music = AudioStreamPlayer.new()
 	music.stream = _streams["music"]
 	music.volume_db = -9.0
@@ -67,9 +73,9 @@ func play(name: String, vol_db: float = 0.0, pitch: float = 1.0, min_gap: float 
 	if min_gap > 0.0 and now - float(_last_play.get(name, -10.0)) < min_gap:
 		return
 	_last_play[name] = now
-	var pl: AudioStreamPlayer = _players[_next]
-	_next = (_next + 1) % _players.size()
-	pl.stream = _streams[name]
+	var pl: AudioStreamPlayer = _players.get(name)
+	if pl == null:
+		return
 	pl.volume_db = vol_db
 	pl.pitch_scale = pitch
 	pl.play()
@@ -93,10 +99,12 @@ func set_tension(t: float) -> void:
 
 # ---------- síntesis ----------
 
-func _make(dur: float, gen: Callable) -> AudioStreamWAV:
+func _make(dur: float, gen: Callable, pad: bool = true) -> AudioStreamWAV:
 	var n: int = int(dur * RATE)
 	var data := PackedByteArray()
-	data.resize(n * 2)
+	# cola de silencio para que el remuestreo nunca lea fuera del sonido
+	data.resize((n + (PAD if pad else 0)) * 2)
+	data.fill(0)
 	for i in n:
 		var t: float = float(i) / RATE
 		var s: float = clamp(gen.call(t, dur), -1.0, 1.0)
@@ -110,7 +118,7 @@ func _make(dur: float, gen: Callable) -> AudioStreamWAV:
 
 
 func _make_loop(dur: float, gen: Callable) -> AudioStreamWAV:
-	var w := _make(dur, gen)
+	var w := _make(dur, gen, false)
 	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	w.loop_begin = 0
 	w.loop_end = int(dur * RATE)
@@ -269,7 +277,8 @@ func _tension(t: float, _d: float) -> float:
 
 func _buf_to_wav(buf: PackedFloat32Array) -> AudioStreamWAV:
 	var data := PackedByteArray()
-	data.resize(buf.size() * 2)
+	data.resize((buf.size() + PAD) * 2)
+	data.fill(0)
 	for i in buf.size():
 		data.encode_s16(i * 2, int(clamp(buf[i], -1.0, 1.0) * 32000.0))
 	var w := AudioStreamWAV.new()
