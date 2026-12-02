@@ -1,0 +1,79 @@
+extends SceneTree
+## Partidas simuladas con un bot que elige la mejor puerta.
+## Uso: godot --headless --path . --fixed-fps 60 -s tests/balance.gd -- levels=1-8 diffs=0,1,2
+
+var runs: Array = []
+var idx: int = -1
+var main: Node
+var timer: float = 0.0
+var lines: Array = []
+var failures: int = 0
+var cur: Array = []
+var done: bool = false
+
+
+func _initialize() -> void:
+	var lv_from: int = 1
+	var lv_to: int = 8
+	var diffs: Array = [0, 1, 2]
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("levels="):
+			var p: PackedStringArray = a.substr(7).split("-")
+			lv_from = int(p[0])
+			lv_to = int(p[p.size() - 1])
+		elif a.begins_with("diffs="):
+			diffs = []
+			for x in a.substr(6).split(","):
+				diffs.append(int(x))
+	for d in diffs:
+		for lv in range(lv_from, lv_to + 1):
+			runs.append([lv, d])
+	_next()
+
+
+func _next() -> void:
+	if main:
+		main.queue_free()
+		main = null
+	idx += 1
+	if idx >= runs.size():
+		_report()
+		return
+	cur = runs[idx]
+	main = load("res://scenes/main.tscn").instantiate()
+	main.set("skip_save", true)
+	root.add_child(main)
+	main.set("autoplay", true)
+	main.set("level", cur[0])
+	main.set("difficulty", cur[1])
+	main.set("upgrades", {"cuartel": 0, "taller": 0})
+	main.call("setup_level")
+	main.call("start_run")
+	main.connect("finished", _on_finished)
+	timer = 0.0
+
+
+func _on_finished(won: bool) -> void:
+	var names := ["Siesta", "Recreo", "Pesadilla"]
+	var line: String = "BAL nivel=%d dif=%s %s soldados=%d peluches=%d t=%.1fs" % [cur[0], names[cur[1]], "GANA" if won else "PIERDE", main.get("count"), main.get("kills"), timer]
+	print(line)
+	lines.append(line)
+	_next.call_deferred()
+
+
+func _process(delta: float) -> bool:
+	if done:
+		return true
+	timer += delta
+	if main and timer > 240.0:
+		print("BAL nivel=%d TIMEOUT" % cur[0])
+		failures += 1
+		_next()
+	return false
+
+
+func _report() -> void:
+	print("BAL resumen: %d partidas, %d timeouts" % [lines.size(), failures])
+	Engine.time_scale = 1.0
+	done = true
+	quit(1 if failures > 0 else 0)

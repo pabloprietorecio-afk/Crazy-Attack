@@ -1,0 +1,108 @@
+name: Build Android APK (Godot 4)
+
+on:
+  push:
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.4.1"
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Cache Godot y plantillas
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-dl
+          key: godot-${{ env.GODOT_VERSION }}-android-v1
+
+      - name: Descargar Godot y plantillas de Android
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot-dl/templates && cd ~/godot-dl
+          BASE=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          wget -nv --tries=6 --waitretry=15 --retry-connrefused --retry-on-http-error=429,500,502,503,504 $BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          unzip -q Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip && rm Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          wget -nv --tries=6 --waitretry=15 --retry-connrefused --retry-on-http-error=429,500,502,503,504 $BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          unzip -q -j Godot_v${GODOT_VERSION}-stable_export_templates.tpz templates/android_debug.apk templates/android_release.apk templates/version.txt -d templates/
+          rm Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+
+      - name: Preparar plantillas, firma y ajustes del editor
+        run: |
+          T=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p $T ~/.config/godot
+          cp ~/godot-dl/templates/* $T/
+          cp android_firma/debug.keystore ~/debug.keystore
+          sed -i "s/^version\/code=.*/version\/code=${{ github.run_number }}/; s/^version\/name=.*/version\/name=\"0.1.${{ github.run_number }}\"/" export_presets.cfg
+          V=$(echo $GODOT_VERSION | cut -d. -f1,2)
+          cat > ~/.config/godot/editor_settings-$V.tres <<EOT
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$HOME/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOT
+          echo "GODOT=$HOME/godot-dl/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> $GITHUB_ENV
+
+      - name: Importar el proyecto
+        run: $GODOT --headless --path . --import 2>&1 | tail -30 || true
+
+      - name: Partidas simuladas (bot) en las tres dificultades
+        run: |
+          timeout 900 $GODOT --headless --path . --fixed-fps 60 -s tests/balance.gd -- levels=1-8 2>&1 | tee /tmp/balance.log
+          test ${PIPESTATUS[0]} -eq 0
+          ! grep -E "SCRIPT ERROR|Parse Error|Invalid call|Invalid access|Invalid get|Invalid set" /tmp/balance.log
+
+      - name: Capturas de pantalla (xvfb + Vulkan por software)
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-vulkan-drivers > /dev/null 2>&1 || true
+          timeout 600 xvfb-run -a -s "-screen 0 720x1280x24" $GODOT --path . --rendering-method mobile --rendering-driver vulkan --resolution 720x1280 --fixed-fps 30 -s tests/shots.gd 2>&1 | tail -40 \
+            || timeout 600 xvfb-run -a -s "-screen 0 720x1280x24" $GODOT --path . --rendering-driver opengl3 --resolution 720x1280 --fixed-fps 30 -s tests/shots.gd 2>&1 | tail -40
+          ls -la shots || true
+
+      - name: Publicar capturas en la rama capturas
+        continue-on-error: true
+        run: |
+          [ -d shots ] && ls shots/*.png >/dev/null 2>&1 || exit 0
+          D=$(mktemp -d); cp shots/*.png $D/; cp /tmp/balance.log $D/balance.log
+          cd $D && git init -q -b capturas && git add . \
+            && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Capturas ${{ github.sha }}" \
+            && git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" capturas
+
+      - name: Exportar APK de depuración
+        run: |
+          mkdir -p build/android
+          $GODOT --headless --path . --export-debug "Android Debug" build/android/CrazyAttack-debug.apk
+          ls -lh build/android/CrazyAttack-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CrazyAttack-debug-apk
+          path: build/android/CrazyAttack-debug.apk
+          retention-days: 14
+
+      - name: APK en la versión preliminar (enlace fijo)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ultimo-apk
+          name: "Crazy Attack · último APK de prueba"
+          prerelease: true
+          make_latest: false
+          body: "APK de depuración (versión 0.1.${{ github.run_number }}, commit ${{ github.sha }})."
+          files: build/android/CrazyAttack-debug.apk
+          overwrite_files: true

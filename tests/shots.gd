@@ -1,0 +1,57 @@
+extends SceneTree
+## Capturas de pantalla de una partida automática (se ejecuta con ventana, p. ej. bajo xvfb).
+## Uso: godot --path . --resolution 720x1280 -s tests/shots.gd
+
+var main: Node
+var frame: int = 0
+var plan: Dictionary = {}
+var started: bool = false
+var shot_n: int = 0
+var boss_seen: float = -1.0
+var end_frame: int = -1
+
+
+func _initialize() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://shots"))
+	main = load("res://scenes/main.tscn").instantiate()
+	main.set("skip_save", true)
+	root.add_child(main)
+	main.set("level", 5)
+	main.set("difficulty", 1)
+	main.call("setup_level")
+
+
+func _snap(name: String) -> void:
+	var img: Image = root.get_texture().get_image()
+	shot_n += 1
+	var path: String = "res://shots/%02d_%s.png" % [shot_n, name]
+	img.save_png(ProjectSettings.globalize_path(path))
+	print("SHOT ", path)
+
+
+func _process(_delta: float) -> bool:
+	frame += 1
+	if frame == 40:
+		_snap("menu")
+	if frame == 45:
+		main.set("autoplay", true)
+		main.call("start_run")
+		started = true
+	if started:
+		var f: int = frame - 45
+		if f in [100, 220, 330, 450, 600, 800, 1000]:
+			_snap("carrera_%d" % f)
+		if int(main.get("state")) == 2 and boss_seen < 0.0:
+			boss_seen = frame
+		if boss_seen > 0.0 and frame == int(boss_seen) + 90:
+			_snap("jefe")
+		if int(main.get("state")) == 3 and end_frame < 0:
+			end_frame = frame
+		if end_frame > 0 and frame == end_frame + 20:
+			_snap("final_explosion")
+		if end_frame > 0 and frame == end_frame + 200:
+			main.get("hud").call("show_result", bool(main.get("result_won")), "Prueba de captura")
+		if end_frame > 0 and frame == end_frame + 240:
+			_snap("resultado")
+			return true
+	return frame > 6000
