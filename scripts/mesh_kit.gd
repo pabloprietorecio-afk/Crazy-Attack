@@ -11,11 +11,14 @@ const PINK := Color("#C98BA6")
 const PINK_PALE := Color("#E3B9C9")
 const LILAC := Color("#8A7AA8")
 const LILAC_PALE := Color("#B3A6C9")
-const BROWN := Color("#9C6B4E")
-const BROWN_PALE := Color("#C9A07E")
+const BROWN := Color("#5A3B2A")
+const BROWN_PALE := Color("#8A6247")
+const OLIVE := Color("#6E6B2F")
+const OLIVE_PALE := Color("#8E8A45")
+const BONE := Color("#F2EAD0")
 const LIME := Color("#B6FF3B")
 const NAVY := Color("#1B2A4A")
-const STUFFING := Color("#E6E1D8")
+const STUFFING := Color("#E8C95A")
 const SEAM := Color("#3a2433")
 
 const PLASTIC := 0
@@ -183,8 +186,8 @@ static func soldier() -> ArrayMesh:
 ## Peluche zombi articulado (mira hacia +Z). Piezas con pivote en cadera, cuello, hombro y cadera.
 ## variant: 0 osito rosa, 1 oso rabioso lila, 2 oso grande marrón
 static func bear_parts(variant: int = 0) -> Dictionary:
-	var body_c: Color = [PINK, LILAC, BROWN][variant]
-	var pale_c: Color = [PINK_PALE, LILAC_PALE, BROWN_PALE][variant]
+	var body_c: Color = [OLIVE, Color("#5E4A6B"), BROWN][variant]
+	var pale_c: Color = [OLIVE_PALE, Color("#7E6A8B"), BROWN_PALE][variant]
 	var mat := toy_mat(Color("#2a1530"), 0.022)
 	var torso: Array = []
 	torso.append(part(sphere(0.38, 16, 10), Vector3(0, 0.18, 0), body_c, Vector3(1, 1.1, 0.95)))
@@ -198,6 +201,8 @@ static func bear_parts(variant: int = 0) -> Dictionary:
 	torso.append(part(sphere(0.1, 8, 5), Vector3(-0.3, 0.25, 0.15), STUFFING, Vector3.ONE, Vector3.ZERO, COTTON))
 	torso.append(part(sphere(0.09, 8, 5), Vector3(0.12, 0.1, 0.33), STUFFING, Vector3.ONE, Vector3.ZERO, COTTON))
 	torso.append(part(sphere(0.06, 6, 4), Vector3(0.0, 0.22, 0.34), STUFFING, Vector3.ONE, Vector3.ZERO, COTTON))
+	for k in 6:
+		torso.append(part(sphere(rng_f(k) * 0.05 + 0.05, 6, 4), Vector3(sin(k * 2.1) * 0.3, 0.05 + k * 0.08, cos(k * 2.1) * 0.25 + 0.05), STUFFING, Vector3.ONE, Vector3.ZERO, COTTON))
 	var head: Array = []
 	head.append(part(sphere(0.31, 16, 10), Vector3(0, 0.22, 0.02), body_c))
 	head.append(part(sphere(0.11, 8, 5), Vector3(-0.23, 0.47, 0), body_c, Vector3(1, 1, 0.6)))
@@ -211,19 +216,28 @@ static func bear_parts(variant: int = 0) -> Dictionary:
 	head.append(part(box(Vector3(0.26, 0.09, 0.05)), Vector3(0, 0.03, 0.32), Color("#1a0d18"), Vector3.ONE, Vector3.ZERO, MATTE))
 	for k in 6:
 		head.append(part(box(Vector3(0.014, 0.15, 0.02)), Vector3(-0.11 + k * 0.045, 0.03, 0.355), Color("#d8d0c0"), Vector3.ONE, Vector3(0, 0, (k % 2) * 16 - 8), THREAD))
-	# un ojo de botón grande y otro pequeño, los dos brillan
-	head.append(part(sphere(0.06, 10, 6), Vector3(-0.12, 0.28, 0.27), LIME, Vector3.ONE, Vector3.ZERO, GLOW))
-	head.append(part(sphere(0.09, 10, 6), Vector3(0.14, 0.22, 0.27), LIME, Vector3(1, 1, 0.6), Vector3.ZERO, GLOW))
-	head.append(part(cylinder(0.1, 0.02, 12), Vector3(0.14, 0.22, 0.24), SEAM, Vector3.ONE, Vector3(90, 0, 0), THREAD))
-	head.append(part(box(Vector3(0.01, 0.08, 0.01)), Vector3(0.14, 0.3, 0.25), Color("#d8d0c0"), Vector3.ONE, Vector3.ZERO, THREAD))
+	# un ojo blanco que brilla y una cuenca vacía; el botón cuelga de un hilo junto a la oreja
+	head.append(part(sphere(0.075, 10, 6), Vector3(0.13, 0.27, 0.25), Color("#F4FFF0"), Vector3(1, 0.85, 0.7), Vector3.ZERO, GLOW))
+	head.append(part(sphere(0.07, 8, 5), Vector3(-0.12, 0.28, 0.25), Color("#140a08"), Vector3(1, 1, 0.5), Vector3.ZERO, MATTE))
+	head.append(part(box(Vector3(0.008, 0.2, 0.008)), Vector3(-0.3, 0.12, 0.08), Color("#d8d0c0"), Vector3.ONE, Vector3.ZERO, THREAD))
+	head.append(part(cylinder(0.05, 0.02, 10), Vector3(-0.3, 0.01, 0.08), Color("#111111"), Vector3.ONE, Vector3(90, 0, 0), PLASTIC))
+	# dientes afilados en la boca rasgada
+	for k in 7:
+		var tooth := cylinder(0.022, 0.08, 6, 0.0)
+		head.append(part(tooth, Vector3(-0.11 + k * 0.037, 0.06, 0.345), BONE, Vector3.ONE, Vector3(180, 0, 0), PLASTIC))
+		head.append(part(tooth, Vector3(-0.095 + k * 0.035, 0.0, 0.345), BONE, Vector3.ONE, Vector3.ZERO, PLASTIC))
 	var arm: Array = []
 	arm.append(part(capsule(0.09, 0.5), Vector3(0, -0.2, 0), body_c))
 	arm.append(part(sphere(0.1, 8, 5), Vector3(0, -0.43, 0), pale_c))
+	# garras
 	for k in 3:
-		arm.append(part(capsule(0.018, 0.12), Vector3(-0.05 + k * 0.05, -0.52, 0.04), Color("#d8d0c0"), Vector3.ONE, Vector3(20, 0, 0), THREAD))
+		arm.append(part(cylinder(0.022, 0.14, 6, 0.0), Vector3(-0.05 + k * 0.05, -0.55, 0.04), Color("#1a1410"), Vector3.ONE, Vector3(200, 0, 0), PLASTIC))
 	var leg: Array = []
 	leg.append(part(capsule(0.12, 0.34), Vector3(0, -0.12, 0), body_c))
 	leg.append(part(sphere(0.13, 8, 5), Vector3(0, -0.25, 0.06), pale_c, Vector3(1, 0.7, 1.2)))
+	leg.append(part(sphere(0.08, 6, 4), Vector3(0.06, -0.15, 0.08), STUFFING, Vector3.ONE, Vector3.ZERO, COTTON))
+	for k in 3:
+		leg.append(part(cylinder(0.022, 0.12, 6, 0.0), Vector3(-0.06 + k * 0.06, -0.29, 0.2), Color("#1a1410"), Vector3.ONE, Vector3(100, 0, 0), PLASTIC))
 	return {
 		"torso": merge([[torso, PLUSH, mat]]),
 		"head": merge([[head, PLUSH, mat]]),
@@ -286,3 +300,7 @@ static func bullet() -> ArrayMesh:
 	m.emission = Color(1.0, 0.85, 0.3)
 	m.emission_energy_multiplier = 4.0
 	return merge([[p, GLOW, m]])
+
+
+static func rng_f(k: int) -> float:
+	return fposmod(sin(k * 12.9898) * 43758.5453, 1.0)

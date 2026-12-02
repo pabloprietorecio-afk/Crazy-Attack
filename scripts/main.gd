@@ -173,7 +173,7 @@ func _refresh_menu() -> void:
 func _build_environment() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#FBE3C6")
+	env.background_color = Color("#8FD0FF")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.78, 0.84, 1.0)
 	env.ambient_light_energy = 0.5
@@ -187,8 +187,8 @@ func _build_environment() -> void:
 	env.glow_hdr_threshold = 1.0
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.fog_enabled = true
-	env.fog_light_color = Color("#F6D7B4")
-	env.fog_density = 0.0025
+	env.fog_light_color = Color("#BFE3FF")
+	env.fog_density = 0.0016
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.25
@@ -438,7 +438,7 @@ func _build_track() -> void:
 		_mesh_inst(MeshKit.cylinder(1.3, 30.0, 16), _mat(Color("#F5F1E8"), 0.4), Vector3(s * 18.0, 15.0, -level_len * 0.6), level_root)
 	var wall := BoxMesh.new()
 	wall.size = Vector3(160, 90, 2)
-	_mesh_inst(wall, _mat(Color("#9FD3F5"), 0.9), Vector3(0, 45, -total - 30), level_root, false)
+	_mesh_inst(wall, _mat(Color("#5DB8FF"), 0.9), Vector3(0, 45, -total - 30), level_root, false)
 	var win := QuadMesh.new()
 	win.size = Vector2(40, 28)
 	_mesh_inst(win, MeshKit.glow_mat(Color("#FFF6D8"), 1.6), Vector3(18, 40, -total - 28.9), level_root, false)
@@ -572,7 +572,7 @@ func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi
 		"active": false, "dead": false, "ph": rng.randf() * TAU, "walk": rng.randf() * TAU,
 		"squash": 0.0, "flash": 0.0, "group": gi, "tilt": rng.randf_range(-0.45, 0.45),
 		"twist": 0.0, "twist_t": rng.randf_range(1.0, 4.0), "lunge": 0.0, "lunged": false, "eat": 0.0,
-		"color": MeshKit.LILAC if rabid else (MeshKit.BROWN if big else MeshKit.PINK),
+		"color": MeshKit.STUFFING,
 	}
 	node.rotation.y = rng.randf_range(-0.4, 0.4)
 	zombies.append(zb)
@@ -600,7 +600,7 @@ func _make_boss(d: Dictionary) -> void:
 		"speed": 1.5 * float(d["speed"]), "name": "LA OSA MADRE" if big else "OSO GORDINFLÓN",
 		"active": false, "dead": false, "ph": 0.0, "walk": 0.0, "squash": 0.0, "flash": 0.0,
 		"tilt": 0.25, "twist": 0.0, "twist_t": 2.0, "lunge": 0.0, "eat": 0.0, "rabid": false, "big": true,
-		"color": MeshKit.PINK,
+		"color": MeshKit.STUFFING,
 	}
 
 
@@ -1078,7 +1078,7 @@ func _kill_boss() -> void:
 	_vibrate(300)
 	Engine.time_scale = 0.3
 	for k in 4:
-		Fx.confetti(level_root, p + Vector3(rng.randf_range(-1.5, 1.5), rng.randf_range(-1, 1), 0), MeshKit.PINK, 70, 1.8)
+		Fx.confetti(level_root, p + Vector3(rng.randf_range(-1.5, 1.5), rng.randf_range(-1, 1), 0), MeshKit.STUFFING, 70, 1.8)
 	Fx.sparks(level_root, p, Color("#B6FF3B"), 60)
 	_scatter_parts(boss, 2.0)
 	node.queue_free()
@@ -1417,7 +1417,7 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 	if fl != float(zb["flash"]) or fl > 0.0:
 		for mi in p["meshes"]:
 			var g: MeshInstance3D = mi
-			g.set_instance_shader_parameter("flash", fl * 0.7)
+			g.set_instance_shader_parameter("flash", fl * (0.2 if zb["big"] else 0.4))
 	zb["flash"] = fl
 	zb["squash"] = max(sq - delta * 6.0, 0.0)
 

@@ -10,7 +10,7 @@ render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
 uniform float dirt = 0.35;        // manchas de suciedad en los peluches
 uniform float glow = 4.0;         // intensidad de los ojos
-uniform vec3 sick : source_color = vec3(0.71, 1.0, 0.23);
+uniform vec3 sick : source_color = vec3(0.55, 0.6, 0.2);
 instance uniform float flash = 0.0;   // destello blanco al recibir un impacto
 
 varying vec3 lp;
