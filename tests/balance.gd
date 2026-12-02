@@ -10,6 +10,8 @@ var lines: Array = []
 var failures: int = 0
 var cur: Array = []
 var done: bool = false
+var bot_error: float = 0.0
+var wins: Dictionary = {}
 
 
 func _initialize() -> void:
@@ -21,6 +23,8 @@ func _initialize() -> void:
 			var p: PackedStringArray = a.substr(7).split("-")
 			lv_from = int(p[0])
 			lv_to = int(p[p.size() - 1])
+		elif a.begins_with("error="):
+			bot_error = float(a.substr(6))
 		elif a.begins_with("diffs="):
 			diffs = []
 			for x in a.substr(6).split(","):
@@ -28,7 +32,7 @@ func _initialize() -> void:
 	for d in diffs:
 		for lv in range(lv_from, lv_to + 1):
 			runs.append([lv, d])
-	_next()
+	_next.call_deferred()
 
 
 func _next() -> void:
@@ -44,6 +48,7 @@ func _next() -> void:
 	main.set("skip_save", true)
 	root.add_child(main)
 	main.set("autoplay", true)
+	main.set("bot_error", bot_error)
 	main.set("level", cur[0])
 	main.set("difficulty", cur[1])
 	main.set("upgrades", {"cuartel": 0, "taller": 0})
@@ -57,6 +62,8 @@ func _on_finished(won: bool) -> void:
 	var names := ["Siesta", "Recreo", "Pesadilla"]
 	var line: String = "BAL nivel=%d dif=%s %s soldados=%d peluches=%d t=%.1fs" % [cur[0], names[cur[1]], "GANA" if won else "PIERDE", main.get("count"), main.get("kills"), timer]
 	print(line)
+	var key: String = names[cur[1]]
+	wins[key] = int(wins.get(key, 0)) + (1 if won else 0)
 	lines.append(line)
 	_next.call_deferred()
 
@@ -73,7 +80,7 @@ func _process(delta: float) -> bool:
 
 
 func _report() -> void:
-	print("BAL resumen: %d partidas, %d timeouts" % [lines.size(), failures])
+	print("BAL resumen (error del bot %.0f%%): %d partidas, %d timeouts, victorias por dificultad %s" % [bot_error * 100.0, lines.size(), failures, str(wins)])
 	Engine.time_scale = 1.0
 	done = true
 	quit(1 if failures > 0 else 0)

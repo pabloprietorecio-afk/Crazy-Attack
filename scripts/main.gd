@@ -19,11 +19,13 @@ const SAVE_PATH := "user://crazy_attack.cfg"
 const DIFF := [
 	{"hp": 0.7, "speed": 0.85, "bad": 0.45, "reward": 0.8, "count": 0.85},
 	{"hp": 1.0, "speed": 1.0, "bad": 0.7, "reward": 1.0, "count": 1.0},
-	{"hp": 1.5, "speed": 1.25, "bad": 0.88, "reward": 1.5, "count": 1.2},
+	{"hp": 1.8, "speed": 1.25, "bad": 0.9, "reward": 1.5, "count": 1.25},
 ]
 
 var state: int = State.MENU
 var autoplay: bool = false
+var bot_error: float = 0.0   # probabilidad de que el bot elija la puerta peor (simula a un jugador)
+var _bot_choice: Dictionary = {}
 var skip_save: bool = false
 var level: int = 1
 var difficulty: int = 1
@@ -244,6 +246,7 @@ func setup_level() -> void:
 	level_root = Node3D.new()
 	world.add_child(level_root)
 	gates.clear()
+	_bot_choice.clear()
 	zombies.clear()
 	groups.clear()
 	boss = {}
@@ -367,9 +370,9 @@ func _gate_value(good: bool, d: Dictionary) -> Dictionary:
 	var lv: float = float(level)
 	if good:
 		var r: float = rng.randf()
-		if r < 0.08 and level >= 3:
+		if r < 0.05 and level >= 4:
 			return {"op": "x", "v": 3}
-		if r < 0.38:
+		if r < 0.28:
 			return {"op": "x", "v": 2}
 		return {"op": "+", "v": int(rng.randi_range(6, 14) + lv * 2.0)}
 	var rb: float = rng.randf()
@@ -449,8 +452,8 @@ func _make_gate_node(x: float, z: float, g: Dictionary) -> Node3D:
 
 
 func _make_group(z: float, d: Dictionary) -> void:
-	var n: int = int((3 + level * 0.9 + rng.randi_range(0, 3)) * float(d["count"]))
-	n = min(n, 22)
+	var n: int = int((4 + level * 1.3 + rng.randi_range(0, 3)) * float(d["count"]))
+	n = min(n, 26)
 	var gx: float = rng.randf_range(-2.0, 2.0)
 	var grp := {"alive": 0, "disk": null, "z": z, "cleared": false}
 	var gi: int = groups.size()
@@ -464,7 +467,7 @@ func _make_group(z: float, d: Dictionary) -> void:
 	dm.emission = Color("#9BFF3B")
 	dm.emission_energy_multiplier = 0.6
 	grp["disk"] = _mesh_inst(disk, dm, Vector3(gx * 0.5, 0.06, z - 1.0), level_root, false)
-	var hp_base: float = (2.5 + level * 0.7) * float(d["hp"])
+	var hp_base: float = (3.0 + level * 1.1) * float(d["hp"])
 	for i in n:
 		var rabid: bool = level >= 3 and rng.randf() < 0.25
 		var pos := Vector3(clamp(gx + rng.randf_range(-2.6, 2.6), -TRACK_HALF + 0.5, TRACK_HALF - 0.5), 0, z + rng.randf_range(-3.5, 1.5))
@@ -514,7 +517,7 @@ func _make_boss(d: Dictionary) -> void:
 	var big: bool = level % 5 == 0
 	var sc: float = 4.2 if big else 3.2
 	node.scale = Vector3.ONE * sc
-	var hp: float = (140.0 + level * 85.0) * float(d["hp"]) * (1.4 if big else 1.0)
+	var hp: float = (220.0 + level * 150.0) * float(d["hp"]) * (1.4 if big else 1.0)
 	# aura de plaga alrededor del jefe
 	var disk := MeshKit.cylinder(2.2, 0.02, 24)
 	var dm := StandardMaterial3D.new()
@@ -1042,6 +1045,11 @@ func _bot() -> void:
 		if dz < 45.0:
 			var a: int = apply_op(count, g["left"])
 			var b: int = apply_op(count, g["right"])
-			best_x = -TRACK_HALF * 0.5 if a >= b else TRACK_HALF * 0.5
+			var left: bool = a >= b
+			var key: String = str(g["z"])
+			if not _bot_choice.has(key):
+				_bot_choice[key] = left if rng.randf() >= bot_error else not left
+			left = _bot_choice[key]
+			best_x = -TRACK_HALF * 0.5 if left else TRACK_HALF * 0.5
 		break
 	target_x = best_x

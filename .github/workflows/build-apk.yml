@@ -62,9 +62,12 @@ jobs:
 
       - name: Partidas simuladas (bot) en las tres dificultades
         run: |
-          timeout 900 $GODOT --headless --path . --fixed-fps 60 -s tests/balance.gd -- levels=1-8 2>&1 | tee /tmp/balance.log
+          timeout 900 $GODOT --headless --path . --fixed-fps 60 -s tests/balance.gd -- levels=1-10 error=0 2>&1 | tee /tmp/balance.log
           test ${PIPESTATUS[0]} -eq 0
-          ! grep -E "SCRIPT ERROR|Parse Error|Invalid call|Invalid access|Invalid get|Invalid set" /tmp/balance.log
+          timeout 900 $GODOT --headless --path . --fixed-fps 60 -s tests/balance.gd -- levels=1-10 error=0.3 2>&1 | tee -a /tmp/balance.log
+          test ${PIPESTATUS[0]} -eq 0
+          grep "BAL resumen" /tmp/balance.log
+          if grep -E "SCRIPT ERROR|Parse Error|Invalid call|Invalid access|Invalid get|Invalid set" /tmp/balance.log; then exit 1; fi
 
       - name: Capturas de pantalla (xvfb + Vulkan por software)
         continue-on-error: true
