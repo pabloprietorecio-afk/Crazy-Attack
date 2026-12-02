@@ -1245,7 +1245,7 @@ func _make_barrel(z: float, d: Dictionary) -> void:
 	if reward == "bazuca":
 		bazooka_planned += 1
 	var x: float = [-2.2, 0.0, 2.2][rng.randi() % 3]
-	var hp: float = (22.0 + level * 12.0) * float(d["hp"])
+	var hp: float = (22.0 + level * 12.0) * float(d["hp"]) * lerp(0.5, 1.0, _prog)
 	var node := Node3D.new()
 	level_root.add_child(node)
 	node.position = Vector3(x, 0, z)
@@ -1450,7 +1450,8 @@ func _step_barrels(delta: float) -> void:
 		if Vector2(pos.x - squad_x, pos.z - squad_z).length() < float(b["r"]) + r * 0.75:
 			# chocar con un barril sin romper cuesta soldados
 			b["dead"] = true
-			var lost: int = min(int(float(b["hp"]) / 3.0) + 2, 25)
+			# chocar duele, pero nunca borra el pelotón entero
+			var lost: int = mini(mini(int(float(b["hp"]) / 3.0) + 2, 25), int(ceil(count * 0.4)))
 			var before: int = count
 			count = max(count - lost, 0)
 			_soldier_deaths(min(before - count, 6))
@@ -1815,7 +1816,7 @@ func _bot() -> void:
 			continue
 		for k in cands.size():
 			if absf(float(cands[k]) - float(bb["pos"].x)) < float(bb["r"]) + r * 0.75 + 0.3:
-				scores[k] -= 30.0
+				scores[k] -= 120.0
 	# apuntar: como los disparos van rectos, ponerse delante de barriles, osos y jefe
 	for bb in barrels:
 		if bb["dead"]:
