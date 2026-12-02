@@ -1,0 +1,48 @@
+name: Simbolizar cierre nativo (Android)
+
+# Traduce direcciones "pc 0x..." de un cierre de libgodot_android.so a funciones del motor
+# usando los símbolos oficiales de Godot. Las direcciones van en tools/crash_pcs.txt.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - tools/crash_pcs.txt
+      - .github/workflows/simbolizar.yml
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  simbolizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Simbolizar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -x
+          mkdir -p ~/sym && cd ~/sym
+          W="wget -nv --tries=6 --waitretry=15 --retry-connrefused"
+          $W https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          unzip -q -j Godot_v${GODOT_VERSION}-stable_export_templates.tpz templates/android_debug.apk templates/android_release.apk
+          for t in debug release; do
+            mkdir -p tpl_$t && unzip -q -o android_$t.apk 'lib/arm64-v8a/*' -d tpl_$t
+            echo "== plantilla $t"; readelf -n tpl_$t/lib/arm64-v8a/libgodot_android.so | grep -i "build id" || true
+          done
+          echo "== activos de godot-builds ${GODOT_VERSION}-stable"
+          gh api repos/godotengine/godot-builds/releases/tags/${GODOT_VERSION}-stable --jq '.assets[].name' | tee assets.txt || true
+          for a in $(grep -i -E "symbol" assets.txt); do
+            $W https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/$a
+            mkdir -p "s_$a" && unzip -q -o "$a" -d "s_$a"
+          done
+          echo "== ficheros de símbolos"
+          find . -path ./tpl_debug -prune -o -name "*.so*" -print -exec sh -c 'readelf -n "$1" | grep -i "build id"' _ {} \;
+          A2L=$(ls $ANDROID_HOME/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-addr2line 2>/dev/null | tail -1)
+          [ -z "$A2L" ] && A2L=$(command -v llvm-addr2line || command -v addr2line)
+          PCS=$(grep -oE "0x[0-9a-fA-F]+" $GITHUB_WORKSPACE/tools/crash_pcs.txt | tr '\n' ' ')
+          echo "== direcciones: $PCS"
+          for f in $(find . -name "*.so*" -o -name "*.debug" | sort -u); do
+            echo "##### $f"
+            $A2L -f -C -i -e "$f" $PCS || true
+          done
