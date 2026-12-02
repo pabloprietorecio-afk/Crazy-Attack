@@ -74,6 +74,7 @@ var hud: Hud
 var sfx: Sfx
 var fx: Fx
 var bear_parts_cache: Array = []
+var bear_sprites: Dictionary = {}   # animaciones del oso sacadas de vídeo (assets/osos/*.png + .json)
 var drum_meshes: Dictionary = {}
 var car_mesh: Mesh
 var crate_mesh: Mesh
@@ -114,6 +115,7 @@ func _ready() -> void:
 	add_child(cam)
 	cam.current = true
 	bear_parts_cache = [MeshKit.bear_parts(0), MeshKit.bear_parts(1), MeshKit.bear_parts(2)]
+	_load_bear_sprites()
 	drum_meshes = {"bazuca": MeshKit.drum(Color("#E8344E")), "fusil": MeshKit.drum(Color("#2FA8FF")), "tropas": MeshKit.drum(Color("#3FBF3F"))}
 	car_mesh = MeshKit.toy_car(Color("#FF5F5F"))
 	crate_mesh = MeshKit.crate()
@@ -557,7 +559,7 @@ func _make_group(z: float, d: Dictionary) -> void:
 func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi: int) -> Dictionary:
 	var rabid: bool = kind == "rabid"
 	var big: bool = kind == "big"
-	var parts: Dictionary = _build_bear(1 if rabid else (2 if big else 0))
+	var parts: Dictionary = _build_bear_sprite() if (kind == "small" and bear_sprites.has("walk")) else _build_bear(1 if rabid else (2 if big else 0))
 	var node: Node3D = parts["root"]
 	level_root.add_child(node)
 	node.position = pos
@@ -1368,6 +1370,9 @@ func _update_weapons_hud() -> void:
 
 func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 	var p: Dictionary = zb["parts"]
+	if p.has("sprite"):
+		_animate_bear_sprite(zb, delta, move)
+		return
 	var hip: Node3D = p["hip"]
 	var neck: Node3D = p["neck"]
 	var arms: Array = p["arms"]
@@ -1645,6 +1650,9 @@ func _damage(tg: Dictionary, dmg: float) -> void:
 
 func _scatter_parts(zb: Dictionary, power: float) -> void:
 	var p: Dictionary = zb["parts"]
+	if p.has("sprite"):
+		_sprite_death(zb)
+		return
 	var pieces: Array = [p["neck"]]
 	if debris.size() < 70:
 		pieces.append_array(p["arms"])
@@ -1684,6 +1692,93 @@ func _step_debris(delta: float) -> void:
 			var s0: Vector3 = d["scale"]
 			n3.scale = s0 * clamp(l / 0.35, 0.0, 1.0)
 		i -= 1
+
+
+# ------------------------------------------------------------ osos en sprites (vídeo de PixVerse)
+
+func _load_bear_sprites() -> void:
+	for anim in ["walk", "attack", "die"]:
+		var base: String = "res://assets/osos/%s" % anim
+		if not ResourceLoader.exists(base + ".png") or not FileAccess.file_exists(base + ".json"):
+			continue
+		var meta: Variant = JSON.parse_string(FileAccess.get_file_as_string(base + ".json"))
+		if typeof(meta) != TYPE_DICTIONARY:
+			continue
+		var m: Dictionary = meta
+		m["tex"] = load(base + ".png")
+		bear_sprites[anim] = m
+
+
+func _sprite_for(anim: String) -> Sprite3D:
+	var m: Dictionary = bear_sprites[anim]
+	var sp := Sprite3D.new()
+	sp.texture = m["tex"]
+	sp.hframes = int(m["cols"])
+	sp.vframes = int(m["rows"])
+	sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	sp.shaded = false
+	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
+	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	# 1,1 m de alto (el nodo lleva además la escala del oso); los pies en el suelo
+	sp.pixel_size = 1.1 / float(m["h"])
+	sp.offset = Vector2(0, float(m["h"]) * 0.5)
+	return sp
+
+
+func _build_bear_sprite() -> Dictionary:
+	var root := Node3D.new()
+	var sp := _sprite_for("walk")
+	root.add_child(sp)
+	var shadow := MeshKit.cylinder(0.32, 0.01, 16)
+	var sm := StandardMaterial3D.new()
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.albedo_color = Color(0, 0, 0, 0.35)
+	_mesh_inst(shadow, sm, Vector3(0, 0.02, 0), root, false)
+	return {"root": root, "sprite": sp, "anim": "walk", "frame_t": randf() * 10.0}
+
+
+func _animate_bear_sprite(zb: Dictionary, delta: float, move: float) -> void:
+	var p: Dictionary = zb["parts"]
+	var sp: Sprite3D = p["sprite"]
+	var want: String = "attack" if (float(zb["lunge"]) > 0.0 and bear_sprites.has("attack")) else "walk"
+	if want != String(p["anim"]):
+		var m2: Dictionary = bear_sprites[want]
+		sp.texture = m2["tex"]
+		sp.hframes = int(m2["cols"])
+		sp.vframes = int(m2["rows"])
+		sp.pixel_size = 1.1 / float(m2["h"])
+		sp.offset = Vector2(0, float(m2["h"]) * 0.5)
+		p["anim"] = want
+		p["frame_t"] = 0.0
+	var m: Dictionary = bear_sprites[want]
+	var ft: float = float(p["frame_t"]) + delta * float(m["fps"]) * (0.4 + 0.8 * clamp(move, 0.0, 1.5))
+	p["frame_t"] = ft
+	sp.frame = int(ft) % int(m["frames"])
+	var sq: float = zb["squash"]
+	sp.scale = Vector3(1.0 + sq * 0.15, 1.0 - sq * 0.15, 1.0)
+	var fl: float = max(float(zb["flash"]) - delta * 8.0, 0.0)
+	zb["flash"] = fl
+	var k: float = 1.0 + fl * 1.2
+	sp.modulate = Color(k, k, k)
+	zb["squash"] = max(sq - delta * 6.0, 0.0)
+
+
+func _sprite_death(zb: Dictionary) -> void:
+	var node: Node3D = zb["node"]
+	if not bear_sprites.has("die"):
+		return
+	var sp := _sprite_for("die")
+	level_root.add_child(sp)
+	sp.global_position = node.global_position
+	sp.scale = node.scale
+	var m: Dictionary = bear_sprites["die"]
+	var frames: int = int(m["frames"])
+	var dur: float = float(frames) / max(float(m["fps"]), 1.0)
+	var tw := create_tween()
+	tw.tween_method(func(v: float) -> void: sp.frame = clampi(int(v), 0, frames - 1), 0.0, float(frames - 1), dur * 0.7)
+	tw.tween_property(sp, "modulate:a", 0.0, 0.3)
+	tw.tween_callback(sp.queue_free)
 
 
 # ------------------------------------------------------------ bot (pruebas)
