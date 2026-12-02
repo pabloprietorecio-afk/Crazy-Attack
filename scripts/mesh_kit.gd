@@ -69,6 +69,7 @@ static func merge(groups: Array) -> ArrayMesh:
 static func plastic_mat() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
 	m.roughness = 0.3
 	m.metallic_specular = 0.6
 	m.rim_enabled = true
@@ -80,6 +81,7 @@ static func plastic_mat() -> StandardMaterial3D:
 static func plush_mat() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
 	m.roughness = 1.0
 	m.metallic_specular = 0.1
 	m.rim_enabled = true

@@ -30,6 +30,8 @@ var diff_buttons: Array = []
 var up_buttons: Dictionary = {}
 var menu_level: Label
 var _shout_tw: Tween
+var count_box: PanelContainer
+var count_lbl: Label
 
 
 func _ready() -> void:
@@ -39,6 +41,7 @@ func _ready() -> void:
 	add_child(root)
 	_build_top()
 	_build_boss()
+	_build_count()
 	_build_shout()
 	_build_menu()
 	_build_result()
@@ -142,6 +145,28 @@ func _build_boss() -> void:
 	boss_bar.add_theme_stylebox_override("fill", fill)
 	boss_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_box.add_child(boss_bar)
+
+
+func _build_count() -> void:
+	count_box = PanelContainer.new()
+	var st := flat(Color("#2FA8FF"), 26, Color.WHITE, 5)
+	st.content_margin_top = 2
+	st.content_margin_bottom = 4
+	st.content_margin_left = 18
+	st.content_margin_right = 18
+	count_box.add_theme_stylebox_override("panel", st)
+	count_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	count_lbl = lbl("10", 44, Color.WHITE, 10)
+	count_box.add_child(count_lbl)
+	root.add_child(count_box)
+
+
+func set_count(text: String, screen_pos: Vector2, alive: bool) -> void:
+	count_lbl.text = text
+	count_box.reset_size()
+	count_box.position = screen_pos - Vector2(count_box.size.x * 0.5, count_box.size.y)
+	var st: StyleBoxFlat = count_box.get_theme_stylebox("panel")
+	st.bg_color = Color("#2FA8FF") if alive else Color("#E8344E")
 
 
 func _build_shout() -> void:

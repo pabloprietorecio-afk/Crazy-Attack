@@ -383,6 +383,8 @@ func _gate_value(good: bool, d: Dictionary) -> Dictionary:
 		return {"op": "÷", "v": 2}
 	# las restas crecen a lo largo del nivel: al principio no pueden borrar el pelotón entero
 	var v: float = (rng.randi_range(6, 14) + lv * 3.0) * float(d["count"]) * lerp(0.35, 1.0, _prog)
+	if _prog < 0.25:
+		v = min(v, start_count * 0.6)
 	return {"op": "-", "v": max(int(v), 2)}
 
 
@@ -491,7 +493,8 @@ func _spawn_zombie(pos: Vector3, rabid: bool, hp_base: float, d: Dictionary, gi:
 	mi.mesh = bear_meshes[1 if rabid else 0]
 	mi.visibility_range_end = 80.0
 	body.add_child(mi)
-	var sc: float = 0.78 if rabid else rng.randf_range(0.95, 1.1)
+	# los peluches son enormes comparados con un soldadito
+	var sc: float = 1.25 if rabid else rng.randf_range(1.45, 1.7)
 	node.scale = Vector3.ONE * sc
 	if rabid:
 		mi.rotation_degrees.x = 28.0
@@ -500,7 +503,7 @@ func _spawn_zombie(pos: Vector3, rabid: bool, hp_base: float, d: Dictionary, gi:
 		"node": node, "body": body, "pos": pos,
 		"hp": hp_base * (0.7 if rabid else 1.0), "max": hp_base,
 		"speed": (3.6 if rabid else 1.7) * float(d["speed"]) * rng.randf_range(0.85, 1.15),
-		"bite": 3 if rabid else 2, "r": 0.45 * sc, "rabid": rabid,
+		"bite": 3 if rabid else 2, "r": 0.4 * sc, "rabid": rabid,
 		"active": false, "dead": false, "ph": rng.randf() * TAU, "squash": 0.0, "group": gi,
 		"color": MeshKit.LILAC if rabid else MeshKit.PINK,
 	}
@@ -520,7 +523,7 @@ func _make_boss(d: Dictionary) -> void:
 	mi.mesh = bear_meshes[0]
 	body.add_child(mi)
 	var big: bool = level % 5 == 0
-	var sc: float = 4.2 if big else 3.2
+	var sc: float = 5.5 if big else 4.2
 	node.scale = Vector3.ONE * sc
 	var hp: float = (220.0 + level * 150.0) * float(d["hp"]) * (1.4 if big else 1.0)
 	# aura de plaga alrededor del jefe
@@ -1009,9 +1012,10 @@ func _sync_soldiers(delta: float) -> void:
 		var yaw: float = sin(t * 3.0 + i) * 0.08 + (squad_x - target_x) * 0.04
 		var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * max(s, 0.01))
 		mm.set_instance_transform(i, Transform3D(basis, Vector3(squad_x + o.x, hop, squad_z + o.z)))
-	count_label.text = str(count)
-	count_label.position = Vector3(squad_x, 1.3 + squad_radius() * 0.25, squad_z - squad_radius() - 0.4)
-	count_label.modulate = Color.WHITE if count > 0 else Color("#E8344E")
+	count_label.visible = false
+	var wp := Vector3(squad_x, 1.2, squad_z - squad_radius() - 0.3)
+	if cam.is_inside_tree() and not cam.is_position_behind(wp):
+		hud.set_count(str(count), cam.unproject_position(wp), count > 0)
 
 
 func _animate_world(delta: float) -> void:
