@@ -168,7 +168,7 @@ static func sparks(_parent: Node, p: Vector3, c: Color, amount: int = 24) -> voi
 static func smoke(_parent: Node, p: Vector3, amount: int = 12) -> void:
 	if inst == null:
 		return
-	inst.emit(p, K_PUFF, [Color("#9a9a9a"), Color("#bdbdbd"), Color("#7a7a7a")], amount, 0.6, 2.2, 0.9, 1.5, 0.5, 2.0, 2.5)
+	inst.emit(p, K_PUFF, [Color("#9a9a9a"), Color("#bdbdbd"), Color("#7a7a7a")], amount, 0.6, 2.2, 0.7, 1.5, 0.5, 1.1, 2.5)
 
 
 static func plastic_bits(_parent: Node, p: Vector3, amount: int = 6) -> void:

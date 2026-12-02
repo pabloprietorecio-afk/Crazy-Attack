@@ -903,7 +903,7 @@ func _step_boss(delta: float) -> void:
 			var before: int = count
 			count = max(count - 3, 0)
 			_soldier_deaths(min(before - count, 3))
-			Fx.smoke(level_root, pos + Vector3(0, 1.0, 2.0), 6)
+			Fx.confetti(level_root, pos + Vector3(0, 1.0, 1.5), Color("#3FBF3F"), 8)
 			shake = max(shake, 0.3)
 			sfx.play("fump", -2.0, 0.6)
 			_vibrate(30)
@@ -1422,7 +1422,7 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 	if fl != float(zb["flash"]) or fl > 0.0:
 		for mi in p["meshes"]:
 			var g: MeshInstance3D = mi
-			g.set_instance_shader_parameter("flash", fl * (0.2 if zb["big"] else 0.4))
+			g.set_instance_shader_parameter("flash", fl * (0.1 if zb["big"] else 0.4))
 	zb["flash"] = fl
 	zb["squash"] = max(sq - delta * 6.0, 0.0)
 
@@ -1620,7 +1620,7 @@ func _step_rockets(delta: float) -> void:
 func _explode(p: Vector3, dmg: float) -> void:
 	Fx.sparks(level_root, p, Color("#FFB03B"), 30)
 	Fx.confetti(level_root, p, Color("#FFE23B"), 22, 1.2)
-	Fx.smoke(level_root, p, 8)
+	Fx.smoke(level_root, p, 4)
 	sfx.play("boom", -8.0, rng.randf_range(1.1, 1.4), 0.05)
 	shake = max(shake, 0.12)
 	for tg in _targets():
