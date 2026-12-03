@@ -72,6 +72,13 @@ func _process(_delta: float) -> bool:
 			_snap("jefe_llega")
 		if boss_seen > 0.0 and frame == int(boss_seen) + 90:
 			_snap("jefe")
+		# con los relevos la pelea es larga y el renderizado por software lento: tras la
+		# captura se acaba con los jefes que queden (si no, se pasaba del tiempo en GitHub)
+		if boss_seen > 0.0 and frame > int(boss_seen) + 120 and int(main.get("state")) == 2:
+			var b: Dictionary = main.get("boss")
+			if not b.is_empty() and not b["dead"] and String(b.get("tstate", "fight")) == "fight":
+				b["hp"] = min(float(b["hp"]), 1.0)
+			main.set("count", max(int(main.get("count")), 30))
 		if int(main.get("state")) == 3 and end_frame < 0:
 			end_frame = frame
 		if end_frame > 0 and frame == end_frame + 20:
@@ -81,4 +88,4 @@ func _process(_delta: float) -> bool:
 		if end_frame > 0 and frame == end_frame + 240:
 			_snap("resultado")
 			return true
-	return frame > 6000
+	return frame > 4500
