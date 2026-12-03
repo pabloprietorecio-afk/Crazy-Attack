@@ -4,6 +4,8 @@ extends SceneTree
 ## Uso: godot --path . --resolution 720x1280 -s tests/shots_hordes.gd -- out=carpeta
 
 const LOOKS := ["muneca", "conejo", "oso"]
+var only: String = ""
+var gsel: int = -1
 
 var main: Node
 var frame: int = 0
@@ -18,6 +20,8 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("out="):
 			out_dir = a.substr(4)
+		if a.begins_with("solo="):
+			only = a.substr(5)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir) if out_dir.begins_with("res://") else out_dir)
 	_next_look.call_deferred()
 
@@ -37,6 +41,9 @@ func _next_look() -> void:
 		quit()
 		return
 	var want: String = LOOKS[look_i]
+	if only != "" and want != only:
+		_next_look.call_deferred()
+		return
 	for lv in range(4, 11):
 		if main:
 			main.queue_free()
@@ -49,18 +56,38 @@ func _next_look() -> void:
 		var groups: Array = main.get("groups")
 		for gi in groups.size():
 			var g: Dictionary = groups[gi]
-			if String(g.get("look", "")) == want and int(g["alive"]) >= 6 and float(g["z"]) < -60.0:
+			if String(g.get("look", "")) == want and int(g["alive"]) >= 6 and float(g["z"]) < -60.0 and _clear_before(groups, gi):
 				main.set("autoplay", true)
 				main.call("start_run")
 				main.get("hud").get("hint").visible = false
 				main.set("count", 14)
 				main.set("squad_z", float(g["z"]) + 34.0)
+				# fuera lo que se interponga (brutos u otros peluches sueltos): solo la tanda buscada
+				for zb in main.get("zombies"):
+					var zz: float = (zb["pos"] as Vector3).z
+					if int(zb.get("group", -1)) != gi and zz > float(g["z"]) + 6.0 and zz < float(g["z"]) + 50.0:
+						zb["dead"] = true
+						(zb["node"] as Node3D).visible = false
+						var og: int = int(zb.get("group", -1))
+						if og >= 0:
+							groups[og]["alive"] = max(int(groups[og]["alive"]) - 1, 0)
 				phase = 1
 				mark = frame
+				gsel = gi
 				print("TANDA ", want, " nivel=", lv, " z=", g["z"])
 				return
 	print("SIN TANDA ", want)
 	_next_look.call_deferred()
+
+
+## Que no haya otra tanda entre el pelotón y la buscada (si no, choca antes con esa)
+func _clear_before(groups: Array, gi: int) -> bool:
+	var z: float = float(groups[gi]["z"])
+	for k in groups.size():
+		var oz: float = float(groups[k]["z"])
+		if k != gi and oz > z and oz < z + 40.0:
+			return false
+	return true
 
 
 func _process(_delta: float) -> bool:
@@ -73,7 +100,14 @@ func _process(_delta: float) -> bool:
 		main.set("count", 14)
 		if frame == mark + 45:
 			_snap(want + "_llega")
-		if bool(main.get("horde_contact")) and frame > mark + 46:
+		if frame == mark + 60:
+			# de cerca: el pelotón se pone a unos metros de la tanda
+			var g2: Dictionary = main.get("groups")[int(gsel)]
+			main.set("squad_z", float(g2["z"]) + 17.0)
+			main.call("_update_camera", 1.0)
+		if frame == mark + 80:
+			_snap(want + "_cerca")
+		if bool(main.get("horde_contact")) and frame > mark + 81:
 			phase = 2
 			mark = frame
 		elif frame > mark + 900:

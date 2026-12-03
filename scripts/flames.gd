@@ -49,6 +49,11 @@ static func burn(p: Vector3, r: float, dur: float = 2.0) -> void:
 	inst.fires.append({"p": p, "r": r, "t": 0.0, "dur": dur, "acc": 0.0})
 
 
+## Bocanada suelta (chorro del lanzallamas): sale en p con velocidad v
+func puff(p: Vector3, v: Vector3, sz: float, lt: float, h: float) -> void:
+	_spawn(p, v, sz, lt, h)
+
+
 func clear() -> void:
 	fires.clear()
 	pos.clear(); vel.clear(); age.clear(); life.clear(); size.clear(); seed.clear(); heat.clear()

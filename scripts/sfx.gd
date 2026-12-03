@@ -17,6 +17,13 @@ var boss_music: AudioStreamPlayer
 var tension: AudioStreamPlayer
 var muted: bool = false
 var _boss_on: bool = false
+## Rugidos y chillidos ensordecedores (ronda 10): todo lo demás va por el bus "Juego", que se
+## apaga y se ahoga (filtro de graves) mientras ruge el jefe; los rugidos y los gritos de
+## dolor van directos al principal y se oyen por encima de todo.
+const LOUD := ["rugido", "roar", "grito_muneca", "v_dolor", "v_grito"]
+var _bus: int = -1
+var _lp: AudioEffectLowPassFilter
+var _duck_tw: Tween
 
 ## Música, remates y voces grabadas a fichero por tools/gen_audio.py (sustituyen a la
 ## síntesis en tiempo real cuando existen). Las voces son de un grupo de soldados.
@@ -42,23 +49,28 @@ func _ready() -> void:
 		_build_streams()
 		_load_files()
 		_cache = _streams
+	_make_bus()
 	for name in _streams:
 		if name in LOOPS:
 			continue
 		var pl := AudioStreamPlayer.new()
 		pl.stream = _streams[name]
+		pl.bus = "Master" if name in LOUD else "Juego"
 		pl.max_polyphony = 2 if String(name).begins_with("v_") else 4
 		add_child(pl)
 		_players[name] = pl
 	music = AudioStreamPlayer.new()
+	music.bus = "Juego"
 	music.stream = _streams["music"]
 	music.volume_db = -11.0
 	add_child(music)
 	boss_music = AudioStreamPlayer.new()
+	boss_music.bus = "Juego"
 	boss_music.stream = _streams.get("boss_music", _streams["music"])
 	boss_music.volume_db = -10.0
 	add_child(boss_music)
 	tension = AudioStreamPlayer.new()
+	tension.bus = "Juego"
 	tension.stream = _streams["tension"]
 	tension.volume_db = -80.0
 	add_child(tension)
@@ -73,6 +85,45 @@ func _load_files() -> void:
 		if st is AudioStreamOggVorbis:
 			(st as AudioStreamOggVorbis).loop = key in LOOPS
 		_streams[key] = st
+
+
+func _make_bus() -> void:
+	_bus = AudioServer.get_bus_index("Juego")
+	if _bus < 0:
+		AudioServer.add_bus()
+		_bus = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(_bus, "Juego")
+		AudioServer.set_bus_send(_bus, "Master")
+		_lp = AudioEffectLowPassFilter.new()
+		_lp.cutoff_hz = 20000.0
+		AudioServer.add_bus_effect(_bus, _lp)
+	else:
+		_lp = AudioServer.get_bus_effect(_bus, 0) as AudioEffectLowPassFilter
+
+
+## Rugido ensordecedor: el resto del juego baja y se ahoga durante `hold` segundos
+func duck(hold: float = 1.4, depth_db: float = -22.0) -> void:
+	if _bus < 0:
+		return
+	if _duck_tw:
+		_duck_tw.kill()
+	_duck_tw = create_tween()
+	_duck_tw.set_parallel(true)
+	_duck_tw.tween_method(_set_duck, _duck_k, 1.0, 0.08)
+	_duck_tw.chain().tween_interval(hold)
+	_duck_tw.chain().tween_method(_set_duck, 1.0, 0.0, 0.9)
+	_duck_db = depth_db
+
+
+var _duck_k: float = 0.0
+var _duck_db: float = -22.0
+
+
+func _set_duck(k: float) -> void:
+	_duck_k = k
+	AudioServer.set_bus_volume_db(_bus, _duck_db * k)
+	if _lp:
+		_lp.cutoff_hz = lerp(20000.0, 700.0, k)
 
 
 ## Grito del pelotón (si hay voces): con hueco mínimo para que no se pisen.
@@ -98,6 +149,8 @@ func _build_streams() -> void:
 	_streams["rip"] = _buf_to_wav(_rip_buf(0.32))
 	_streams["whisper"] = _buf_to_wav(_whisper_buf(1.1))
 	_streams["rocket"] = _make(0.35, _rocket)
+	_streams["flame"] = _make(0.3, _flame)
+	_streams["grito_muneca"] = _make(1.7, _scream)
 	_streams["pickup"] = _make(0.6, _pickup)
 	_streams["squelch"] = _make(0.18, _squelch)
 	_streams["thud"] = _make(0.3, _thud)
@@ -449,6 +502,28 @@ func _rocket(t: float, d: float) -> float:
 	var pop: float = 0.7 * randf_range(-1, 1) * exp(-t * 60.0)
 	var whistle: float = 0.18 * sin(TAU * lerp(1800.0, 900.0, t / d) * t) * min(t / 0.03, 1.0) * (1.0 - t / d)
 	return pop + whistle + 0.15 * randf_range(-1, 1) * (1.0 - t / d)
+
+
+## Chillido terrible de la muñeca: voz aguda que se quiebra, con vibrato rápido, armónicos
+## rotos por saturación y un soplido de garganta por debajo
+func _scream(t: float, d: float) -> float:
+	var u: float = t / d
+	var f0: float = lerp(780.0, 1180.0, sin(u * PI * 0.8)) * (1.0 + 0.035 * sin(TAU * 9.5 * t)) * (1.0 + 0.02 * sin(TAU * 31.0 * t))
+	var ph: float = TAU * f0 * t
+	var v: float = sin(ph) + 0.55 * sin(2.0 * ph + 0.4) + 0.35 * sin(3.0 * ph + 1.1) + 0.2 * sin(5.0 * ph)
+	v += 0.25 * randf_range(-1, 1) * (0.6 + 0.4 * sin(TAU * 4.0 * t))
+	var env: float = min(t / 0.05, 1.0) * pow(1.0 - u, 0.6)
+	return tanh(v * 2.2) * 0.75 * env
+
+
+var _fl_lp: float = 0.0
+
+
+## Rugido del lanzallamas: ruido grave filtrado con un chasquido al principio
+func _flame(t: float, d: float) -> float:
+	_fl_lp = lerp(_fl_lp, randf_range(-1, 1), 0.18)
+	var env: float = min(t / 0.04, 1.0) * (1.0 - t / d)
+	return 0.9 * _fl_lp * env + 0.08 * randf_range(-1, 1) * env
 
 
 func _pickup(t: float, _d: float) -> float:

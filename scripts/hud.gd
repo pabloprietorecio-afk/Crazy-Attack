@@ -114,9 +114,15 @@ const SPECIAL_KEYS := ["misil", "tanque", "super"]
 var spec_box: VBoxContainer
 var spec_buttons: Dictionary = {}
 # munición de las armas nuevas (granadas): barra vertical a la derecha, debajo de los especiales
+var ammo_row: HBoxContainer
 var ammo_box: VBoxContainer
 var ammo_bar: ProgressBar
 var ammo_lbl: Label
+var heavy_box: VBoxContainer
+var heavy_bar: ProgressBar
+var heavy_lbl: Label
+var heavy_icon: TextureRect
+var _heavy_kind: String = ""
 
 
 func _ready() -> void:
@@ -747,6 +753,7 @@ func show_menu(level: int) -> void:
 	shop.visible = false
 	spec_box.visible = false
 	ammo_box.visible = false
+	heavy_box.visible = false
 	result.visible = false
 	pause_layer.visible = false
 	boss_box.visible = false
@@ -1097,37 +1104,79 @@ func set_specials(counts: Dictionary, active: Dictionary, show: bool) -> void:
 # ------------------------------------------------------------ munición
 
 func _build_ammo() -> void:
-	ammo_box = VBoxContainer.new()
-	ammo_box.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	ammo_box.offset_left = -S2 - 96
-	ammo_box.offset_right = -S2 + 4
-	ammo_box.offset_top = 10
-	ammo_box.offset_bottom = 330
-	ammo_box.add_theme_constant_override("separation", 2)
-	ammo_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ammo_box.visible = false
-	root.add_child(ammo_box)
+	# dos columnas a la derecha: arma pesada (la de fuera) y granadas a su izquierda
+	ammo_row = HBoxContainer.new()
+	ammo_row.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	ammo_row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	ammo_row.offset_left = -S2 - 200
+	ammo_row.offset_right = -S2 + 4
+	ammo_row.offset_top = 10
+	ammo_row.offset_bottom = 330
+	ammo_row.alignment = BoxContainer.ALIGNMENT_END
+	ammo_row.add_theme_constant_override("separation", 4)
+	ammo_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(ammo_row)
+	var gcol: Dictionary = _ammo_col("res://assets/ui/icon_granada.png", C_LIME)
+	ammo_box = gcol["box"]
+	ammo_bar = gcol["bar"]
+	ammo_lbl = gcol["lbl"]
+	ammo_row.add_child(ammo_box)
+	var hcol: Dictionary = _ammo_col("res://assets/ui/icon_ametralladora.png", Color("#FFB03B"))
+	heavy_box = hcol["box"]
+	heavy_bar = hcol["bar"]
+	heavy_lbl = hcol["lbl"]
+	heavy_icon = hcol["icon"]
+	ammo_row.add_child(heavy_box)
+
+
+func _ammo_col(icon: String, c: Color) -> Dictionary:
+	var box := VBoxContainer.new()
+	box.custom_minimum_size = Vector2(96, 0)
+	box.add_theme_constant_override("separation", 2)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.visible = false
 	var ic := TextureRect.new()
-	ic.texture = load("res://assets/ui/icon_granada.png")
+	if ResourceLoader.exists(icon):
+		ic.texture = load(icon)
 	ic.custom_minimum_size = Vector2(80, 80)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ammo_box.add_child(ic)
-	ammo_bar = ProgressBar.new()
-	ammo_bar.fill_mode = ProgressBar.FILL_BOTTOM_TO_TOP
-	ammo_bar.show_percentage = false
-	ammo_bar.custom_minimum_size = Vector2(34, 170)
-	ammo_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	ammo_bar.add_theme_stylebox_override("background", flat(Color("#33405F"), 17, NAVY, 4))
-	var fill := flat(C_LIME, 17, NAVY, 4)
+	box.add_child(ic)
+	var bar := ProgressBar.new()
+	bar.fill_mode = ProgressBar.FILL_BOTTOM_TO_TOP
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(34, 170)
+	bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	bar.add_theme_stylebox_override("background", flat(Color("#33405F"), 17, NAVY, 4))
+	var fill := flat(c, 17, NAVY, 4)
 	fill.content_margin_top = 0
 	fill.content_margin_bottom = 0
-	ammo_bar.add_theme_stylebox_override("fill", fill)
-	ammo_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ammo_box.add_child(ammo_bar)
-	ammo_lbl = lbl("0", F_H2, C_LIME, 10)
-	ammo_box.add_child(ammo_lbl)
+	bar.add_theme_stylebox_override("fill", fill)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(bar)
+	var lb := lbl("0", F_H2, c, 10)
+	lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(lb)
+	return {"box": box, "bar": bar, "lbl": lb, "icon": ic}
+
+
+## Munición del arma pesada (ametralladora: balas; lanzallamas: combustible en %)
+func set_heavy(kind: String, n: int, mx: int) -> void:
+	heavy_box.visible = kind != "" and n > 0 and not menu.visible
+	if not heavy_box.visible:
+		return
+	if kind != _heavy_kind:
+		_heavy_kind = kind
+		var path: String = "res://assets/ui/icon_%s.png" % kind
+		if ResourceLoader.exists(path):
+			heavy_icon.texture = load(path)
+		var c: Color = Color("#FFB03B") if kind == "ametralladora" else Color("#FF6A2B")
+		(heavy_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = c
+		heavy_lbl.add_theme_color_override("font_color", c)
+	heavy_bar.max_value = max(mx, 1)
+	heavy_bar.value = n
+	heavy_lbl.text = str(n) if kind == "ametralladora" else "%d%%" % int(round(100.0 * n / max(mx, 1)))
 
 
 ## Granadas que quedan (la barra se vacía de arriba abajo); sin munición no se ve

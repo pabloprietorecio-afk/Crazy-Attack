@@ -354,6 +354,206 @@ static func grenade() -> ArrayMesh:
 	p.append(part(cylinder(0.1, 0.025, 14), Vector3(-0.16, 0.84, 0), Color("#FFD23F"), Vector3.ONE, Vector3(0, 0, 90)))
 	return merge([[p, T_HARD, line]])
 
+# ------------------------------------------------------------ armas pesadas (puertas de arma)
+# Ametralladora rotatoria y lanzallamas de juguete. Se usan en la puerta (expositor) y en las
+# manos del artillero. Eje del arma hacia -Z; "o" es el punto de la culata sobre el eje.
+
+const GUNMETAL := Color("#3C424C")
+const STEEL := Color("#B8BEC8")
+const BRASS := Color("#E0B040")
+const TOY_YELLOW := Color("#FFD23F")
+
+
+## Cuerpo de la ametralladora (sin los cañones, que giran aparte)
+static func _minigun_body(o: Vector3) -> Array:
+	var p: Array = []
+	p.append(ellip(o + Vector3(0, 0, -0.12), Vector3(0.06, 0.062, 0.105), GUNMETAL, Vector3.ZERO, T_HARD, 18))
+	p.append(ellip(o + Vector3(0, 0, -0.015), Vector3(0.047, 0.047, 0.03), TOY_YELLOW, Vector3.ZERO, T_HARD, 14))
+	# asa de transporte arriba y empuñadura abajo
+	p.append(limb(o + Vector3(0, 0.1, -0.07), o + Vector3(0, 0.1, -0.18), 0.012, TOY_YELLOW, T_HARD))
+	p.append(limb(o + Vector3(0, 0.055, -0.07), o + Vector3(0, 0.1, -0.07), 0.01, GUNMETAL, T_HARD))
+	p.append(limb(o + Vector3(0, 0.055, -0.18), o + Vector3(0, 0.1, -0.18), 0.01, GUNMETAL, T_HARD))
+	p.append(limb(o + Vector3(0, -0.03, -0.06), o + Vector3(0, -0.1, -0.04), 0.018, Color("#2A2E35"), T_HARD))
+	# caja de munición al costado con su cinta de balas
+	p.append(part(box(Vector3(0.07, 0.08, 0.09)), o + Vector3(-0.085, -0.02, -0.1), Color("#5E6B2E"), Vector3.ONE, Vector3.ZERO, T_HARD))
+	p.append(part(box(Vector3(0.072, 0.014, 0.092)), o + Vector3(-0.085, 0.005, -0.1), TOY_YELLOW, Vector3.ONE, Vector3.ZERO, T_HARD))
+	for k in 4:
+		p.append(ellip(o + Vector3(-0.05 + k * 0.012, 0.03 + k * 0.006, -0.1), Vector3(0.012, 0.02, 0.01), BRASS, Vector3(0, 0, -30), T_HARD, 8))
+	return p
+
+
+## Los seis cañones con sus aros, centrados en su eje de giro (para hacerlos girar)
+static func minigun_barrels() -> ArrayMesh:
+	if _toon_bear_cache.has("mg_barrels"):
+		return _toon_bear_cache["mg_barrels"]
+	var line := toon_mat(0.02)
+	var p: Array = []
+	for k in 6:
+		var a: float = TAU * k / 6.0
+		var c := Vector3(cos(a) * 0.03, sin(a) * 0.03, 0)
+		p.append(limb(c + Vector3(0, 0, 0.0), c + Vector3(0, 0, -0.34), 0.012, STEEL, T_HARD))
+	p.append(limb(Vector3(0, 0, 0.02), Vector3(0, 0, -0.3), 0.014, GUNMETAL, T_HARD))
+	for z in [-0.05, -0.2, -0.33]:
+		p.append(ellip(Vector3(0, 0, z), Vector3(0.05, 0.05, 0.013), TOY_YELLOW if z > -0.1 else GUNMETAL, Vector3.ZERO, T_HARD, 16))
+	_toon_bear_cache["mg_barrels"] = merge([[p, T_HARD, line]])
+	return _toon_bear_cache["mg_barrels"]
+
+
+## Lanzallamas: lanza con escudo térmico, boquilla de latón y piloto azul encendido
+static func _flamer_wand(o: Vector3) -> Array:
+	var p: Array = []
+	p.append(limb(o + Vector3(0, 0, -0.03), o + Vector3(0, 0.022, -0.44), 0.022, Color("#2E3238"), T_HARD))
+	p.append(ellip(o + Vector3(0, 0.016, -0.3), Vector3(0.036, 0.036, 0.12), Color("#55606E"), Vector3.ZERO, T_HARD, 16))
+	for z in [-0.22, -0.3, -0.38]:
+		p.append(ellip(o + Vector3(0, 0.016, z), Vector3(0.04, 0.04, 0.01), TOY_YELLOW, Vector3.ZERO, T_HARD, 14))
+	p.append(ellip(o + Vector3(0, 0.024, -0.46), Vector3(0.032, 0.032, 0.03), BRASS, Vector3.ZERO, T_HARD, 14))
+	p.append(ellip(o + Vector3(0, -0.012, -0.44), Vector3(0.012, 0.012, 0.012), Color(0.4, 0.8, 3.0), Vector3.ZERO, T_GLOW, 8))
+	p.append(limb(o + Vector3(0, -0.01, -0.06), o + Vector3(0, -0.09, -0.04), 0.017, Color("#2A2E35"), T_HARD))
+	p.append(limb(o + Vector3(0, 0.0, -0.21), o + Vector3(0, -0.07, -0.2), 0.016, Color("#2A2E35"), T_HARD))
+	return p
+
+
+## Depósitos del lanzallamas (dos rojos y uno pequeño de gas), con la manguera hasta la lanza
+static func _flamer_tanks(o: Vector3, hose_to: Vector3) -> Array:
+	var p: Array = []
+	var red := Color("#D9432B")
+	for sx in [-1.0, 1.0]:
+		p.append(limb(o + Vector3(sx * 0.052, -0.08, 0), o + Vector3(sx * 0.052, 0.1, 0), 0.048, red, T_HARD))
+		p.append(ellip(o + Vector3(sx * 0.052, 0.155, 0), Vector3(0.03, 0.02, 0.03), TOY_YELLOW, Vector3.ZERO, T_HARD, 12))
+	p.append(limb(o + Vector3(0, -0.04, 0.045), o + Vector3(0, 0.07, 0.045), 0.026, Color("#E8E4D8"), T_HARD))
+	p.append(limb(o + Vector3(-0.07, 0.0, 0.0), o + Vector3(0.07, 0.0, 0.0), 0.012, Color("#2A2E35"), T_HARD))
+	# manguera en curva hasta la culata de la lanza
+	var a: Vector3 = o + Vector3(0.06, -0.12, 0.0)
+	var c: Vector3 = (a + hose_to) * 0.5 + Vector3(0.05, -0.06, 0.0)
+	var prev: Vector3 = a
+	for k in range(1, 7):
+		var u: float = k / 6.0
+		var q: Vector3 = a.lerp(c, u).lerp(c.lerp(hose_to, u), u)
+		p.append(limb(prev, q, 0.011, Color("#2A2E35"), T_MATTE))
+		prev = q
+	return p
+
+
+## Arma tal como se ve en la puerta (expositor): "body" fija y "spin" lo que gira
+static func heavy_display(kind: String) -> Dictionary:
+	var line := toon_mat(0.02)
+	if kind == "ametralladora":
+		return {"body": merge([[_minigun_body(Vector3(0, 0, 0.2)), T_HARD, line]]), "spin": minigun_barrels(), "spin_at": Vector3(0, 0, 0.0)}
+	var p: Array = _flamer_wand(Vector3(0, 0, 0.22))
+	p.append_array(_flamer_tanks(Vector3(0, -0.02, 0.33), Vector3(0, -0.09, 0.18)))
+	return {"body": merge([[p, T_HARD, line]]), "spin": null, "spin_at": Vector3.ZERO}
+
+
+## Artillero: soldadito verde que sujeta el arma pesada a la cadera con las dos manos.
+## Devuelve el rig del soldado con "hold" (tronco y brazos), "gun" y "spin" (si gira) colgados
+## de la cadera; hay que ocultar los troncos normales tras cada pose.
+static func toon_gunner_rig(kind: String) -> Dictionary:
+	var key: String = "artillero_" + kind
+	var rig: Dictionary = toon_soldier_rig(0)
+	if not _toon_bear_cache.has(key):
+		var g := Color("#4DAA36")
+		var gd := Color("#2E7A22")
+		var gl := Color("#6CC24C")
+		var line := toon_mat(0.026)
+		var fine := toon_mat(0.016)
+		var t: Array = []
+		t.append(ellip(Vector3(0, 0.12, 0), Vector3(0.125, 0.14, 0.095), g, Vector3(-8, 0, 0), T_CLOTH, 18))
+		t.append(ellip(Vector3(0, 0.015, 0), Vector3(0.12, 0.04, 0.095), gd, Vector3.ZERO, T_CLOTH, 14))
+		t.append(limb(Vector3(-0.09, 0.235, 0.1), Vector3(0.09, 0.235, 0.1), 0.038, gl, T_CLOTH))
+		# brazos: derecho a la empuñadura, izquierdo cruzado hasta el asa de delante
+		t.append(limb(Vector3(0.12, 0.21, 0.0), Vector3(0.18, 0.12, -0.03), 0.038, g, T_CLOTH))
+		t.append(limb(Vector3(0.18, 0.12, -0.03), Vector3(0.12, 0.05, -0.1), 0.034, g, T_CLOTH))
+		t.append(limb(Vector3(-0.12, 0.21, 0.0), Vector3(-0.12, 0.13, -0.11), 0.038, g, T_CLOTH))
+		t.append(limb(Vector3(-0.12, 0.13, -0.11), Vector3(0.06, 0.14, -0.2), 0.034, g, T_CLOTH))
+		var o := Vector3(0.1, 0.07, 0.0)
+		var gun: Array = []
+		var spin_at := Vector3.ZERO
+		if kind == "ametralladora":
+			gun = _minigun_body(o + Vector3(0, 0, 0.0))
+			# mochila de munición con la cinta de balas hasta el arma
+			gun.append(part(box(Vector3(0.18, 0.16, 0.08)), Vector3(0, 0.14, 0.14), Color("#5E6B2E"), Vector3.ONE, Vector3(-8, 0, 0), T_HARD))
+			gun.append(part(box(Vector3(0.182, 0.02, 0.082)), Vector3(0, 0.17, 0.14), TOY_YELLOW, Vector3.ONE, Vector3(-8, 0, 0), T_HARD))
+			var a := Vector3(0.09, 0.08, 0.15)
+			var b := o + Vector3(-0.06, 0.02, -0.1)
+			for k in 9:
+				var u: float = k / 8.0
+				var q: Vector3 = a.lerp(b, u) + Vector3(0.05 * sin(u * PI), -0.05 * sin(u * PI), 0)
+				gun.append(ellip(q, Vector3(0.013, 0.02, 0.011), BRASS, Vector3(0, 0, -30), T_HARD, 8))
+			spin_at = o + Vector3(0, 0, -0.2)
+		else:
+			gun = _flamer_wand(o + Vector3(0, -0.01, -0.02))
+			gun.append_array(_flamer_tanks(Vector3(0, 0.16, 0.16), o + Vector3(0, -0.09, -0.06)))
+		_toon_bear_cache[key] = {"hold": merge([[t, T_CLOTH, line]]), "gun": merge([[gun, T_HARD, fine]]), "spin_at": spin_at}
+	var m: Dictionary = _toon_bear_cache[key]
+	var hip: Node3D = rig["hip"]
+	var hold := MeshInstance3D.new()
+	hold.mesh = m["hold"]
+	hip.add_child(hold)
+	var gm := MeshInstance3D.new()
+	gm.mesh = m["gun"]
+	hip.add_child(gm)
+	rig["hold"] = hold
+	rig["gun"] = gm
+	rig["meshes"].append(hold)
+	rig["meshes"].append(gm)
+	if kind == "ametralladora":
+		var sp := MeshInstance3D.new()
+		sp.mesh = minigun_barrels()
+		sp.position = m["spin_at"]
+		hip.add_child(sp)
+		rig["spin"] = sp
+		rig["meshes"].append(sp)
+		rig["muzzle"] = (m["spin_at"] as Vector3) + Vector3(0, 0, -0.36)
+	else:
+		rig["muzzle"] = Vector3(0.1, 0.08, -0.5)
+	return rig
+
+
+## Balón de playa hinchable (lo que lanza el oso jefe): seis gajos de colores con blanco
+## entre medias y tapas blancas; radio 1. Cada gajo lleva sus vértices para que el borde sea nítido.
+static func beach_ball() -> ArrayMesh:
+	if _toon_bear_cache.has("beach_ball"):
+		return _toon_bear_cache["beach_ball"]
+	var gore_cols: Array = [Color("#E53935"), Color("#F7F3E8"), Color("#1E88E5"), Color("#F7F3E8"), Color("#FDD835"), Color("#F7F3E8")]
+	var cap := Color("#F7F3E8")
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	var rings: int = 18
+	var per: int = 6
+	for g in 6:
+		var base: int = verts.size()
+		for i in rings + 1:
+			var phi: float = PI * float(i) / rings
+			var y: float = cos(phi)
+			var r: float = sin(phi)
+			for j in per + 1:
+				var th: float = TAU * (float(g) + float(j) / per) / 6.0
+				var v := Vector3(r * cos(th), y, r * sin(th))
+				verts.append(v)
+				norms.append(v)
+				var c: Color = cap if absf(y) > 0.94 else gore_cols[g]
+				c.a = T_HARD / 10.0
+				cols.append(c)
+		for i in rings:
+			for j in per:
+				var a: int = base + i * (per + 1) + j
+				var b: int = a + per + 1
+				idx.append_array([a, b, a + 1, a + 1, b, b + 1])
+	var arr: Array = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_INDEX] = idx
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	am.surface_set_material(0, toon_mat(0.035))
+	_toon_bear_cache["beach_ball"] = am
+	return am
+
+
 ## Coche de juguete (obstáculo que cruza la pista)
 static func toy_car(c: Color) -> ArrayMesh:
 	var p: Array = []

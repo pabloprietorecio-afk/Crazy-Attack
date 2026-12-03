@@ -17,7 +17,7 @@ const JOBS := [
 	["capitan", "capitan", [["run", 12, 12.0], ["shoot", 12, 12.0]], 128, 192, 38.0, -0.07, 0.8, true],
 	["oso", "oso", [["walk", 12, 10.0], ["attack", 10, 12.0], ["die", 10, 12.0]], 200, 256, 30.0, -0.22, 1.62, false],
 	["muneca", "muneca", [["walk", 12, 9.0], ["die", 10, 12.0]], 176, 256, 30.0, -0.16, 1.9, false],
-	["conejo", "conejo", [["walk", 10, 14.0], ["die", 10, 12.0]], 192, 200, 30.0, -0.2, 1.4, false],
+	["conejo", "conejo", [["walk", 10, 14.0], ["die", 10, 12.0]], 246, 256, 30.0, -0.2, 1.4, false],
 ]
 
 var vp: SubViewport
