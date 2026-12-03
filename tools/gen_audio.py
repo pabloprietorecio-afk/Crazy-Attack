@@ -13,6 +13,8 @@ Genera en assets/audio/:
   muneca.ogg   caja de música desafinada que se para y una voz de muñeca: «ma-má»
   horda.ogg    gemidos y gruñidos de muchos peluches a la vez
   conejos.ogg  chillidos y bufidos de una manada de conejos rabiosos
+  cascanueces.ogg  redoble, castañeteo de dientes de madera y grito de terror (python3
+               tools/gen_audio.py cascanueces)
 
 Solo los nuevos: python3 tools/gen_audio.py nuevos
 
@@ -549,6 +551,45 @@ def render_creatures():
     write_ogg("conejos.ogg", master(mix, drive=1.3))
 
 
+def wood_clack(f0, vel=1.0):
+    """Golpe de madera hueca (dientes de un cascanueces): chasquido muy corto y un tono agudo
+    que se apaga enseguida."""
+    n = int(0.06 * SR)
+    t = np.arange(n) / SR
+    click = bandpass(rng.standard_normal(n) * np.exp(-t * 700), f0 * 0.7, min(f0 * 3.5, 15000))
+    body = np.sin(2 * np.pi * f0 * t) * np.exp(-t * 90) + 0.5 * np.sin(2 * np.pi * f0 * 2.71 * t) * np.exp(-t * 140)
+    return (click * 0.9 + body * 0.6) * vel
+
+
+def render_nutcrackers():
+    """cascanueces.ogg: llega una tanda de cascanueces zombis. Redoble de tambor militar,
+    castañeteo de muchas mandíbulas de madera y un grito de terror agudo y temblón."""
+    dur = 2.4
+    n = int(dur * SR)
+    mix = np.zeros((n + SR, 2))
+    t0 = 0.0
+    for k in range(9):
+        place(mix, stereo(snare(0.2, 0.45 + 0.05 * k), rng.uniform(-0.15, 0.15)), t0)
+        t0 += 0.055
+    place(mix, stereo(snare(0.4, 1.0) + 0.6 * tom(150, 0.8, 0.4)[: int(0.4 * SR)], 0.0), t0)
+    for v in range(8):
+        f0 = rng.uniform(850, 1700)
+        rate = rng.uniform(10.0, 15.0)
+        pan = rng.uniform(-0.85, 0.85)
+        tt = rng.uniform(0.05, 0.35)
+        end = rng.uniform(1.7, 2.3)
+        while tt < end:
+            place(mix, stereo(wood_clack(f0 * rng.uniform(0.96, 1.04), rng.uniform(0.3, 0.65)), pan), tt)
+            tt += rng.uniform(0.8, 1.2) / rate
+    scream = [("h", 0.04, 1.0, 1.0, 0.0), ("a", 0.3, 1.0, 1.3, 1.0), ("a", 0.65, 1.3, 1.12, 1.0),
+              ("o", 0.3, 1.12, 0.78, 0.8)]
+    cr = crowd(scream, 6, (270, 390), spread=0.15)
+    tr = 1.0 + 0.35 * np.sin(2 * np.pi * 9.0 * np.arange(len(cr)) / SR)
+    place(mix, cr * tr[:, None] * 0.5, 0.5)
+    mix = reverb(mix, 1.2, 5000, 0.2)
+    write_ogg("cascanueces.ogg", master(mix, drive=1.2))
+
+
 def growl(dur, f0, contour=(1.0, 1.15, 0.85), rattle=31.0, rasp=0.6, drive=2.5):
     """Gruñido de oso: tono grave con «fritura» (modulación irregular rápida), raspado
     de aire y formantes bajos; contour es la curva de tono a lo largo del gruñido."""
@@ -612,6 +653,9 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "osos":
         render_bears()
         raise SystemExit
+    if len(sys.argv) > 1 and sys.argv[1] == "cascanueces":
+        render_nutcrackers()
+        raise SystemExit
     write_ogg("marcha.ogg", render_march())
     write_ogg("jefe.ogg", render_boss())
     write_ogg("tension.ogg", render_tension())
@@ -621,3 +665,4 @@ if __name__ == "__main__":
     render_voices()
     render_creatures()
     render_bears()
+    render_nutcrackers()

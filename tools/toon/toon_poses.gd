@@ -24,6 +24,8 @@ static func pose(rig: Dictionary, kind: String, anim: String, u: float) -> void:
 			_doll(rig, anim, u)
 		"conejo":
 			_bunny(rig, anim, u)
+		"cascanueces":
+			_nutcracker(rig, anim, u)
 		_:
 			_bear(rig, anim, u)
 
@@ -148,6 +150,51 @@ static func _bunny(rig: Dictionary, anim: String, u: float) -> void:
 		(rig["jaw"] as Node3D).rotation.x = 0.2 + 0.4 * absf(sin(w * 2.0))
 	else:
 		_collapse(rig, u, 0.26)
+
+
+## Cascanueces: marcha rígida de madera (piernas y brazos sin doblar, la cadera baja cuando
+## abre el paso), la cabeza tiembla de miedo y la mandíbula, descolgada y torcida, castañetea.
+## Muere cayendo de espaldas tieso como una tabla, con un rebote.
+const JAW_OPEN := Vector3(0, 0.11, -0.015)   # la mandíbula descolgada baja y se adelanta
+
+
+static func _nutcracker(rig: Dictionary, anim: String, u: float) -> void:
+	_reset(rig, 0.615)
+	var hip: Node3D = rig["hip"]
+	var legs: Array = rig["legs"]
+	var arms: Array = rig["arms"]
+	var neck: Node3D = rig["neck"]
+	var jaw: Node3D = rig["jaw"]
+	var w: float = TAU * u
+	if anim == "walk":
+		var a: float = sin(w) * 0.42
+		(legs[0] as Node3D).rotation.x = a
+		(legs[1] as Node3D).rotation.x = -a
+		hip.position.y = 0.615 * cos(a)
+		hip.rotation = Vector3(-0.04, sin(w) * 0.06, sin(w) * 0.05)
+		for i in 2:
+			var arm: Node3D = arms[i]
+			var side: float = -1.0 if i == 0 else 1.0
+			arm.rotation.x = -sin(w + float(i) * PI) * 0.5
+			arm.rotation.z = side * 0.1
+		neck.rotation = Vector3(-0.1, sin(w * 6.0) * 0.07, sin(w * 4.0 + 1.0) * 0.05)
+		jaw.position = JAW_OPEN
+		jaw.rotation = Vector3(0.55 + 0.18 * absf(sin(w * 2.0)), -0.08, 0.2)
+	else:
+		var e: float = clampf(u / 0.7, 0.0, 1.0)
+		var back: float = minf(e * e * 1.5, 1.45)
+		if u > 0.7:
+			back -= sin((u - 0.7) / 0.3 * PI) * 0.12
+		hip.rotation.x = -back
+		hip.position = Vector3(0, 0.615 * cos(back), -0.615 * sin(back))
+		for i in 2:
+			var arm2: Node3D = arms[i]
+			var side2: float = -1.0 if i == 0 else 1.0
+			arm2.rotation.x = -0.9 * e
+			arm2.rotation.z = side2 * (0.1 + 0.5 * e)
+		neck.rotation.x = -0.25 * e
+		jaw.position = JAW_OPEN
+		jaw.rotation = Vector3(0.7 + 0.25 * e, -0.1, 0.2 + 0.2 * e)
 
 
 ## Muere: se desinfla como un muñeco roto (se sienta, cabeza colgando, brazos caídos)

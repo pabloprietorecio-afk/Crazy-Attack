@@ -10,14 +10,16 @@ extends SceneTree
 const SS := 2   # supermuestreo
 
 # nombre, pose, animaciones [nombre, fotogramas, fps], ancho, alto, inclinación de la cámara,
-# borde de abajo y de arriba del fotograma (unidades del modelo) y si se juntan en una hoja
+# borde de abajo y de arriba del fotograma (unidades del modelo) y si se juntan en una hoja.
+# Ronda 11: fotogramas 1,5 veces más grandes (Pablo pidió más resolución en los juguetes)
 const JOBS := [
-	["soldado", "soldado", [["run", 12, 12.0], ["shoot", 12, 12.0], ["baz_run", 12, 12.0], ["baz_shoot", 12, 12.0]], 128, 192, 38.0, -0.07, 0.8, true],
-	["sargento", "sargento", [["run", 12, 12.0], ["shoot", 12, 12.0]], 128, 192, 38.0, -0.07, 0.8, true],
-	["capitan", "capitan", [["run", 12, 12.0], ["shoot", 12, 12.0]], 128, 192, 38.0, -0.07, 0.8, true],
-	["oso", "oso", [["walk", 12, 10.0], ["attack", 10, 12.0], ["die", 10, 12.0]], 200, 256, 30.0, -0.22, 1.62, false],
-	["muneca", "muneca", [["walk", 12, 9.0], ["die", 10, 12.0]], 176, 256, 30.0, -0.16, 1.9, false],
-	["conejo", "conejo", [["walk", 10, 14.0], ["die", 10, 12.0]], 246, 256, 30.0, -0.2, 1.4, false],
+	["soldado", "soldado", [["run", 12, 12.0], ["shoot", 12, 12.0], ["baz_run", 12, 12.0], ["baz_shoot", 12, 12.0]], 192, 288, 38.0, -0.07, 0.8, true],
+	["sargento", "sargento", [["run", 12, 12.0], ["shoot", 12, 12.0]], 192, 288, 38.0, -0.07, 0.8, true],
+	["capitan", "capitan", [["run", 12, 12.0], ["shoot", 12, 12.0]], 192, 288, 38.0, -0.07, 0.8, true],
+	["oso", "oso", [["walk", 12, 10.0], ["attack", 10, 12.0], ["die", 10, 12.0]], 304, 384, 30.0, -0.22, 1.62, false],
+	["muneca", "muneca", [["walk", 12, 9.0], ["die", 10, 12.0]], 272, 384, 30.0, -0.16, 1.9, false],
+	["conejo", "conejo", [["walk", 10, 14.0], ["die", 10, 12.0]], 368, 384, 30.0, -0.2, 1.4, false],
+	["cascanueces", "cascanueces", [["walk", 12, 10.0], ["die", 10, 12.0]], 240, 384, 30.0, -0.15, 1.98, false],
 ]
 
 var vp: SubViewport
@@ -60,6 +62,8 @@ func _make_rig(name: String) -> Dictionary:
 			return MeshKit.toon_doll_rig()
 		"conejo":
 			return MeshKit.toon_bunny_rig()
+		"cascanueces":
+			return MeshKit.toon_nutcracker_rig()
 	return MeshKit.toon_bear_rig(0)
 
 

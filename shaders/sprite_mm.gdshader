@@ -22,5 +22,6 @@ void fragment() {
 	vec4 c = texture(atlas, UV);
 	ALBEDO = rc_apply(c.rgb);
 	ALPHA = c.a;
-	ALPHA_SCISSOR_THRESHOLD = 0.5;
+	// 0,3 y no 0,5: con mipmaps el contorno negro se comía de lejos (ronda 11)
+	ALPHA_SCISSOR_THRESHOLD = 0.3;
 }

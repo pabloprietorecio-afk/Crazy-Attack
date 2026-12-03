@@ -1557,3 +1557,158 @@ static func toon_gorilla_rig() -> Dictionary:
 			"leg": merge([[l, T_CLOTH, line]]),
 		}
 	return _rig_from(_toon_bear_cache[key], 0.3, 0.62, Vector3(0.44, 0.52, 0.02), 0.18, Vector3(0, 0.12, 0.2))
+
+
+## Cascanueces zombi (ronda 11): soldadito de madera pintada con casaca roja, morrión negro con
+## penacho y una mandíbula de palanca que se le ha descolgado. Cara de terror: ojos muy abiertos
+## con la pupila diminuta, cejas levantadas y la boca abierta de par en par.
+## Mira hacia +Z; unos 2 de alto con el penacho.
+static func toon_nutcracker_rig() -> Dictionary:
+	var key: String = "cascanueces"
+	if not _toon_bear_cache.has(key):
+		var coat := Color("#C42A3C")
+		var coat_d := Color("#86182A")
+		var gold := Color("#F2C230")
+		var white := Color("#F4F0E6")
+		var black := Color("#1E1A22")
+		var navy := Color("#2B3F8C")
+		var skin := Color("#EDD5BE")   # madera pintada, algo pálida
+		var wood := Color("#C99A5E")   # madera desnuda donde saltó la pintura
+		var ink2 := Color("#22141E")
+		var line := toon_mat(0.022)
+		var fine := toon_mat(0.012)
+		var flat := toon_mat(0.0)
+		# --- tronco (pivote en la cadera): casaca con faldones, botones dorados, bandolera blanca,
+		# cinturón, charreteras y el sable colgando
+		var t: Array = []
+		var tf: Array = []
+		var tl: Array = []
+		t.append(part(cylinder(0.2, 0.5, 22, 0.215), Vector3(0, 0.25, 0), coat))
+		t.append(ellip(Vector3(0, 0.5, 0), Vector3(0.215, 0.06, 0.19), coat, Vector3.ZERO, -1, 18))
+		t.append(part(cylinder(0.25, 0.16, 22, 0.205), Vector3(0, -0.05, 0), coat))
+		t.append(part(cylinder(0.213, 0.07, 22), Vector3(0, 0.06, 0), black))
+		t.append(part(cylinder(0.12, 0.07, 16), Vector3(0, 0.55, 0), coat_d))
+		tf.append(part(cylinder(0.125, 0.018, 16), Vector3(0, 0.585, 0), gold))
+		t.append(part(cylinder(0.085, 0.1, 14), Vector3(0, 0.63, 0), skin))
+		tf.append(part(box(Vector3(0.085, 0.065, 0.025)), Vector3(0, 0.06, 0.214), gold, Vector3.ONE, Vector3.ZERO, T_HARD))
+		for k in 5:
+			tf.append(ellip(Vector3(0, 0.15 + k * 0.075, 0.214), Vector3(0.022, 0.022, 0.014), gold, Vector3.ZERO, T_HARD, 8))
+		# bandolera del hombro izquierdo a la cadera derecha, pegada a la casaca
+		tf.append(limb(Vector3(-0.15, 0.47, 0.15), Vector3(0.0, 0.29, 0.218), 0.03, white, T_CLOTH, Vector3(1, 1, 0.4)))
+		tf.append(limb(Vector3(0.0, 0.29, 0.218), Vector3(0.15, 0.1, 0.15), 0.03, white, T_CLOTH, Vector3(1, 1, 0.4)))
+		for s in [-1.0, 1.0]:
+			tf.append(ellip(Vector3(s * 0.2, 0.505, 0.0), Vector3(0.09, 0.032, 0.085), gold, Vector3(0, 0, s * -12), T_HARD, 14))
+			for k in 4:
+				var fz: float = -0.06 + k * 0.04
+				tf.append(limb(Vector3(s * 0.26, 0.49, fz), Vector3(s * 0.275, 0.43, fz), 0.011, gold, T_HARD))
+		# sable en su vaina, al costado izquierdo
+		tf.append(limb(Vector3(-0.23, 0.0, 0.06), Vector3(-0.27, -0.42, 0.15), 0.022, black, T_HARD))
+		tf.append(limb(Vector3(-0.22, 0.06, 0.05), Vector3(-0.2, 0.13, 0.03), 0.02, gold, T_HARD))
+		tf.append(ellip(Vector3(-0.225, 0.045, 0.055), Vector3(0.045, 0.012, 0.03), gold, Vector3.ZERO, T_HARD, 10))
+		# zombi: pintura saltada, una grieta y suciedad
+		tl.append(ellip(Vector3(0.13, 0.33, 0.165), Vector3(0.05, 0.035, 0.012), wood, Vector3(0, 38, 10), T_MATTE, 10))
+		tl.append(ellip(Vector3(-0.1, 0.12, 0.19), Vector3(0.04, 0.025, 0.012), wood, Vector3(0, -25, -15), T_MATTE, 10))
+		var tcrack := [Vector3(0.17, 0.46, 0.12), Vector3(0.15, 0.4, 0.15), Vector3(0.165, 0.35, 0.13), Vector3(0.14, 0.28, 0.16)]
+		for k in tcrack.size() - 1:
+			tl.append(limb(tcrack[k], tcrack[k + 1], 0.007, ink2, T_MATTE))
+		tl.append(ellip(Vector3(0.05, -0.1, 0.24), Vector3(0.07, 0.04, 0.015), Color("#4A3A2A"), Vector3(0, 10, 0), T_MATTE, 10))
+		# --- cabeza (pivote en el cuello): garganta negra detrás de la mandíbula, cabeza de madera,
+		# pelo blanco, morrión con visera, placa y penacho
+		var h: Array = []
+		var hf: Array = []
+		var hl: Array = []
+		hl.append(part(cylinder(0.145, 0.15, 18), Vector3(0, 0.07, 0), Color("#14060A"), Vector3.ONE, Vector3.ZERO, T_MATTE))
+		h.append(part(cylinder(0.175, 0.3, 24), Vector3(0, 0.28, 0), skin, Vector3.ONE, Vector3.ZERO, T_HARD))
+		h.append(ellip(Vector3(0, 0.13, -0.075), Vector3(0.185, 0.12, 0.125), white, Vector3.ZERO, -1, 18))
+		for s in [-1.0, 1.0]:
+			h.append(ellip(Vector3(s * 0.165, 0.2, 0.0), Vector3(0.05, 0.11, 0.09), white, Vector3(0, 0, s * -8), -1, 12))
+		# morrión
+		h.append(part(cylinder(0.185, 0.3, 24, 0.205), Vector3(0, 0.56, 0), black, Vector3.ONE, Vector3.ZERO, T_HARD))
+		hf.append(part(cylinder(0.19, 0.04, 24), Vector3(0, 0.435, 0), gold, Vector3.ONE, Vector3.ZERO, T_HARD))
+		hf.append(part(cylinder(0.208, 0.026, 24), Vector3(0, 0.702, 0), gold, Vector3.ONE, Vector3.ZERO, T_HARD))
+		hf.append(ellip(Vector3(0, 0.42, 0.17), Vector3(0.15, 0.018, 0.085), black, Vector3(-12, 0, 0), T_HARD, 16))
+		hf.append(ellip(Vector3(0, 0.57, 0.192), Vector3(0.062, 0.072, 0.02), gold, Vector3.ZERO, T_HARD, 14))
+		hf.append(ellip(Vector3(0, 0.57, 0.208), Vector3(0.025, 0.028, 0.01), coat, Vector3.ZERO, T_HARD, 10))
+		h.append(ellip(Vector3(0, 0.81, 0.02), Vector3(0.05, 0.115, 0.05), coat, Vector3(-8, 0, 0), -1, 14))
+		hf.append(ellip(Vector3(0, 0.91, 0.035), Vector3(0.035, 0.04, 0.035), white, Vector3.ZERO, -1, 10))
+		# cara de terror: cuencas hundidas, ojos enormes con la pupila diminuta, cejas levantadas
+		# por dentro y una gota de sudor frío
+		for s in [-1.0, 1.0]:
+			hl.append(ellip(Vector3(s * 0.07, 0.292, 0.157), Vector3(0.074, 0.082, 0.02), Color("#3A2438"), Vector3(0, s * 22, 0), T_MATTE, 16))
+			hf.append(ellip(Vector3(s * 0.07, 0.292, 0.165), Vector3(0.058, 0.068, 0.022), white, Vector3(0, s * 22, 0), T_HARD, 16))
+			hl.append(ellip(Vector3(s * 0.066, 0.282, 0.19), Vector3(0.013, 0.015, 0.006), ink2, Vector3(0, s * 22, 0), T_MATTE, 8))
+			hf.append(part(capsule(0.027, 0.14), Vector3(s * 0.082, 0.382, 0.15), white, Vector3.ONE, Vector3(-14, s * 20, s * 58), -1))
+			hl.append(ellip(Vector3(s * 0.125, 0.2, 0.122), Vector3(0.035, 0.026, 0.018), Color("#D8707A"), Vector3(0, s * 45, 0), T_MATTE, 10))
+			# bigote blanco caído
+			hf.append(ellip(Vector3(s * 0.068, 0.168, 0.17), Vector3(0.08, 0.03, 0.04), white, Vector3(0, s * 15, s * -18), -1, 12))
+		hf.append(ellip(Vector3(0, 0.225, 0.19), Vector3(0.036, 0.056, 0.05), Color("#E8A898"), Vector3(10, 0, 0), T_HARD, 12))
+		hf.append(ellip(Vector3(0.135, 0.355, 0.11), Vector3(0.026, 0.042, 0.02), Color("#8FD8FF"), Vector3(0, 45, -12), T_HARD, 10))
+		# dientes de arriba, cuadrados, al borde de la boca
+		for k in 5:
+			var ux: float = -0.08 + k * 0.04
+			hf.append(part(box(Vector3(0.033, 0.05, 0.03)), Vector3(ux, 0.125, 0.158 - absf(ux) * 0.25), white, Vector3.ONE, Vector3.ZERO, T_HARD))
+		# grieta en la mejilla y pintura saltada en la frente
+		var crack := [Vector3(-0.15, 0.38, 0.085), Vector3(-0.13, 0.32, 0.11), Vector3(-0.152, 0.26, 0.085), Vector3(-0.135, 0.2, 0.105)]
+		for k in crack.size() - 1:
+			hl.append(limb(crack[k], crack[k + 1], 0.007, ink2, T_MATTE))
+		hl.append(ellip(Vector3(0.11, 0.39, 0.13), Vector3(0.035, 0.022, 0.012), wood, Vector3(0, 40, 0), T_MATTE, 10))
+		# --- mandíbula de palanca (pivote atrás, arriba): barbilla salida con barba blanca; al
+		# abrirse cae, se adelanta y se tuerce (desencajada)
+		var j: Array = []
+		var jf: Array = []
+		var jl: Array = []
+		j.append(ellip(Vector3(0, -0.045, 0.135), Vector3(0.145, 0.06, 0.125), skin, Vector3.ZERO, T_HARD, 18))
+		jl.append(ellip(Vector3(0, 0.008, 0.12), Vector3(0.11, 0.014, 0.1), Color("#7A1020"), Vector3.ZERO, T_MATTE, 12))
+		for k in 5:
+			var jx: float = -0.08 + k * 0.04
+			jf.append(part(box(Vector3(0.032, 0.045, 0.028)), Vector3(jx, 0.02, 0.235 - absf(jx) * 0.3), white, Vector3.ONE, Vector3.ZERO, T_HARD))
+		j.append(ellip(Vector3(0, -0.095, 0.15), Vector3(0.15, 0.06, 0.115), white, Vector3.ZERO, -1, 16))
+		j.append(ellip(Vector3(0, -0.075, 0.245), Vector3(0.09, 0.07, 0.05), white, Vector3.ZERO, -1, 12))
+		jf.append(part(capsule(0.014, 0.12), Vector3(0.065, -0.05, 0.265), Color("#9BE34A"), Vector3.ONE, Vector3(0, 0, 6), T_HARD))
+		jf.append(ellip(Vector3(0.068, -0.115, 0.265), Vector3(0.022, 0.026, 0.022), Color("#9BE34A"), Vector3.ZERO, T_HARD, 10))
+		# --- brazo (pivote en el hombro, cuelga hacia -Y): manga roja, puño dorado, guante blanco
+		var a: Array = []
+		var af: Array = []
+		a.append(ellip(Vector3(0, -0.01, 0), Vector3(0.075, 0.075, 0.075), coat, Vector3.ZERO, -1, 14))
+		a.append(limb(Vector3(0, -0.03, 0), Vector3(0, -0.3, 0.01), 0.062, coat))
+		af.append(part(cylinder(0.07, 0.05, 14), Vector3(0, -0.325, 0.01), gold, Vector3.ONE, Vector3.ZERO, T_HARD))
+		a.append(ellip(Vector3(0, -0.395, 0.015), Vector3(0.056, 0.066, 0.05), white, Vector3.ZERO, -1, 12))
+		af.append(ellip(Vector3(-0.045, -0.375, 0.04), Vector3(0.022, 0.035, 0.022), white, Vector3(0, 0, 25), -1, 8))
+		# --- pierna (pivote en la cadera): pantalón azul con franja dorada y bota negra alta
+		var l: Array = []
+		var lf: Array = []
+		l.append(limb(Vector3(0, 0.0, 0), Vector3(0, -0.3, 0), 0.078, navy))
+		lf.append(limb(Vector3(0.074, -0.02, 0.0), Vector3(0.074, -0.29, 0.0), 0.012, gold, T_HARD))
+		l.append(limb(Vector3(0, -0.29, 0), Vector3(0, -0.5, 0), 0.085, black, T_HARD))
+		l.append(ellip(Vector3(0, -0.275, 0.0), Vector3(0.1, 0.035, 0.1), black, Vector3.ZERO, T_HARD, 14))
+		l.append(ellip(Vector3(0, -0.565, 0.045), Vector3(0.078, 0.05, 0.115), black, Vector3.ZERO, T_HARD, 14))
+		_toon_bear_cache[key] = {
+			"torso": merge([[t, T_CLOTH, line], [tf, T_CLOTH, fine], [tl, T_MATTE, flat]]),
+			"head": merge([[h, T_HARD, line], [hf, T_HARD, fine], [hl, T_MATTE, flat]]),
+			"jaw": merge([[j, T_HARD, line], [jf, T_HARD, fine], [jl, T_MATTE, flat]]),
+			"arm": merge([[a, T_CLOTH, line], [af, T_HARD, fine]]),
+			"leg": merge([[l, T_CLOTH, line], [lf, T_HARD, fine]]),
+		}
+	return _rig_from(_toon_bear_cache[key], 0.615, 0.64, Vector3(0.24, 0.45, 0.0), 0.1, Vector3(0, 0.135, -0.06))
+
+
+## Soldadito aplastado (ronda 10): tumbado boca arriba y chafado contra el suelo, con brazos
+## y piernas abiertos y el fusil al lado. Pocos triángulos: se quedan muchos por el camino.
+static func squashed_soldier(c: Color) -> ArrayMesh:
+	var d: Color = c.darkened(0.3)
+	var l: Color = c.lightened(0.18)
+	var p: Array = []
+	p.append(ellip(Vector3(0, 0.05, 0.0), Vector3(0.21, 0.05, 0.27), c, Vector3.ZERO, PLASTIC, 8))
+	p.append(ellip(Vector3(0, 0.07, -0.02), Vector3(0.14, 0.03, 0.16), d, Vector3.ZERO, PLASTIC, 6))
+	p.append(ellip(Vector3(0, 0.05, -0.38), Vector3(0.14, 0.045, 0.13), l, Vector3.ZERO, PLASTIC, 8))
+	p.append(ellip(Vector3(0.03, 0.06, -0.47), Vector3(0.18, 0.04, 0.12), d, Vector3(0, 12, 0), PLASTIC, 8))
+	for s in [-1.0, 1.0]:
+		p.append(ellip(Vector3(s * 0.31, 0.035, -0.14), Vector3(0.19, 0.035, 0.055), c, Vector3(0, s * 32, 0), PLASTIC, 6))
+		p.append(ellip(Vector3(s * 0.15, 0.035, 0.36), Vector3(0.065, 0.035, 0.22), c, Vector3(0, s * -14, 0), PLASTIC, 6))
+	p.append(part(cylinder(0.17, 0.03, 10), Vector3(0.02, 0.02, 0.62), d))
+	p.append(part(box(Vector3(0.05, 0.04, 0.52)), Vector3(0.4, 0.03, 0.06), d, Vector3.ONE, Vector3(0, -18, 0)))
+	# ojos en cruz: está K.O.
+	for s2 in [-1.0, 1.0]:
+		for k in [-1.0, 1.0]:
+			p.append(part(box(Vector3(0.05, 0.01, 0.012)), Vector3(s2 * 0.05, 0.096, -0.36), NAVY, Vector3.ONE, Vector3(0, 45 * k, 0), MATTE))
+	return merge([[p, PLASTIC, toy_mat()]])

@@ -118,7 +118,9 @@ const BRUTES := {
 	"oso": {"name": "OSO BRUTO", "scale": 5.0},
 	"muneca": {"name": "MUÑECA GIGANTE", "scale": 5.2},
 	"conejo": {"name": "CONEJO GIGANTE", "scale": 6.0},
+	"cascanueces": {"name": "CASCANUECES GIGANTE", "scale": 4.6},
 }
+var nut_shout: bool = false   # el aviso de los cascanueces sale una vez por nivel
 var xrng := RandomNumberGenerator.new()   # dado propio de brutos y gigantes
 var giants: Array = []
 var giant_mat: StandardMaterial3D
@@ -663,6 +665,8 @@ func setup_level() -> void:
 		fx.clear()
 	if Flames.inst:
 		Flames.inst.clear()
+	_corpse_reset()
+	nut_shout = false
 	_build_track()
 	# secuencia del nivel: puertas alternadas con acciones (hordas, barriles, obstáculos, casillas, cajas)
 	var z: float = -26.0
@@ -1187,6 +1191,7 @@ func _make_weapon_gate_node(x: float, z: float, g: Dictionary) -> Dictionary:
 func _shoot_weapon_gate(g: Dictionary, side: int, dmg: float, p: Vector3) -> void:
 	var op: Dictionary = g["left"] if side == 0 else g["right"]
 	var vis: Dictionary = g["vis"][side]
+	op["hit"] = true
 	op["hp"] = float(op["hp"]) - dmg
 	vis["flash"] = 1.0
 	if rng.randf() < 0.35:
@@ -1321,16 +1326,29 @@ func _make_group(z: float, d: Dictionary) -> void:
 	if level >= 3 and roll < 0.25:
 		look = "conejo"
 	elif roll > 0.65:
-		look = "muneca"
+		# ronda 11: la mitad de las tandas de muñecas pasan a ser de cascanueces (desde el nivel 2);
+		# sale del mismo dado, así que el resto del nivel no cambia
+		look = "cascanueces" if level >= 2 and roll > 0.825 else "muneca"
 	if look == "conejo":
 		# una tanda entera de conejos rabiosos llega mucho antes: menos conejos (misma vida
 		# cada uno), para que no sea una trampa con un pelotón pequeño
 		n = max(3, int(n * 0.7))
 	grp["look"] = look
+	# los cascanueces marchan en filas de cinco, al paso (mismos dados que una tanda suelta)
+	var cols: int = mini(n, 5)
+	var fx0: float = clampf(gx, -TRACK_HALF + 0.6 + (cols - 1) * 0.65, TRACK_HALF - 0.6 - (cols - 1) * 0.65)
+	var mph: float = fposmod(z * 0.37, TAU)
 	for i in n:
 		var rabid: bool = look == "conejo"
 		var pos := Vector3(clamp(gx + rng.randf_range(-3.0, 3.0), -TRACK_HALF + 0.5, TRACK_HALF - 0.5), 0, z + rng.randf_range(-3.0 - n * 0.25, 1.5))
-		_spawn_zombie(pos, "rabid" if rabid else "small", hp_base, d, gi, look)
+		if look == "cascanueces":
+			pos = Vector3(fx0 + (float(i % cols) - (cols - 1) * 0.5) * 1.3 + (pos.x - gx) * 0.03, 0, z + 1.0 - float(i / cols) * 1.6)
+		var zb: Dictionary = _spawn_zombie(pos, "rabid" if rabid else "small", hp_base, d, gi, look)
+		if look == "cascanueces":
+			zb["march"] = true
+			zb["ph"] = mph
+			zb["speed"] = 1.7 * float(d["speed"])
+			zb["tilt"] = 0.0
 		grp["alive"] = int(grp["alive"]) + 1
 	groups.append(grp)
 
@@ -1348,7 +1366,9 @@ func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi
 	elif rabid and _has_set("conejo"):
 		set_name = "conejo"
 	elif kind == "small":
-		if look == "muneca" and toon_on and _has_set("muneca3d"):
+		if look == "cascanueces" and _has_set("cascanueces3d"):
+			set_name = "cascanueces3d"
+		elif look == "muneca" and toon_on and _has_set("muneca3d"):
 			set_name = "muneca3d"
 		elif look == "muneca" and _has_set("muneca"):
 			set_name = "muneca"
@@ -1694,10 +1714,35 @@ func _step_squad(delta: float) -> void:
 			shake = 0.6
 
 
+## Vida de la puerta de arma según el pelotón real (ronda 10, a Pablo le era imposible abrirlas
+## en Pesadilla: la vida salía del pelotón de un jugador perfecto). Mientras se acerca y nadie
+## le ha disparado, la vida es lo que tarda en abrirla el pelotón que lleva: segundos de fuego
+## de todo el pelotón, por dificultad. Al primer disparo se queda fija.
+const WGATE_T := [0.9, 1.15, 1.3]
+
+
+func _fit_weapon_gate(g: Dictionary) -> void:
+	var dz: float = squad_z - float(g["z"])
+	if dz > 70.0 or dz < 0.0:
+		return
+	for side in 2:
+		var op: Dictionary = g["left"] if side == 0 else g["right"]
+		if op["op"] != "w" or op["open"] or op.get("hit", false):
+			continue
+		var hp: float = max(5.0, dps() * float(WGATE_T[difficulty]) * (1.0 + 0.02 * level))
+		op["hp"] = hp
+		op["max"] = hp
+		var v: int = int(ceil(hp))
+		if v != int(op["v"]):
+			op["v"] = v
+			(g["vis"][side]["label"] as Label3D).text = str(v)
+
+
 func _step_gates() -> void:
 	for g in gates:
 		if g["used"]:
 			continue
+		_fit_weapon_gate(g)
 		if squad_z <= float(g["z"]):
 			g["used"] = true
 			var left: bool = squad_x < 0.0
@@ -1797,6 +1842,12 @@ func _step_zombies(delta: float) -> void:
 						sfx.play("osos", -2.0, rng.randf_range(0.92, 1.06), 1.5)
 						sfx.play("horda", -10.0, rng.randf_range(0.95, 1.05), 1.5)
 						growl_t = 1.2
+					elif look == "cascanueces":
+						# castañeteo de dientes de madera, redoble y gritos de terror
+						sfx.play("cascanueces", -2.0, rng.randf_range(0.95, 1.05), 1.5)
+						if not nut_shout:
+							nut_shout = true
+							hud.shout_text("¡CASCANUECES!", Color("#FF5A4E"), 64)
 					else:
 						sfx.play("muneca" if look == "muneca" else "conejos", -3.0, rng.randf_range(0.95, 1.05), 1.5)
 			else:
@@ -1806,6 +1857,8 @@ func _step_zombies(delta: float) -> void:
 		nearest = min(nearest, abs(ahead))
 		var ph: float = zb["ph"]
 		var lurch: float = 0.25 + 1.6 * pow(abs(sin(t * (5.0 if zb["rabid"] else 2.6) + ph)), 4.0)
+		if zb.get("march", false):
+			lurch = 0.85   # los cascanueces marchan al paso: misma velocidad media, sin tirones
 		var dist: float = Vector2(pos.x - squad_x, pos.z - squad_z).length()
 		# oso caído del cielo: se levanta mareado un momento (se le puede disparar y no muerde)
 		if zb.has("dizzy"):
@@ -2334,7 +2387,48 @@ func _soldier_deaths(n: int) -> void:
 			break
 		var o: Vector3 = offs[nv - 1 - k]
 		Fx.plastic_bits(level_root, Vector3(squad_x, 0.3, squad_z) + o, 5)
+		_add_corpse(Vector3(squad_x, 0.0, squad_z) + o)
 	sfx.play("clac", -6.0, rng.randf_range(0.9, 1.2), 0.04)
+
+
+## Soldados muertos aplastados que se quedan en el camino (ronda 10, petición de Pablo). Un
+## anillo de CORPSE_MAX: los más viejos (ya muy atrás) se reutilizan. Dado global (randf):
+## es solo dibujo y no debe mover el azar de la partida.
+const CORPSE_MAX := 120
+var corpse_mm: MultiMeshInstance3D
+var _corpse_i: int = 0
+var _corpse_key: String = ""
+
+
+func _corpse_reset() -> void:
+	if corpse_mm == null:
+		corpse_mm = MultiMeshInstance3D.new()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.instance_count = CORPSE_MAX
+		mm.visible_instance_count = 0
+		corpse_mm.multimesh = mm
+		corpse_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(corpse_mm)
+	if _corpse_key != uniform:
+		_corpse_key = uniform
+		var hsv: Vector3 = _uniform_hsv(uniform)
+		var g: Color = MeshKit.GREEN
+		var c := Color.from_hsv(fposmod(g.h + hsv.x, 1.0), clampf(g.s * hsv.y, 0.0, 1.0), clampf(g.v * hsv.z, 0.0, 1.0))
+		corpse_mm.multimesh.mesh = MeshKit.squashed_soldier(c.darkened(0.18))
+	corpse_mm.multimesh.visible_instance_count = 0
+	_corpse_i = 0
+
+
+func _add_corpse(p: Vector3) -> void:
+	if corpse_mm == null:
+		return
+	var mm: MultiMesh = corpse_mm.multimesh
+	var b := Basis(Vector3.UP, randf() * TAU) * Basis.from_scale(Vector3.ONE * randf_range(1.0, 1.15))
+	var x: float = clampf(p.x, -TRACK_HALF + 0.4, TRACK_HALF - 0.4)
+	mm.set_instance_transform(_corpse_i, Transform3D(b, Vector3(x, 0.04, p.z)))
+	_corpse_i = (_corpse_i + 1) % CORPSE_MAX
+	mm.visible_instance_count = mini(mm.visible_instance_count + 1, CORPSE_MAX)
 
 
 func _vibrate(ms: int) -> void:
@@ -3170,6 +3264,8 @@ func _spawn_brute(pos: Vector3, look: String, d: Dictionary) -> void:
 			parts = MeshKit.toon_doll_rig()
 		"conejo":
 			parts = MeshKit.toon_bunny_rig()
+		"cascanueces":
+			parts = MeshKit.toon_nutcracker_rig()
 		_:
 			parts = MeshKit.toon_bear_rig(0)
 			look = "oso"
@@ -3348,6 +3444,8 @@ func _giant_rise(g: Dictionary) -> void:
 	zone.transparency = 0.6
 	level_root.add_child(zone)
 	zone.position = Vector3(side * (TRACK_HALF * 0.5 + 0.1), 0.08, gz)
+	# Pablo pidió quitar la zona roja: el aviso es el propio gigante levantando los brazos
+	zone.visible = false
 	g["zone"] = zone
 	g["state"] = 1
 	g["t"] = 0.0
@@ -5287,6 +5385,8 @@ const SPRITE_SETS := {
 	"oso3d": {"dir": "res://assets/toon/oso_%s", "anims": ["walk", "attack", "die"], "height": 1.75},
 	"muneca3d": {"dir": "res://assets/toon/muneca_%s", "anims": ["walk", "die"], "height": 1.6},
 	"conejo3d": {"dir": "res://assets/toon/conejo_%s", "anims": ["walk", "die"], "height": 1.45},
+	# cascanueces zombi (ronda 11): algo más alto que la muñeca por el morrión
+	"cascanueces3d": {"dir": "res://assets/toon/cascanueces_%s", "anims": ["walk", "die"], "height": 1.75},
 	# soldadito: una hoja con cuatro filas (corre / dispara quieto, con fusil y con bazuca)
 	"soldado3d": {"dir": "res://assets/toon/soldado_%s", "anims": ["run"], "height": 1.0},
 	# soldados de rango (se ganan disparando a insignias): sargento y capitán
@@ -5307,11 +5407,35 @@ func _load_bear_sprites() -> void:
 			if typeof(meta) != TYPE_DICTIONARY:
 				continue
 			var m: Dictionary = meta
-			m["tex"] = load(base + ".png")
+			m["tex"] = _sheet_tex(base + ".png")
 			anims[anim] = m
 		if not anims.is_empty():
 			sprite_sets[set_name] = anims
 	bear_sprites = sprite_sets.get("oso", {})
+
+
+## Hojas de los juguetes horneados en 3D con mipmaps (ronda 11, más resolución): los fotogramas
+## son 1,5 veces más grandes para que de cerca se vean nítidos, y de lejos, sin mipmaps, se
+## dibujaban a un tercio de su tamaño con los bordes dentados y parpadeando.
+static var _sheet_cache: Dictionary = {}
+
+
+func _sheet_tex(path: String) -> Texture2D:
+	if _sheet_cache.has(path):
+		return _sheet_cache[path]
+	var tex: Texture2D = load(path)
+	if tex == null or not path.begins_with("res://assets/toon/"):
+		return tex
+	var img: Image = tex.get_image()
+	if img == null:
+		return tex
+	if img.is_compressed():
+		img.decompress()
+	if not img.has_mipmaps():
+		img.generate_mipmaps()
+	var it := ImageTexture.create_from_image(img)
+	_sheet_cache[path] = it
+	return it
 
 
 func _has_set(set_name: String, anim: String = "walk") -> bool:
@@ -5335,6 +5459,9 @@ func _sprite_for(set_name: String, anim: String) -> Sprite3D:
 	sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	sp.shaded = false
 	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	# con mipmaps, de lejos el borde negro se mezcla con el fondo transparente: con el corte en
+	# 0,5 el contorno se comía y los juguetes se veían lavados
+	sp.alpha_scissor_threshold = 0.3
 	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_apply_anim(sp, set_name, anim)
 	return sp
