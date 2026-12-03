@@ -113,6 +113,10 @@ var _recolor_shader: Shader
 const SPECIAL_KEYS := ["misil", "tanque", "super"]
 var spec_box: VBoxContainer
 var spec_buttons: Dictionary = {}
+# munición de las armas nuevas (granadas): barra vertical a la derecha, debajo de los especiales
+var ammo_box: VBoxContainer
+var ammo_bar: ProgressBar
+var ammo_lbl: Label
 
 
 func _ready() -> void:
@@ -128,6 +132,7 @@ func _ready() -> void:
 	_build_top()
 	_build_menu()
 	_build_specials()
+	_build_ammo()
 	_build_pause()
 	_build_result()
 	_build_shop()
@@ -741,6 +746,7 @@ func show_menu(level: int) -> void:
 	menu.visible = true
 	shop.visible = false
 	spec_box.visible = false
+	ammo_box.visible = false
 	result.visible = false
 	pause_layer.visible = false
 	boss_box.visible = false
@@ -1086,3 +1092,49 @@ func set_specials(counts: Dictionary, active: Dictionary, show: bool) -> void:
 		b.modulate = Color(1, 1, 1, 0.55) if left > 0.0 else Color.WHITE
 		b.disabled = left > 0.0
 	spec_box.visible = show and any
+
+
+# ------------------------------------------------------------ munición
+
+func _build_ammo() -> void:
+	ammo_box = VBoxContainer.new()
+	ammo_box.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	ammo_box.offset_left = -S2 - 96
+	ammo_box.offset_right = -S2 + 4
+	ammo_box.offset_top = 10
+	ammo_box.offset_bottom = 330
+	ammo_box.add_theme_constant_override("separation", 2)
+	ammo_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ammo_box.visible = false
+	root.add_child(ammo_box)
+	var ic := TextureRect.new()
+	ic.texture = load("res://assets/ui/icon_granada.png")
+	ic.custom_minimum_size = Vector2(80, 80)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ammo_box.add_child(ic)
+	ammo_bar = ProgressBar.new()
+	ammo_bar.fill_mode = ProgressBar.FILL_BOTTOM_TO_TOP
+	ammo_bar.show_percentage = false
+	ammo_bar.custom_minimum_size = Vector2(34, 170)
+	ammo_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ammo_bar.add_theme_stylebox_override("background", flat(Color("#33405F"), 17, NAVY, 4))
+	var fill := flat(C_LIME, 17, NAVY, 4)
+	fill.content_margin_top = 0
+	fill.content_margin_bottom = 0
+	ammo_bar.add_theme_stylebox_override("fill", fill)
+	ammo_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ammo_box.add_child(ammo_bar)
+	ammo_lbl = lbl("0", F_H2, C_LIME, 10)
+	ammo_box.add_child(ammo_lbl)
+
+
+## Granadas que quedan (la barra se vacía de arriba abajo); sin munición no se ve
+func set_ammo(n: int, mx: int) -> void:
+	ammo_box.visible = n > 0 and not menu.visible
+	if n <= 0:
+		return
+	ammo_bar.max_value = max(mx, 1)
+	ammo_bar.value = n
+	ammo_lbl.text = str(n)

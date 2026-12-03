@@ -330,6 +330,30 @@ static func missile() -> ArrayMesh:
 	return merge([[p, T_HARD, line]])
 
 
+## Granada de piña de juguete (arma con munición): cuerpo verde oliva con surcos, espoleta,
+## palanca y anilla amarilla. De pie sobre su base.
+static func grenade() -> ArrayMesh:
+	var line := toon_mat(0.03)
+	var body := Color("#6E8F2E")
+	var dark := Color("#46601F")
+	var metal := Color("#9AA0AA")
+	var p: Array = []
+	p.append(ellip(Vector3(0, 0.38, 0), Vector3(0.3, 0.38, 0.3), body, Vector3.ZERO, T_HARD, 18))
+	# piña: dos filas de gajos abultados separadas por surcos oscuros
+	for y in [0.2, 0.38, 0.56]:
+		var w: float = 0.3 * sqrt(1.0 - pow((y - 0.38) / 0.38, 2.0)) + 0.006
+		p.append(ellip(Vector3(0, y, 0), Vector3(w, 0.02, w), dark, Vector3.ZERO, T_HARD, 18))
+	for y in [0.29, 0.47]:
+		var rb: float = 0.3 * sqrt(1.0 - pow((y - 0.38) / 0.38, 2.0))
+		for k in 8:
+			var a: float = (k + (0.5 if y > 0.4 else 0.0)) * TAU / 8.0
+			var dir := Vector3(cos(a), 0, sin(a))
+			p.append(ellip(dir * (rb - 0.01) + Vector3(0, y, 0), Vector3(0.085, 0.075, 0.04), body.lightened(0.12), Vector3(0, rad_to_deg(atan2(dir.x, dir.z)), 0), T_HARD, 10))
+	p.append(part(cylinder(0.11, 0.14, 12), Vector3(0, 0.8, 0), metal))
+	p.append(part(box(Vector3(0.07, 0.4, 0.06)), Vector3(0.15, 0.66, 0), metal, Vector3.ONE, Vector3(0, 0, -16)))
+	p.append(part(cylinder(0.1, 0.025, 14), Vector3(-0.16, 0.84, 0), Color("#FFD23F"), Vector3.ONE, Vector3(0, 0, 90)))
+	return merge([[p, T_HARD, line]])
+
 ## Coche de juguete (obstáculo que cruza la pista)
 static func toy_car(c: Color) -> ArrayMesh:
 	var p: Array = []

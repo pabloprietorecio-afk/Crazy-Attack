@@ -10,7 +10,7 @@ const SS := 2
 var vp: SubViewport
 var cam: Camera3D
 var holder: Node3D
-var jobs: Array = ["misil", "tanque", "super", "soldado", "sargento", "capitan"]
+var jobs: Array = ["misil", "tanque", "super", "soldado", "sargento", "capitan", "granada"]
 var job: int = -1
 var wait: int = 0
 
@@ -46,6 +46,12 @@ func _next() -> void:
 			mi.rotation_degrees = Vector3(-35, 35, 0)
 			holder.add_child(mi)
 			cam.look_at_from_position(Vector3(0, 0.6, 4.6), Vector3(0, 0, 0), Vector3.UP)
+		"granada":
+			var gm := MeshInstance3D.new()
+			gm.mesh = MeshKit.grenade()
+			gm.rotation_degrees = Vector3(0, 30, -14)
+			holder.add_child(gm)
+			cam.look_at_from_position(Vector3(0, 0.9, 2.55), Vector3(0, 0.47, 0), Vector3.UP)
 		"tanque":
 			var t: Dictionary = MeshKit.toy_tank()
 			var h := MeshInstance3D.new()
