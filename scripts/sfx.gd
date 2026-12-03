@@ -25,6 +25,10 @@ const FILES := {
 	"win": "fanfarria", "lose": "derrota", "boss": "impacto",
 	"v_hurra": "voz_hurra", "v_yeah": "voz_yeah", "v_grito": "voz_grito",
 	"v_huh": "voz_huh", "v_dolor": "voz_dolor", "v_victoria": "voz_victoria",
+	"v_oh": "voz_oh",
+	# llegada de cada tanda: caja de música de la muñeca, gemido en masa de los peluches
+	# y chillidos de los conejos
+	"muneca": "muneca", "horda": "horda", "conejos": "conejos",
 }
 const LOOPS := ["music", "boss_music", "tension"]
 

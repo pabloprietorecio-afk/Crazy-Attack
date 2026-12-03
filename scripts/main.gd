@@ -10,7 +10,7 @@ enum State { MENU, RUN, BOSS, END }
 const BRIDGE_H := 7.0
 const SOLDIER_VIS := 1.5   # tamaño visual de los soldados
 const TRACK_HALF := 4.0
-const RUN_SPEED := 8.0
+const RUN_SPEED := 6.0   # antes 8: el pelotón avanza más despacio
 const RANGE := 24.0
 const BULLET_SPEED := 34.0
 const MAX_VISIBLE := 320
@@ -38,6 +38,7 @@ const DIFF := [
 var state: int = State.MENU
 var autoplay: bool = false
 var bot_error: float = 0.0   # probabilidad de que el bot elija la puerta peor (simula a un jugador)
+var seed_offset: int = 0     # solo pruebas: otra semilla para el mismo nivel
 var _bot_choice: Dictionary = {}
 var skip_save: bool = false
 var level: int = 1
@@ -49,6 +50,8 @@ var result_won: bool = false
 # pelotón
 var count: int = 10
 var squad_engaged: bool = false
+var horde_contact: bool = false   # hay peluches pegados al frente: el pelotón se para a pelear
+var march: float = 1.0            # 0 parado, 1 avanzando (se frena y arranca suave)
 var squad_x: float = 0.0
 var target_x: float = 0.0
 var squad_z: float = 0.0
@@ -86,6 +89,9 @@ var soldier_shadows: MultiMeshInstance3D
 var soldier_sprite: bool = false
 var soldier_frames: int = 1
 var soldier_fps: float = 10.0
+var soldier_rows: int = 1          # 2: la segunda fila es disparar quieto
+var soldier_mat: ShaderMaterial
+var soldier_quad: QuadMesh
 var bullets_mm: MultiMeshInstance3D
 var hud: Hud
 var sfx: Sfx
@@ -326,27 +332,39 @@ func _mesh_inst(mesh: Mesh, mat: Material, pos: Vector3, parent: Node3D, shadows
 	return mi
 
 
+## Hoja del soldadito según el ajuste de dibujo 3D / vídeo (se aplica en cada nivel).
+func _apply_soldier_look() -> void:
+	if soldier_mat == null:
+		return
+	var key: String = "soldado3d" if toon_on and _has_set("soldado3d", "run") else "soldado"
+	if not _has_set(key, "run"):
+		key = "soldado3d"
+	var m: Dictionary = sprite_sets[key]["run"]
+	# soldados más pequeños (antes 1,75): los peluches parecen más grandes y el pelotón se lee mejor
+	var hq: float = 1.2
+	soldier_quad.size = Vector2(hq * float(m["w"]) / float(m["h"]), hq)
+	soldier_quad.center_offset = Vector3(0, hq * 0.5, 0)
+	soldier_mat.set_shader_parameter("atlas", m["tex"])
+	soldier_mat.set_shader_parameter("grid", Vector2(float(m["cols"]), float(m["rows"])))
+	soldier_mat.set_shader_parameter("frames", float(m["frames"]))
+	soldier_rows = int(m["rows"])
+	soldier_frames = int(m["cols"]) if soldier_rows > 1 else int(m["frames"])
+	soldier_fps = float(m["fps"])
+
+
 func _build_squad_nodes() -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	soldier_sprite = _has_set("soldado", "run")
+	soldier_sprite = _has_set("soldado", "run") or _has_set("soldado3d", "run")
 	if soldier_sprite:
-		# soldado sacado de vídeo: un cuadrado por soldado, animado en el shader
-		var m: Dictionary = sprite_sets["soldado"]["run"]
-		var q := QuadMesh.new()
-		# soldados más pequeños (antes 1,75): los peluches parecen más grandes y el pelotón se lee mejor
-		var hq: float = 1.2
-		q.size = Vector2(hq * float(m["w"]) / float(m["h"]), hq)
-		q.center_offset = Vector3(0, hq * 0.5, 0)
+		# un cuadrado por soldado, animado en el shader (hoja de dibujo 3D o de vídeo)
+		soldier_quad = QuadMesh.new()
 		mm.use_custom_data = true
-		mm.mesh = q
+		mm.mesh = soldier_quad
 		var sm := ShaderMaterial.new()
 		sm.shader = load("res://shaders/sprite_mm.gdshader")
-		sm.set_shader_parameter("atlas", m["tex"])
-		sm.set_shader_parameter("grid", Vector2(float(m["cols"]), float(m["rows"])))
-		sm.set_shader_parameter("frames", float(m["frames"]))
-		soldier_frames = int(m["frames"])
-		soldier_fps = float(m["fps"])
+		soldier_mat = sm
+		_apply_soldier_look()
 		mm.instance_count = MAX_VISIBLE
 		mm.visible_instance_count = 0
 		soldiers_mm = MultiMeshInstance3D.new()
@@ -399,6 +417,7 @@ func _build_squad_nodes() -> void:
 # ------------------------------------------------------------ nivel
 
 func setup_level() -> void:
+	_apply_soldier_look()
 	if level_root:
 		level_root.queue_free()
 	level_root = Node3D.new()
@@ -416,7 +435,7 @@ func setup_level() -> void:
 	rockets.clear()
 	boss = {}
 	b_pos.clear(); b_vel.clear(); b_life.clear(); b_dmg.clear()
-	rng.seed = level * 7919 + difficulty * 31
+	rng.seed = level * 7919 + difficulty * 31 + seed_offset * 104729
 	var d: Dictionary = DIFF[difficulty]
 	level_len = min(260.0 + level * 22.0, 560.0)
 	z_stop = -level_len
@@ -430,6 +449,8 @@ func setup_level() -> void:
 	_float_t = 0.0
 	fov_kick = 0.0
 	fov_kick_prev = 0.0
+	march = 1.0
+	horde_contact = false
 	cam.fov = 52.0
 	_tg_frame = -1
 	squad_x = 0.0
@@ -893,7 +914,7 @@ func _make_group(z: float, d: Dictionary) -> void:
 	if _prog < 0.2:
 		n = min(n, 3 + level / 2)
 	var gx: float = rng.randf_range(-2.0, 2.0)
-	var grp := {"alive": 0, "disk": null, "z": z, "cleared": false, "woke": false}
+	var grp := {"alive": 0, "disk": null, "z": z, "cleared": false, "woke": false, "look": "oso"}
 	var gi: int = groups.size()
 	# vida repartida para que la horda aguante horde_t segundos de fuego del pelotón
 	# esperado (un poco más en cada nivel); ya no depende del nivel a secas, que en los
@@ -913,6 +934,7 @@ func _make_group(z: float, d: Dictionary) -> void:
 		# una tanda entera de conejos rabiosos llega mucho antes: menos conejos (misma vida
 		# cada uno), para que no sea una trampa con un pelotón pequeño
 		n = max(3, int(n * 0.7))
+	grp["look"] = look
 	for i in n:
 		var rabid: bool = look == "conejo"
 		var pos := Vector3(clamp(gx + rng.randf_range(-3.0, 3.0), -TRACK_HALF + 0.5, TRACK_HALF - 0.5), 0, z + rng.randf_range(-3.0 - n * 0.25, 1.5))
@@ -929,10 +951,14 @@ func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi
 		set_name = ""
 	elif big and _has_set("jefe"):
 		set_name = "jefe"
+	elif rabid and toon_on and _has_set("conejo3d"):
+		set_name = "conejo3d"
 	elif rabid and _has_set("conejo"):
 		set_name = "conejo"
 	elif kind == "small":
-		if look == "muneca" and _has_set("muneca"):
+		if look == "muneca" and toon_on and _has_set("muneca3d"):
+			set_name = "muneca3d"
+		elif look == "muneca" and _has_set("muneca"):
 			set_name = "muneca"
 		elif toon_on and _has_set("oso3d"):
 			set_name = "oso3d"
@@ -1239,9 +1265,10 @@ func _step_squad(delta: float) -> void:
 	var lim: float = max(TRACK_HALF - r * 0.85, 0.0)
 	squad_x = lerp(squad_x, clamp(target_x, -lim, lim), min(delta * 10.0, 1.0))
 	if state == State.RUN:
-		# contra el oso intermedio el pelotón se para y pelea quieto
-		if not squad_engaged:
-			squad_z -= RUN_SPEED * delta
+		# al chocar con el enemigo (horda u oso intermedio) el pelotón se para y pelea quieto
+		var halt: bool = squad_engaged or horde_contact
+		march = move_toward(march, 0.0 if halt else 1.0, delta * (7.0 if halt else 3.0))
+		squad_z -= RUN_SPEED * march * delta
 		if squad_z <= z_stop:
 			squad_z = z_stop
 			state = State.BOSS
@@ -1283,8 +1310,11 @@ func _step_gates() -> void:
 				Fx.sparks(level_root, p, Color("#FF5050"), 30)
 				Fx.smoke(level_root, Vector3(squad_x, 0.5, squad_z), 16)
 				sfx.play("gate_bad")
+				# algo malo: el pelotón se lamenta "¡oh!"; si cuesta mucho, grita de dolor
 				if before - count >= maxi(5, int(before * 0.25)):
 					sfx.voice("dolor")
+				else:
+					sfx.voice("oh")
 				if sp.x >= 0.0:
 					hud.float_text(_op_text(op), sp, Hud.C_LOSS, 96)
 				_vibrate(60)
@@ -1308,6 +1338,7 @@ func _step_gates() -> void:
 func _step_zombies(delta: float) -> void:
 	var r: float = squad_radius()
 	squad_engaged = false
+	horde_contact = false
 	var nearest: float = 999.0
 	var big_active: Dictionary = {}
 	for zb in zombies:
@@ -1320,12 +1351,17 @@ func _step_zombies(delta: float) -> void:
 				zb["active"] = true
 				var gi: int = zb["group"]
 				if zb["big"]:
-					_toughen(zb, float(DIFF[difficulty]["mini_t"]))
+					# mini_t se ajustó con el pelotón a 8 m/s: más despacio tarda más en llegar al
+					# oso y, sin compensarlo, el oso moría antes de la pelea cuerpo a cuerpo
+					_toughen(zb, float(DIFF[difficulty]["mini_t"]) * 8.0 / RUN_SPEED)
 					sfx.play("roar", 0.0, 1.25)
 					hud.shout_text(String(zb.get("name", "")), Color("#FF9A1F"), 60)
 				elif gi >= 0 and not groups[gi]["woke"]:
 					groups[gi]["woke"] = true
-					sfx.play("growl", -2.0, rng.randf_range(0.85, 1.15), 0.3)
+					sfx.play("growl", -4.0, rng.randf_range(0.85, 1.15), 0.3)
+					# cada tanda se anuncia con su sonido (la muñeca da miedo; los peluches, en masa)
+					var cry: String = {"muneca": "muneca", "conejo": "conejos"}.get(String(groups[gi]["look"]), "horda")
+					sfx.play(cry, -3.0, rng.randf_range(0.95, 1.05), 1.5)
 			else:
 				if ahead < 60.0:
 					_animate_bear(zb, delta, 0.15)
@@ -1371,6 +1407,9 @@ func _step_zombies(delta: float) -> void:
 		if zb["big"]:
 			big_active = zb
 			continue
+		# peluche pegado al frente del pelotón: se paran a pelear
+		if pos.z < squad_z and dist < reach + 1.6:
+			horde_contact = true
 		if dist < reach:
 			# un peluche que llega entero se come más soldados: según la vida que le queda
 			var bite: int = zb["bite"]
@@ -1515,6 +1554,8 @@ func _pball_hit(b: Dictionary) -> void:
 	_vibrate(70)
 	if lost * 6 >= count + lost:
 		sfx.voice("dolor")
+	else:
+		sfx.voice("oh")
 
 
 ## Los enemigos grandes aguantan al menos unos segundos de fuego del pelotón tal como
@@ -1744,8 +1785,17 @@ func _kill_boss() -> void:
 
 func _bot_ignores(key: String) -> bool:
 	if not _bot_choice.has(key):
-		_bot_choice[key] = rng.randf() < bot_error
+		_bot_choice[key] = _bot_roll(key) < bot_error
 	return _bot_choice[key]
+
+
+## Los fallos del bot salen de su propio dado, fijo para cada puerta u obstáculo: así dos
+## versiones del juego se comparan con los mismos fallos (con el dado de la partida, cualquier
+## cambio de ritmo cambiaba qué puertas fallaba y el resultado era casi lotería)
+func _bot_roll(key: String) -> float:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash("%s|%d|%d|%d" % [key, level, difficulty, seed_offset])
+	return r.randf()
 
 
 func _soldier_deaths(n: int) -> void:
@@ -1783,7 +1833,7 @@ func _sync_soldiers(delta: float) -> void:
 	mm.visible_instance_count = n
 	if soldier_sprite:
 		soldier_shadows.multimesh.visible_instance_count = n
-	var moving: bool = state == State.RUN
+	var moving: bool = state == State.RUN and march > 0.4
 	var k: float = min(delta * 7.0, 1.0)
 	var fs: float = min(1.0, 3.4 / max(0.4 * sqrt(float(n)), 0.01))
 	for i in n:
@@ -1799,8 +1849,16 @@ func _sync_soldiers(delta: float) -> void:
 		if soldier_sprite:
 			var ss: float = max(s, 0.01)
 			mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * ss), Vector3(squad_x + o.x, hop * 0.5, squad_z + o.z)))
-			var fr: float = fposmod(t * soldier_fps * (1.4 if moving else 0.35) + float(i) * 3.7, float(soldier_frames))
-			mm.set_instance_custom_data(i, Color(fr / float(soldier_frames), 0, 0, 0))
+			var fr: float
+			if soldier_rows > 1:
+				# segunda fila: quieto disparando (cada uno a su ritmo)
+				fr = fposmod(t * soldier_fps * (1.4 if moving else 1.0) + float(i) * 3.7, float(soldier_frames))
+				if not moving:
+					fr += float(soldier_frames)
+				fr = floor(fr) + 0.5
+			else:
+				fr = fposmod(t * soldier_fps * (1.4 if moving else 0.35) + float(i) * 3.7, float(soldier_frames))
+			mm.set_instance_custom_data(i, Color(fr / float(soldier_frames * soldier_rows), 0, 0, 0))
 			soldier_shadows.multimesh.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(ss, 1, ss)), Vector3(squad_x + o.x, 0.04, squad_z + o.z)))
 		else:
 			var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * max(s, 0.01) * SOLDIER_VIS)
@@ -2099,11 +2157,22 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 	var amp: float = clamp(move, 0.0, 1.5)
 	var la: Node3D = legs[0]
 	var lb: Node3D = legs[1]
-	la.rotation.x = sin(walk) * 0.75 * amp
-	lb.rotation.x = -sin(walk) * 0.75 * amp
-	hip.position.y = 0.3 + abs(sin(walk)) * 0.07 * amp
-	hip.rotation.z = sin(walk) * 0.1 * amp + sin(t * 13.0 + ph0) * 0.03
-	hip.rotation.x = (1.0 if rabid else 0.14) - sq * 0.45
+	var heavy: bool = toon and not rabid
+	if heavy:
+		# paso pesado de zombi (el mismo que en tools/toon/toon_poses.gd): una pierna
+		# arrastra, el cuerpo cae y gira hacia la que pisa y la cabeza llega tarde
+		la.rotation.x = sin(walk) * 0.65 * amp
+		lb.rotation.x = -sin(walk) * 0.4 * amp
+		hip.position.y = 0.3 + pow(absf(sin(walk)), 0.6) * 0.05 * amp
+		hip.rotation.y = sin(walk) * 0.12 * amp
+		hip.rotation.z = sin(walk) * 0.14 * amp + sin(t * 13.0 + ph0) * 0.02
+		hip.rotation.x = 0.18 - sq * 0.45
+	else:
+		la.rotation.x = sin(walk) * 0.75 * amp
+		lb.rotation.x = -sin(walk) * 0.75 * amp
+		hip.position.y = 0.3 + abs(sin(walk)) * 0.07 * amp
+		hip.rotation.z = sin(walk) * 0.1 * amp + sin(t * 13.0 + ph0) * 0.03
+		hip.rotation.x = (1.0 if rabid else 0.14) - sq * 0.45
 	var eat: float = zb["eat"]
 	var lunge: float = zb["lunge"]
 	for i in 2:
@@ -2115,6 +2184,10 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 		elif eat > 0.0:
 			a.rotation.x = -1.6 + sin(t * 15.0 + i * PI) * 0.7
 			a.rotation.z = side * 0.35
+		elif heavy:
+			# brazos alternos que intentan agarrar, a destiempo de las piernas
+			a.rotation.x = -1.7 - lunge * 0.6 + sin(walk + PI * i) * 0.3 * amp + sin(t * 9.0 + ph0 + i * 2.0) * 0.05
+			a.rotation.z = side * (0.14 + 0.08 * sin(walk + PI * i + 0.5))
 		else:
 			a.rotation.x = (-1.75 if toon else -1.4) - lunge * 0.6 + sin(t * 9.0 + ph0 + i * 2.0) * 0.14
 			a.rotation.z = side * (0.12 + sin(t * 5.0 + i) * 0.05)
@@ -2137,8 +2210,12 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 			tw = rng.randf_range(0.25, 0.5)
 	zb["twist_t"] = tw
 	neck.rotation.y = lerp_angle(neck.rotation.y, float(zb["twist"]), min(delta * 18.0, 1.0))
-	neck.rotation.z = float(zb["tilt"]) + sin(t * 11.0 + ph0) * 0.07
-	neck.rotation.x = (-0.9 if rabid else 0.0) + sin(t * 7.0 + ph0 * 2.0) * 0.08 + (0.35 if eat > 0.0 else 0.0) * sin(t * 15.0)
+	if heavy:
+		neck.rotation.z = float(zb["tilt"]) + sin(walk - 0.8) * 0.13 * amp + sin(t * 11.0 + ph0) * 0.03
+		neck.rotation.x = 0.06 + absf(sin(walk - 0.5)) * 0.1 * amp + sin(t * 7.0 + ph0 * 2.0) * 0.04 + (0.35 if eat > 0.0 else 0.0) * sin(t * 15.0)
+	else:
+		neck.rotation.z = float(zb["tilt"]) + sin(t * 11.0 + ph0) * 0.07
+		neck.rotation.x = (-0.9 if rabid else 0.0) + sin(t * 7.0 + ph0 * 2.0) * 0.08 + (0.35 if eat > 0.0 else 0.0) * sin(t * 15.0)
 	# destello al recibir disparos
 	var fl: float = max(float(zb["flash"]) - delta * 8.0, 0.0)
 	if fl != float(zb["flash"]) or fl > 0.0:
@@ -2173,6 +2250,7 @@ func _step_barrels(delta: float) -> void:
 			_soldier_deaths(min(before - count, 6))
 			Fx.smoke(level_root, pos + Vector3(0, 0.8, 0), 14)
 			sfx.play("thud")
+			sfx.voice("oh")
 			shake = max(shake, 0.3)
 			_vibrate(60)
 			node.queue_free()
@@ -2260,6 +2338,7 @@ func _step_hazards(delta: float) -> void:
 			count = max(count - lost, 0)
 			_soldier_deaths(min(before - count, 5))
 			sfx.play("thud", -2.0, rng.randf_range(0.9, 1.1))
+			sfx.voice("oh", -3.0, 2.5)
 			shake = max(shake, 0.22)
 			_vibrate(35)
 
@@ -2270,6 +2349,7 @@ func _step_tiles(delta: float) -> void:
 		var inside: bool = absf(squad_x - float(tl["x"])) < float(tl["half_x"]) + r * 0.3 and absf(squad_z - float(tl["z"])) < float(tl["half_z"]) + r * 0.3
 		if inside and not tl["inside"]:
 			sfx.play("squelch" if tl["kind"] == "glue" else "whisper", 0.0)
+			sfx.voice("oh")
 		tl["inside"] = inside
 		if inside:
 			tile_acc += delta * (10.0 + count * 0.3)
@@ -2415,6 +2495,10 @@ const SPRITE_SETS := {
 	# osito de dibujos animados en 3D horneado desde la cámara del juego (tools/toon/bake3d.gd);
 	# el fotograma deja margen alrededor del oso, por eso mide más
 	"oso3d": {"dir": "res://assets/toon/oso_%s", "anims": ["walk", "attack", "die"], "height": 1.75},
+	"muneca3d": {"dir": "res://assets/toon/muneca_%s", "anims": ["walk", "die"], "height": 1.6},
+	"conejo3d": {"dir": "res://assets/toon/conejo_%s", "anims": ["walk", "die"], "height": 1.45},
+	# soldadito: una hoja con dos filas (corre / dispara quieto)
+	"soldado3d": {"dir": "res://assets/toon/soldado_%s", "anims": ["run"], "height": 1.0},
 }
 
 
@@ -2575,7 +2659,7 @@ func _bot() -> void:
 			var left: bool = a >= b
 			var key: String = str(g["z"])
 			if not _bot_choice.has(key):
-				_bot_choice[key] = left if rng.randf() >= bot_error else not left
+				_bot_choice[key] = left if _bot_roll(key) >= bot_error else not left
 			left = _bot_choice[key]
 			for k in cands.size():
 				if (float(cands[k]) < 0.0) == left and absf(float(cands[k])) > 0.1:

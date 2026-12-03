@@ -576,7 +576,7 @@ func _build_pause() -> void:
 func _refresh_toggles() -> void:
 	sound_btn.text = "SONIDO\n%s" % ("SÍ" if _sound_on else "NO")
 	vib_btn.text = "VIBRACIÓN\n%s" % ("SÍ" if _vib_on else "NO")
-	toon_btn.text = "OSOS: %s\n(al reiniciar)" % ("DIBUJO 3D" if _toon_on else "VÍDEO")
+	toon_btn.text = "PERSONAJES: %s\n(al reiniciar)" % ("DIBUJO 3D" if _toon_on else "VÍDEO")
 	_style_btn(toon_btn, C_PINK if _toon_on else C_OFF)
 	_style_btn(sound_btn, C_BLUE if _sound_on else C_OFF)
 	_style_btn(vib_btn, C_BLUE if _vib_on else C_OFF)

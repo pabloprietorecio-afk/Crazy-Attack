@@ -9,6 +9,12 @@ Genera en assets/audio/:
   impacto.ogg  golpe de tambor y metales graves (aparece el jefe)
   voz_hurra.ogg, voz_yeah.ogg, voz_grito.ogg, voz_huh.ogg, voz_dolor.ogg, voz_victoria.ogg
                grupo de soldados gritando (síntesis de formantes, varias voces a la vez)
+  voz_oh.ogg   ¡ooooh! decepcionado del pelotón (algo sale mal)
+  muneca.ogg   caja de música desafinada que se para y una voz de muñeca: «ma-má»
+  horda.ogg    gemidos y gruñidos de muchos peluches a la vez
+  conejos.ogg  chillidos y bufidos de una manada de conejos rabiosos
+
+Solo los nuevos: python3 tools/gen_audio.py nuevos
 
 Uso: python3 tools/gen_audio.py   (necesita numpy, scipy y ffmpeg con libvorbis)
 """
@@ -374,6 +380,8 @@ VOWELS = {  # F1..F4 (Hz) de un hombre gritando (F1 alto, típico del grito)
     "u": (420, 900, 2400, 3300),
     "h": (850, 1300, 2600, 3500),
     "r": (650, 1350, 1900, 3200),
+    "m": (280, 1250, 2300, 3300),   # murmullo nasal
+    "i": (330, 2300, 3000, 3700),
 }
 BW = (110, 130, 180, 260)
 
@@ -471,7 +479,81 @@ def render_voices():
     write_ogg("voz_victoria.ogg", crowd(vic, 12, spread=0.12))
 
 
+def render_creatures():
+    # ¡ooooh! decepcionado: cae al final
+    oh = [("o", 0.55, 1.18, 0.82, 1.0), ("u", 0.22, 0.82, 0.7, 0.9)]
+    write_ogg("voz_oh.ogg", crowd(oh, 9, (120, 200), spread=0.1))
+
+    # muñeca: caja de música en menor que se queda sin cuerda + «ma-má» infantil y temblón
+    dur = 2.6
+    n = int(dur * SR)
+    box = np.zeros(n)
+    mel = ["E5", "G5", "B5", "A5", "F#5", "D#5", "E5", "B4"]
+    t0 = 0.0
+    for k, nm in enumerate(mel):
+        slow = 1.0 + k * 0.12            # se va frenando
+        f = note(nm) * (1.0 - 0.006 * k)  # y desafinando hacia abajo
+        m = int(1.1 * SR)
+        tt = np.arange(m) / SR
+        tone = (np.sin(2 * np.pi * f * tt) + 0.35 * np.sin(2 * np.pi * f * 2.76 * tt) * np.exp(-tt * 9)
+                + 0.2 * np.sin(2 * np.pi * f * 5.4 * tt) * np.exp(-tt * 18))
+        tone *= np.exp(-tt * 3.2) * (0.55 if k < len(mel) - 1 else 0.7)
+        i = int(t0 * SR)
+        box[i:i + m] += tone[: max(0, n - i)]
+        t0 += 0.16 * slow
+    mama = voice([("m", 0.09, 1.0, 1.05, 0.7), ("a", 0.26, 1.1, 0.95, 1.0), ("m", 0.08, 0.95, 1.0, 0.7),
+                  ("a", 0.55, 1.05, 0.72, 1.0)], 390.0, fscale=1.32, breath=0.12)
+    mama /= np.max(np.abs(mama)) + 1e-9
+    trem = 1.0 + 0.25 * np.sin(2 * np.pi * 7.5 * np.arange(len(mama)) / SR)
+    mama = mama * trem
+    mix = np.zeros(n + SR)
+    mix[: len(box)] += box * 0.55
+    i = int(1.15 * SR)
+    mix[i:i + len(mama)] += mama[: max(0, len(mix) - i)] * 0.8
+    st = np.stack([mix, np.roll(mix, int(0.012 * SR))], axis=1)
+    st = reverb(st, 2.4, 4500, 0.38)
+    write_ogg("muneca.ogg", master(st, drive=1.2))
+
+    # horda de peluches: muchos gemidos graves y roncos, escalonados, apagados (relleno)
+    moan = [("u", 0.7, 1.0, 0.86, 1.0), ("a", 1.0, 0.88, 0.7, 1.0)]
+    m = crowd(moan, 14, (62, 112), spread=0.7, dur_jit=0.3, gain=1.3)
+    tt = np.arange(len(m)) / SR
+    grit = 1.0 + 0.55 * np.sin(2 * np.pi * 27 * tt) * (0.5 + 0.5 * np.sin(2 * np.pi * 0.7 * tt))
+    m = m * grit[:, None]
+    m = lowpass(m.T, 2600).T
+    write_ogg("horda.ogg", master(m, drive=1.4))
+
+    # manada de conejos: chillidos cortos que bajan, con vibrato, y bufidos
+    dur = 2.0
+    n = int(dur * SR)
+    mix = np.zeros((n + SR, 2))
+    for k in range(30):
+        L = rng.uniform(0.07, 0.2)
+        m = int(L * SR)
+        tt = np.arange(m) / SR
+        f0 = rng.uniform(950, 1900)
+        f = f0 * (1.0 - 0.35 * tt / L) * (1 + 0.04 * np.sin(2 * np.pi * rng.uniform(25, 45) * tt))
+        ph = np.cumsum(f / SR)
+        sq = np.sin(2 * np.pi * ph) + 0.4 * np.sin(4 * np.pi * ph) + 0.2 * np.sign(np.sin(2 * np.pi * ph))
+        sq *= np.sin(np.pi * np.arange(m) / m) ** 0.6
+        st = stereo(sq, rng.uniform(-0.8, 0.8)) * rng.uniform(0.35, 0.8)
+        i = int(rng.uniform(0, dur - L) * SR)
+        mix[i:i + m] += st
+    for k in range(5):
+        L = rng.uniform(0.15, 0.3)
+        m = int(L * SR)
+        hs = bandpass(rng.standard_normal(m), 2500, 7000) * np.sin(np.pi * np.arange(m) / m) * 0.5
+        i = int(rng.uniform(0, dur - L) * SR)
+        mix[i:i + m] += stereo(hs, rng.uniform(-0.6, 0.6))
+    mix = reverb(mix, 1.0, 6000, 0.2)
+    write_ogg("conejos.ogg", master(mix, drive=1.3))
+
+
 if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1 and sys.argv[1] == "nuevos":
+        render_creatures()
+        raise SystemExit
     write_ogg("marcha.ogg", render_march())
     write_ogg("jefe.ogg", render_boss())
     write_ogg("tension.ogg", render_tension())
@@ -479,3 +561,4 @@ if __name__ == "__main__":
     write_ogg("derrota.ogg", render_stinger(False))
     write_ogg("impacto.ogg", render_impact())
     render_voices()
+    render_creatures()

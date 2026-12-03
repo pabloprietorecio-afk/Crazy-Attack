@@ -1,6 +1,7 @@
 extends SceneTree
 ## Partidas simuladas con un bot que elige la mejor puerta.
 ## Uso: godot --headless --path . --fixed-fps 60 -s tests/balance.gd -- levels=1-8 diffs=0,1,2
+## (seed=N cambia la semilla de las partidas: el bot con errores es una sola muestra por nivel)
 
 var runs: Array = []
 var idx: int = -1
@@ -12,6 +13,7 @@ var cur: Array = []
 var done: bool = false
 var bot_error: float = 0.0
 var wins: Dictionary = {}
+var seed_offset: int = 0
 
 
 func _initialize() -> void:
@@ -25,6 +27,8 @@ func _initialize() -> void:
 			lv_to = int(p[p.size() - 1])
 		elif a.begins_with("error="):
 			bot_error = float(a.substr(6))
+		elif a.begins_with("seed="):
+			seed_offset = int(a.substr(5))
 		elif a.begins_with("diffs="):
 			diffs = []
 			for x in a.substr(6).split(","):
@@ -49,6 +53,7 @@ func _next() -> void:
 	root.add_child(main)
 	main.set("autoplay", true)
 	main.set("bot_error", bot_error)
+	main.set("seed_offset", seed_offset)
 	main.set("level", cur[0])
 	main.set("difficulty", cur[1])
 	main.set("upgrades", {"cuartel": 0, "taller": 0})

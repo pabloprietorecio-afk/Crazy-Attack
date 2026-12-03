@@ -60,8 +60,8 @@ void fragment() {
 		if (kind == 1) {
 			// plástico: brillo blanco pequeño y duro
 			vec3 h = normalize(normalize((VIEW_MATRIX * vec4(light_dir, 0.0)).xyz) + VIEW);
-			float s = smoothstep(0.93, 0.95, dot(NORMAL, h));
-			c += vec3(s * 0.9);
+			float s = smoothstep(0.95, 0.965, dot(NORMAL, h));
+			c += vec3(s * 0.55);
 		}
 	}
 	ALBEDO = mix(c, vec3(1.0), flash);
