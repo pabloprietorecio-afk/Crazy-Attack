@@ -3,7 +3,7 @@
 // INSTANCE_CUSTOM = (semilla, edad 0..1, calor [>0 fuego, 0 humo], -)
 // COLOR = color del humo y opacidad.
 shader_type spatial;
-render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, skip_vertex_transform, shadows_disabled;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, skip_vertex_transform, shadows_disabled, fog_disabled;
 
 uniform sampler2D fx_noise : filter_linear_mipmap, repeat_enable;
 uniform vec3 sun_dir = vec3(0.5, 0.8, 0.3);
@@ -68,7 +68,8 @@ void fragment() {
 	float temp = heat * cooling * cooling * (0.3 + 1.3 * smoothstep(0.3, 0.95, billow * 0.75 + shape * 0.6));
 	float glow = smoothstep(0.1, 0.48, temp);
 	vec3 rgb = mix(smoke, fire_ramp(temp), glow);
-	ALBEDO = rgb;
-	PREMUL_ALPHA_FACTOR = a;
+	// color ya multiplicado por la opacidad (sin PREMUL_ALPHA_FACTOR, que el
+	// renderizador de compatibilidad no tiene: allí el fuego no se compilaba)
+	ALBEDO = rgb * a;
 	ALPHA = a * mix(1.0, 0.75, glow);
 }

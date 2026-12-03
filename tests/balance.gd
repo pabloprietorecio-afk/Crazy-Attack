@@ -60,7 +60,8 @@ func _next() -> void:
 
 func _on_finished(won: bool) -> void:
 	var names := ["Siesta", "Recreo", "Pesadilla"]
-	var line: String = "BAL nivel=%d dif=%s %s soldados=%d peluches=%d t=%.1fs" % [cur[0], names[cur[1]], "GANA" if won else "PIERDE", main.get("count"), main.get("kills"), timer]
+	var st: Dictionary = main.get("last_stats")
+	var line: String = "BAL nivel=%d dif=%s %s soldados=%d max=%d estrellas=%d peluches=%d/%d perdidos=%d/%d t=%.1fs" % [cur[0], names[cur[1]], "GANA" if won else "PIERDE", main.get("count"), int(st.get("peak", 0)), int(st.get("stars", 0)), main.get("kills"), int(st.get("total", 0)), int(st.get("lost", 0)), int(st.get("gained", 0)), timer]
 	print(line)
 	var key: String = names[cur[1]]
 	wins[key] = int(wins.get(key, 0)) + (1 if won else 0)

@@ -81,6 +81,14 @@ func play(name: String, vol_db: float = 0.0, pitch: float = 1.0, min_gap: float 
 	pl.play()
 
 
+## Sonidos de la interfaz que deben oírse con el juego en pausa.
+func keep_when_paused(names: Array) -> void:
+	for n in names:
+		if _players.has(n):
+			var pl: AudioStreamPlayer = _players[n]
+			pl.process_mode = Node.PROCESS_MODE_ALWAYS
+
+
 func start_music() -> void:
 	if not muted and not music.playing:
 		music.play()

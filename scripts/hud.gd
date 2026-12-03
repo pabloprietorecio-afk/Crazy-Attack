@@ -1,6 +1,14 @@
 class_name Hud
 extends CanvasLayer
-## Interfaz: menú, marcador, barra del jefe y pantalla de resultado.
+## Interfaz: barra superior (pausa, progreso del nivel, botones), menú, pausa,
+## resultado con estrellas, contador del pelotón y textos flotantes.
+##
+## Sistema visual (no inventar valores sueltos):
+## · Una sola fuente: Lilita One (ajuste del proyecto gui/theme/custom_font).
+## · Paleta C_*: verde = acción principal y ganancia, azul = pelotón y acción
+##   secundaria, rojo = peligro y pérdida, amarillo = botones (monedas) y avisos,
+##   naranja = mejoras, lima = peluches y jefe.
+## · Tamaños de letra F_* y márgenes S_* en una escala fija.
 
 signal play_pressed
 signal next_pressed
@@ -8,13 +16,49 @@ signal retry_pressed
 signal menu_pressed
 signal difficulty_changed(idx: int)
 signal upgrade_pressed(key: String)
+signal pause_pressed
+signal resume_pressed
+signal settings_changed(sound: bool, vibration: bool)
 
 const NAVY := Color("#1B2A4A")
+const C_YELLOW := Color("#FFE23B")
+const C_GREEN := Color("#3FBF3F")
+const C_GAIN := Color("#7DFF8A")
+const C_BLUE := Color("#2FA8FF")
+const C_CYAN := Color("#7DF9FF")
+const C_RED := Color("#E8344E")
+const C_LOSS := Color("#FF6B6B")
+const C_ORANGE := Color("#FF9A1F")
+const C_PINK := Color("#FF9AC1")
+const C_LIME := Color("#B6FF3B")
+const C_OFF := Color("#6B7A99")
+const C_CARD := Color("#24345C")
+
+const F_HERO := 120
+const F_TITLE := 96
+const F_H1 := 64
+const F_H2 := 44
+const F_BODY := 34
+const F_SMALL := 26
+
+const S1 := 8
+const S2 := 16
+const S3 := 24
+const S4 := 40
+const TOP_H := 88
+
 const DIFF_NAMES := ["Siesta", "Recreo", "Pesadilla"]
 const DIFF_DESC := ["Fácil", "Normal", "Difícil"]
 
+var sfx: Node   # lo pone main: sonidos de la interfaz
+
 var root: Control
-var top_level: Label
+var top: HBoxContainer
+var pause_btn: Button
+var prog_box: VBoxContainer
+var prog_label: Label
+var prog_bar: ProgressBar
+var prog_boss: Label
 var top_coins: Label
 var boss_box: VBoxContainer
 var boss_bar: ProgressBar
@@ -22,32 +66,55 @@ var boss_hp: Label
 var boss_name: Label
 var shout: Label
 var hint: Label
-var menu: Control
-var result: Control
-var result_title: Label
-var result_info: Label
-var result_next: Button
-var diff_buttons: Array = []
-var up_buttons: Dictionary = {}
-var menu_level: Label
-var _shout_tw: Tween
 var weapons: Label
 var count_box: PanelContainer
 var count_lbl: Label
+var menu: Control
+var menu_box: VBoxContainer
+var menu_level: Label
+var diff_buttons: Array = []
+var up_buttons: Dictionary = {}
+var pause_layer: Control
+var sound_btn: Button
+var vib_btn: Button
+var result: Control
+var result_box: VBoxContainer
+var result_title: Label
+var result_stars: Array = []
+var result_rows: VBoxContainer
+var result_next: Button
+var _shout_tw: Tween
+var _result_won: bool = false
+var _sound_on: bool = true
+var _vib_on: bool = true
+var _safe_top: float = 0.0
+var _safe_bottom: float = 0.0
+var _count_flash_col: Color = C_BLUE
+var _count_flash_until: int = 0
+var _count_tw: Tween
+var _floats: Array = []
+var _prog_boss_on: bool = false
 
 
 func _ready() -> void:
+	# la interfaz sigue viva con el juego en pausa (botones, tweens y textos)
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-	_build_top()
 	_build_boss()
 	_build_count()
 	_build_shout()
+	_build_top()
 	_build_menu()
+	_build_pause()
 	_build_result()
+	_apply_safe_area()
+	get_viewport().size_changed.connect(_apply_safe_area)
 
+
+# ------------------------------------------------------------ piezas comunes
 
 static func lbl(text: String, size: int, color: Color = Color.WHITE, outline: int = 10) -> Label:
 	var l := Label.new()
@@ -57,7 +124,9 @@ static func lbl(text: String, size: int, color: Color = Color.WHITE, outline: in
 	ls.font_color = color
 	ls.outline_size = outline
 	ls.outline_color = NAVY
-	ls.shadow_size = 0
+	ls.shadow_size = 1
+	ls.shadow_color = Color(0.06, 0.09, 0.2, 0.55)
+	ls.shadow_offset = Vector2(0, max(size / 14, 2))
 	l.label_settings = ls
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -71,71 +140,187 @@ static func flat(c: Color, radius: int = 28, border: Color = NAVY, bw: int = 6) 
 	s.set_corner_radius_all(radius)
 	s.border_color = border
 	s.set_border_width_all(bw)
-	s.content_margin_left = 24
-	s.content_margin_right = 24
+	s.content_margin_left = S3
+	s.content_margin_right = S3
 	s.content_margin_top = 14
 	s.content_margin_bottom = 18
 	s.shadow_color = Color(0, 0, 0, 0.25)
 	s.shadow_size = 0
 	s.shadow_offset = Vector2(0, 8)
+	s.anti_aliasing = true
 	return s
 
 
-static func btn(text: String, c: Color, size: int = 44) -> Button:
+## Botón de juguete: cara de color con canto oscuro debajo (se hunde al pulsar).
+static func btn(text: String, c: Color, size: int = F_H2) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.add_theme_font_size_override("font_size", size)
 	b.add_theme_color_override("font_color", Color.WHITE)
 	b.add_theme_color_override("font_hover_color", Color.WHITE)
 	b.add_theme_color_override("font_pressed_color", Color.WHITE)
+	b.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
 	b.add_theme_color_override("font_outline_color", NAVY)
 	b.add_theme_constant_override("outline_size", 10)
-	var n := flat(c)
-	n.shadow_size = 1
-	b.add_theme_stylebox_override("normal", n)
-	b.add_theme_stylebox_override("hover", n)
-	var pr := flat(c.darkened(0.15))
-	pr.content_margin_top = 20
-	pr.content_margin_bottom = 12
-	b.add_theme_stylebox_override("pressed", pr)
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_style_btn(b, c)
 	b.focus_mode = Control.FOCUS_NONE
 	return b
 
 
+static func _style_btn(b: Button, c: Color, border: Color = NAVY, bw: int = 6) -> void:
+	var n := flat(c, 28, border, bw)
+	n.border_width_bottom = bw + 8
+	n.shadow_size = 1
+	b.add_theme_stylebox_override("normal", n)
+	b.add_theme_stylebox_override("hover", n)
+	var pr := flat(c.darkened(0.12), 28, border, bw)
+	pr.border_width_top = bw + 6
+	pr.border_width_bottom = bw + 2
+	b.add_theme_stylebox_override("pressed", pr)
+	b.add_theme_stylebox_override("hover_pressed", pr)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
+
+func _click() -> void:
+	if sfx:
+		sfx.call("play", "click", -2.0, 1.0)
+
+
+## Márgenes seguros (muesca, cámara, barra de gestos) en unidades del lienzo.
+func _apply_safe_area() -> void:
+	_safe_top = 0.0
+	_safe_bottom = 0.0
+	if OS.has_feature("mobile"):
+		var safe: Rect2i = DisplayServer.get_display_safe_area()
+		var win: Vector2i = DisplayServer.window_get_size()
+		var vis: Vector2 = get_viewport().get_visible_rect().size
+		if win.y > 0 and safe.size.y > 0:
+			var k: float = vis.y / float(win.y)
+			_safe_top = clamp(float(safe.position.y) * k, 0.0, 160.0)
+			_safe_bottom = clamp(float(win.y - safe.end.y) * k, 0.0, 160.0)
+	top.offset_top = _safe_top + S2
+	top.offset_bottom = top.offset_top + TOP_H
+	hint.offset_top = -170 - _safe_bottom
+	hint.offset_bottom = -110 - _safe_bottom
+	weapons.offset_top = -100 - _safe_bottom
+	weapons.offset_bottom = -50 - _safe_bottom
+	menu_box.offset_top = _safe_top + 150
+	menu_box.offset_bottom = -S4 * 2 - _safe_bottom
+	result_box.offset_top = _safe_top + 150
+	result_box.offset_bottom = -S4 * 2 - _safe_bottom
+
+
+# ------------------------------------------------------------ barra superior
+
 func _build_top() -> void:
-	var bar := HBoxContainer.new()
-	bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	bar.offset_top = 40
-	bar.offset_left = 24
-	bar.offset_right = -24
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(bar)
-	top_level = lbl("NIVEL 1", 40)
-	top_level.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	top_level.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.add_child(top_level)
+	top = HBoxContainer.new()
+	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top.offset_left = S3
+	top.offset_right = -S3
+	top.offset_top = S2
+	top.offset_bottom = S2 + TOP_H
+	top.add_theme_constant_override("separation", S2)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(top)
+	# pausa: botón cuadrado con dos barras dibujadas (sin texto)
+	pause_btn = btn("", C_BLUE)
+	pause_btn.custom_minimum_size = Vector2(TOP_H, TOP_H)
+	pause_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	for k in 2:
+		var bar := ColorRect.new()
+		bar.color = Color.WHITE
+		bar.size = Vector2(12, 32)
+		bar.position = Vector2(28 + k * 20, 20)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pause_btn.add_child(bar)
+	pause_btn.pressed.connect(func() -> void:
+		_click()
+		pause_pressed.emit())
+	top.add_child(pause_btn)
+	# progreso del nivel: cuánto falta para el jefe
+	prog_box = VBoxContainer.new()
+	prog_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	prog_box.add_theme_constant_override("separation", 2)
+	prog_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(prog_box)
+	prog_label = lbl("NIVEL 1 · Recreo", F_SMALL)
+	prog_box.add_child(prog_label)
+	var ph := HBoxContainer.new()
+	ph.add_theme_constant_override("separation", S1)
+	ph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prog_box.add_child(ph)
+	prog_bar = ProgressBar.new()
+	prog_bar.custom_minimum_size = Vector2(0, 26)
+	prog_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	prog_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	prog_bar.show_percentage = false
+	prog_bar.add_theme_stylebox_override("background", flat(Color("#33405F"), 13, NAVY, 4))
+	var fill := flat(C_YELLOW, 13, NAVY, 4)
+	fill.content_margin_top = 0
+	fill.content_margin_bottom = 0
+	prog_bar.add_theme_stylebox_override("fill", fill)
+	prog_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ph.add_child(prog_bar)
+	prog_boss = lbl("JEFE", F_SMALL, C_LOSS, 8)
+	ph.add_child(prog_boss)
+	# botones (las monedas del juego)
+	var coin_box := HBoxContainer.new()
+	coin_box.add_theme_constant_override("separation", S1)
+	coin_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	coin_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(coin_box)
+	coin_box.add_child(_coin_icon(44))
+	top_coins = lbl("0", F_H2, C_YELLOW)
+	top_coins.custom_minimum_size = Vector2(70, 0)
+	top_coins.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	coin_box.add_child(top_coins)
+
+
+## Botón de abrigo dibujado: disco amarillo con cuatro agujeros.
+func _coin_icon(s: int) -> Control:
 	var coin := Panel.new()
-	coin.custom_minimum_size = Vector2(44, 44)
-	var cs := flat(Color("#FFE23B"), 22, NAVY, 5)
-	coin.add_theme_stylebox_override("panel", cs)
+	coin.custom_minimum_size = Vector2(s, s)
+	coin.add_theme_stylebox_override("panel", flat(C_YELLOW, s / 2, NAVY, 5))
 	coin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.add_child(coin)
-	top_coins = lbl(" 0", 40, Color("#FFE23B"))
-	bar.add_child(top_coins)
+	var hs: int = max(s / 7, 4)
+	for k in 4:
+		var hole := Panel.new()
+		hole.size = Vector2(hs, hs)
+		hole.position = Vector2(s * 0.5 - hs - 1 + (k % 2) * (hs + 2), s * 0.5 - hs - 1 + (k / 2) * (hs + 2))
+		hole.add_theme_stylebox_override("panel", flat(Color("#C9A100"), hs / 2, NAVY, 0))
+		hole.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		coin.add_child(hole)
+	return coin
 
+
+func set_top(level: int, diff: int, coins: int) -> void:
+	prog_label.text = "NIVEL %d · %s" % [level, DIFF_NAMES[diff]]
+	top_coins.text = str(coins)
+
+
+## Progreso hasta el jefe (0..1); en la pelea con el jefe la barra se pone roja.
+func set_progress(frac: float, boss_fight: bool) -> void:
+	prog_bar.value = clamp(frac, 0.0, 1.0) * 100.0
+	if boss_fight != _prog_boss_on:
+		_prog_boss_on = boss_fight
+		var f: StyleBoxFlat = prog_bar.get_theme_stylebox("fill")
+		f.bg_color = C_RED if boss_fight else C_YELLOW
+	prog_boss.modulate.a = (0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.012)) if boss_fight else 1.0
+
+
+# ------------------------------------------------------------ jefe y pelotón
 
 func _build_boss() -> void:
 	boss_box = VBoxContainer.new()
 	boss_box.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	boss_box.offset_top = 110
+	boss_box.offset_top = 130
 	boss_box.offset_left = 60
 	boss_box.offset_right = -60
 	boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_box.visible = false
 	root.add_child(boss_box)
-	boss_name = lbl("LA OSA MADRE", 30, Color("#B6FF3B"))
+	boss_name = lbl("LA OSA MADRE", 30, C_LIME)
 	boss_box.add_child(boss_name)
 	boss_hp = lbl("624", 76, Color.WHITE, 18)
 	boss_box.add_child(boss_hp)
@@ -143,7 +328,7 @@ func _build_boss() -> void:
 	boss_bar.custom_minimum_size = Vector2(0, 30)
 	boss_bar.show_percentage = false
 	boss_bar.add_theme_stylebox_override("background", flat(Color("#3a2433"), 17, NAVY, 5))
-	var fill := flat(Color("#E8344E"), 17, NAVY, 0)
+	var fill := flat(C_RED, 17, NAVY, 0)
 	fill.content_margin_top = 0
 	fill.content_margin_bottom = 0
 	boss_bar.add_theme_stylebox_override("fill", fill)
@@ -153,7 +338,7 @@ func _build_boss() -> void:
 
 func _build_count() -> void:
 	count_box = PanelContainer.new()
-	var st := flat(Color("#2FA8FF"), 26, Color.WHITE, 5)
+	var st := flat(C_BLUE, 26, Color.WHITE, 5)
 	st.content_margin_top = 2
 	st.content_margin_bottom = 4
 	st.content_margin_left = 18
@@ -168,13 +353,50 @@ func _build_count() -> void:
 func set_count(text: String, screen_pos: Vector2, alive: bool) -> void:
 	count_lbl.text = text
 	count_box.reset_size()
+	count_box.pivot_offset = Vector2(count_box.size.x * 0.5, count_box.size.y)
 	count_box.position = screen_pos - Vector2(count_box.size.x * 0.5, count_box.size.y)
 	var st: StyleBoxFlat = count_box.get_theme_stylebox("panel")
-	st.bg_color = Color("#2FA8FF") if alive else Color("#E8344E")
+	var base: Color = C_BLUE if alive else C_RED
+	var left: float = float(_count_flash_until - Time.get_ticks_msec()) / 350.0
+	st.bg_color = base.lerp(_count_flash_col, clamp(left, 0.0, 1.0))
+
+
+## El marcador del pelotón reacciona a cada cambio: salta y se tiñe de verde o rojo.
+func count_bump(gain: bool) -> void:
+	_count_flash_col = Color("#22C55E") if gain else C_RED
+	_count_flash_until = Time.get_ticks_msec() + 350
+	if _count_tw and _count_tw.is_running():
+		return
+	count_box.scale = Vector2.ONE * (1.3 if gain else 1.15)
+	_count_tw = create_tween()
+	_count_tw.tween_property(count_box, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Texto que sale de un punto de la pantalla, sube y se desvanece (+12, ×2, -5...).
+func float_text(text: String, pos: Vector2, color: Color, size: int = F_H2, rise: float = 110.0) -> void:
+	while _floats.size() >= 10:
+		var old: Variant = _floats.pop_front()
+		if is_instance_valid(old):
+			(old as Node).queue_free()
+	var l := lbl(text, size, color, max(size / 6, 8))
+	root.add_child(l)
+	l.reset_size()
+	l.pivot_offset = l.size * 0.5
+	l.position = pos - l.size * 0.5
+	l.scale = Vector2.ONE * 0.4
+	_floats.append(l)
+	var tw := l.create_tween()
+	tw.tween_property(l, "scale", Vector2.ONE * 1.15, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "scale", Vector2.ONE, 0.08)
+	tw.parallel().tween_property(l, "position:y", l.position.y - rise, 0.8).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(l, "modulate:a", 0.0, 0.25)
+	tw.tween_callback(func() -> void:
+		_floats.erase(l)
+		l.queue_free())
 
 
 func _build_shout() -> void:
-	shout = lbl("", 72, Color("#FFE23B"), 16)
+	shout = lbl("", 72, C_YELLOW, 16)
 	shout.set_anchors_preset(Control.PRESET_CENTER)
 	shout.offset_left = -360
 	shout.offset_right = 360
@@ -183,18 +405,20 @@ func _build_shout() -> void:
 	shout.pivot_offset = Vector2(360, 60)
 	shout.modulate.a = 0.0
 	root.add_child(shout)
-	hint = lbl("Desliza para mover el pelotón", 34)
+	hint = lbl("Desliza para mover el pelotón", F_BODY)
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	hint.offset_top = -170
 	hint.offset_bottom = -110
 	hint.visible = false
 	root.add_child(hint)
-	weapons = lbl("", 32, Color("#FFE23B"), 9)
+	weapons = lbl("", 32, C_YELLOW, 9)
 	weapons.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	weapons.offset_top = -100
 	weapons.offset_bottom = -50
 	root.add_child(weapons)
 
+
+# ------------------------------------------------------------ menú
 
 func _build_menu() -> void:
 	menu = Control.new()
@@ -205,7 +429,8 @@ func _build_menu() -> void:
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu.add_child(shade)
-	var v := VBoxContainer.new()
+	menu_box = VBoxContainer.new()
+	var v := menu_box
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	v.offset_left = 50
 	v.offset_right = -50
@@ -213,23 +438,23 @@ func _build_menu() -> void:
 	v.offset_bottom = -80
 	v.add_theme_constant_override("separation", 22)
 	menu.add_child(v)
-	var t1 := lbl("CRAZY", 120, Color("#3FBF3F"), 22)
-	var t2 := lbl("ATTACK", 120, Color("#FFE23B"), 22)
+	var t1 := lbl("CRAZY", F_HERO + 10, C_GREEN, 22)
+	var t2 := lbl("ATTACK", F_HERO + 10, C_YELLOW, 22)
 	t1.rotation_degrees = -3
 	v.add_child(t1)
 	v.add_child(t2)
-	v.add_child(lbl("La Plaga de Peluche", 40, Color("#FF9AC1")))
+	v.add_child(lbl("La Plaga de Peluche", F_H2, C_PINK))
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(sp)
-	menu_level = lbl("Nivel 1", 44)
+	menu_level = lbl("Nivel 1", F_H1)
 	v.add_child(menu_level)
 	var dh := HBoxContainer.new()
 	dh.add_theme_constant_override("separation", 12)
 	v.add_child(dh)
 	for i in 3:
-		var b := btn(DIFF_NAMES[i] + "\n" + DIFF_DESC[i], Color("#2FA8FF"), 30)
+		var b := btn(DIFF_NAMES[i] + "\n" + DIFF_DESC[i], C_BLUE, 30)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(_on_diff.bind(i))
 		dh.add_child(b)
@@ -238,12 +463,12 @@ func _build_menu() -> void:
 	uh.add_theme_constant_override("separation", 12)
 	v.add_child(uh)
 	for key in ["cuartel", "taller"]:
-		var b := btn("", Color("#FF9A1F"), 28)
+		var b := btn("", C_ORANGE, 30)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(func() -> void: upgrade_pressed.emit(key))
 		uh.add_child(b)
 		up_buttons[key] = b
-	var play := btn("¡A LA CARGA!", Color("#3FBF3F"), 64)
+	var play := btn("¡A LA CARGA!", C_GREEN, F_H1)
 	play.custom_minimum_size = Vector2(0, 140)
 	play.pressed.connect(func() -> void: play_pressed.emit())
 	v.add_child(play)
@@ -257,10 +482,8 @@ func _on_diff(i: int) -> void:
 func set_difficulty(i: int) -> void:
 	for k in diff_buttons.size():
 		var b: Button = diff_buttons[k]
-		var c: Color = Color("#2FA8FF") if k != i else Color("#E8344E") if k == 2 else Color("#1E90FF")
-		var s := flat(c, 28, Color.WHITE if k == i else NAVY, 8 if k == i else 6)
-		b.add_theme_stylebox_override("normal", s)
-		b.add_theme_stylebox_override("hover", s)
+		var c: Color = C_BLUE if k != i else C_RED if k == 2 else Color("#1E90FF")
+		_style_btn(b, c, Color.WHITE if k == i else NAVY, 8 if k == i else 6)
 		b.modulate = Color.WHITE if k == i else Color(1, 1, 1, 0.75)
 
 
@@ -270,40 +493,199 @@ func set_upgrade(key: String, title: String, lvl: int, cost: int, affordable: bo
 	b.modulate = Color.WHITE if affordable else Color(1, 1, 1, 0.55)
 
 
+# ------------------------------------------------------------ pausa
+
+func _build_pause() -> void:
+	pause_layer = Control.new()
+	pause_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_layer.visible = false
+	root.add_child(pause_layer)
+	var shade := ColorRect.new()
+	shade.color = Color(0.06, 0.08, 0.2, 0.62)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_layer.add_child(shade)
+	var card := PanelContainer.new()
+	var cs := flat(C_CARD, 40, Color.WHITE, 6)
+	cs.content_margin_left = S4
+	cs.content_margin_right = S4
+	cs.content_margin_top = S4
+	cs.content_margin_bottom = S4
+	card.add_theme_stylebox_override("panel", cs)
+	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.offset_left = -290
+	card.offset_right = 290
+	card.offset_top = -340
+	card.offset_bottom = 340
+	pause_layer.add_child(card)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", S3)
+	card.add_child(v)
+	v.add_child(lbl("PAUSA", F_TITLE, C_YELLOW, 18))
+	var cont := btn("CONTINUAR", C_GREEN, F_H1)
+	cont.custom_minimum_size = Vector2(0, 130)
+	cont.pressed.connect(func() -> void:
+		_click()
+		resume_pressed.emit())
+	v.add_child(cont)
+	var again := btn("REINICIAR", C_BLUE, F_H2)
+	again.custom_minimum_size = Vector2(0, 100)
+	again.pressed.connect(func() -> void:
+		_click()
+		retry_pressed.emit())
+	v.add_child(again)
+	var m := btn("MENÚ", C_ORANGE, F_H2)
+	m.custom_minimum_size = Vector2(0, 100)
+	m.pressed.connect(func() -> void:
+		_click()
+		menu_pressed.emit())
+	v.add_child(m)
+	var th := HBoxContainer.new()
+	th.add_theme_constant_override("separation", S2)
+	v.add_child(th)
+	sound_btn = btn("", C_BLUE, 30)
+	vib_btn = btn("", C_BLUE, 30)
+	for b in [sound_btn, vib_btn]:
+		var bb: Button = b
+		bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bb.custom_minimum_size = Vector2(0, 96)
+		th.add_child(bb)
+	sound_btn.pressed.connect(func() -> void:
+		_sound_on = not _sound_on
+		_refresh_toggles()
+		settings_changed.emit(_sound_on, _vib_on)
+		_click())
+	vib_btn.pressed.connect(func() -> void:
+		_vib_on = not _vib_on
+		_refresh_toggles()
+		settings_changed.emit(_sound_on, _vib_on)
+		_click())
+	_refresh_toggles()
+
+
+func _refresh_toggles() -> void:
+	sound_btn.text = "SONIDO\n%s" % ("SÍ" if _sound_on else "NO")
+	vib_btn.text = "VIBRACIÓN\n%s" % ("SÍ" if _vib_on else "NO")
+	_style_btn(sound_btn, C_BLUE if _sound_on else C_OFF)
+	_style_btn(vib_btn, C_BLUE if _vib_on else C_OFF)
+
+
+func set_settings(sound: bool, vibration: bool) -> void:
+	_sound_on = sound
+	_vib_on = vibration
+	_refresh_toggles()
+
+
+func show_pause() -> void:
+	pause_layer.visible = true
+	pause_layer.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(pause_layer, "modulate:a", 1.0, 0.15)
+
+
+func hide_pause() -> void:
+	pause_layer.visible = false
+
+
+func is_pause_shown() -> bool:
+	return pause_layer.visible
+
+
+# ------------------------------------------------------------ resultado
+
+## Estrella dibujada (sin depender de que la fuente tenga el carácter).
+class Star extends Control:
+	var lit: bool = false
+
+	func _draw() -> void:
+		var c: Vector2 = size * 0.5
+		var r1: float = min(size.x, size.y) * 0.5
+		var outer := PackedVector2Array()
+		var inner := PackedVector2Array()
+		var shine := PackedVector2Array()
+		for i in 10:
+			var a: float = -PI / 2.0 + float(i) * PI / 5.0
+			var r: float = r1 if i % 2 == 0 else r1 * 0.5
+			var dir := Vector2(cos(a), sin(a))
+			outer.append(c + dir * r)
+			inner.append(c + dir * (r - 7.0) + Vector2(0, 1))
+			shine.append(c + Vector2(-r1 * 0.12, -r1 * 0.14) + dir * r * 0.42)
+		draw_colored_polygon(outer, Color("#1B2A4A"))
+		draw_colored_polygon(inner, Color("#FFE23B") if lit else Color("#3A4566"))
+		if lit:
+			draw_colored_polygon(shine, Color(1, 1, 1, 0.35))
+
+
 func _build_result() -> void:
 	result = Control.new()
 	result.set_anchors_preset(Control.PRESET_FULL_RECT)
 	result.visible = false
 	root.add_child(result)
 	var shade := ColorRect.new()
-	shade.color = Color(0.1, 0.12, 0.25, 0.45)
+	shade.color = Color(0.08, 0.1, 0.22, 0.55)
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	result.add_child(shade)
-	var v := VBoxContainer.new()
+	result_box = VBoxContainer.new()
+	var v := result_box
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	v.offset_left = 60
 	v.offset_right = -60
-	v.offset_top = 300
-	v.offset_bottom = -160
-	v.add_theme_constant_override("separation", 30)
+	v.offset_top = 150
+	v.offset_bottom = -80
+	v.add_theme_constant_override("separation", S3)
 	result.add_child(v)
-	result_title = lbl("¡VICTORIA!", 110, Color("#FFE23B"), 22)
+	result_title = lbl("¡VICTORIA!", F_HERO - 10, C_YELLOW, 22)
 	v.add_child(result_title)
-	result_info = lbl("", 44)
-	v.add_child(result_info)
+	var sh := HBoxContainer.new()
+	sh.alignment = BoxContainer.ALIGNMENT_CENTER
+	sh.add_theme_constant_override("separation", S2)
+	sh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(sh)
+	for i in 3:
+		var s := Star.new()
+		s.custom_minimum_size = Vector2(150, 150) if i == 1 else Vector2(120, 120)
+		s.size_flags_vertical = Control.SIZE_SHRINK_END if i != 1 else Control.SIZE_SHRINK_BEGIN
+		s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sh.add_child(s)
+		result_stars.append(s)
+	var card := PanelContainer.new()
+	var cs := flat(C_CARD, 36, Color.WHITE, 6)
+	cs.content_margin_left = S4
+	cs.content_margin_right = S4
+	cs.content_margin_top = S3
+	cs.content_margin_bottom = S3
+	card.add_theme_stylebox_override("panel", cs)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(card)
+	result_rows = VBoxContainer.new()
+	result_rows.add_theme_constant_override("separation", S2)
+	result_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(result_rows)
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(sp)
-	result_next = btn("SIGUIENTE", Color("#3FBF3F"), 60)
+	result_next = btn("SIGUIENTE", C_GREEN, F_H1 - 4)
 	result_next.custom_minimum_size = Vector2(0, 130)
 	result_next.pressed.connect(_on_result_main)
 	v.add_child(result_next)
-	var m := btn("Fuerte", Color("#FF9A1F"), 44)
+	var m := btn("MENÚ", C_ORANGE, F_H2)
+	m.custom_minimum_size = Vector2(0, 100)
 	m.pressed.connect(func() -> void: menu_pressed.emit())
 	v.add_child(m)
 
 
-var _result_won: bool = false
+func _row(name: String, value: String, color: Color = Color.WHITE) -> Label:
+	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	result_rows.add_child(h)
+	var a := lbl(name, F_BODY, Color("#C9D6F2"), 8)
+	a.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(a)
+	var b := lbl(value, F_H2, color, 10)
+	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	h.add_child(b)
+	return b
 
 
 func _on_result_main() -> void:
@@ -317,37 +699,81 @@ func show_menu(level: int) -> void:
 	menu_level.text = "Nivel %d" % level
 	menu.visible = true
 	result.visible = false
+	pause_layer.visible = false
 	boss_box.visible = false
 	hint.visible = false
+	pause_btn.visible = false
+	prog_box.modulate.a = 0.0
 
 
 func show_play() -> void:
 	menu.visible = false
 	result.visible = false
+	pause_layer.visible = false
 	hint.visible = true
+	pause_btn.visible = true
+	prog_box.modulate.a = 1.0
+	set_progress(0.0, false)
 
 
-func show_result(won: bool, info: String) -> void:
+## Pantalla final: estrellas según los soldados que llegan vivos, cifras de la
+## partida y botones ganados contando hacia arriba.
+## stats: kills, alive, gain, stars (0..3), progress (0..100)
+func show_result(won: bool, stats: Dictionary) -> void:
 	_result_won = won
 	hint.visible = false
 	boss_box.visible = false
+	pause_btn.visible = false
 	result.visible = true
+	prog_box.modulate.a = 0.0
 	result_title.text = "¡VICTORIA!" if won else "¡OH, NO!"
-	result_title.label_settings.font_color = Color("#FFE23B") if won else Color("#E8344E")
-	result_info.text = info
+	result_title.label_settings.font_color = C_YELLOW if won else C_RED
 	result_next.text = "SIGUIENTE" if won else "REINTENTAR"
+	for c in result_rows.get_children():
+		result_rows.remove_child(c)
+		c.queue_free()
+	_row("Peluches reventados", str(int(stats.get("kills", 0))))
+	if won:
+		_row("Soldados vivos", str(int(stats.get("alive", 0))), C_GAIN)
+	else:
+		_row("Recorrido", "%d%%" % int(stats.get("progress", 0)), C_LOSS)
+	var coin_lbl := _row("Botones", "+0", C_YELLOW)
+	var stars: int = int(stats.get("stars", 0))
+	for i in 3:
+		var s: Star = result_stars[i]
+		s.lit = false
+		s.queue_redraw()
+		s.pivot_offset = s.custom_minimum_size * 0.5
+		s.scale = Vector2.ONE
 	result.modulate.a = 0.0
+	result_title.pivot_offset = Vector2(300, 60)
+	result_title.scale = Vector2.ONE * 0.5
 	var tw := create_tween()
-	tw.tween_property(result, "modulate:a", 1.0, 0.35)
+	tw.tween_property(result, "modulate:a", 1.0, 0.3)
+	tw.parallel().tween_property(result_title, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	for i in stars:
+		var s2: Star = result_stars[i]
+		var pitch: float = 1.0 + i * 0.18
+		tw.tween_callback(func() -> void:
+			s2.lit = true
+			s2.queue_redraw()
+			s2.scale = Vector2.ONE * 1.5
+			if sfx:
+				sfx.call("play", "pop", 0.0, pitch))
+		tw.tween_property(s2, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var gain: int = int(stats.get("gain", 0))
+	tw.tween_method(func(x: float) -> void: coin_lbl.text = "+%d" % int(x), 0.0, float(gain), clamp(gain * 0.01, 0.3, 0.9))
+	tw.tween_callback(func() -> void:
+		if sfx and gain > 0:
+			sfx.call("play", "pickup", -4.0, 1.2))
 
 
-func set_top(level: int, diff: int, coins: int) -> void:
-	top_level.text = "NIVEL %d · %s" % [level, DIFF_NAMES[diff]]
-	top_coins.text = " %d" % coins
+func is_result_shown() -> bool:
+	return result.visible
 
 
 ## Vida del enemigo grande: número enorme y barra, pegados encima de su cabeza
-## (si no está en pantalla, arriba como antes).
+## (si no está en pantalla, debajo de la barra superior).
 func set_boss(name: String, frac: float, hp: int = -1, head: Vector2 = Vector2(-1, -1)) -> void:
 	boss_box.visible = true
 	boss_name.text = name
@@ -355,16 +781,17 @@ func set_boss(name: String, frac: float, hp: int = -1, head: Vector2 = Vector2(-
 	boss_hp.visible = hp >= 0
 	boss_hp.text = str(max(hp, 0))
 	var w: float = 360.0
+	var min_y: float = _safe_top + S2 + TOP_H + S2
 	if head.x >= 0.0:
 		boss_box.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		boss_box.size = Vector2(w, 0)
 		var sz: Vector2 = get_viewport().get_visible_rect().size
 		var x: float = clamp(head.x - w * 0.5, 16.0, sz.x - w - 16.0)
-		var y: float = clamp(head.y - boss_box.get_combined_minimum_size().y, 100.0, sz.y * 0.6)
+		var y: float = clamp(head.y - boss_box.get_combined_minimum_size().y, min_y, sz.y * 0.6)
 		boss_box.position = boss_box.position.lerp(Vector2(x, y), 0.35) if boss_box.position.y > 1.0 else Vector2(x, y)
 	else:
 		boss_box.set_anchors_preset(Control.PRESET_TOP_WIDE)
-		boss_box.offset_top = 110
+		boss_box.offset_top = min_y
 		boss_box.offset_left = 60
 		boss_box.offset_right = -60
 
@@ -373,7 +800,7 @@ func hide_boss() -> void:
 	boss_box.visible = false
 
 
-func shout_text(t: String, c: Color = Color("#FFE23B"), size: int = 72) -> void:
+func shout_text(t: String, c: Color = C_YELLOW, size: int = 72) -> void:
 	shout.text = t
 	shout.label_settings.font_color = c
 	shout.label_settings.font_size = size

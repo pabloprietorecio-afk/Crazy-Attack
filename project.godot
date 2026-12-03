@@ -6,7 +6,7 @@ config/name="Crazy Attack"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.svg"
-config/quit_on_go_back=true
+config/quit_on_go_back=false
 
 [display]
 window/size/viewport_width=720
@@ -16,6 +16,10 @@ window/size/window_height_override=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=1
+
+[gui]
+
+theme/custom_font="res://assets/fonts/LilitaOne-Regular.ttf"
 
 [input_devices]
 pointing/emulate_mouse_from_touch=true

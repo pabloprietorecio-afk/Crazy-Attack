@@ -43,11 +43,21 @@ func _process(_delta: float) -> bool:
 	if frame == 45:
 		main.set("autoplay", true)
 		main.call("start_run")
+		# el bot no arrastra el dedo: se quita la ayuda como haría un jugador
+		main.get("hud").get("hint").visible = false
 		started = true
 	if started:
 		var f: int = frame - 45
 		if f in [100, 220, 330, 450, 600, 800]:
 			_snap("carrera_%d" % f)
+		# menú de pausa (el bot no pausa: se quita el piloto automático un momento)
+		if f == 160:
+			main.set("autoplay", false)
+			main.call("pause_game")
+		if f == 168:
+			_snap("pausa")
+			main.call("resume_game")
+			main.set("autoplay", true)
 		# combate quieto contra el oso intermedio
 		if engaged_frame < 0 and bool(main.get("squad_engaged")):
 			engaged_frame = frame
@@ -65,7 +75,7 @@ func _process(_delta: float) -> bool:
 		if end_frame > 0 and frame == end_frame + 20:
 			_snap("final_explosion")
 		if end_frame > 0 and frame == end_frame + 200:
-			main.get("hud").call("show_result", bool(main.get("result_won")), "Prueba de captura")
+			main.call("show_result_now")
 		if end_frame > 0 and frame == end_frame + 240:
 			_snap("resultado")
 			return true
