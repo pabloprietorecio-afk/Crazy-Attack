@@ -18,7 +18,7 @@ signal difficulty_changed(idx: int)
 signal upgrade_pressed(key: String)
 signal pause_pressed
 signal resume_pressed
-signal settings_changed(sound: bool, vibration: bool)
+signal settings_changed(sound: bool, vibration: bool, toon: bool)
 
 const NAVY := Color("#1B2A4A")
 const C_YELLOW := Color("#FFE23B")
@@ -77,6 +77,7 @@ var up_buttons: Dictionary = {}
 var pause_layer: Control
 var sound_btn: Button
 var vib_btn: Button
+var toon_btn: Button
 var result: Control
 var result_box: VBoxContainer
 var result_title: Label
@@ -87,6 +88,7 @@ var _shout_tw: Tween
 var _result_won: bool = false
 var _sound_on: bool = true
 var _vib_on: bool = true
+var _toon_on: bool = true
 var _safe_top: float = 0.0
 var _safe_bottom: float = 0.0
 var _count_flash_col: Color = C_BLUE
@@ -514,8 +516,8 @@ func _build_pause() -> void:
 	card.set_anchors_preset(Control.PRESET_CENTER)
 	card.offset_left = -290
 	card.offset_right = 290
-	card.offset_top = -340
-	card.offset_bottom = 340
+	card.offset_top = -400
+	card.offset_bottom = 400
 	pause_layer.add_child(card)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", S3)
@@ -552,12 +554,21 @@ func _build_pause() -> void:
 	sound_btn.pressed.connect(func() -> void:
 		_sound_on = not _sound_on
 		_refresh_toggles()
-		settings_changed.emit(_sound_on, _vib_on)
+		settings_changed.emit(_sound_on, _vib_on, _toon_on)
 		_click())
 	vib_btn.pressed.connect(func() -> void:
 		_vib_on = not _vib_on
 		_refresh_toggles()
-		settings_changed.emit(_sound_on, _vib_on)
+		settings_changed.emit(_sound_on, _vib_on, _toon_on)
+		_click())
+	# osos de dibujos animados en 3D o los de vídeo (se nota al reiniciar o en el siguiente nivel)
+	toon_btn = btn("", C_BLUE, 30)
+	toon_btn.custom_minimum_size = Vector2(0, 96)
+	v.add_child(toon_btn)
+	toon_btn.pressed.connect(func() -> void:
+		_toon_on = not _toon_on
+		_refresh_toggles()
+		settings_changed.emit(_sound_on, _vib_on, _toon_on)
 		_click())
 	_refresh_toggles()
 
@@ -565,13 +576,16 @@ func _build_pause() -> void:
 func _refresh_toggles() -> void:
 	sound_btn.text = "SONIDO\n%s" % ("SÍ" if _sound_on else "NO")
 	vib_btn.text = "VIBRACIÓN\n%s" % ("SÍ" if _vib_on else "NO")
+	toon_btn.text = "OSOS: %s\n(al reiniciar)" % ("DIBUJO 3D" if _toon_on else "VÍDEO")
+	_style_btn(toon_btn, C_PINK if _toon_on else C_OFF)
 	_style_btn(sound_btn, C_BLUE if _sound_on else C_OFF)
 	_style_btn(vib_btn, C_BLUE if _vib_on else C_OFF)
 
 
-func set_settings(sound: bool, vibration: bool) -> void:
+func set_settings(sound: bool, vibration: bool, toon: bool = true) -> void:
 	_sound_on = sound
 	_vib_on = vibration
+	_toon_on = toon
 	_refresh_toggles()
 
 

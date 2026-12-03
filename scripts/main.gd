@@ -119,6 +119,7 @@ var _prog: float = 0.0  # 0 al principio del nivel, 1 al final (rampa de dificul
 # ajustes (se guardan) y fuente de los textos 3D
 var sound_on: bool = true
 var vibration_on: bool = true
+var toon_on: bool = true   # osos de dibujos animados en 3D (false: los de vídeo de PixVerse)
 var ui_font: Font
 # marcador del pelotón: cambios que se muestran como +N / -N y estrellas del final
 var peak_count: int = 0
@@ -137,6 +138,7 @@ var _pball_id: int = 0
 var lost_total: int = 0
 var gained_total: int = 0
 var fov_kick: float = 0.0
+var fov_kick_prev: float = 0.0
 # objetivos a tiro, calculados una vez por fotograma
 var _tg_cache: Array = []
 var _tg_frame: int = -1
@@ -181,7 +183,7 @@ func _ready() -> void:
 	hud.resume_pressed.connect(resume_game)
 	hud.settings_changed.connect(_on_settings)
 	hud.sfx = sfx
-	hud.set_settings(sound_on, vibration_on)
+	hud.set_settings(sound_on, vibration_on, toon_on)
 	_apply_settings()
 	hud.set_difficulty(difficulty)
 	_refresh_menu()
@@ -201,6 +203,7 @@ func _load() -> void:
 		upgrades["taller"] = int(cf.get_value("p", "taller", 0))
 		sound_on = bool(cf.get_value("s", "sound", true))
 		vibration_on = bool(cf.get_value("s", "vibration", true))
+		toon_on = bool(cf.get_value("s", "toon", true))
 
 
 func _save() -> void:
@@ -214,12 +217,14 @@ func _save() -> void:
 	cf.set_value("p", "taller", upgrades["taller"])
 	cf.set_value("s", "sound", sound_on)
 	cf.set_value("s", "vibration", vibration_on)
+	cf.set_value("s", "toon", toon_on)
 	cf.save(SAVE_PATH)
 
 
-func _on_settings(sound: bool, vib: bool) -> void:
+func _on_settings(sound: bool, vib: bool, toon: bool) -> void:
 	sound_on = sound
 	vibration_on = vib
+	toon_on = toon
 	_apply_settings()
 	_save()
 
@@ -329,7 +334,8 @@ func _build_squad_nodes() -> void:
 		# soldado sacado de vídeo: un cuadrado por soldado, animado en el shader
 		var m: Dictionary = sprite_sets["soldado"]["run"]
 		var q := QuadMesh.new()
-		var hq: float = 1.75
+		# soldados más pequeños (antes 1,75): los peluches parecen más grandes y el pelotón se lee mejor
+		var hq: float = 1.2
 		q.size = Vector2(hq * float(m["w"]) / float(m["h"]), hq)
 		q.center_offset = Vector3(0, hq * 0.5, 0)
 		mm.use_custom_data = true
@@ -350,7 +356,7 @@ func _build_squad_nodes() -> void:
 		# sombras de mancha bajo cada soldado
 		var sh := MultiMesh.new()
 		sh.transform_format = MultiMesh.TRANSFORM_3D
-		sh.mesh = MeshKit.cylinder(0.3, 0.01, 12)
+		sh.mesh = MeshKit.cylinder(0.22, 0.01, 12)
 		sh.instance_count = MAX_VISIBLE
 		sh.visible_instance_count = 0
 		soldier_shadows = MultiMeshInstance3D.new()
@@ -373,7 +379,14 @@ func _build_squad_nodes() -> void:
 	add_child(soldiers_mm)
 	var bm := MultiMesh.new()
 	bm.transform_format = MultiMesh.TRANSFORM_3D
-	bm.mesh = MeshKit.bullet()
+	bm.use_custom_data = true
+	# trazadoras: cuadrado orientado a la cámara con núcleo blanco y estela de color
+	var tq := QuadMesh.new()
+	tq.size = Vector2.ONE
+	var tm := ShaderMaterial.new()
+	tm.shader = load("res://shaders/tracer.gdshader")
+	tq.material = tm
+	bm.mesh = tq
 	bm.instance_count = MAX_BULLETS
 	bm.visible_instance_count = 0
 	bullets_mm = MultiMeshInstance3D.new()
@@ -416,6 +429,8 @@ func setup_level() -> void:
 	_float_acc = 0
 	_float_t = 0.0
 	fov_kick = 0.0
+	fov_kick_prev = 0.0
+	cam.fov = 52.0
 	_tg_frame = -1
 	squad_x = 0.0
 	target_x = 0.0
@@ -887,40 +902,62 @@ func _make_group(z: float, d: Dictionary) -> void:
 	var hold: float = float(d["horde_t"]) * lerp(0.6, 1.0, _prog) * (1.0 + 0.04 * (level - 1))
 	var hp_base: float = max(1.2 * float(d["hp"]), _exp * sdps * hold / float(n))
 	_exp = max(_exp * 0.93, 1.0)
+	# cada tanda es de un solo tipo de peluche (mezclados quedaban mal)
+	var look: String = "oso"
+	var roll: float = rng.randf()
+	if level >= 3 and roll < 0.25:
+		look = "conejo"
+	elif roll > 0.65:
+		look = "muneca"
+	if look == "conejo":
+		# una tanda entera de conejos rabiosos llega mucho antes: menos conejos (misma vida
+		# cada uno), para que no sea una trampa con un pelotón pequeño
+		n = max(3, int(n * 0.7))
 	for i in n:
-		var rabid: bool = level >= 3 and rng.randf() < 0.25
+		var rabid: bool = look == "conejo"
 		var pos := Vector3(clamp(gx + rng.randf_range(-3.0, 3.0), -TRACK_HALF + 0.5, TRACK_HALF - 0.5), 0, z + rng.randf_range(-3.0 - n * 0.25, 1.5))
-		_spawn_zombie(pos, "rabid" if rabid else "small", hp_base, d, gi)
+		_spawn_zombie(pos, "rabid" if rabid else "small", hp_base, d, gi, look)
 		grp["alive"] = int(grp["alive"]) + 1
 	groups.append(grp)
 
 
-func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi: int) -> Dictionary:
+func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi: int, look: String = "oso") -> Dictionary:
 	var rabid: bool = kind == "rabid"
 	var big: bool = kind == "big"
 	var set_name: String = ""
-	if big and _has_set("jefe"):
+	if big and toon_on:
+		set_name = ""
+	elif big and _has_set("jefe"):
 		set_name = "jefe"
 	elif rabid and _has_set("conejo"):
 		set_name = "conejo"
 	elif kind == "small":
-		if _has_set("muneca") and rng.randf() < 0.35:
+		if look == "muneca" and _has_set("muneca"):
 			set_name = "muneca"
+		elif toon_on and _has_set("oso3d"):
+			set_name = "oso3d"
 		elif _has_set("oso"):
 			set_name = "oso"
-	var parts: Dictionary = _build_bear_sprite(set_name) if set_name != "" else _build_bear(1 if rabid else (2 if big else 0))
+	var parts: Dictionary
+	if set_name != "":
+		parts = _build_bear_sprite(set_name)
+	elif big and toon_on:
+		parts = MeshKit.toon_bear_rig(1)
+	else:
+		parts = _build_bear(1 if rabid else (2 if big else 0))
 	var node: Node3D = parts["root"]
 	level_root.add_child(node)
 	node.position = pos
-	# peluches gigantes al lado de los soldaditos (los sprites guardan sus proporciones)
+	# peluches gigantes al lado de los soldaditos (los sprites guardan sus proporciones);
+	# el radio de juego sale siempre de la escala de antes para no tocar el equilibrio
 	var sc: float = 1.9 if rabid else (4.3 if big else rng.randf_range(2.2, 2.7))
-	node.scale = Vector3.ONE * sc
+	node.scale = Vector3.ONE * (6.2 if parts.has("toon") else sc)
 	var hp: float = hp_base * (0.7 if rabid else (14.0 if big else 1.0))
 	var zb := {
 		"node": node, "parts": parts, "pos": pos, "kind": kind,
 		"hp": hp, "max": hp,
 		"speed": (3.6 if rabid else (1.3 if big else 1.7)) * float(d["speed"]) * rng.randf_range(0.85, 1.15),
-		"bite": 3 if rabid else 2, "r": 0.36 * sc, "rabid": rabid, "big": big,
+		"bite": 3 if rabid else 2, "r": (2.2 if parts.has("toon") else 0.36 * sc), "rabid": rabid, "big": big,
 		"active": false, "dead": false, "ph": rng.randf() * TAU, "walk": rng.randf() * TAU,
 		"squash": 0.0, "flash": 0.0, "group": gi, "tilt": rng.randf_range(-0.45, 0.45),
 		"twist": 0.0, "twist_t": rng.randf_range(1.0, 4.0), "lunge": 0.0, "lunged": false, "eat": 0.0,
@@ -933,18 +970,31 @@ func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi
 
 func _make_boss(d: Dictionary) -> void:
 	var big: bool = level % 5 == 0
-	var use_sprite: bool = _has_set("jefe")
-	var parts: Dictionary = _build_bear_sprite("jefe") if use_sprite else _build_bear(2 if not big else 0)
+	var use_sprite: bool = _has_set("jefe") and not toon_on
+	var parts: Dictionary
+	if toon_on:
+		parts = MeshKit.toon_bear_rig(2 if big else 0)
+	elif use_sprite:
+		parts = _build_bear_sprite("jefe")
+	else:
+		parts = _build_bear(2 if not big else 0)
 	if parts.has("sprite"):
 		# el jefe se ve desde lejos: se le ve esperar al final de la regla
 		(parts["sprite"] as Sprite3D).visibility_range_end = 0.0
 		(parts["shadow"] as MeshInstance3D).visibility_range_end = 0.0
 	var node: Node3D = parts["root"]
 	level_root.add_child(node)
-	var pos := Vector3(0, 0, z_stop - 24.0)
+	# más cerca que antes (24 m) para que el gigante se vea de verdad; anda la mitad de rápido
+	# y sus bolas ruedan más despacio, así que llega y deja esquivar como antes
+	var pos := Vector3(0, 0, z_stop - 15.0)
 	node.position = pos
 	var sc: float = (7.8 if big else 6.6) if use_sprite else (5.5 if big else 4.2)
-	node.scale = Vector3.ONE * sc
+	if toon_on:
+		# gigante de verdad (unas 8 veces un soldado); el radio de juego es el del jefe de vídeo
+		sc = 7.8 if big else 6.6
+		node.scale = Vector3.ONE * (10.0 if big else 9.0)
+	else:
+		node.scale = Vector3.ONE * sc
 	var hp: float = (220.0 + level * 150.0) * float(d["hp"]) * (1.4 if big else 1.0)
 	var disk := MeshKit.cylinder(2.2, 0.02, 24)
 	var dm := StandardMaterial3D.new()
@@ -954,8 +1004,8 @@ func _make_boss(d: Dictionary) -> void:
 	if not use_sprite:
 		_mesh_inst(disk, dm, Vector3(0, 0.03, 0), node, false)
 	boss = {
-		"node": node, "parts": parts, "pos": pos, "hp": hp, "max": hp, "r": 0.45 * sc,
-		"speed": 1.5 * float(d["speed"]), "name": "LA OSA MADRE" if big else "OSO GORDINFLÓN",
+		"node": node, "parts": parts, "pos": pos, "hp": hp, "max": hp, "r": (0.36 * node.scale.x if toon_on else 0.45 * sc),
+		"speed": 0.75 * float(d["speed"]), "name": "LA OSA MADRE" if big else "OSO GORDINFLÓN",
 		"active": false, "dead": false, "ph": 0.0, "walk": 0.0, "squash": 0.0, "flash": 0.0,
 		"tilt": 0.25, "twist": 0.0, "twist_t": 2.0, "lunge": 0.0, "eat": 0.0, "rabid": false, "big": true,
 		"color": MeshKit.STUFFING,
@@ -1337,7 +1387,7 @@ func _step_zombies(delta: float) -> void:
 			node.queue_free()
 			_group_dec(int(zb["group"]))
 	if not big_active.is_empty() and state == State.RUN:
-		hud.set_boss(String(big_active["name"]), float(big_active["hp"]) / float(big_active["max"]), int(ceil(float(big_active["hp"]))), _head_screen(big_active, 2.6))
+		hud.set_boss(String(big_active["name"]), float(big_active["hp"]) / float(big_active["max"]), int(ceil(float(big_active["hp"]))), _head_screen(big_active, 3.6 if big_active["parts"].has("toon") else 2.6))
 	elif state == State.RUN:
 		hud.hide_boss()
 	var tension: float = clamp(1.0 - (nearest - 4.0) / 24.0, 0.0, 1.0) if nearest < 900.0 else 0.0
@@ -1382,7 +1432,7 @@ func _step_boss(delta: float) -> void:
 		boss["throw_cd"] = float(DIFF[difficulty]["ball_cd"]) * rng.randf_range(0.8, 1.2)
 		_boss_throw()
 	_animate_bear(boss, delta, move)
-	hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, 4.6))
+	hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, 2.9 if boss["parts"].has("toon") else 4.6))
 
 
 ## El jefe arranca bolas de plaga y las lanza rodando por un carril: se ven venir y
@@ -1406,7 +1456,7 @@ func _boss_throw() -> void:
 	var p := Vector3(lerp(bpos.x, lane, 0.4), 1.0, bpos.z + float(boss["r"]) * 0.6)
 	node.position = p
 	_pball_id += 1
-	pballs.append({"node": node, "pos": p, "x": lane, "r": 1.0, "speed": float(DIFF[difficulty]["ball_speed"]), "done": false, "id": _pball_id})
+	pballs.append({"node": node, "pos": p, "x": lane, "r": 1.0, "speed": float(DIFF[difficulty]["ball_speed"]) * 0.65, "done": false, "id": _pball_id})
 	boss["lunge"] = 0.4
 	boss["squash"] = 0.6
 	sfx.play("growl2", -1.0, 0.55, 0.2)
@@ -1593,10 +1643,19 @@ func _step_bullets(delta: float) -> void:
 	var mm: MultiMesh = bullets_mm.multimesh
 	var n: int = min(b_pos.size(), MAX_BULLETS)
 	mm.visible_instance_count = n
+	# color de la trazadora según el arma: informa de la mejora sin mirar el texto
+	var tc := Color(1.0, 0.55, 0.12)
+	if super_timer > 0.0:
+		tc = Color(1.0, 0.25, 0.75)
+	elif gun_bonus > 0.0:
+		tc = Color(0.2, 0.7, 1.0)
+	var wid: float = 0.46 if super_timer > 0.0 else 0.34
 	for k in n:
 		var v: Vector3 = b_vel[k]
 		var basis := Basis.looking_at(v.normalized(), Vector3.UP) if v.length() > 0.01 else Basis()
-		mm.set_instance_transform(k, Transform3D(basis.scaled(Vector3(1, 1, 2.6)), b_pos[k]))
+		# la estela va detrás de la bala: el centro del cuadrado se retrasa media longitud
+		mm.set_instance_transform(k, Transform3D(basis.scaled(Vector3(wid, 1, 2.2)), b_pos[k] - v.normalized() * 1.1))
+		mm.set_instance_custom_data(k, tc)
 
 
 ## Desmonta un peluche: cabeza, brazos y piernas salen volando y se encogen.
@@ -1792,12 +1851,30 @@ func _update_camera(delta: float) -> void:
 	# cámara alta y cercana (~45°), como los juegos del género: el pelotón se ve grande
 	var desired := Vector3(squad_x * 0.3, 9.0 + spread * 1.3, squad_z + 6.0 + spread)
 	var look := Vector3(squad_x * 0.4, 0.0, squad_z - 6.5)
+	var fov: float = 52.0
 	if state == State.BOSS:
 		desired = Vector3(squad_x * 0.3, 10.5 + spread * 1.3, squad_z + 7.5 + spread)
 		look = Vector3(squad_x * 0.35, 1.5, squad_z - 10.0)
+		if not boss.is_empty() and not boss["dead"]:
+			# encuadre de dos objetivos: el pelotón abajo y la cabeza del jefe gigante por debajo
+			# de su barra de vida; la cámara se acerca a medida que el jefe se acerca
+			var bn: Node3D = boss["node"]
+			var hgt: float = bn.scale.y * (1.4 if boss["parts"].has("toon") else 1.0)
+			var a := Vector3(squad_x, 0.0, squad_z + squad_radius())
+			var b := Vector3(bn.position.x, hgt, bn.position.z)
+			var pr: float = deg_to_rad(30.0)
+			var up_v := Vector3(0, cos(pr), -sin(pr))
+			var back := Vector3(0, sin(pr), cos(pr))
+			var ext: float = absf((b - a).dot(up_v))
+			fov = 56.0
+			var dist: float = clamp(ext * 0.5 / tan(deg_to_rad(fov * 0.5)) / 0.8, 12.0, 30.0)
+			look = (a + b) * 0.5 + up_v * ext * 0.08
+			look.x = lerp(squad_x, b.x, 0.5) * 0.5
+			desired = look + back * dist
 	var k: float = min(delta * 5.0, 1.0)
 	fov_kick = max(fov_kick - delta * 9.0, 0.0)
-	cam.fov = 52.0 + fov_kick
+	cam.fov = lerp(cam.fov - fov_kick_prev, fov, k) + fov_kick
+	fov_kick_prev = fov_kick
 	var cp: Vector3 = cam.position.lerp(desired, k) if delta < 0.9 else desired
 	cam.position = cp
 	shake = max(shake - delta * 2.2, 0.0)
@@ -2015,6 +2092,7 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 	var legs: Array = p["legs"]
 	var ph0: float = zb["ph"]
 	var rabid: bool = zb["rabid"]
+	var toon: bool = p.has("toon")
 	var walk: float = float(zb["walk"]) + delta * move * (5.0 if rabid else 3.4)
 	zb["walk"] = walk
 	var sq: float = zb["squash"]
@@ -2038,8 +2116,16 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 			a.rotation.x = -1.6 + sin(t * 15.0 + i * PI) * 0.7
 			a.rotation.z = side * 0.35
 		else:
-			a.rotation.x = -1.4 - lunge * 0.6 + sin(t * 9.0 + ph0 + i * 2.0) * 0.14
+			a.rotation.x = (-1.75 if toon else -1.4) - lunge * 0.6 + sin(t * 9.0 + ph0 + i * 2.0) * 0.14
 			a.rotation.z = side * (0.12 + sin(t * 5.0 + i) * 0.05)
+	if toon and zb["big"]:
+		# los gigantes no apartan la cara: el giro de cabeza de golpe se queda en un ladeo
+		zb["twist"] = clamp(float(zb["twist"]), -0.25, 0.25)
+	if toon:
+		# mandíbula: castañetea al andar y se abre del todo al morder
+		var jaw: Node3D = p["jaw"]
+		var want_open: float = 0.12 + 0.3 * absf(sin(walk * 2.0 + ph0)) + (0.45 + 0.2 * sin(t * 18.0) if eat > 0.0 else 0.0) + lunge * 0.4
+		jaw.rotation.x = lerp(jaw.rotation.x, want_open, min(delta * 14.0, 1.0))
 	# cabeza ladeada que, de vez en cuando, gira de golpe
 	var tw: float = float(zb["twist_t"]) - delta
 	if tw <= 0.0:
@@ -2047,7 +2133,7 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 			zb["twist"] = 0.0
 			tw = rng.randf_range(1.5, 4.0)
 		else:
-			zb["twist"] = rng.randf_range(-1.6, 1.6)
+			zb["twist"] = rng.randf_range(-1.6, 1.6) * (0.3 if toon else 1.0)
 			tw = rng.randf_range(0.25, 0.5)
 	zb["twist_t"] = tw
 	neck.rotation.y = lerp_angle(neck.rotation.y, float(zb["twist"]), min(delta * 18.0, 1.0))
@@ -2326,6 +2412,9 @@ const SPRITE_SETS := {
 	"conejo": {"dir": "res://assets/sprites/conejo_%s", "anims": ["walk", "die"], "height": 0.95},
 	"jefe": {"dir": "res://assets/sprites/jefe_%s", "anims": ["walk", "attack", "die"], "height": 1.0},
 	"soldado": {"dir": "res://assets/sprites/soldado_%s", "anims": ["run", "die"], "height": 1.0},
+	# osito de dibujos animados en 3D horneado desde la cámara del juego (tools/toon/bake3d.gd);
+	# el fotograma deja margen alrededor del oso, por eso mide más
+	"oso3d": {"dir": "res://assets/toon/oso_%s", "anims": ["walk", "attack", "die"], "height": 1.75},
 }
 
 

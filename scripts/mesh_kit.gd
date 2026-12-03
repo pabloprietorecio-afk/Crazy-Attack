@@ -306,3 +306,232 @@ static func bullet() -> ArrayMesh:
 
 static func rng_f(k: int) -> float:
 	return fposmod(sin(k * 12.9898) * 43758.5453, 1.0)
+
+
+# ------------------------------------------------------------ dibujos animados en 3D
+# Personajes con volumen real, luz en bandas y contorno de tinta (shaders/toon.gdshader).
+# Tipos de superficie para el shader: TELA 0, DURO 1 (brillo), BRILLA 3, MATE 4.
+
+const T_CLOTH := 0
+const T_HARD := 1
+const T_GLOW := 3
+const T_MATTE := 4
+const INK := Color("#1A0F1E")
+
+static var _toon_shader: Shader
+static var _toon_mats: Dictionary = {}
+
+
+static func toon_mat(outline_w: float = 0.0) -> ShaderMaterial:
+	var key: String = str(outline_w)
+	if _toon_mats.has(key):
+		return _toon_mats[key]
+	if _toon_shader == null:
+		_toon_shader = load("res://shaders/toon.gdshader")
+		if _outline_shader == null:
+			_outline_shader = load("res://shaders/outline.gdshader")
+	var m := ShaderMaterial.new()
+	m.shader = _toon_shader
+	if outline_w > 0.0:
+		var o := ShaderMaterial.new()
+		o.shader = _outline_shader
+		o.set_shader_parameter("color", INK)
+		o.set_shader_parameter("width", outline_w)
+		m.next_pass = o
+	_toon_mats[key] = m
+	return m
+
+
+## Pieza elipsoidal (esfera deformada) con más resolución para que el contorno quede liso.
+static func ellip(pos: Vector3, r: Vector3, color: Color, rot_deg: Vector3 = Vector3.ZERO, kind: int = -1, segs: int = 20) -> Dictionary:
+	# primero se deforma la esfera y luego se gira (part() lo hace al revés)
+	var b := Basis.from_euler(Vector3(deg_to_rad(rot_deg.x), deg_to_rad(rot_deg.y), deg_to_rad(rot_deg.z))) * Basis.from_scale(r)
+	return {"mesh": sphere(1.0, segs, max(segs / 2, 6)), "xf": Transform3D(b, pos), "color": color, "kind": kind}
+
+
+## Cono (diente, garra) que apunta hacia +Y antes de rotarlo.
+static func cone(pos: Vector3, r: float, h: float, color: Color, rot_deg: Vector3 = Vector3.ZERO, kind: int = -1) -> Dictionary:
+	return part(cylinder(r, h, 8, 0.0), pos, color, Vector3.ONE, rot_deg, kind)
+
+
+## Osito zombi de dibujos animados. Mismo esqueleto que bear_parts (cadera, cuello, hombros
+## y caderas como pivotes) y además una mandíbula que se abre. Mide ~1,5 de alto.
+static func toon_bear_parts(variant: int = 0) -> Dictionary:
+	var fur: Color = [Color("#B08A52"), Color("#9A80C0"), Color("#A8714A")][variant]
+	var pale: Color = [Color("#F2DCA2"), Color("#DCCBF0"), Color("#F0C79A")][variant]
+	var patch: Color = [Color("#4FA3D9"), Color("#E0B13A"), Color("#5FBF6A")][variant]
+	var stuff := Color("#FFD23F")
+	var blood := Color("#B0102A")
+	var wound := Color("#3A0712")
+	var bone := Color("#F4ECD2")
+	var slime := Color("#9BFF3B")
+	var thread := Color("#2A1A22")
+	var line := toon_mat(0.022)
+	var fine := toon_mat(0.012)
+	var flat := toon_mat(0.0)
+
+	# --- tronco (pivote en la cadera)
+	var t_main: Array = []
+	var t_fine: Array = []
+	var t_flat: Array = []
+	t_main.append(ellip(Vector3(0, 0.2, 0), Vector3(0.4, 0.43, 0.36), fur, Vector3.ZERO, -1, 28))
+	t_main.append(ellip(Vector3(0, 0.15, 0.17), Vector3(0.27, 0.29, 0.2), pale, Vector3.ZERO, -1, 24))
+	# parche cosido de otra tela en el costado
+	t_main.append(ellip(Vector3(-0.27, 0.32, 0.17), Vector3(0.13, 0.12, 0.08), patch, Vector3(0, -40, 15), -1, 16))
+	# herida abierta con relleno saliendo y babas de plaga
+	var wc := Vector3(0.12, 0.24, 0.32)
+	t_fine.append(ellip(wc, Vector3(0.15, 0.11, 0.05), wound, Vector3(0, 12, -18), T_MATTE, 18))
+	# el relleno revienta hacia fuera en mechones de distinto tamaño
+	for k in 11:
+		var a: float = float(k) * 2.39996
+		var rr: float = 0.025 + 0.075 * sqrt(float(k) / 11.0)
+		var off := Vector3(cos(a) * rr * 1.3, sin(a) * rr, 0.0)
+		var sz: float = 0.05 - 0.018 * float(k) / 11.0 + 0.012 * sin(float(k) * 5.1)
+		t_fine.append(ellip(wc + off + Vector3(0, 0, 0.035 - rr * 0.25), Vector3(sz, sz * 0.9, sz * 0.8), stuff, Vector3.ZERO, -1, 10))
+	t_fine.append(part(capsule(0.022, 0.2), Vector3(0.1, 0.12, 0.35), slime, Vector3.ONE, Vector3(-12, 0, 4), T_HARD))
+	t_fine.append(ellip(Vector3(0.1, 0.02, 0.36), Vector3(0.035, 0.04, 0.035), slime, Vector3.ZERO, T_HARD, 10))
+	# costura en zigzag del pecho y manchas de sangre
+	for k in 5:
+		var y: float = 0.05 + k * 0.07
+		t_flat.append(part(box(Vector3(0.11, 0.018, 0.02)), Vector3(-0.1, y, 0.355 - absf(y - 0.2) * 0.25), thread, Vector3.ONE, Vector3(0, 0, 30 if k % 2 == 0 else -30), T_MATTE))
+	t_flat.append(ellip(Vector3(0.22, 0.05, 0.27), Vector3(0.07, 0.05, 0.02), blood, Vector3(0, 40, 20), T_MATTE, 10))
+	t_flat.append(ellip(Vector3(-0.18, 0.4, 0.27), Vector3(0.05, 0.035, 0.02), blood, Vector3(0, -30, -20), T_MATTE, 10))
+
+	# --- cabeza (pivote en el cuello); grande y un poco ladeada
+	var h_main: Array = []
+	var h_fine: Array = []
+	var h_flat: Array = []
+	h_main.append(ellip(Vector3(0, 0.27, 0.02), Vector3(0.36, 0.32, 0.32), fur, Vector3.ZERO, -1, 28))
+	# orejas: la derecha mordida (más pequeña, con relleno asomando)
+	h_main.append(ellip(Vector3(-0.27, 0.53, -0.02), Vector3(0.13, 0.13, 0.07), fur, Vector3(0, 0, 20), -1, 16))
+	h_fine.append(ellip(Vector3(-0.26, 0.52, 0.03), Vector3(0.075, 0.075, 0.03), pale, Vector3(0, 0, 20), -1, 12))
+	h_main.append(ellip(Vector3(0.28, 0.5, -0.02), Vector3(0.11, 0.08, 0.07), fur, Vector3(0, 0, -35), -1, 16))
+	h_fine.append(ellip(Vector3(0.32, 0.56, 0.0), Vector3(0.05, 0.045, 0.045), stuff, Vector3.ZERO, -1, 10))
+	h_fine.append(ellip(Vector3(0.26, 0.58, -0.01), Vector3(0.04, 0.035, 0.04), stuff, Vector3.ZERO, -1, 10))
+	# hocico (mitad de arriba) con la nariz y los colmillos de arriba
+	h_main.append(ellip(Vector3(0, 0.17, 0.27), Vector3(0.21, 0.12, 0.13), pale, Vector3(-8, 0, 0), -1, 20))
+	h_fine.append(ellip(Vector3(0, 0.235, 0.4), Vector3(0.07, 0.048, 0.042), Color("#1E1418"), Vector3.ZERO, T_HARD, 14))
+	h_flat.append(ellip(Vector3(0, 0.07, 0.29), Vector3(0.17, 0.08, 0.1), Color("#3A0614"), Vector3.ZERO, T_MATTE, 14))
+	# colmillos de arriba, desiguales (dos grandes en las esquinas)
+	var up_len := [0.13, 0.07, 0.09, 0.06, 0.08, 0.06, 0.12]
+	for k in 7:
+		var x: float = -0.135 + k * 0.045
+		var big: bool = k == 0 or k == 6
+		h_fine.append(cone(Vector3(x, 0.115 - float(up_len[k]) * 0.5, 0.37 - absf(x) * 0.4), 0.026 if big else 0.019, float(up_len[k]), bone, Vector3(180, 0, (k - 3) * 4), T_HARD))
+	# babas verdes colgando de la boca
+	h_fine.append(part(capsule(0.016, 0.16), Vector3(-0.09, 0.0, 0.34), slime, Vector3.ONE, Vector3(0, 0, 6), T_HARD))
+	h_fine.append(ellip(Vector3(-0.095, -0.08, 0.34), Vector3(0.026, 0.03, 0.026), slime, Vector3.ZERO, T_HARD, 10))
+	# ojos: botón cosido a la izquierda, ojo enfermo que brilla a la derecha, cuencas oscuras
+	h_flat.append(ellip(Vector3(-0.14, 0.33, 0.27), Vector3(0.1, 0.09, 0.05), Color("#2A1830"), Vector3.ZERO, T_MATTE, 14))
+	h_fine.append(part(cylinder(0.08, 0.03, 18), Vector3(-0.14, 0.33, 0.3), Color("#22232A"), Vector3.ONE, Vector3(80, 0, 0), T_HARD))
+	for k in 4:
+		var o := Vector3(-0.025 + (k % 2) * 0.05, -0.025 + (k / 2) * 0.05, 0)
+		h_flat.append(ellip(Vector3(-0.14, 0.33, 0.318) + o, Vector3(0.012, 0.012, 0.006), Color("#8C8A99"), Vector3.ZERO, T_MATTE, 8))
+	h_flat.append(part(box(Vector3(0.11, 0.012, 0.012)), Vector3(-0.14, 0.33, 0.322), Color("#E8DCC0"), Vector3.ONE, Vector3(0, 0, 45), T_MATTE))
+	h_flat.append(part(box(Vector3(0.11, 0.012, 0.012)), Vector3(-0.14, 0.33, 0.322), Color("#E8DCC0"), Vector3.ONE, Vector3(0, 0, -45), T_MATTE))
+	h_flat.append(ellip(Vector3(0.14, 0.33, 0.27), Vector3(0.11, 0.1, 0.05), Color("#2A1830"), Vector3.ZERO, T_MATTE, 14))
+	h_fine.append(ellip(Vector3(0.14, 0.33, 0.29), Vector3(0.075, 0.07, 0.04), Color("#F2FFC8"), Vector3.ZERO, T_GLOW, 16))
+	h_flat.append(ellip(Vector3(0.145, 0.325, 0.326), Vector3(0.028, 0.034, 0.01), Color("#FF1E2E"), Vector3.ZERO, T_GLOW, 10))
+	# cejas de enfado (hilo grueso) y costura de la cabeza
+	h_fine.append(part(capsule(0.024, 0.19), Vector3(-0.14, 0.43, 0.28), thread, Vector3.ONE, Vector3(-15, 0, 64), T_MATTE))
+	h_fine.append(part(capsule(0.024, 0.19), Vector3(0.14, 0.43, 0.28), thread, Vector3.ONE, Vector3(-15, 0, -64), T_MATTE))
+	for k in 5:
+		var a: float = -0.5 + k * 0.25
+		var p := Vector3(sin(a) * 0.3, 0.27 + cos(a) * 0.31, 0.12)
+		h_flat.append(part(box(Vector3(0.012, 0.07, 0.012)), p, thread, Vector3.ONE, Vector3(0, 0, rad_to_deg(-a) + 90), T_MATTE))
+	h_flat.append(ellip(Vector3(-0.25, 0.15, 0.2), Vector3(0.06, 0.04, 0.02), blood, Vector3(0, -45, 30), T_MATTE, 10))
+
+	# --- mandíbula (pivote bajo el hocico; se abre girando hacia abajo)
+	var j_main: Array = []
+	var j_fine: Array = []
+	j_main.append(ellip(Vector3(0, -0.03, 0.08), Vector3(0.17, 0.07, 0.11), pale, Vector3.ZERO, -1, 18))
+	j_fine.append(ellip(Vector3(0, 0.01, 0.08), Vector3(0.12, 0.035, 0.08), Color("#C2264A"), Vector3.ZERO, T_MATTE, 12))
+	for k in 6:
+		var x2: float = -0.11 + k * 0.044
+		var ln2: float = 0.09 if k == 0 or k == 5 else 0.06
+		j_fine.append(cone(Vector3(x2, 0.03 + ln2 * 0.5, 0.16 - absf(x2) * 0.35), 0.02, ln2, bone, Vector3(0, 0, (k - 2.5) * -5), T_HARD))
+
+	# --- brazo (pivote en el hombro, cuelga hacia -Y)
+	var a_main: Array = []
+	var a_fine: Array = []
+	a_main.append(part(capsule(0.11, 0.5), Vector3(0, -0.22, 0), fur, Vector3(1, 1, 0.95)))
+	a_main.append(ellip(Vector3(0, -0.5, 0.0), Vector3(0.135, 0.12, 0.12), fur, Vector3.ZERO, -1, 18))
+	a_fine.append(ellip(Vector3(0, -0.53, 0.07), Vector3(0.08, 0.07, 0.04), pale, Vector3(20, 0, 0), -1, 12))
+	for k in 3:
+		var x3: float = -0.06 + k * 0.06
+		a_fine.append(cone(Vector3(x3, -0.64, 0.04), 0.026, 0.14, bone, Vector3(195, 0, 0), T_HARD))
+	a_fine.append(ellip(Vector3(0.08, -0.25, 0.06), Vector3(0.04, 0.05, 0.035), stuff, Vector3.ZERO, -1, 10))
+
+	# --- pierna (pivote en la cadera, el pie en el suelo)
+	var l_main: Array = []
+	var l_fine: Array = []
+	l_main.append(part(capsule(0.14, 0.34), Vector3(0, -0.12, 0), fur))
+	l_main.append(ellip(Vector3(0, -0.25, 0.07), Vector3(0.15, 0.09, 0.19), fur, Vector3.ZERO, -1, 18))
+	l_fine.append(ellip(Vector3(0, -0.27, 0.22), Vector3(0.09, 0.05, 0.04), pale, Vector3(-30, 0, 0), -1, 12))
+	for k in 3:
+		var x4: float = -0.07 + k * 0.07
+		l_fine.append(cone(Vector3(x4, -0.29, 0.27), 0.022, 0.09, bone, Vector3(100, 0, 0), T_HARD))
+
+	return {
+		"torso": merge([[t_main, T_CLOTH, line], [t_fine, T_CLOTH, fine], [t_flat, T_MATTE, flat]]),
+		"head": merge([[h_main, T_CLOTH, line], [h_fine, T_CLOTH, fine], [h_flat, T_MATTE, flat]]),
+		"jaw": merge([[j_main, T_CLOTH, line], [j_fine, T_CLOTH, fine]]),
+		"arm": merge([[a_main, T_CLOTH, line], [a_fine, T_CLOTH, fine]]),
+		"leg": merge([[l_main, T_CLOTH, line], [l_fine, T_CLOTH, fine]]),
+	}
+
+
+## Monta el osito de dibujos animados con sus pivotes (mismas claves que _build_bear de main.gd
+## y además "jaw"). Las mallas se comparten entre todos los osos de la misma variante.
+static var _toon_bear_cache: Dictionary = {}
+
+
+static func toon_bear_rig(variant: int = 0) -> Dictionary:
+	if not _toon_bear_cache.has(variant):
+		_toon_bear_cache[variant] = toon_bear_parts(variant)
+	var m: Dictionary = _toon_bear_cache[variant]
+	var root := Node3D.new()
+	var hip := Node3D.new()
+	hip.position = Vector3(0, 0.3, 0)
+	root.add_child(hip)
+	var meshes: Array = []
+	var torso := MeshInstance3D.new()
+	torso.mesh = m["torso"]
+	hip.add_child(torso)
+	meshes.append(torso)
+	var neck := Node3D.new()
+	neck.position = Vector3(0, 0.5, 0.02)
+	hip.add_child(neck)
+	var head := MeshInstance3D.new()
+	head.mesh = m["head"]
+	neck.add_child(head)
+	meshes.append(head)
+	var jaw := Node3D.new()
+	jaw.position = Vector3(0, 0.1, 0.24)
+	neck.add_child(jaw)
+	var jm := MeshInstance3D.new()
+	jm.mesh = m["jaw"]
+	jaw.add_child(jm)
+	meshes.append(jm)
+	var arms: Array = []
+	for s in [-1, 1]:
+		var sh := Node3D.new()
+		sh.position = Vector3(0.36 * s, 0.44, 0.04)
+		hip.add_child(sh)
+		var a := MeshInstance3D.new()
+		a.mesh = m["arm"]
+		a.scale = Vector3(-1 if s < 0 else 1, 1, 1)
+		sh.add_child(a)
+		meshes.append(a)
+		arms.append(sh)
+	var legs: Array = []
+	for s in [-1, 1]:
+		var lp := Node3D.new()
+		lp.position = Vector3(0.19 * s, 0.0, 0.0)
+		hip.add_child(lp)
+		var l := MeshInstance3D.new()
+		l.mesh = m["leg"]
+		lp.add_child(l)
+		meshes.append(l)
+		legs.append(lp)
+	return {"root": root, "hip": hip, "neck": neck, "jaw": jaw, "arms": arms, "legs": legs, "meshes": meshes, "torso": torso, "toon": true}

@@ -68,6 +68,8 @@ func _process(_delta: float) -> bool:
 			main.set("squad_z", float(main.get("z_stop")) + 26.0)
 		if int(main.get("state")) == 2 and boss_seen < 0.0:
 			boss_seen = frame
+		if boss_seen > 0.0 and frame == int(boss_seen) + 25:
+			_snap("jefe_llega")
 		if boss_seen > 0.0 and frame == int(boss_seen) + 90:
 			_snap("jefe")
 		if int(main.get("state")) == 3 and end_frame < 0:
