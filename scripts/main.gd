@@ -122,6 +122,9 @@ const BRUTES := {
 var xrng := RandomNumberGenerator.new()   # dado propio de brutos y gigantes
 var giants: Array = []
 var giant_mat: StandardMaterial3D
+var env_res: Environment
+var sun_light: DirectionalLight3D
+var theme: String = "cuarto"   # rincón de la casa del nivel (Scenery.THEMES)
 var grenade_mesh: Mesh
 var nade_mat: ShaderMaterial
 var shop_icons: Dictionary = {}
@@ -400,7 +403,9 @@ func _build_environment() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	env_res = env
 	var sun := DirectionalLight3D.new()
+	sun_light = sun
 	sun.rotation_degrees = Vector3(-52, -28, 0)
 	sun.light_color = Color(1.0, 0.92, 0.8)
 	sun.light_energy = 1.15
@@ -734,30 +739,39 @@ func setup_level() -> void:
 
 func _build_track() -> void:
 	var total: float = level_len + 140.0
+	# rincón de la casa de este nivel (ronda 10): cuarto, arenero, ciudad de bloques o selva
+	theme = Scenery.theme_for(level)
+	var room: bool = theme == "cuarto"
+	_apply_theme_env(theme)
+	if not room:
+		Scenery.new(level_root, total, level * 7717 + difficulty * 131 + seed_offset * 7).build(theme)
 	# la pista es una pasarela elevada (una regla gigante sobre el cuarto); el suelo y los
 	# juguetes del decorado quedan abajo, para dar profundidad como un puente
 	var low := Node3D.new()
 	low.position.y = -BRIDGE_H
 	level_root.add_child(low)
-	var floor_m := PlaneMesh.new()
-	floor_m.size = Vector2(120, total + 120)
-	_mesh_inst(floor_m, _tex_mat("madera", 1.0 / 9.0, 0.55), Vector3(0, -0.02, -total * 0.5 + 40), low, false)
-	# alfombra-carretera
-	var carpet := BoxMesh.new()
-	carpet.size = Vector3(TRACK_HALF * 2 + 1.0, 0.06, total)
-	_mesh_inst(carpet, _tex_mat("moqueta", 1.0 / 2.5, 0.95), Vector3(0, 0.0, -total * 0.5 + 30), level_root, false)
-	for s in [-1, 1]:
-		var edge := BoxMesh.new()
-		edge.size = Vector3(0.45, 0.1, total)
-		_mesh_inst(edge, _mat(Color("#E8344E"), 0.4), Vector3(s * (TRACK_HALF + 0.3), 0.02, -total * 0.5 + 30), level_root, false)
-	_build_bridge(total)
+	if room:
+		var floor_m := PlaneMesh.new()
+		floor_m.size = Vector2(120, total + 120)
+		_mesh_inst(floor_m, _tex_mat("madera", 1.0 / 9.0, 0.55), Vector3(0, -0.02, -total * 0.5 + 40), low, false)
+		# alfombra-carretera
+		var carpet := BoxMesh.new()
+		carpet.size = Vector3(TRACK_HALF * 2 + 1.0, 0.06, total)
+		_mesh_inst(carpet, _tex_mat("moqueta", 1.0 / 2.5, 0.95), Vector3(0, 0.0, -total * 0.5 + 30), level_root, false)
+		for s in [-1, 1]:
+			var edge := BoxMesh.new()
+			edge.size = Vector3(0.45, 0.1, total)
+			_mesh_inst(edge, _mat(Color("#E8344E"), 0.4), Vector3(s * (TRACK_HALF + 0.3), 0.02, -total * 0.5 + 30), level_root, false)
+		_build_bridge(total)
 	var dash := BoxMesh.new()
 	dash.size = Vector3(0.22, 0.08, 1.6)
 	var zz: float = 20.0
-	while zz > -total + 30:
+	while zz > -total + 30 and (room or theme == "ciudad"):
 		_mesh_inst(dash, _mat(Color("#FFE23B"), 0.6), Vector3(0, 0.01, zz), level_root, false)
 		zz -= 4.0
-	# decorado: bloques, pelotas, ceras, libros (escala gigante: somos soldaditos)
+	# decorado: bloques, pelotas, ceras, libros (escala gigante: somos soldaditos). En los otros
+	# rincones no se dibuja, pero se tiran igual los dados para que el trazado del nivel (que
+	# sale del mismo dado) sea el mismo que antes
 	var cols := [Color("#FF5F5F"), Color("#FFE23B"), Color("#2FA8FF"), Color("#3FBF3F"), Color("#FF9A1F"), Color("#B07CFF"), Color("#2EE6C8"), Color("#FF7EB6")]
 	zz = 15.0
 	while zz > -total:
@@ -768,41 +782,52 @@ func _build_track() -> void:
 			var pos := Vector3(x, 0, zz + rng.randf_range(-3, 3))
 			if k == 0 or k == 1:
 				var sz: float = rng.randf_range(1.4, 3.0)
-				var b := BoxMesh.new()
-				b.size = Vector3(sz, sz, sz)
-				var mi := _mesh_inst(b, _mat(c), pos + Vector3(0, sz * 0.5, 0), low)
-				mi.rotation.y = rng.randf_range(0, 1.2)
-				var stud := MeshKit.cylinder(sz * 0.16, sz * 0.12, 10)
-				for q in 4:
-					var sx: float = (q % 2 - 0.5) * sz * 0.5
-					var sz2: float = (q / 2 - 0.5) * sz * 0.5
-					_mesh_inst(stud, _mat(c), Vector3(sx, sz * 0.5 + sz * 0.06, sz2), mi)
+				var yaw: float = rng.randf_range(0, 1.2)
+				if room:
+					var b := BoxMesh.new()
+					b.size = Vector3(sz, sz, sz)
+					var mi := _mesh_inst(b, _mat(c), pos + Vector3(0, sz * 0.5, 0), low)
+					mi.rotation.y = yaw
+					var stud := MeshKit.cylinder(sz * 0.16, sz * 0.12, 10)
+					for q in 4:
+						var sx: float = (q % 2 - 0.5) * sz * 0.5
+						var sz2: float = (q / 2 - 0.5) * sz * 0.5
+						_mesh_inst(stud, _mat(c), Vector3(sx, sz * 0.5 + sz * 0.06, sz2), mi)
 			elif k == 2:
 				var r: float = rng.randf_range(0.9, 1.8)
-				var sp := MeshKit.sphere(r, 20, 12)
-				_mesh_inst(sp, _mat(c, 0.25), pos + Vector3(0, r, 0), low)
+				if room:
+					var sp := MeshKit.sphere(r, 20, 12)
+					_mesh_inst(sp, _mat(c, 0.25), pos + Vector3(0, r, 0), low)
 			elif k == 3:
-				var cr := Node3D.new()
-				low.add_child(cr)
-				cr.position = pos + Vector3(0, 0.45, 0)
-				cr.rotation = Vector3(0, rng.randf_range(0, PI), PI * 0.5)
-				_mesh_inst(MeshKit.cylinder(0.45, 5.0, 8), _mat(c, 0.6), Vector3.ZERO, cr)
-				var tip := CylinderMesh.new()
-				tip.top_radius = 0.05
-				tip.bottom_radius = 0.45
-				tip.height = 1.0
-				tip.radial_segments = 8
-				_mesh_inst(tip, _mat(c, 0.6), Vector3(0, 3.0, 0), cr)
+				var rot := Vector3(0, rng.randf_range(0, PI), PI * 0.5)
+				if room:
+					var cr := Node3D.new()
+					low.add_child(cr)
+					cr.position = pos + Vector3(0, 0.45, 0)
+					cr.rotation = rot
+					_mesh_inst(MeshKit.cylinder(0.45, 5.0, 8), _mat(c, 0.6), Vector3.ZERO, cr)
+					var tip := CylinderMesh.new()
+					tip.top_radius = 0.05
+					tip.bottom_radius = 0.45
+					tip.height = 1.0
+					tip.radial_segments = 8
+					_mesh_inst(tip, _mat(c, 0.6), Vector3(0, 3.0, 0), cr)
 			else:
 				var hh: float = 0.0
 				for q in rng.randi_range(2, 4):
 					var bh: float = rng.randf_range(0.5, 0.9)
-					var bk := BoxMesh.new()
-					bk.size = Vector3(rng.randf_range(3.0, 4.0), bh, rng.randf_range(2.2, 2.8))
-					var bm := _mesh_inst(bk, _mat(cols[rng.randi() % cols.size()], 0.7), pos + Vector3(0, hh + bh * 0.5, 0), low)
-					bm.rotation.y = rng.randf_range(-0.3, 0.3)
+					var bsz := Vector3(rng.randf_range(3.0, 4.0), bh, rng.randf_range(2.2, 2.8))
+					var bc: Color = cols[rng.randi() % cols.size()]
+					var byaw: float = rng.randf_range(-0.3, 0.3)
+					if room:
+						var bk := BoxMesh.new()
+						bk.size = bsz
+						var bm := _mesh_inst(bk, _mat(bc, 0.7), pos + Vector3(0, hh + bh * 0.5, 0), low)
+						bm.rotation.y = byaw
 					hh += bh
 		zz -= rng.randf_range(9.0, 14.0)
+	if not room:
+		return
 	# patas gigantes de la cama y la pared del fondo con ventana
 	for s in [-1, 1]:
 		_mesh_inst(MeshKit.cylinder(1.3, 30.0, 16), _mat(Color("#F5F1E8"), 0.4), Vector3(s * 18.0, 15.0, -level_len * 0.6), low)
@@ -813,6 +838,21 @@ func _build_track() -> void:
 	var win := QuadMesh.new()
 	win.size = Vector2(40, 28)
 	_mesh_inst(win, MeshKit.glow_mat(Color("#FFF6D8"), 1.6), Vector3(18, 40, -total - 28.9), level_root, false)
+
+
+## Luz, cielo y niebla del rincón de la casa
+func _apply_theme_env(th: String) -> void:
+	if env_res == null:
+		return
+	var e: Dictionary = Scenery.ENV[th]
+	env_res.background_color = Color(e["bg"])
+	env_res.fog_light_color = Color(e["fog"])
+	env_res.fog_density = float(e["fog_d"])
+	env_res.ambient_light_color = e["amb"]
+	env_res.ambient_light_energy = float(e["amb_e"])
+	if sun_light:
+		sun_light.light_color = e["sun"]
+		sun_light.light_energy = float(e["sun_e"])
 
 
 ## Paredes laterales del cuarto con papel pintado de rayas y rodapié: dan fondo a los lados.
@@ -1408,6 +1448,8 @@ func start_run() -> void:
 	hud.set_top(level, difficulty, coins)
 	sfx.start_music()
 	sfx.voice("huh", -1.0, 0.0)
+	# nombre del rincón de la casa donde pasa el nivel
+	hud.shout_text(String(Scenery.NAMES.get(theme, "")), Color("#FFE23B"), 56)
 
 
 func _on_next() -> void:
@@ -3174,9 +3216,22 @@ func _place_giants() -> void:
 	var n: int = mini(1 + (level - 3) / 3, 3)
 	for k in n:
 		var z: float = -level_len * lerp(0.35, 0.86, (float(k) + xrng.randf_range(0.15, 0.85)) / float(n))
-		giants.append({"z": z, "side": -1.0 if xrng.randf() < 0.5 else 1.0, "look": "muneca" if (k + level) % 2 == 1 else "oso",
+		giants.append({"z": z, "side": -1.0 if xrng.randf() < 0.5 else 1.0, "look": _giant_look(k),
 			"state": 0, "t": 0.0, "pos": Vector3.ZERO, "dead": false, "hp": 1.0, "max": 1.0, "r": 1.3, "giant": true,
 			"squash": 0.0, "flash": 0.0})
+
+
+## Cada rincón de la casa tiene su gigante (ronda 10): en el cuarto, oso o muñeca; en el
+## arenero, un cangrejo; en la ciudad, un robot de piezas; en la selva, un gorila.
+const GIANT_LOOKS := {"arenero": "cangrejo", "ciudad": "robot", "selva": "gorila"}
+# escala de la malla y altura del modelo (para que asome lo mismo por el borde de la pista)
+const GIANT_FIT := {"oso": [10.0, 1.55], "muneca": [8.8, 1.85], "cangrejo": [10.5, 1.05], "robot": [9.0, 1.6], "gorila": [9.5, 1.55]}
+
+
+func _giant_look(k: int) -> String:
+	if GIANT_LOOKS.has(theme):
+		return GIANT_LOOKS[theme]
+	return "muneca" if (k + level) % 2 == 1 else "oso"
 
 
 func _step_giants(delta: float) -> void:
@@ -3255,12 +3310,24 @@ func _giant_rise(g: Dictionary) -> void:
 		g["prey"] = true
 	var side: float = g["side"]
 	var gz: float = g["z"]
-	var rig: Dictionary = MeshKit.toon_doll_rig() if g["look"] == "muneca" else MeshKit.toon_bear_rig(2)
+	var rig: Dictionary
+	match String(g["look"]):
+		"muneca":
+			rig = MeshKit.toon_doll_rig()
+		"cangrejo":
+			rig = MeshKit.toon_crab_rig()
+		"robot":
+			rig = MeshKit.toon_robot_rig()
+		"gorila":
+			rig = MeshKit.toon_gorilla_rig()
+		_:
+			rig = MeshKit.toon_bear_rig(2)
 	var node: Node3D = rig["root"]
-	var sc: float = 8.8 if g["look"] == "muneca" else 10.0
+	var fit: Array = GIANT_FIT.get(String(g["look"]), [10.0, 1.55])
+	var sc: float = float(fit[0])
 	node.scale = Vector3.ONE * sc
-	# de pie en el suelo del cuarto, junto a la regla, mirando a la pista y un poco a la cámara
-	g["peek_y"] = 7.0 - (1.85 if g["look"] == "muneca" else 1.55) * sc
+	# de pie en el suelo del rincón, junto a la pista, mirando a la pista y un poco a la cámara
+	g["peek_y"] = 7.0 - float(fit[1]) * sc
 	node.position = Vector3(side * (TRACK_HALF + 1.8), float(g["peek_y"]) - 15.0, gz - 1.5)
 	node.rotation.y = -side * 0.75
 	level_root.add_child(node)
@@ -3292,7 +3359,17 @@ func _giant_rise(g: Dictionary) -> void:
 	if g.get("prey", false):
 		g["hp"] = float(g["hp"]) * 2.2
 	g["max"] = g["hp"]
-	sfx.play("rugido", 0.0, 0.72)
+	# cada gigante con su voz: el robot chirría y retumba, el gorila ruge más grave
+	match String(g["look"]):
+		"robot":
+			sfx.play("rugido", -3.0, 0.5)
+			sfx.play("clac", 3.0, 0.55)
+		"gorila":
+			sfx.play("rugido", 0.0, 0.6)
+		"cangrejo":
+			sfx.play("rugido", 0.0, 1.05)
+		_:
+			sfx.play("rugido", 0.0, 0.72)
 	Fx.smoke(level_root, Vector3(side * (TRACK_HALF + 1.5), 0.5, gz), 14)
 	shake = max(shake, 0.35)
 	_vibrate(60)
