@@ -649,11 +649,12 @@ func setup_level() -> void:
 	gren_cd = 0.0
 	nades.clear()
 	giants.clear()
+	road_bits.clear()
 	heavy = {}
 	_wgate_last = -9
 	_wgate_n = 0
 	_calm_t = 0.0
-	_chant_cd = 6.0
+	_chant_cd = 2.0
 	bazooka_planned = 0
 	gun_bonus = 0.0
 	super_timer = 0.0
@@ -1637,6 +1638,7 @@ func _process(delta: float) -> void:
 		_step_grenades(delta)
 		_step_heavy(delta)
 		_step_giants(delta)
+		_step_road(delta)
 		_step_sky(delta)
 		_step_specials(delta)
 		_step_chant(delta)
@@ -2150,6 +2152,9 @@ func _targets() -> Array:
 	for b in balloons:
 		if int(b["state"]) == 0:
 			out.append(b)
+	for ro in rollers:
+		if not ro["dead"]:
+			out.append(ro)
 	return out
 
 
@@ -3480,6 +3485,7 @@ func _giant_hit(g: Dictionary) -> void:
 	var side: float = g["side"]
 	var gz: float = g["z"]
 	var hp3 := Vector3(side * TRACK_HALF * 0.5, 0.4, gz)
+	_break_road(side * TRACK_HALF * 0.5, gz, side)
 	Fx.smoke(level_root, hp3, 20)
 	Fx.sparks(level_root, hp3, Color("#FFB03B"), 30)
 	Fx.confetti(level_root, hp3, Color("#B6FF3B"), 16)
@@ -3540,6 +3546,183 @@ func _giant_free(g: Dictionary) -> void:
 	(g["zone"] as MeshInstance3D).queue_free()
 
 
+# ------------------------------------------------------------ camino roto (ronda 12)
+
+## Pablo: donde golpea un gigante de los lados, el camino se destroza. Estrella de grietas en
+## el golpe, una grieta larga que corre hacia delante por la pista (se ve por delante del
+## pelotón), socavón con las losas levantadas, cascotes que saltan y se quedan, y el borde de
+## la pista que se desmorona y cae al vacío. Solo es decorado: no cambia el juego.
+var road_bits: Array = []    # {node, kind, t, ...}: grietas, losas, cascotes y trozos del borde
+var _crack_mats: Dictionary = {}
+var rrng := RandomNumberGenerator.new()   # dado propio de los cascotes (no mueve el resto)
+const ROAD_G := 22.0
+
+
+func _road_look() -> Dictionary:
+	match theme:
+		"arenero":
+			return {"top": Scenery.tex("arena_camino", 1.0 / (TRACK_HALF * 2.0), 0.95, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)),
+				"under": Scenery.tex("arena", 1.0 / 7.0, 0.95, Color("#F2E2C4")), "edge": Scenery.tex("arena", 1.0 / 7.0, 0.95),
+				"tint": Color(0.62, 0.47, 0.3), "dust": [Color("#E8D3A6"), Color("#CDB283"), Color("#F2E2C4")]}
+		"ciudad":
+			return {"top": Scenery.tex("asfalto", 1.0 / 5.0, 0.9, Color.WHITE, 1.2),
+				"under": Scenery.tex("ladrillo", 1.0 / 9.6, 0.55, Color("#C9CED8")), "edge": _mat(Color("#E8344E"), 0.4),
+				"tint": Color(0.8, 0.8, 0.84), "dust": [Color("#B9BCC2"), Color("#8E9198"), Color("#D5D7DB")]}
+		"selva":
+			return {"top": Scenery.flat_mat(Color("#E9C68E"), 0.9), "under": Scenery.flat_mat(Color("#3A2616"), 1.0),
+				"edge": Scenery.flat_mat(Color("#B9CC4E"), 0.6), "tint": Color(0.55, 0.4, 0.25),
+				"dust": [Color("#E9C68E"), Color("#C9A46E"), Color("#8A6A3E")]}
+	return {"top": _tex_mat("moqueta", 1.0 / 2.5, 0.95), "under": _tex_mat("regla", 1.0 / 3.0, 0.35),
+		"edge": _mat(Color("#E8344E"), 0.4), "tint": Color(0.5, 0.55, 0.85), "dust": [Color("#C9CCE0"), Color("#9AA0C8"), Color("#F0E6D2")]}
+
+
+func _crack_mat(name: String, mode: int, tint: Color) -> ShaderMaterial:
+	var key: String = name + tint.to_html()
+	if not _crack_mats.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/grieta.gdshader")
+		m.set_shader_parameter("tex", load("res://assets/fx/%s.png" % name))
+		m.set_shader_parameter("tint", tint)
+		m.set_shader_parameter("mode", mode)
+		m.render_priority = -2
+		_crack_mats[key] = m
+	return _crack_mats[key]
+
+
+func _road_decal(name: String, mode: int, tint: Color, size: Vector2, pos: Vector3, yaw: float, grow_time: float) -> void:
+	var pm := PlaneMesh.new()
+	pm.size = size
+	var mi := _mesh_inst(pm, _crack_mat(name, mode, tint), pos, level_root, false)
+	mi.rotation.y = yaw
+	mi.set_instance_shader_parameter("grow", 0.0 if grow_time > 0.0 else 1.2)
+	mi.set_instance_shader_parameter("fade", 1.0)
+	road_bits.append({"node": mi, "kind": "decal", "t": 0.0, "grow": grow_time, "z": pos.z})
+
+
+func _break_road(x0: float, gz: float, side: float) -> void:
+	var lk: Dictionary = _road_look()
+	var tint: Color = lk["tint"]
+	var c := Vector3(x0, 0.0, gz)
+	# grietas: estrella en el golpe, socavón y una grieta larga que corre hacia delante
+	_road_decal("socavon", 2, Color(1, 1, 1).lerp(tint, 0.4), Vector2(3.8, 3.8), Vector3(x0, 0.036, gz), rrng.randf_range(-0.3, 0.3), 0.18)
+	_road_decal("grieta_estrella", 0, tint, Vector2(5.0, 5.0), Vector3(x0 - side * 0.3, 0.041, gz), rrng.randf() * TAU, 0.3)
+	var x1: float = clamp(-side * rrng.randf_range(0.3, 1.6), -TRACK_HALF + 1.6, TRACK_HALF - 1.6)
+	var dx: float = x1 - x0
+	var flen: float = 24.0
+	var yaw: float = atan2(-dx, flen)
+	var dir := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	_road_decal("grieta_larga", 1, tint, Vector2(3.6, flen), Vector3(x0, 0.043, gz) + dir * (flen * 0.5 + 0.6), yaw, 0.55)
+	# borde de la pista roto: muesca oscura
+	_road_decal("socavon", 2, Color(1, 1, 1).lerp(tint, 0.4), Vector2(1.8, 3.6), Vector3(side * (TRACK_HALF - 0.1), 0.08, gz + rrng.randf_range(-0.6, 0.6)), 0.0, 0.12)
+	# losas levantadas alrededor del socavón (el centro se hunde, los bordes se alzan)
+	var top: Material = lk["top"]
+	var under: Material = lk["under"]
+	var n_slab: int = 7
+	for k in n_slab:
+		var a: float = TAU * (float(k) + rrng.randf_range(-0.25, 0.25)) / float(n_slab)
+		var rad: float = rrng.randf_range(1.55, 1.95)
+		var p: Vector3 = c + Vector3(cos(a), 0.0, sin(a)) * rad
+		if absf(p.x) > TRACK_HALF - 0.35:
+			continue
+		var bm := BoxMesh.new()
+		var d: float = rrng.randf_range(0.85, 1.25)
+		bm.size = Vector3(rrng.randf_range(1.0, 1.5), 0.2, d)
+		var mi := _mesh_inst(bm, top, Vector3(p.x, -0.05, p.z), level_root, false)
+		var yawk: float = atan2(cos(a), sin(a))
+		mi.rotation = Vector3(0.0, yawk, 0.0)
+		var tilt: float = rrng.randf_range(0.35, 0.62)
+		road_bits.append({"node": mi, "kind": "slab", "t": 0.0, "z": p.z, "yaw": yawk, "tilt": -tilt,
+			"y1": sin(tilt) * d * 0.42 - 0.02, "roll": rrng.randf_range(-0.12, 0.12)})
+	# cascotes que saltan: de la superficie y de lo de debajo; los que caen en la pista se quedan
+	for k in 16:
+		var bm2 := BoxMesh.new()
+		var sz: float = rrng.randf_range(0.22, 0.55)
+		bm2.size = Vector3(sz * rrng.randf_range(0.8, 1.6), sz * rrng.randf_range(0.35, 0.7), sz)
+		var mi2 := _mesh_inst(bm2, top if k % 3 != 2 else under, c + Vector3(rrng.randf_range(-0.6, 0.6), 0.25, rrng.randf_range(-0.6, 0.6)), level_root, k % 4 == 0)
+		var ang: float = rrng.randf() * TAU
+		var hs: float = rrng.randf_range(1.2, 4.6)
+		road_bits.append({"node": mi2, "kind": "chunk", "t": 0.0, "z": gz, "half": bm2.size.y * 0.5,
+			"vel": Vector3(cos(ang) * hs, rrng.randf_range(7.0, 12.5), sin(ang) * hs - 1.5),
+			"spin": Vector3(rrng.randf_range(-12, 12), rrng.randf_range(-8, 8), rrng.randf_range(-12, 12)), "bounced": false})
+	# el borde se desmorona: trozos del borde y de la pista caen al vacío por su lado
+	for k in 5:
+		var bm3 := BoxMesh.new()
+		var on_edge: bool = k < 3
+		bm3.size = Vector3(0.5, 0.3, rrng.randf_range(0.8, 1.3)) if on_edge else Vector3(rrng.randf_range(0.8, 1.2), 0.22, rrng.randf_range(0.9, 1.4))
+		var ex: float = side * (TRACK_HALF + 0.3 if on_edge else TRACK_HALF - 0.4)
+		var mi3 := _mesh_inst(bm3, lk["edge"] if on_edge else top, Vector3(ex, 0.02, gz + rrng.randf_range(-1.8, 1.8)), level_root, true)
+		road_bits.append({"node": mi3, "kind": "fall", "t": -rrng.randf_range(0.05, 0.35), "z": gz,
+			"vel": Vector3(side * rrng.randf_range(0.8, 2.2), rrng.randf_range(0.5, 2.5), rrng.randf_range(-0.5, 0.5)),
+			"spin": Vector3(rrng.randf_range(-3, 3), 0.0, -side * rrng.randf_range(2.0, 5.0))})
+	# polvo del rincón
+	var dust: Array = lk["dust"]
+	fx.emit(c + Vector3(0, 0.3, 0), Fx.K_PUFF, dust, 22, 2.0, 6.5, 0.9, -1.5, 0.35, 1.3, 2.5)
+	fx.emit(Vector3(side * TRACK_HALF, 0.2, gz), Fx.K_PUFF, dust, 12, 1.0, 3.5, 1.1, 2.0, 0.0, 1.1, 2.0)
+	sfx.play("derrumbe", 2.0, rrng.randf_range(0.92, 1.05))
+
+
+func _step_road(delta: float) -> void:
+	if road_bits.is_empty():
+		return
+	var cz: float = cam.position.z
+	var i: int = road_bits.size() - 1
+	while i >= 0:
+		var b: Dictionary = road_bits[i]
+		var node: Node3D = b["node"]
+		b["t"] = float(b["t"]) + delta
+		var tt: float = b["t"]
+		var gone: bool = float(b["z"]) > cz + 6.0
+		match String(b["kind"]):
+			"decal":
+				var gt: float = b["grow"]
+				if gt > 0.0 and tt <= gt + delta:
+					(node as GeometryInstance3D).set_instance_shader_parameter("grow", 1.2 * ease(clamp(tt / gt, 0.0, 1.0), 0.45))
+			"slab":
+				# la losa se levanta de golpe (con rebote) y se queda inclinada
+				var u: float = clamp(tt / 0.28, 0.0, 1.0)
+				var k: float = 1.0 + 0.25 * sin(u * PI) * (1.0 - u) if u < 1.0 else 1.0
+				k *= ease(u, 0.4)
+				node.position.y = lerp(-0.05, float(b["y1"]), k)
+				node.rotation = Vector3(float(b["tilt"]) * k, float(b["yaw"]), float(b["roll"]) * k)
+				if u >= 1.0:
+					b["kind"] = "still"
+			"chunk":
+				if b.has("vel"):
+					var v: Vector3 = b["vel"]
+					v.y -= ROAD_G * delta
+					var p: Vector3 = node.position + v * delta
+					node.rotation += (b["spin"] as Vector3) * delta
+					var half: float = b["half"]
+					if p.y < half + 0.03 and absf(p.x) < TRACK_HALF + 0.3 and v.y < 0.0:
+						if not b["bounced"] and v.y < -3.0:
+							b["bounced"] = true
+							v = Vector3(v.x * 0.45, -v.y * 0.28, v.z * 0.45)
+							b["spin"] = (b["spin"] as Vector3) * 0.4
+							p.y = half + 0.03
+						else:
+							# se queda tirado en la pista, plano
+							p.y = half + 0.02
+							node.rotation = Vector3(0.0, node.rotation.y, 0.0)
+							b.erase("vel")
+					b["vel"] = v
+					node.position = p
+					if p.y < -BRIDGE_H - 1.0:
+						gone = true
+			"fall":
+				if tt > 0.0:
+					var v2: Vector3 = b["vel"]
+					v2.y -= ROAD_G * delta
+					b["vel"] = v2
+					node.position += v2 * delta
+					node.rotation += (b["spin"] as Vector3) * delta
+					if node.position.y < -BRIDGE_H - 1.0:
+						gone = true
+		if gone:
+			node.queue_free()
+			road_bits.remove_at(i)
+		i -= 1
+
+
 # ------------------------------------------------------------ canto de marcha (ronda 10)
 
 ## En los tramos tranquilos (sin peluches cerca ni nada cayendo del cielo) el pelotón canta
@@ -3549,8 +3732,8 @@ var _calm_t: float = 0.0
 var _chant_cd: float = 6.0
 
 
-func _calm_now() -> bool:
-	if _tension_now > 0.01 or not planes.is_empty() or not balloons.is_empty() or not sky_drops.is_empty():
+func _calm_now(sky_only: bool = false) -> bool:
+	if (_tension_now > 0.01 and not sky_only) or not planes.is_empty() or not dives.is_empty() or not balloons.is_empty() or not sky_drops.is_empty() or not rollers.is_empty():
 		return false
 	for g in giants:
 		if int(g["state"]) == 1 or int(g["state"]) == 2:
@@ -3565,15 +3748,20 @@ func _step_chant(delta: float) -> void:
 		return
 	var calm: bool = _calm_now()
 	_calm_t = _calm_t + delta if calm else 0.0
-	_chant_cd -= delta
 	if sfx.chant_playing():
-		if not calm:
+		# ronda 12: el verso (unos 6 s) baja de volumen cuando se acerca la horda y solo se
+		# corta con el enemigo ya encima (a unos 7 m) o con algo cayendo del cielo; antes se
+		# cortaba a 16 m y casi nunca se oía entero
+		sfx.chant_duck(clamp((_tension_now - 0.4) / 0.45, 0.0, 1.0))
+		if _tension_now > 0.85 or not _calm_now(true):
 			sfx.chant_stop()
-			_chant_cd = 8.0
+			_chant_cd = 3.0
 			if OS.has_environment("CA_DEBUG"):
 				print("  canto cortado t=", snappedf(t, 0.1))
-	elif _calm_t > 1.5 and _chant_cd <= 0.0 and sfx.chant_start():
-		_chant_cd = 28.0
+		return
+	_chant_cd -= delta
+	if _calm_t > 0.7 and _chant_cd <= 0.0 and sfx.chant_start():
+		_chant_cd = 1.2   # entre verso y verso, si sigue tranquilo
 		if OS.has_environment("CA_DEBUG"):
 			print("  canto t=", snappedf(t, 0.1), " z=", int(squad_z))
 
@@ -3591,6 +3779,12 @@ const PLANE_Y := 4.4
 const PLANE_SPEED := 15.0
 const PLANE_SC := 2.1
 const SKY_ROW_AHEAD := 12.5   # la fila de osos cae a esta distancia por delante del pelotón
+# ronda 12 (idea de Pablo): algunas pasadas sueltan los osos mucho más adelante y llegan
+# rodando por la pista; se esquivan cambiando de carril o se revientan a tiros
+const ROLL_AHEAD := 34.0
+const ROLL_SPEED := 6.5
+const ROLL_SC := 1.0   # al tocar el suelo crece un poco (de lejos se leía pequeño)
+const ROLL_HP := [0.2, 0.3, 0.4]   # vida en segundos de fuego de todo el pelotón
 const DROP_FALL := 0.62
 const BALL_SC := 0.8
 const BALLOON_SC := 1.5
@@ -3599,8 +3793,11 @@ const BALLOON_TIME := 6.5
 var srng := RandomNumberGenerator.new()   # dado propio de los ataques del cielo
 var sky: Array = []          # sucesos por llegar: {"kind", "z", "done"}
 var planes: Array = []       # aviones en vuelo
+var dives: Array = []        # avionetas en picado hacia la cámara (ronda 11)
 var sky_drops: Array = []    # osos bola avisados o cayendo
 var balloons: Array = []     # globos (también son blancos)
+var rollers: Array = []      # osos bola que ruedan por la pista hacia el pelotón (ronda 12)
+var _roll_shout: bool = false
 var warn_edge_mat: StandardMaterial3D
 var sky_shadow_mat: StandardMaterial3D
 
@@ -3608,8 +3805,11 @@ var sky_shadow_mat: StandardMaterial3D
 func _place_sky() -> void:
 	sky.clear()
 	planes.clear()
+	dives.clear()
 	sky_drops.clear()
 	balloons.clear()
+	rollers.clear()
+	_roll_shout = false
 	if level < 2:
 		return
 	var evs: Array = []
@@ -3617,6 +3817,9 @@ func _place_sky() -> void:
 		evs.append("avion")
 	for k in (0 if level < 3 else (1 if level < 7 else 2)):
 		evs.append("globo")
+	# avioneta en picado (ronda 11): una desde el nivel 2 y dos desde el 8
+	for k in (1 if level < 8 else 2):
+		evs.append("picado")
 	for i in range(evs.size() - 1, 0, -1):
 		var j: int = srng.randi_range(0, i)
 		var tmp: String = evs[i]
@@ -3641,10 +3844,14 @@ func _step_sky(delta: float) -> void:
 					print("CIELO ", ev["kind"], " nivel=", level, " t=", snappedf(t, 0.1), " pelotón=", count, " z=", int(squad_z))
 				if ev["kind"] == "avion":
 					_launch_plane()
+				elif ev["kind"] == "picado":
+					_launch_dive()
 				else:
 					_launch_balloon()
 	_step_planes(delta)
+	_step_dives(delta)
 	_step_sky_drops(delta)
+	_step_rollers(delta)
 	_step_balloons(delta)
 
 
@@ -3708,7 +3915,8 @@ func _crush_in_circle(c: Vector3, rad: float, hit: float) -> int:
 
 # ---- avión de juguete
 
-func _launch_plane() -> void:
+## Avioneta de juguete con su hélice y el oso piloto (la usan el avión y el picado)
+func _plane_node() -> Dictionary:
 	var m: Dictionary = MeshKit.toy_plane()
 	var node := Node3D.new()
 	var body := MeshInstance3D.new()
@@ -3725,6 +3933,14 @@ func _launch_plane() -> void:
 	node.scale = Vector3.ONE * PLANE_SC
 	node.visible = false
 	level_root.add_child(node)
+	return {"node": node, "prop": prop, "pilot": pilot}
+
+
+func _launch_plane() -> void:
+	var pn: Dictionary = _plane_node()
+	var node: Node3D = pn["node"]
+	var prop: Node3D = pn["prop"]
+	var pilot: Node3D = pn["pilot"]
 	var passes: int = 1 if level < 6 else 2
 	var pl := {"node": node, "prop": prop, "pilot": pilot, "t": 0.0, "pass": 0, "passes": passes,
 		"dir": -1.0 if srng.randf() < 0.5 else 1.0, "row": [], "x": 0.0, "z": 0.0}
@@ -3753,14 +3969,18 @@ func _plane_row(pl: Dictionary) -> void:
 	if count < 25:
 		single = others[0] if others[1] == gap else others[1]
 		single = near if srng.randf() < 0.5 else single
-	var z: float = squad_z - SKY_ROW_AHEAD
+	# la mitad de las pasadas (desde el nivel 3) sueltan los osos lejos y llegan rodando
+	var roll: bool = level >= 3 and srng.randf() < 0.5
+	var z: float = squad_z - (ROLL_AHEAD if roll else SKY_ROW_AHEAD)
 	var rad: float = [1.3, 1.45, 1.6][difficulty]
 	var row: Array = []
 	for li in 3:
 		if li == gap or (single >= 0 and li != single):
 			continue
 		var x: float = float(lanes[li]) + srng.randf_range(-0.25, 0.25)
-		var dr := {"x": x, "z": z, "rad": rad, "ring": _warn_ring(Vector3(x, 0.1, z), rad), "state": 0, "t": 0.0}
+		var dr := {"x": x, "z": z, "rad": rad, "state": 0, "t": 0.0, "roll": roll}
+		if not roll:
+			dr["ring"] = _warn_ring(Vector3(x, 0.1, z), rad)
 		sky_drops.append(dr)
 		row.append(dr)
 	pl["row"] = row
@@ -3825,7 +4045,8 @@ func _step_sky_drops(delta: float) -> void:
 	var i: int = sky_drops.size() - 1
 	while i >= 0:
 		var dr: Dictionary = sky_drops[i]
-		(dr["ring"] as Node3D).scale = Vector3.ONE * (1.0 + sin(t * 16.0) * 0.04)
+		if dr.has("ring"):
+			(dr["ring"] as Node3D).scale = Vector3.ONE * (1.0 + sin(t * 16.0) * 0.04)
 		if int(dr["state"]) == 1:
 			dr["t"] = float(dr["t"]) + delta
 			var u: float = clamp(float(dr["t"]) / DROP_FALL, 0.0, 1.0)
@@ -3838,7 +4059,10 @@ func _step_sky_drops(delta: float) -> void:
 			bn.rotation.x += delta * 7.0
 			bn.rotation.z += delta * 3.0
 			if u >= 1.0:
-				_ball_land(dr)
+				if dr.get("roll", false):
+					_start_roller(dr)
+				else:
+					_ball_land(dr)
 				sky_drops.remove_at(i)
 		i -= 1
 
@@ -3870,6 +4094,213 @@ func _ball_land(dr: Dictionary) -> void:
 	zb["active"] = true
 	zb["squash"] = 1.0
 	zb["dizzy"] = 1.1
+
+
+# ---- osos rodando (ronda 12)
+
+## El oso bola cae lejos, bota y viene rodando por su carril hacia el pelotón: o te apartas
+## o lo revientas a tiros antes de que llegue. Si llega, arrolla a los soldados de su carril.
+func _start_roller(dr: Dictionary) -> void:
+	var bn: Node3D = dr["node"]
+	var c := Vector3(float(dr["x"]), 0.0, float(dr["z"]))
+	fx.emit(c + Vector3(0, 0.2, 0), Fx.K_PUFF, [Color("#D9C2A0"), Color("#BFA886")], 10, 2.0, 5.0, 0.6, -1.0, 0.2, 0.9, 2.5)
+	sfx.play("thud", 0.0, rrng.randf_range(0.6, 0.75))
+	var hp: float = max(dps() * float(ROLL_HP[difficulty]), 3.0)
+	rollers.append({"node": bn, "pos": Vector3(c.x, ROLL_SC * 0.95, c.z), "r": 1.0, "hp": hp, "max": hp,
+		"dead": false, "big": false, "roller": true, "squash": 0.0, "flash": 0.0, "color": Color("#8C6B3C"),
+		"hit": false, "t": 0.0, "x0": c.x, "wob": rrng.randf() * TAU, "puff": 0.0, "bump": 0.0})
+	if not _roll_shout:
+		_roll_shout = true
+		hud.shout_text("¡OSOS RODANDO!", Color("#FF5A4E"), 64)
+		sfx.voice("cuidado", -2.0)
+
+
+func _step_rollers(delta: float) -> void:
+	var i: int = rollers.size() - 1
+	var cz: float = cam.position.z
+	while i >= 0:
+		var ro: Dictionary = rollers[i]
+		var node: Node3D = ro["node"]
+		if ro["dead"]:
+			rollers.remove_at(i)
+			i -= 1
+			continue
+		ro["t"] = float(ro["t"]) + delta
+		var tt: float = ro["t"]
+		var p: Vector3 = ro["pos"]
+		var spd: float = ROLL_SPEED * (0.75 if ro["hit"] else 1.0)
+		p.z += spd * delta
+		p.x = float(ro["x0"]) + sin(tt * 2.3 + float(ro["wob"])) * 0.22
+		ro["pos"] = p
+		var sc: float = lerp(BALL_SC, ROLL_SC, clamp(tt / 0.25, 0.0, 1.0))
+		var rr: float = sc * 0.95
+		node.position = Vector3(p.x, rr + absf(sin(tt * 6.5)) * 0.22, p.z)
+		node.rotation.x += spd / rr * delta
+		node.rotation.z = sin(tt * 2.3 + float(ro["wob"])) * 0.15
+		var sq: float = ro["squash"]
+		node.scale = Vector3(sc * (1.0 + sq * 0.06), sc * (1.0 - sq * 0.08), sc * (1.0 + sq * 0.06))
+		ro["squash"] = max(sq - delta * 6.0, 0.0)
+		# polvo y golpes sordos al rodar
+		ro["puff"] = float(ro["puff"]) - delta
+		if float(ro["puff"]) <= 0.0:
+			ro["puff"] = 0.12
+			fx.emit(Vector3(p.x, 0.15, p.z - 0.6), Fx.K_PUFF, [Color("#D9C2A0"), Color("#BFA886")], 2, 0.3, 1.2, 0.5, -0.5, 0.3, 0.7, 2.0)
+		ro["bump"] = float(ro["bump"]) - delta
+		if float(ro["bump"]) <= 0.0 and squad_z - p.z < 30.0:
+			ro["bump"] = PI / 6.5
+			sfx.play("thud", -12.0, rrng.randf_range(0.5, 0.6), 0.1)
+		# llega al pelotón: arrolla a los de su carril
+		if not ro["hit"] and p.z >= squad_z - 1.2 and (state == State.RUN or state == State.BOSS):
+			ro["hit"] = true
+			_roller_hit(ro)
+		if p.z > cz + 3.0 or (state != State.RUN and state != State.BOSS):
+			ro["dead"] = true
+			node.queue_free()
+			rollers.remove_at(i)
+		i -= 1
+
+
+func _roller_hit(ro: Dictionary) -> void:
+	var p: Vector3 = ro["pos"]
+	var n: int = mini(count, offs.size())
+	var lost: int = 0
+	if n > 0:
+		var inside: int = 0
+		for k in n:
+			var o: Vector3 = offs[k]
+			if absf(squad_x + o.x - p.x) < 1.0:
+				inside += 1
+		if inside > 0:
+			# arrolla una franja: con un pelotón grande que ocupa toda la pista no se puede
+			# esquivar del todo, así que cada oso quita menos que uno que cae encima
+			lost = int(ceil(float(count) * float(inside) / float(n) * float(DIFF[difficulty]["sky_hit"]) * 0.6))
+			var before: int = count
+			count = max(count - lost, 0)
+			lost = before - count
+			_soldier_deaths(mini(lost, 8))
+			sfx.voice("dolor" if lost * 5 >= before else "oh")
+			sfx.play("squelch", -2.0, 0.8, 0.05)
+			shake = max(shake, 0.4)
+			_vibrate(50)
+	if OS.has_environment("CA_DEBUG"):
+		print("  rodando t=", snappedf(t, 0.1), " perdidos=", lost, " quedan=", count, " x=", snappedf(p.x, 0.1), " pelotón_x=", snappedf(squad_x, 0.1))
+	var sp: Vector2 = _screen(p + Vector3(0, 1.6, 0))
+	if sp.x >= 0.0:
+		if lost > 0:
+			hud.float_text("¡ARROLLADOS! -%d" % lost, sp, Hud.C_LOSS, Hud.F_H2, 70.0)
+		else:
+			hud.float_text("¡ESQUIVADO!", sp, Hud.C_CYAN, Hud.F_BODY, 70.0)
+
+
+## Reventado a tiros antes de llegar: estalla en relleno y no se levanta
+func _burst_roller(ro: Dictionary) -> void:
+	if ro["dead"]:
+		return
+	ro["dead"] = true
+	var p: Vector3 = (ro["node"] as Node3D).position
+	(ro["node"] as Node3D).queue_free()
+	if OS.has_environment("CA_DEBUG"):
+		print("  rodando reventado t=", snappedf(t, 0.1), " a ", int(squad_z - p.z), " m")
+	kills += 1
+	Fx.confetti(level_root, p, MeshKit.STUFFING, 34, 1.3)
+	Fx.sparks(level_root, p, Color("#FFB03B"), 18)
+	fx.emit(p, Fx.K_PUFF, [Color("#8C6B3C"), Color("#6E522C"), Color("#F2EEE8")], 10, 2.0, 5.0, 0.5, -3.0, 0.3, 0.8, 2.0)
+	sfx.play("squelch", -2.0, rrng.randf_range(1.0, 1.2), 0.05)
+	sfx.play("fump", -2.0, 0.7)
+	var sp: Vector2 = _screen(p + Vector3(0, 1.2, 0))
+	if sp.x >= 0.0:
+		hud.float_text("¡PUM!", sp, Hud.C_CYAN, Hud.F_BODY, 60.0)
+
+
+# ---- avioneta en picado (ronda 11)
+
+## Idea de Pablo: además del avión que cruza de lado, otra avioneta sale del fondo (arriba de
+## la pantalla), baja en picado sobre un carril soltando osos bola que llegan rodando (ronda
+## 12) y sigue de frente, rasante por encima del pelotón, hasta ocupar toda la cámara y perderse
+## por abajo. Su sombra en la pista avisa también del carril.
+const DIVE_SPEED := 20.0   # m/s hacia la cámara (el pelotón va a 6 en sentido contrario)
+const DIVE_FROM := 95.0    # sale tan lejos que asoma por arriba, en el fondo
+const DIVE_LOW := 3.2      # altura de la pasada sobre el carril
+
+
+func _launch_dive() -> void:
+	var pn: Dictionary = _plane_node()
+	var lanes: Array = [-2.65, 0.0, 2.65]
+	var lane: float = float(lanes[srng.randi_range(0, 2)])
+	var rad: float = [1.3, 1.45, 1.6][difficulty]
+	var row: Array = []
+	# con un pelotón pequeño, dos osos y no tres (como en el avión)
+	for k in (2 if count < 25 else 3):
+		var x: float = lane + srng.randf_range(-0.25, 0.25)
+		var dz: float = squad_z - 30.0 - 8.0 * float(k)
+		# ronda 12: los osos de la avioneta en picado caen lejos y llegan rodando por su carril
+		var dr := {"x": x, "z": dz, "rad": rad, "state": 0, "t": 0.0, "roll": true}
+		sky_drops.append(dr)
+		row.append(dr)
+	if sky_shadow_mat == null:
+		sky_shadow_mat = StandardMaterial3D.new()
+		sky_shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sky_shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sky_shadow_mat.albedo_color = Color(0, 0, 0, 0.3)
+	var sh := _mesh_inst(MeshKit.cylinder(1.5, 0.02, 24), sky_shadow_mat, Vector3(lane, 0.05, squad_z - DIVE_FROM), level_root, false)
+	sh.scale = Vector3(1.6, 1.0, 0.7)
+	dives.append({"node": pn["node"], "prop": pn["prop"], "pilot": pn["pilot"], "shadow": sh, "lane": lane,
+		"z": squad_z - DIVE_FROM, "row": row, "whoosh": false, "last": Vector3.ZERO})
+	hud.shout_text("¡AVIÓN EN PICADO!", Color("#FF5A4E"), 64)
+	sfx.voice("cuidado", -2.0)
+	sfx.play("avion", -2.0, 0.85)
+
+
+func _step_dives(delta: float) -> void:
+	var i: int = dives.size() - 1
+	while i >= 0:
+		var dv: Dictionary = dives[i]
+		var node: Node3D = dv["node"]
+		(dv["prop"] as Node3D).rotation.z += delta * 45.0
+		var cp: Vector3 = cam.position
+		var crel: float = cp.z - squad_z
+		# frena un poco al pasar por delante de la cámara para que se le vea llenar la pantalla
+		var slow: float = smoothstep(-8.0, crel, float(dv["z"]) - squad_z)
+		var z: float = float(dv["z"]) + lerp(DIVE_SPEED, DIVE_SPEED * 0.6, slow) * delta
+		dv["z"] = z
+		var rel: float = z - squad_z
+		var lane: float = dv["lane"]
+		var x: float = lane
+		var y: float
+		if rel < -30.0:
+			# picado desde el fondo: entra alto y baja hasta el carril
+			y = lerp(DIVE_LOW, 9.0, smoothstep(0.0, 1.0, (-30.0 - rel) / (DIVE_FROM - 30.0)))
+		else:
+			# rasante sobre el pelotón y, al final, hacia la cámara por debajo de ella: llena la
+			# pantalla y se pierde por abajo
+			var u: float = smoothstep(-8.0, crel, rel)
+			y = lerp(DIVE_LOW, maxf(cp.y - 4.2, DIVE_LOW + 0.6), u)
+			x = lerp(lane, cp.x, u)
+		var p := Vector3(x, y + sin(t * 3.0) * 0.08, z)
+		var last: Vector3 = dv["last"]
+		var vel: Vector3 = p - last if last != Vector3.ZERO else Vector3(0, -0.3, 1.0)
+		dv["last"] = p
+		node.position = p
+		if vel.length() > 0.0001:
+			var b := Basis.looking_at(vel.normalized(), Vector3.UP) * Basis(Vector3(0, 0, 1), sin(t * 2.2) * 0.2)
+			node.basis = b.scaled(Vector3.ONE * PLANE_SC)
+		node.visible = true
+		(dv["pilot"] as Node3D).rotation = Vector3(-0.2, 0.0, 0.0)
+		var sh: Node3D = dv["shadow"]
+		sh.position = Vector3(x, 0.05, z)
+		sh.visible = y < 7.0
+		for dr in dv["row"]:
+			if int(dr["state"]) == 0 and z >= float(dr["z"]) - 1.0:
+				_release_ball(dr, p + Vector3(0, -0.7, 0))
+		if not dv["whoosh"] and rel > -10.0:
+			dv["whoosh"] = true
+			sfx.play("avion", 5.0, 1.2)
+			shake = max(shake, 0.3)
+		if z > cp.z + 3.0 or state != State.RUN and state != State.BOSS:
+			node.queue_free()
+			sh.queue_free()
+			dives.remove_at(i)
+		i -= 1
 
 
 # ---- globo gigante
@@ -5315,6 +5746,9 @@ func _damage(tg: Dictionary, dmg: float) -> void:
 			fx.emit(bp, Fx.K_SPARK, [Color(4.0, 3.2, 1.4), Color(3.5, 3.5, 4.0)], 3, 0.5, 3.0, 0.14, 0.0, 0.0, 2.0, 1.0)
 		if float(tg["hp"]) <= 0.0:
 			_pop_balloon(tg)
+	elif tg.has("roller"):
+		if float(tg["hp"]) <= 0.0:
+			_burst_roller(tg)
 	elif tg.has("reward"):
 		_barrel_label(tg)
 		if float(tg["hp"]) <= 0.0:
@@ -5629,6 +6063,15 @@ func _bot() -> void:
 			continue
 		for k in cands.size():
 			if absf(float(cands[k]) - float(dr["x"])) < float(dr["rad"]) + r * 0.6:
+				scores[k] -= 70.0
+	for ro in rollers:
+		if ro["dead"] or ro["hit"] or _bot_ignores("r" + str(ro["x0"])):
+			continue
+		var dzr: float = squad_z - float(ro["pos"].z)
+		if dzr < -1.0 or dzr > 22.0:
+			continue
+		for k in cands.size():
+			if absf(float(cands[k]) - float(ro["pos"].x)) < 1.0 + r * 0.6:
 				scores[k] -= 70.0
 	for bl in balloons:
 		if int(bl["state"]) != 0 or _bot_ignores("b" + str(bl["x"])):

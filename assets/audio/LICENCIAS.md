@@ -36,6 +36,6 @@ OF THE POSSIBILITY OF SUCH DAMAGE.
 ## Voces del pelotón y canto de marcha (SVOX Pico, Apache 2.0)
 
 `voz_hurra.ogg`, `voz_yeah.ogg`, `voz_oh.ogg`, `voz_cuidado.ogg`, `voz_victoria.ogg`,
-`cadencia1.ogg` y `cadencia2.ogg` se hicieron con el sintetizador de voz SVOX Pico
+y los versos del canto de marcha (`canto_01.ogg` a `canto_15.ogg`) se hicieron con el sintetizador de voz SVOX Pico
 (licencia Apache 2.0) y se procesaron con ffmpeg (coro de voces, eco, compresión). La letra
 del canto de marcha es propia.

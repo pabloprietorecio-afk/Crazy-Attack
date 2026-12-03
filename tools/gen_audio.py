@@ -15,6 +15,8 @@ Genera en assets/audio/:
   conejos.ogg  chillidos y bufidos de una manada de conejos rabiosos
   cascanueces.ogg  redoble, castañeteo de dientes de madera y grito de terror (python3
                tools/gen_audio.py cascanueces)
+  derrumbe.ogg crujido, golpe grave y cascotes: la pista se rompe bajo un gigante (python3
+               tools/gen_audio.py derrumbe)
 
 Solo los nuevos: python3 tools/gen_audio.py nuevos
 
@@ -590,6 +592,50 @@ def render_nutcrackers():
     write_ogg("cascanueces.ogg", master(mix, drive=1.2))
 
 
+def render_derrumbe():
+    """derrumbe.ogg: la pista se rompe bajo el manotazo de un gigante. Crujido seco al partirse,
+    golpe grave, cascotes que rebotan y van a menos, y piedrecitas cayendo al vacío."""
+    dur = 2.2
+    n = int(dur * SR)
+    mix = np.zeros((n + SR, 2))
+    t = np.arange(n) / SR
+    # golpe grave que baja de tono
+    f = 70.0 * np.exp(-t * 2.0) + 32.0
+    thump = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 5.0)
+    thump += lowpass(rng.standard_normal(n), 180) * np.exp(-t * 3.0) * 1.6
+    place(mix, stereo(thump * 0.9, 0.0), 0.0)
+    # crujido: chasquidos secos encadenados en los primeros 120 ms
+    tt = 0.0
+    for k in range(9):
+        m = int(rng.uniform(0.004, 0.012) * SR)
+        e = np.exp(-np.arange(m) / SR * rng.uniform(300, 600))
+        snap = bandpass(rng.standard_normal(m), rng.uniform(900, 2000), rng.uniform(5000, 9000)) * e
+        place(mix, stereo(snap * rng.uniform(0.6, 1.0), rng.uniform(-0.4, 0.4)), tt)
+        tt += rng.uniform(0.006, 0.02)
+    # cascotes: golpecitos de piedra, cada vez menos y más flojos
+    for k in range(110):
+        u = rng.uniform(0, 1) ** 1.8
+        at = 0.08 + u * 1.7
+        m = int(rng.uniform(0.008, 0.03) * SR)
+        e = np.exp(-np.arange(m) / SR * rng.uniform(120, 260))
+        lo = rng.uniform(300, 1500)
+        grain = bandpass(rng.standard_normal(m), lo, lo * rng.uniform(2.0, 4.0)) * e
+        place(mix, stereo(grain * (1.0 - u) * rng.uniform(0.25, 0.7), rng.uniform(-0.8, 0.8)), at)
+    # trozos gordos que caen y rebotan
+    for k in range(6):
+        at = rng.uniform(0.15, 0.9)
+        m = int(0.12 * SR)
+        e = np.exp(-np.arange(m) / SR * 30)
+        f0 = rng.uniform(110, 220)
+        knock = (np.sin(2 * np.pi * f0 * np.arange(m) / SR) * 0.6 + lowpass(rng.standard_normal(m), 900) * 0.7) * e
+        place(mix, stereo(knock * rng.uniform(0.35, 0.6), rng.uniform(-0.6, 0.6)), at)
+    # rumor de fondo
+    rum = lowpass(rng.standard_normal(n), 220) * np.exp(-t * 2.2) * 0.8
+    place(mix, stereo(rum, 0.0), 0.02)
+    mix = reverb(mix, 1.4, 3500, 0.22)
+    write_ogg("derrumbe.ogg", master(mix, peak=0.92, drive=1.3))
+
+
 def growl(dur, f0, contour=(1.0, 1.15, 0.85), rattle=31.0, rasp=0.6, drive=2.5):
     """Gruñido de oso: tono grave con «fritura» (modulación irregular rápida), raspado
     de aire y formantes bajos; contour es la curva de tono a lo largo del gruñido."""
@@ -656,6 +702,9 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "cascanueces":
         render_nutcrackers()
         raise SystemExit
+    if len(sys.argv) > 1 and sys.argv[1] == "derrumbe":
+        render_derrumbe()
+        raise SystemExit
     write_ogg("marcha.ogg", render_march())
     write_ogg("jefe.ogg", render_boss())
     write_ogg("tension.ogg", render_tension())
@@ -666,3 +715,4 @@ if __name__ == "__main__":
     render_creatures()
     render_bears()
     render_nutcrackers()
+    render_derrumbe()

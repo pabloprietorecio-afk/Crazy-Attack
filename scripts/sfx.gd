@@ -26,7 +26,10 @@ var _lp: AudioEffectLowPassFilter
 var _duck_tw: Tween
 ## Canto de marcha (ronda 10): en los tramos tranquilos el sargento canta un verso y el
 ## pelotón lo repite (tools/audio/cadencia.py, letra propia). La marcha baja mientras suena.
+## Ronda 11: versos cortos (unos 6 s) que se encadenan; antes eran cadencias de 25 s que se
+## cortaban al primer peluche y en el móvil casi no se oían.
 const MUSIC_DB := -11.0
+const CHANT_DB := 1.0   # cánticos por encima de todo (ronda 12: antes no se oían)
 var chant: AudioStreamPlayer
 var _chants: Array = []
 var _chant_i: int = 0
@@ -49,6 +52,8 @@ const FILES := {
 	"muneca": "muneca", "horda": "horda", "conejos": "conejos",
 	# cascanueces (ronda 11): redoble, castañeteo de dientes de madera y gritos de terror
 	"cascanueces": "cascanueces",
+	# ronda 12: la pista se rompe bajo el manotazo de un gigante
+	"derrumbe": "derrumbe",
 	# osos: coro de gruñidos al llegar, gruñidos sueltos al acercarse y rugido del oso grande
 	"osos": "osos", "gr1": "grunido1", "gr2": "grunido2", "gr3": "grunido3", "rugido": "rugido",
 }
@@ -91,10 +96,12 @@ func _ready() -> void:
 	chant.bus = "Juego"
 	add_child(chant)
 	chant.finished.connect(func() -> void: _fade_music(MUSIC_DB, 1.2))
-	for nm in ["cadencia1", "cadencia2"]:
-		var path: String = "res://assets/audio/%s.ogg" % nm
-		if ResourceLoader.exists(path):
-			_chants.append(load(path))
+	# versos sueltos del canto (ronda 11): suenan en orden, uno por tramo tranquilo
+	for k in range(1, 41):
+		var path: String = "res://assets/audio/canto_%02d.ogg" % k
+		if not ResourceLoader.exists(path):
+			break
+		_chants.append(load(path))
 
 
 func _load_files() -> void:
@@ -231,7 +238,7 @@ func stop_music() -> void:
 		music.volume_db = MUSIC_DB
 
 
-## Empieza una cadencia (se alternan). Devuelve false si no hay o ya suena.
+## Empieza el siguiente verso del canto (en orden). Devuelve false si no hay o ya suena.
 func chant_start() -> bool:
 	if muted or _chants.is_empty() or chant.playing or _boss_on:
 		return false
@@ -240,10 +247,16 @@ func chant_start() -> bool:
 	_chant_fading = false
 	chant.stream = _chants[_chant_i % _chants.size()]
 	_chant_i += 1
-	chant.volume_db = -2.0
+	chant.volume_db = CHANT_DB
 	chant.play()
-	_fade_music(-26.0, 0.8)
+	_fade_music(-24.0, 0.5)
 	return true
+
+
+## Horda acercándose (0 = lejos, 1 = casi encima): el verso sigue, pero más bajo
+func chant_duck(k: float) -> void:
+	if chant_playing():
+		chant.volume_db = CHANT_DB - 9.0 * k
 
 
 ## Llegan enemigos: el canto se corta con un fundido y vuelve la marcha
