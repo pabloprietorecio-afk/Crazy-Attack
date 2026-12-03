@@ -1,0 +1,84 @@
+extends SceneTree
+## Hornea los iconos de la tienda y de los especiales (misil, tanque, súper soldado y los
+## soldados de cada rango) desde sus modelos 3D, con el mismo sombreado de dibujos animados.
+##   godot --path . --rendering-method mobile -s tools/toon/icons.gd
+## (en la nube: xvfb-run -a y lavapipe). Escribe assets/ui/icon_*.png.
+
+const SIZE := 192
+const SS := 2
+
+var vp: SubViewport
+var cam: Camera3D
+var holder: Node3D
+var jobs: Array = ["misil", "tanque", "super", "soldado", "sargento", "capitan"]
+var job: int = -1
+var wait: int = 0
+
+
+func _initialize() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://assets/ui"))
+	vp = SubViewport.new()
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.size = Vector2i(SIZE * SS, SIZE * SS)
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(vp)
+	cam = Camera3D.new()
+	cam.fov = 30.0
+	vp.add_child(cam)
+	_next()
+
+
+func _next() -> void:
+	job += 1
+	if job >= jobs.size():
+		quit()
+		return
+	if holder:
+		holder.queue_free()
+	holder = Node3D.new()
+	vp.add_child(holder)
+	match String(jobs[job]):
+		"misil":
+			var mi := MeshInstance3D.new()
+			mi.mesh = MeshKit.missile()
+			mi.rotation_degrees = Vector3(-35, 35, 0)
+			holder.add_child(mi)
+			cam.look_at_from_position(Vector3(0, 0.6, 4.6), Vector3(0, 0, 0), Vector3.UP)
+		"tanque":
+			var t: Dictionary = MeshKit.toy_tank()
+			var h := MeshInstance3D.new()
+			h.mesh = t["hull"]
+			holder.add_child(h)
+			var tu := MeshInstance3D.new()
+			tu.mesh = t["turret"]
+			tu.position = Vector3(0, 0.87, 0)
+			tu.rotation_degrees = Vector3(0, -20, 0)
+			holder.add_child(tu)
+			holder.rotation_degrees = Vector3(0, 145, 0)
+			cam.look_at_from_position(Vector3(0, 4.3, 8.6), Vector3(0, 0.6, 0), Vector3.UP)
+		"super", "soldado", "sargento", "capitan":
+			var rank: int = ["soldado", "sargento", "capitan", "super"].find(String(jobs[job]))
+			var rig: Dictionary = MeshKit.toon_soldier_rig(rank)
+			holder.add_child(rig["root"])
+			ToonPoses.pose(rig, "soldado", "shoot", 0.4)
+			holder.rotation_degrees = Vector3(0, 200, 0)
+			cam.look_at_from_position(Vector3(0, 0.62, 1.75), Vector3(0, 0.37, 0), Vector3.UP)
+	wait = 4
+
+
+func _process(_d: float) -> bool:
+	if job < 0 or job >= jobs.size():
+		return false
+	wait -= 1
+	if wait > 0:
+		return false
+	var img: Image = vp.get_texture().get_image()
+	img.convert(Image.FORMAT_RGBA8)
+	img.resize(SIZE, SIZE, Image.INTERPOLATE_LANCZOS)
+	var path: String = "res://assets/ui/icon_%s.png" % jobs[job]
+	img.save_png(ProjectSettings.globalize_path(path))
+	print("HECHO ", path)
+	_next()
+	return false

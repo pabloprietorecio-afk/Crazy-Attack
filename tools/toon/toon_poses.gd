@@ -18,7 +18,7 @@ static func _reset(rig: Dictionary, hip_y: float) -> void:
 
 static func pose(rig: Dictionary, kind: String, anim: String, u: float) -> void:
 	match kind:
-		"soldado":
+		"soldado", "sargento", "capitan":
 			_soldier(rig, anim, u)
 		"muneca":
 			_doll(rig, anim, u)

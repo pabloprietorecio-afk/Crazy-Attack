@@ -19,6 +19,9 @@ signal upgrade_pressed(key: String)
 signal pause_pressed
 signal resume_pressed
 signal settings_changed(sound: bool, vibration: bool, toon: bool)
+signal shop_opened
+signal shop_buy(key: String)
+signal special_pressed(key: String)
 
 const NAVY := Color("#1B2A4A")
 const C_YELLOW := Color("#FFE23B")
@@ -96,6 +99,20 @@ var _count_flash_until: int = 0
 var _count_tw: Tween
 var _floats: Array = []
 var _prog_boss_on: bool = false
+# tienda: pestañas (especiales, insignias, uniformes) que rellena main con set_shop
+const SHOP_TABS := [["especiales", "ESPECIALES"], ["insignias", "INSIGNIAS"], ["uniformes", "UNIFORMES"]]
+var shop: Control
+var shop_box: VBoxContainer
+var shop_list: VBoxContainer
+var shop_coins: Label
+var shop_tab_btns: Array = []
+var _shop_tab: int = 0
+var _shop_data: Dictionary = {}
+var _recolor_shader: Shader
+# especiales en partida: columna de iconos a la derecha
+const SPECIAL_KEYS := ["misil", "tanque", "super"]
+var spec_box: VBoxContainer
+var spec_buttons: Dictionary = {}
 
 
 func _ready() -> void:
@@ -110,8 +127,10 @@ func _ready() -> void:
 	_build_shout()
 	_build_top()
 	_build_menu()
+	_build_specials()
 	_build_pause()
 	_build_result()
+	_build_shop()
 	_apply_safe_area()
 	get_viewport().size_changed.connect(_apply_safe_area)
 
@@ -208,6 +227,8 @@ func _apply_safe_area() -> void:
 	weapons.offset_bottom = -50 - _safe_bottom
 	menu_box.offset_top = _safe_top + 150
 	menu_box.offset_bottom = -S4 * 2 - _safe_bottom
+	shop_box.offset_top = _safe_top + S4
+	shop_box.offset_bottom = -S4 - _safe_bottom
 	result_box.offset_top = _safe_top + 150
 	result_box.offset_bottom = -S4 * 2 - _safe_bottom
 
@@ -470,6 +491,12 @@ func _build_menu() -> void:
 		b.pressed.connect(func() -> void: upgrade_pressed.emit(key))
 		uh.add_child(b)
 		up_buttons[key] = b
+	var shop_open := btn("TIENDA", C_PINK, F_H2)
+	shop_open.custom_minimum_size = Vector2(0, 100)
+	shop_open.pressed.connect(func() -> void:
+		_click()
+		shop_opened.emit())
+	v.add_child(shop_open)
 	var play := btn("¡A LA CARGA!", C_GREEN, F_H1)
 	play.custom_minimum_size = Vector2(0, 140)
 	play.pressed.connect(func() -> void: play_pressed.emit())
@@ -712,6 +739,8 @@ func _on_result_main() -> void:
 func show_menu(level: int) -> void:
 	menu_level.text = "Nivel %d" % level
 	menu.visible = true
+	shop.visible = false
+	spec_box.visible = false
 	result.visible = false
 	pause_layer.visible = false
 	boss_box.visible = false
@@ -722,6 +751,7 @@ func show_menu(level: int) -> void:
 
 func show_play() -> void:
 	menu.visible = false
+	shop.visible = false
 	result.visible = false
 	pause_layer.visible = false
 	hint.visible = true
@@ -830,3 +860,229 @@ func shout_text(t: String, c: Color = C_YELLOW, size: int = 72) -> void:
 
 func set_weapons(text: String) -> void:
 	weapons.text = text
+
+
+# ------------------------------------------------------------ tienda
+
+func _build_shop() -> void:
+	shop = Control.new()
+	shop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shop.visible = false
+	root.add_child(shop)
+	var shade := ColorRect.new()
+	shade.color = Color(0.06, 0.08, 0.2, 0.9)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shop.add_child(shade)
+	shop_box = VBoxContainer.new()
+	var v := shop_box
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = S3
+	v.offset_right = -S3
+	v.offset_top = S4
+	v.offset_bottom = -S4
+	v.add_theme_constant_override("separation", S2)
+	shop.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", S1)
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(head)
+	var title := lbl("TIENDA", F_TITLE, C_PINK, 18)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	head.add_child(_coin_icon(52))
+	shop_coins = lbl("0", F_H1, C_YELLOW)
+	shop_coins.custom_minimum_size = Vector2(90, 0)
+	head.add_child(shop_coins)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", S1)
+	v.add_child(tabs)
+	for i in SHOP_TABS.size():
+		var tb := btn(String(SHOP_TABS[i][1]), C_BLUE, 26)
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.custom_minimum_size = Vector2(0, 84)
+		tb.pressed.connect(func() -> void:
+			_click()
+			_shop_tab = i
+			_fill_shop())
+		tabs.add_child(tb)
+		shop_tab_btns.append(tb)
+	shop_list = VBoxContainer.new()
+	shop_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	shop_list.add_theme_constant_override("separation", S2)
+	v.add_child(shop_list)
+	var back := btn("VOLVER", C_ORANGE, F_H2)
+	back.custom_minimum_size = Vector2(0, 110)
+	back.pressed.connect(func() -> void:
+		_click()
+		shop.visible = false)
+	v.add_child(back)
+
+
+func show_shop() -> void:
+	shop.visible = true
+	shop.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(shop, "modulate:a", 1.0, 0.15)
+
+
+func is_shop_shown() -> bool:
+	return shop.visible
+
+
+## data: {pestaña: [artículos]}; cada artículo: key, title, desc, badge, icon (Texture2D),
+## hsv (Vector3, solo uniformes), btn (texto), color (del botón), enabled (se puede pulsar)
+func set_shop(data: Dictionary, coins: int) -> void:
+	_shop_data = data
+	shop_coins.text = str(coins)
+	_fill_shop()
+
+
+func _fill_shop() -> void:
+	for i in shop_tab_btns.size():
+		var tb: Button = shop_tab_btns[i]
+		_style_btn(tb, C_PINK if i == _shop_tab else C_CARD, Color.WHITE if i == _shop_tab else NAVY, 6)
+	for c in shop_list.get_children():
+		shop_list.remove_child(c)
+		c.queue_free()
+	var items: Array = _shop_data.get(String(SHOP_TABS[_shop_tab][0]), [])
+	var sub: String = ["De un solo uso: se lanzan en partida con su icono", "Soldados de rango con los que empiezas cada nivel",
+		"El color de tus soldaditos de plástico"][_shop_tab]
+	var sl := lbl(sub, F_SMALL, Color("#C9D6F2"), 6)
+	sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sl.custom_minimum_size = Vector2(1, 0)
+	shop_list.add_child(sl)
+	for it in items:
+		shop_list.add_child(_shop_row(it))
+
+
+func _shop_row(it: Dictionary) -> Control:
+	var row := PanelContainer.new()
+	var rs := flat(Color("#2E4170"), 26, NAVY, 5)
+	rs.content_margin_left = S2
+	rs.content_margin_right = S2
+	rs.content_margin_top = S1 + 2
+	rs.content_margin_bottom = S1 + 2
+	if bool(it.get("selected", false)):
+		rs.border_color = C_YELLOW
+	row.add_theme_stylebox_override("panel", rs)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", S2)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(h)
+	var ic := TextureRect.new()
+	ic.texture = it.get("icon", null)
+	ic.custom_minimum_size = Vector2(112, 112)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if it.has("hsv"):
+		if _recolor_shader == null:
+			_recolor_shader = load("res://shaders/recolor_ui.gdshader")
+		var m := ShaderMaterial.new()
+		m.shader = _recolor_shader
+		m.set_shader_parameter("recolor", it["hsv"] != Vector3(0, 1, 1))
+		m.set_shader_parameter("tint_hsv", it["hsv"])
+		ic.material = m
+	h.add_child(ic)
+	var mid := VBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid.add_theme_constant_override("separation", 2)
+	mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(mid)
+	var t := lbl(String(it.get("title", "")), F_BODY, Color.WHITE, 8)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	mid.add_child(t)
+	if String(it.get("desc", "")) != "":
+		var d := lbl(String(it["desc"]), 22, Color("#C9D6F2"), 5)
+		d.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d.custom_minimum_size = Vector2(1, 0)
+		mid.add_child(d)
+	if String(it.get("badge", "")) != "":
+		var bd := lbl(String(it["badge"]), F_SMALL, C_YELLOW, 7)
+		bd.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		mid.add_child(bd)
+	var b := btn(String(it.get("btn", "")), it.get("color", C_GREEN), 26)
+	b.custom_minimum_size = Vector2(170, 104)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var enabled: bool = bool(it.get("enabled", true))
+	b.modulate = Color.WHITE if enabled else Color(1, 1, 1, 0.5)
+	var key: String = String(it.get("key", ""))
+	b.pressed.connect(func() -> void:
+		_click()
+		shop_buy.emit(key))
+	h.add_child(b)
+	return row
+
+
+# ------------------------------------------------------------ especiales en partida
+
+func _build_specials() -> void:
+	spec_box = VBoxContainer.new()
+	spec_box.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	# arriba a la derecha: ahí la pista ya se ha estrechado y no tapa puertas ni peluches
+	spec_box.offset_left = -S2 - 112
+	spec_box.offset_right = -S2
+	spec_box.offset_top = -400
+	spec_box.offset_bottom = -20
+	spec_box.add_theme_constant_override("separation", S2)
+	spec_box.visible = false
+	spec_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(spec_box)
+	for key in SPECIAL_KEYS:
+		var b := btn("", Color("#34488A"))
+		_style_btn(b, Color("#34488A"), Color.WHITE, 5)
+		b.custom_minimum_size = Vector2(112, 112)
+		var ic := TextureRect.new()
+		ic.texture = load("res://assets/ui/icon_%s.png" % key)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+		ic.offset_left = 4
+		ic.offset_top = 2
+		ic.offset_right = -4
+		ic.offset_bottom = -10
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(ic)
+		# cuántos quedan: chapa roja en la esquina
+		var badge := PanelContainer.new()
+		var bs := flat(C_RED, 20, NAVY, 4)
+		bs.content_margin_left = 10
+		bs.content_margin_right = 10
+		bs.content_margin_top = 0
+		bs.content_margin_bottom = 2
+		badge.add_theme_stylebox_override("panel", bs)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.position = Vector2(-14, -12)
+		var n := lbl("1", F_SMALL, Color.WHITE, 6)
+		badge.add_child(n)
+		b.add_child(badge)
+		var tl := lbl("", F_SMALL, C_YELLOW, 8)
+		tl.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(tl)
+		b.pressed.connect(func() -> void: special_pressed.emit(key))
+		spec_box.add_child(b)
+		spec_buttons[key] = {"btn": b, "count": n, "badge": badge, "timer": tl}
+
+
+## counts: cuántos quedan de cada especial; active: segundos que le quedan al que está en marcha
+func set_specials(counts: Dictionary, active: Dictionary, show: bool) -> void:
+	var any: bool = false
+	for key in SPECIAL_KEYS:
+		var e: Dictionary = spec_buttons[key]
+		var n: int = int(counts.get(key, 0))
+		var left: float = float(active.get(key, 0.0))
+		var b: Button = e["btn"]
+		b.visible = n > 0 or left > 0.0
+		any = any or b.visible
+		(e["count"] as Label).text = str(n)
+		(e["badge"] as Control).visible = n > 0
+		(e["timer"] as Label).text = ("%d" % int(ceil(left))) if left > 0.0 else ""
+		b.modulate = Color(1, 1, 1, 0.55) if left > 0.0 else Color.WHITE
+		b.disabled = left > 0.0
+	spec_box.visible = show and any

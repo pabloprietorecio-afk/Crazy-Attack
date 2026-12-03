@@ -259,6 +259,77 @@ static func drum(c: Color) -> ArrayMesh:
 	return merge([[p, PLASTIC, toy_mat(NAVY, 0.03)]])
 
 
+## Insignia militar sobre un poste: se dispara para ganar soldados de rango (1 sargento:
+## escudo rojo con tres galones; 2 capitán: escudo azul con dos barras y una estrella).
+static func insignia(rank: int) -> ArrayMesh:
+	var p: Array = []
+	var back: Color = Color("#D93A3A") if rank == 1 else Color("#2E4A9E")
+	var gold := Color("#FFD23B")
+	var cy: float = 2.25
+	p.append(part(cylinder(0.1, 1.7, 10), Vector3(0, 0.85, 0), Color("#8A8F99")))
+	p.append(part(cylinder(0.5, 0.12, 16), Vector3(0, 0.06, 0), Color("#5A5F69")))
+	# escudo grande, inclinado hacia atrás para que se vea de frente desde la cámara del juego
+	var sh: Array = []
+	sh.append(part(cylinder(1.2, 0.18, 30), Vector3(0, cy, 0), gold, Vector3.ONE, Vector3(90, 0, 0)))
+	sh.append(part(cylinder(1.03, 0.24, 30), Vector3(0, cy, 0), back, Vector3.ONE, Vector3(90, 0, 0)))
+	if rank == 1:
+		for k in 3:
+			var y: float = cy + 0.42 - k * 0.36
+			for sx in [-1.0, 1.0]:
+				sh.append(part(box(Vector3(0.72, 0.18, 0.1)), Vector3(sx * 0.27, y - 0.15, 0.14), gold, Vector3.ONE, Vector3(0, 0, sx * -30)))
+	else:
+		for k in 2:
+			sh.append(part(box(Vector3(1.15, 0.2, 0.1)), Vector3(0, cy - 0.45 + k * 0.32, 0.14), gold))
+		for k in 5:
+			var a: float = PI * 0.5 + k * TAU / 5.0
+			sh.append(part(box(Vector3(0.12, 0.36, 0.09)), Vector3(cos(a) * 0.14, cy + 0.42 + sin(a) * 0.14, 0.15), gold, Vector3.ONE, Vector3(0, 0, rad_to_deg(a) - 90)))
+	var c := Vector3(0, cy, 0)
+	var tilt := Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-37.0)), c) * Transform3D(Basis.IDENTITY, -c)
+	for q in sh:
+		q["xf"] = tilt * (q["xf"] as Transform3D)
+		p.append(q)
+	return merge([[p, PLASTIC, toy_mat(NAVY, 0.03)]])
+
+
+## Tanque de juguete (especial de un solo uso), mira hacia -Z. Casco y torreta por separado
+## para que la torreta gire hacia el blanco.
+static func toy_tank() -> Dictionary:
+	var ol := Color("#5E7B2E")
+	var ol2 := Color("#7A9A3C")
+	var dark := Color("#2F3328")
+	var line := toon_mat(0.035)
+	var hull: Array = []
+	hull.append(part(box(Vector3(1.9, 0.5, 2.9)), Vector3(0, 0.62, 0), ol))
+	hull.append(part(box(Vector3(1.7, 0.3, 0.6)), Vector3(0, 0.55, -1.55), ol, Vector3.ONE, Vector3(-30, 0, 0)))
+	for sx in [-1.0, 1.0]:
+		hull.append(part(box(Vector3(0.55, 0.62, 3.2)), Vector3(sx * 1.12, 0.36, 0), dark))
+		for k in 5:
+			hull.append(part(cylinder(0.24, 0.6, 14), Vector3(sx * 1.12, 0.3, -1.2 + k * 0.6), Color("#55594E"), Vector3.ONE, Vector3(0, 0, 90)))
+	var tur: Array = []
+	tur.append(ellip(Vector3(0, 0.25, 0.1), Vector3(0.85, 0.36, 0.95), ol2, Vector3.ZERO, T_HARD, 22))
+	tur.append(limb(Vector3(0, 0.3, -0.6), Vector3(0, 0.36, -2.1), 0.12, ol2, T_HARD))
+	tur.append(ellip(Vector3(0, 0.36, -2.15), Vector3(0.17, 0.17, 0.2), dark, Vector3.ZERO, T_HARD, 12))
+	tur.append(part(cylinder(0.26, 0.12, 16), Vector3(0.25, 0.62, 0.3), ol))
+	for k in 5:
+		var a: float = PI * 0.5 + k * TAU / 5.0
+		tur.append(part(box(Vector3(0.09, 0.28, 0.03)), Vector3(-0.3 + cos(a) * 0.1, 0.6, 0.15 - sin(a) * 0.1), Color("#F4F1E8"), Vector3.ONE, Vector3(90, 0, -(rad_to_deg(a) - 90))))
+	return {"hull": merge([[hull, T_HARD, line]]), "turret": merge([[tur, T_HARD, line]])}
+
+
+## Misil (especial de un solo uso): blanco con morro y aletas rojos, mira hacia -Z
+static func missile() -> ArrayMesh:
+	var line := toon_mat(0.03)
+	var p: Array = []
+	p.append(limb(Vector3(0, 0, 0.9), Vector3(0, 0, -0.75), 0.22, Color("#F2F0EA"), T_HARD))
+	p.append(cone(Vector3(0, 0, -1.05), 0.22, 0.45, Color("#E53935"), Vector3(-90, 0, 0), T_HARD))
+	p.append(limb(Vector3(0, 0, -0.35), Vector3(0, 0, -0.45), 0.235, Color("#FFD23F"), T_HARD))
+	for k in 4:
+		var a: float = k * 90.0 + 45.0
+		var d := Vector3(cos(deg_to_rad(a)), sin(deg_to_rad(a)), 0)
+		p.append(part(box(Vector3(0.05, 0.42, 0.5)), d * 0.3 + Vector3(0, 0, 0.75), Color("#E53935"), Vector3.ONE, Vector3(0, 0, a - 90)))
+	return merge([[p, T_HARD, line]])
+
+
 ## Coche de juguete (obstáculo que cruza la pista)
 static func toy_car(c: Color) -> ArrayMesh:
 	var p: Array = []
@@ -600,13 +671,18 @@ static func _rig_from(m: Dictionary, hip_y: float, neck_y: float, sh: Vector3, l
 
 
 ## Soldadito de plástico verde de dibujos animados (mira hacia -Z: se le ve de espaldas).
-## Dos troncos: "torso" corriendo con el fusil cruzado y "aim" apuntando al frente.
-static func toon_soldier_rig() -> Dictionary:
-	var key: String = "soldado"
+## Tres troncos: "torso" corriendo con el fusil cruzado, "aim" apuntando al frente y "baz" con
+## la bazuca. rank 1 = sargento (plástico caqui y boina roja), 2 = capitán (azul marino, gorra
+## de plato y charreteras doradas): más grandes y de otro color para distinguirlos en el grupo.
+static func toon_soldier_rig(rank: int = 0) -> Dictionary:
+	var key: String = ["soldado", "sargento", "capitan", "super"][clampi(rank, 0, 3)]
 	if not _toon_bear_cache.has(key):
-		var g := Color("#4DAA36")
-		var gd := Color("#2E7A22")
-		var gl := Color("#6CC24C")
+		var pal: Array = [["#4DAA36", "#2E7A22", "#6CC24C"], ["#C9A55C", "#8E7034", "#E0C27E"], ["#3D5FB8", "#233C80", "#5C7ED6"],
+			["#E8B53A", "#B07D1A", "#FFD45E"]][clampi(rank, 0, 3)]
+		var g := Color(pal[0])
+		var gd := Color(pal[1])
+		var gl := Color(pal[2])
+		var gold := Color("#F2C230")
 		var line := toon_mat(0.026)
 		var fine := toon_mat(0.016)
 		# tronco con cinturón, cartucheras, mochila y manta enrollada (pivote en la cadera)
@@ -619,6 +695,18 @@ static func toon_soldier_rig() -> Dictionary:
 		for px in [-0.08, 0.08]:
 			tf.append(ellip(Vector3(px, 0.02, -0.065), Vector3(0.032, 0.032, 0.024), gd, Vector3.ZERO, T_CLOTH, 10))
 		tf.append(ellip(Vector3(0, 0.1, 0.145), Vector3(0.055, 0.045, 0.02), gd.darkened(0.12), Vector3.ZERO, T_CLOTH, 10))
+		if rank == 1:
+			# galones amarillos en la espalda y en los hombros
+			for k in 3:
+				for sx in [-1.0, 1.0]:
+					tf.append(limb(Vector3(0, 0.215 - k * 0.03, 0.155), Vector3(sx * 0.05, 0.19 - k * 0.03, 0.15), 0.011, Color("#FFD23F"), T_HARD))
+		elif rank == 2:
+			for sx in [-1.0, 1.0]:
+				tf.append(ellip(Vector3(sx * 0.11, 0.245, 0.0), Vector3(0.05, 0.018, 0.045), gold, Vector3(0, 0, sx * -15), T_HARD, 12))
+		elif rank == 3:
+			# súper soldado: de oro, con capa roja corta (por detrás se le sigue viendo el oro)
+			tf.append(ellip(Vector3(0, 0.15, 0.155), Vector3(0.1, 0.13, 0.025), Color("#D32F2F"), Vector3(-10, 0, 0), T_CLOTH, 14))
+			tf.append(ellip(Vector3(0, 0.02, -0.09), Vector3(0.03, 0.025, 0.012), gold, Vector3.ZERO, T_HARD, 10))
 		# corriendo: fusil cogido delante; el cañón asoma inclinado sobre el hombro izquierdo
 		var run: Array = t.duplicate()
 		run.append(limb(Vector3(0.12, 0.21, 0.0), Vector3(0.18, 0.11, -0.03), 0.036, g, T_CLOTH))
@@ -650,11 +738,20 @@ static func toon_soldier_rig() -> Dictionary:
 		baz_f.append(limb(Vector3(0.2, 0.305, -0.22), Vector3(0.2, 0.307, -0.26), 0.057, band, T_HARD))
 		baz_f.append(ellip(Vector3(0.2, 0.312, -0.4), Vector3(0.046, 0.046, 0.065), Color("#C98A4B"), Vector3.ZERO, T_HARD, 12))
 		baz_f.append(limb(Vector3(0.2, 0.26, -0.12), Vector3(0.2, 0.2, -0.13), 0.02, Color("#2E2E2E"), T_MATTE))
-		# cabeza grande y casco con ala (de dibujo animado)
+		# cabeza grande y casco con ala (de dibujo animado); boina o gorra de plato según el rango
 		var h: Array = []
 		h.append(ellip(Vector3(0, 0.06, 0), Vector3(0.08, 0.08, 0.08), gl, Vector3.ZERO, T_CLOTH, 16))
-		h.append(ellip(Vector3(0, 0.1, 0.005), Vector3(0.12, 0.085, 0.125), g, Vector3.ZERO, T_HARD, 20))
-		h.append(ellip(Vector3(0, 0.08, 0.005), Vector3(0.14, 0.02, 0.145), gd, Vector3.ZERO, T_CLOTH, 20))
+		if rank == 1:
+			h.append(ellip(Vector3(0.015, 0.115, 0.0), Vector3(0.105, 0.045, 0.105), Color("#C8302E"), Vector3(0, 0, -12), T_CLOTH, 18))
+			h.append(ellip(Vector3(-0.05, 0.13, -0.06), Vector3(0.022, 0.022, 0.012), gold, Vector3.ZERO, T_HARD, 8))
+		elif rank == 2:
+			h.append(ellip(Vector3(0, 0.135, 0.0), Vector3(0.11, 0.05, 0.11), g, Vector3.ZERO, T_CLOTH, 18))
+			h.append(ellip(Vector3(0, 0.105, 0.0), Vector3(0.095, 0.022, 0.095), Color("#1A1A24"), Vector3.ZERO, T_HARD, 18))
+			h.append(ellip(Vector3(0, 0.1, -0.085), Vector3(0.07, 0.012, 0.045), Color("#1A1A24"), Vector3(-10, 0, 0), T_HARD, 12))
+			h.append(ellip(Vector3(0, 0.14, -0.1), Vector3(0.026, 0.024, 0.01), gold, Vector3.ZERO, T_HARD, 10))
+		else:
+			h.append(ellip(Vector3(0, 0.1, 0.005), Vector3(0.12, 0.085, 0.125), g, Vector3.ZERO, T_HARD, 20))
+			h.append(ellip(Vector3(0, 0.08, 0.005), Vector3(0.14, 0.02, 0.145), gd, Vector3.ZERO, T_CLOTH, 20))
 		# pierna corta de soldadito de plástico con su bota
 		var l: Array = []
 		l.append(limb(Vector3(0, 0.0, 0), Vector3(0, -0.17, 0), 0.05, g, T_CLOTH))

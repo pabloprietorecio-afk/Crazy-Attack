@@ -2,6 +2,7 @@
 // Cada instancia mira a la cámara conservando su escala; INSTANCE_CUSTOM.r = fotograma / total.
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_opaque;
+#include "res://shaders/recolor.gdshaderinc"
 
 uniform sampler2D atlas : source_color, filter_linear_mipmap;
 uniform vec2 grid = vec2(1.0, 1.0);
@@ -19,7 +20,7 @@ void vertex() {
 
 void fragment() {
 	vec4 c = texture(atlas, UV);
-	ALBEDO = c.rgb;
+	ALBEDO = rc_apply(c.rgb);
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 }
