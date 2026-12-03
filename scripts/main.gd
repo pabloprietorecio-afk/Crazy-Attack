@@ -737,7 +737,7 @@ func _make_boss(d: Dictionary) -> void:
 	level_root.add_child(node)
 	var pos := Vector3(0, 0, z_stop - 24.0)
 	node.position = pos
-	var sc: float = (4.6 if big else 3.8) if use_sprite else (5.5 if big else 4.2)
+	var sc: float = (6.0 if big else 5.0) if use_sprite else (5.5 if big else 4.2)
 	node.scale = Vector3.ONE * sc
 	var hp: float = (220.0 + level * 150.0) * float(d["hp"]) * (1.4 if big else 1.0)
 	var disk := MeshKit.cylinder(2.2, 0.02, 24)
@@ -745,7 +745,8 @@ func _make_boss(d: Dictionary) -> void:
 	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	dm.albedo_color = Color(0.55, 1.0, 0.2, 0.22)
-	_mesh_inst(disk, dm, Vector3(0, 0.03, 0), node, false)
+	if not use_sprite:
+		_mesh_inst(disk, dm, Vector3(0, 0.03, 0), node, false)
 	boss = {
 		"node": node, "parts": parts, "pos": pos, "hp": hp, "max": hp, "r": 0.45 * sc,
 		"speed": 1.5 * float(d["speed"]), "name": "LA OSA MADRE" if big else "OSO GORDINFLÓN",
@@ -1899,7 +1900,7 @@ func _sprite_for(set_name: String, anim: String) -> Sprite3D:
 	# con FIXED_Y la cámara alta los aplastaba
 	sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	sp.shaded = false
-	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
+	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_apply_anim(sp, set_name, anim)
 	return sp
