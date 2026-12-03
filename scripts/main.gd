@@ -17,11 +17,22 @@ const MAX_VISIBLE := 320
 const MAX_BULLETS := 160
 const SAVE_PATH := "user://crazy_attack.cfg"
 
-# dificultad: vida peluches, velocidad peluches, prob. de puerta mala, recompensa
+# dificultad: vida peluches, velocidad peluches, prob. de puerta mala, recompensa...
+# El reto se mide contra el pelotón que tendría un buen jugador en cada punto del nivel
+# (se calcula al generarlo): así no desaparece cuando el ejército crece a cientos.
+#  horde_t: segundos de fuego perfecto que necesita cada horda
+#  eat: soldados que se come un peluche por cada 2,5 de vida que le quede al llegar
+#  boss_t / mini_t: segundos mínimos que aguantan el jefe y el oso grande
+#  both_bad: parejas en las que las dos puertas restan (elegir el mal menor)
+#  minus: resta como parte del pelotón esperado
+#  ball_*: bolas de plaga que lanza el jefe (cada cuánto, qué parte de los tocados muere, velocidad)
 const DIFF := [
-	{"hp": 0.7, "speed": 0.85, "bad": 0.45, "reward": 0.8, "count": 0.85},
-	{"hp": 1.0, "speed": 1.0, "bad": 0.7, "reward": 1.0, "count": 1.0},
-	{"hp": 1.35, "speed": 1.15, "bad": 0.85, "reward": 1.5, "count": 1.15},
+	{"hp": 0.7, "speed": 0.85, "bad": 0.45, "reward": 0.8, "count": 0.85, "horde_t": 0.6, "eat": 0.5,
+		"boss_t": 3.0, "mini_t": 1.8, "both_bad": 0.0, "minus": [0.1, 0.25], "ball_cd": 3.2, "ball_hit": 0.4, "ball_speed": 8.0},
+	{"hp": 1.0, "speed": 1.0, "bad": 0.7, "reward": 1.0, "count": 1.0, "horde_t": 1.2, "eat": 0.8,
+		"boss_t": 4.5, "mini_t": 2.6, "both_bad": 0.1, "minus": [0.18, 0.38], "ball_cd": 2.4, "ball_hit": 0.6, "ball_speed": 9.5},
+	{"hp": 1.35, "speed": 1.15, "bad": 0.85, "reward": 1.5, "count": 1.15, "horde_t": 1.6, "eat": 0.95,
+		"boss_t": 6.5, "mini_t": 3.6, "both_bad": 0.2, "minus": [0.25, 0.45], "ball_cd": 1.6, "ball_hit": 0.8, "ball_speed": 11.0},
 ]
 
 var state: int = State.MENU
@@ -118,6 +129,11 @@ var _float_side: float = 1.0
 var _badge_pos: Vector2 = Vector2(-1, -1)
 var last_stats: Dictionary = {}
 var total_enemies: int = 1
+var _exp: float = 1.0          # pelotón esperado de un buen jugador (al generar el nivel)
+var pballs: Array = []         # bolas de plaga del jefe
+var pball_mesh: Mesh
+var pball_mat: StandardMaterial3D
+var _pball_id: int = 0
 var lost_total: int = 0
 var gained_total: int = 0
 var fov_kick: float = 0.0
@@ -382,6 +398,7 @@ func setup_level() -> void:
 	crates.clear()
 	hazards.clear()
 	tiles.clear()
+	pballs.clear()
 	debris.clear()
 	rockets.clear()
 	boss = {}
@@ -430,6 +447,7 @@ func setup_level() -> void:
 	var barrel_done: bool = false
 	# ritmo: nunca dos tramos seguidos sin horda (antes había niveles casi vacíos)
 	var since_group: int = 0
+	_exp = float(start_count)
 	while z > -level_len + 25.0:
 		_prog = clamp(-z / level_len, 0.0, 1.0)
 		if not flip:
@@ -468,8 +486,10 @@ func setup_level() -> void:
 					_make_group(z - 8.0, d)
 				"hazard":
 					_make_hazard(z)
+					_exp *= 0.95
 				"tile":
 					_make_tile(z)
+					_exp *= 0.95
 					if rng.randf() < 0.5:
 						_make_group(z - 6.0, d)
 						with_group = true
@@ -630,6 +650,15 @@ func _build_bridge(total: float) -> void:
 		_mesh_inst(rail2, _mat(Color("#E9EEF5"), 0.3), Vector3(sd * (TRACK_HALF + 0.62), 0.5, zc), level_root, false)
 
 
+## Números redondos a partir de 20 (como en los juegos del género: +35, -120...).
+static func _nice(x: float) -> int:
+	if x < 20.0:
+		return maxi(int(round(x)), 1)
+	if x < 100.0:
+		return int(round(x / 5.0)) * 5
+	return int(round(x / 10.0)) * 10
+
+
 func _gate_value(good: bool, d: Dictionary) -> Dictionary:
 	var lv: float = float(level)
 	if good:
@@ -638,15 +667,19 @@ func _gate_value(good: bool, d: Dictionary) -> Dictionary:
 			return {"op": "x", "v": 3}
 		if r < 0.28:
 			return {"op": "x", "v": 2}
-		return {"op": "+", "v": int(rng.randi_range(6, 14) + lv * 2.0)}
+		# las sumas crecen con el pelotón esperado: siguen compitiendo con el ×2
+		var base: float = rng.randi_range(6, 14) + lv * 2.0
+		return {"op": "+", "v": _nice(max(base, _exp * rng.randf_range(0.3, 0.75)))}
 	var rb: float = rng.randf()
 	if rb < 0.25:
-		return {"op": "÷", "v": 2}
-	# las restas crecen a lo largo del nivel: al principio no pueden borrar el pelotón entero
-	var v: float = (rng.randi_range(6, 14) + lv * 3.0) * float(d["count"]) * lerp(0.35, 1.0, _prog)
+		return {"op": "÷", "v": 3 if (difficulty == 2 and _prog > 0.3 and rng.randf() < 0.35) else 2}
+	# las restas se llevan una parte del pelotón esperado (más en Pesadilla);
+	# al principio no pueden borrarlo entero
+	var mr: Array = d["minus"]
+	var v: float = max((rng.randi_range(6, 14) + lv * 3.0) * float(d["count"]) * lerp(0.35, 1.0, _prog), _exp * rng.randf_range(float(mr[0]), float(mr[1])))
 	if _prog < 0.25:
-		v = min(v, 4.0 + level)
-	return {"op": "-", "v": max(int(v), 2)}
+		v = min(v, max(4.0 + level, _exp * 0.5))
+	return {"op": "-", "v": maxi(_nice(v), 2)}
 
 
 func _op_text(g: Dictionary) -> String:
@@ -669,7 +702,12 @@ static func is_good(g: Dictionary) -> bool:
 func _make_gate_pair(z: float, d: Dictionary) -> void:
 	var a: Dictionary
 	var b: Dictionary
-	if rng.randf() < float(d["bad"]):
+	var roll: float = rng.randf()
+	if roll < float(d["both_bad"]) and gates.size() >= 2:
+		# las dos restan: hay que elegir el mal menor (o disparar para arreglar una)
+		a = _gate_value(false, d)
+		b = _gate_value(false, d)
+	elif roll < float(d["bad"]):
 		a = _gate_value(true, d)
 		b = _gate_value(false, d)
 	else:
@@ -689,6 +727,7 @@ func _make_gate_pair(z: float, d: Dictionary) -> void:
 			var tmp2 := a
 			a = b
 			b = tmp2
+	_exp = max(float(maxi(apply_op(int(_exp), a), apply_op(int(_exp), b))), 1.0)
 	var pair := {"z": z, "left": a, "right": b, "used": false, "nodes": [], "vis": [], "acc": [0.0, 0.0], "gained": [0, 0]}
 	for side in 2:
 		var vis := _make_gate_node((-1.0 if side == 0 else 1.0) * TRACK_HALF * 0.5, z, a if side == 0 else b)
@@ -841,7 +880,13 @@ func _make_group(z: float, d: Dictionary) -> void:
 	var gx: float = rng.randf_range(-2.0, 2.0)
 	var grp := {"alive": 0, "disk": null, "z": z, "cleared": false, "woke": false}
 	var gi: int = groups.size()
-	var hp_base: float = (2.6 + level * 0.95) * float(d["hp"]) * lerp(0.6, 1.0, _prog)
+	# vida repartida para que la horda aguante horde_t segundos de fuego del pelotón
+	# esperado (un poco más en cada nivel); ya no depende del nivel a secas, que en los
+	# niveles altos hacía imposibles las primeras hordas con pocos soldados
+	var sdps: float = 1.25 * (1.0 + 0.15 * int(upgrades["taller"]))
+	var hold: float = float(d["horde_t"]) * lerp(0.6, 1.0, _prog) * (1.0 + 0.04 * (level - 1))
+	var hp_base: float = max(1.2 * float(d["hp"]), _exp * sdps * hold / float(n))
+	_exp = max(_exp * 0.93, 1.0)
 	for i in n:
 		var rabid: bool = level >= 3 and rng.randf() < 0.25
 		var pos := Vector3(clamp(gx + rng.randf_range(-3.0, 3.0), -TRACK_HALF + 0.5, TRACK_HALF - 0.5), 0, z + rng.randf_range(-3.0 - n * 0.25, 1.5))
@@ -929,6 +974,7 @@ func start_run() -> void:
 	hud.show_play()
 	hud.set_top(level, difficulty, coins)
 	sfx.start_music()
+	sfx.voice("huh", -1.0, 0.0)
 
 
 func _on_next() -> void:
@@ -1038,6 +1084,7 @@ func _end(won: bool) -> void:
 		stars = 1 + (1 if ratio <= 0.4 else 0) + (1 if ratio <= 0.15 else 0)
 		level += 1
 		sfx.play("win")
+		get_tree().create_timer(0.5, true, false, true).timeout.connect(func() -> void: sfx.voice("victoria", 0.0, 0.0))
 	else:
 		gain = int(kills * 0.5 * float(d["reward"]))
 		sfx.play("lose")
@@ -1080,6 +1127,7 @@ func _process(delta: float) -> void:
 		_step_gates()
 		_step_zombies(delta)
 		_step_boss(delta)
+		_step_pballs(delta)
 		_step_barrels(delta)
 		_step_crates(delta)
 		_step_hazards(delta)
@@ -1148,8 +1196,11 @@ func _step_squad(delta: float) -> void:
 			squad_z = z_stop
 			state = State.BOSS
 			boss["active"] = true
-			_toughen(boss, 3.5)
+			_toughen(boss, float(DIFF[difficulty]["boss_t"]))
+			boss["throw_cd"] = 1.4
 			sfx.play("boss", 0.0)
+			sfx.start_boss_music()
+			sfx.voice("grito", 0.0, 0.0)
 			hud.shout_text(String(boss["name"]), Color("#B6FF3B"), 56)
 			hud.set_boss(String(boss["name"]), 1.0)
 			shake = 0.6
@@ -1173,6 +1224,8 @@ func _step_gates() -> void:
 				Fx.sparks(level_root, p, Color("#7DF9FF"), 40)
 				Fx.confetti(level_root, p, Color("#2FA8FF"), 20)
 				sfx.play("gate_good")
+				if count - before >= maxi(5, int(before * 0.3)):
+					sfx.voice("hurra")
 				fov_kick = 4.0
 				if sp.x >= 0.0:
 					hud.float_text(_op_text(op), sp, Hud.C_CYAN, 96)
@@ -1180,6 +1233,8 @@ func _step_gates() -> void:
 				Fx.sparks(level_root, p, Color("#FF5050"), 30)
 				Fx.smoke(level_root, Vector3(squad_x, 0.5, squad_z), 16)
 				sfx.play("gate_bad")
+				if before - count >= maxi(5, int(before * 0.25)):
+					sfx.voice("dolor")
 				if sp.x >= 0.0:
 					hud.float_text(_op_text(op), sp, Hud.C_LOSS, 96)
 				_vibrate(60)
@@ -1215,7 +1270,7 @@ func _step_zombies(delta: float) -> void:
 				zb["active"] = true
 				var gi: int = zb["group"]
 				if zb["big"]:
-					_toughen(zb, 2.2)
+					_toughen(zb, float(DIFF[difficulty]["mini_t"]))
 					sfx.play("roar", 0.0, 1.25)
 					hud.shout_text(String(zb.get("name", "")), Color("#FF9A1F"), 60)
 				elif gi >= 0 and not groups[gi]["woke"]:
@@ -1248,8 +1303,8 @@ func _step_zombies(delta: float) -> void:
 			if boss_eat_timer <= 0.0:
 				boss_eat_timer = 0.3
 				var before: int = count
-				count = max(count - 2, 0)
-				_soldier_deaths(min(before - count, 2))
+				count = max(count - maxi(2, int(ceil(count * 0.03 * float(DIFF[difficulty]["eat"])))), 0)
+				_soldier_deaths(min(before - count, 3))
 				shake = max(shake, 0.2)
 				sfx.play("fump", -3.0, 0.7)
 				_vibrate(20)
@@ -1267,7 +1322,10 @@ func _step_zombies(delta: float) -> void:
 			big_active = zb
 			continue
 		if dist < reach:
+			# un peluche que llega entero se come más soldados: según la vida que le queda
 			var bite: int = zb["bite"]
+			bite = maxi(bite, int(ceil(float(zb["hp"]) * float(DIFF[difficulty]["eat"]) / 2.5)))
+			bite = mini(bite, maxi(int(ceil(count * 0.35)), int(zb["bite"])))
 			var before2: int = count
 			count = max(count - bite, 0)
 			_soldier_deaths(min(before2 - count, 3))
@@ -1313,14 +1371,100 @@ func _step_boss(delta: float) -> void:
 		if boss_eat_timer <= 0.0:
 			boss_eat_timer = 0.35
 			var before: int = count
-			count = max(count - 3, 0)
+			count = max(count - maxi(3, int(ceil(count * 0.04 * float(DIFF[difficulty]["eat"])))), 0)
 			_soldier_deaths(min(before - count, 3))
 			Fx.confetti(level_root, pos + Vector3(0, 1.0, 1.5), Color("#3FBF3F"), 8)
 			shake = max(shake, 0.3)
 			sfx.play("fump", -2.0, 0.6)
 			_vibrate(30)
+	boss["throw_cd"] = float(boss.get("throw_cd", 1.4)) - delta
+	if float(boss["throw_cd"]) <= 0.0:
+		boss["throw_cd"] = float(DIFF[difficulty]["ball_cd"]) * rng.randf_range(0.8, 1.2)
+		_boss_throw()
 	_animate_bear(boss, delta, move)
 	hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, 4.6))
+
+
+## El jefe arranca bolas de plaga y las lanza rodando por un carril: se ven venir y
+## hay que apartar el pelotón; mueren los soldados que pilla según su carril.
+func _boss_throw() -> void:
+	if pball_mesh == null:
+		pball_mesh = MeshKit.sphere(1.0, 18, 12)
+		pball_mat = StandardMaterial3D.new()
+		pball_mat.albedo_color = Color("#3D6B12")
+		pball_mat.roughness = 0.25
+		pball_mat.emission_enabled = true
+		pball_mat.emission = Color("#9BFF3B")
+		pball_mat.emission_energy_multiplier = 1.4
+		pball_mat.rim_enabled = true
+	var bpos: Vector3 = boss["pos"]
+	var lane: float = clamp(squad_x + rng.randf_range(-1.8, 1.8), -TRACK_HALF + 1.1, TRACK_HALF - 1.1)
+	var node := MeshInstance3D.new()
+	node.mesh = pball_mesh
+	node.material_override = pball_mat
+	level_root.add_child(node)
+	var p := Vector3(lerp(bpos.x, lane, 0.4), 1.0, bpos.z + float(boss["r"]) * 0.6)
+	node.position = p
+	_pball_id += 1
+	pballs.append({"node": node, "pos": p, "x": lane, "r": 1.0, "speed": float(DIFF[difficulty]["ball_speed"]), "done": false, "id": _pball_id})
+	boss["lunge"] = 0.4
+	boss["squash"] = 0.6
+	sfx.play("growl2", -1.0, 0.55, 0.2)
+	Fx.sparks(level_root, p + Vector3(0, 0.5, 0), Color("#B6FF3B"), 18)
+
+
+func _step_pballs(delta: float) -> void:
+	var i: int = pballs.size() - 1
+	while i >= 0:
+		var b: Dictionary = pballs[i]
+		var p: Vector3 = b["pos"]
+		p.z += float(b["speed"]) * delta
+		p.x = lerp(p.x, float(b["x"]), min(delta * 4.0, 1.0))
+		b["pos"] = p
+		var node: MeshInstance3D = b["node"]
+		node.position = p
+		node.rotate_x(float(b["speed"]) * delta / float(b["r"]))
+		if rng.randf() < 0.6:
+			fx.emit(p + Vector3(0, -0.7, 0), Fx.K_PUFF, [Color("#B6FF3B"), Color("#5E8F1A")], 1, 0.2, 1.0, 0.45, 0.0, 0.3, 0.45, 2.0)
+		if not b["done"] and p.z >= squad_z:
+			b["done"] = true
+			_pball_hit(b)
+		if p.z > squad_z + 9.0:
+			node.queue_free()
+			pballs.remove_at(i)
+		i -= 1
+
+
+func _pball_hit(b: Dictionary) -> void:
+	var n: int = mini(count, offs.size())
+	if n <= 0:
+		return
+	var bx: float = float(b["pos"].x)
+	var reach: float = float(b["r"]) + 0.25
+	var inside: int = 0
+	for k in n:
+		var o: Vector3 = offs[k]
+		if absf(squad_x + o.x - bx) < reach:
+			inside += 1
+	var sp: Vector2 = _screen(Vector3(bx, 1.2, squad_z))
+	if inside == 0:
+		if sp.x >= 0.0:
+			hud.float_text("¡ESQUIVADO!", sp + Vector2(0, -40), Hud.C_CYAN, Hud.F_BODY, 70.0)
+		sfx.play("pickup", -10.0, 1.6, 0.1)
+		return
+	var lost: int = int(ceil(float(count) * float(inside) / float(n) * float(DIFF[difficulty]["ball_hit"])))
+	count = max(count - lost, 0)
+	_soldier_deaths(mini(lost, 8))
+	var hp3 := Vector3(bx, 0.6, squad_z)
+	Fx.sparks(level_root, hp3, Color("#B6FF3B"), 40)
+	Fx.smoke(level_root, hp3, 10)
+	Fx.confetti(level_root, hp3, Color("#9BFF3B"), 20)
+	sfx.play("boom", -2.0, 0.7)
+	sfx.play("squelch", 0.0, 0.8)
+	shake = max(shake, 0.4)
+	_vibrate(70)
+	if lost * 6 >= count + lost:
+		sfx.voice("dolor")
 
 
 ## Los enemigos grandes aguantan al menos unos segundos de fuego del pelotón tal como
@@ -1469,6 +1613,7 @@ func _kill_zombie(zb: Dictionary, by_bullet: bool) -> void:
 	if big:
 		Fx.sparks(level_root, p, Color("#B6FF3B"), 50)
 		sfx.play("boom", 0.0, 0.9)
+		sfx.voice("yeah")
 		shake = max(shake, 0.6)
 		_vibrate(150)
 		hud.hide_boss()
@@ -1484,6 +1629,8 @@ func _kill_zombie(zb: Dictionary, by_bullet: bool) -> void:
 		sfx.play("pop", -3.0, 1.0 + min(combo, 12) * 0.0595)
 		if combo >= 5 and combo % 5 == 0:
 			hud.shout_text("¡COMBO x%d!" % combo)
+			if combo % 10 == 0:
+				sfx.voice("hurra", -4.0)
 			_vibrate(40)
 	else:
 		sfx.play("pop", -6.0, 0.7)
@@ -1718,6 +1865,8 @@ func _make_barrel(z: float, d: Dictionary) -> void:
 	var reward: String = opts[rng.randi() % opts.size()]
 	if reward == "bazuca":
 		bazooka_planned += 1
+	elif reward == "tropas":
+		_exp += 8.0 + level * 2.0
 	var x: float = [-2.2, 0.0, 2.2][rng.randi() % 3]
 	var hp: float = (22.0 + level * 12.0) * float(d["hp"]) * lerp(0.5, 1.0, _prog)
 	var node := Node3D.new()
@@ -1953,6 +2102,7 @@ func _break_barrel(b: Dictionary) -> void:
 	Fx.sparks(level_root, p, Color("#FFB03B"), 30)
 	sfx.play("boom", -4.0, 1.3)
 	sfx.play("pickup", 0.0)
+	sfx.voice("yeah")
 	shake = max(shake, 0.25)
 	_vibrate(50)
 	node.queue_free()
@@ -1984,6 +2134,7 @@ func _step_crates(delta: float) -> void:
 			Fx.sparks(level_root, node.global_position + Vector3(0, 0.8, 0), Color("#FF5FA2"), 40)
 			Fx.confetti(level_root, node.global_position + Vector3(0, 0.8, 0), Color("#FF5FA2"), 24)
 			sfx.play("pickup", 2.0, 1.2)
+			sfx.voice("yeah")
 			hud.shout_text("¡SUPERDISPARO!", Color("#FF5FA2"), 70)
 			_vibrate(40)
 			node.queue_free()
@@ -2349,6 +2500,16 @@ func _bot() -> void:
 		for k in cands.size():
 			if absf(float(cands[k]) - hx) < float(h["r"]) + r * 0.7 + 0.3:
 				scores[k] -= 50.0
+	for pb in pballs:
+		if pb["done"] or _bot_ignores("p" + str(pb["id"])):
+			continue
+		var dzp: float = squad_z - float(pb["pos"].z)
+		if dzp < 0.0 or dzp > 24.0:
+			continue
+		for k in cands.size():
+			var near: float = float(pb["r"]) + r * 0.5 + 0.3
+			if absf(float(cands[k]) - float(pb["x"])) < near:
+				scores[k] -= 80.0
 	for tl in tiles:
 		var dz3: float = squad_z - float(tl["z"])
 		if dz3 < -3.0 or dz3 > 18.0 or _bot_ignores("t" + str(tl["z"])):

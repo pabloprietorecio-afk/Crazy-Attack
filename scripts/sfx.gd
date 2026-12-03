@@ -13,8 +13,20 @@ var _streams: Dictionary = {}
 var _players: Dictionary = {}
 var _last_play: Dictionary = {}
 var music: AudioStreamPlayer
+var boss_music: AudioStreamPlayer
 var tension: AudioStreamPlayer
 var muted: bool = false
+var _boss_on: bool = false
+
+## Música, remates y voces grabadas a fichero por tools/gen_audio.py (sustituyen a la
+## síntesis en tiempo real cuando existen). Las voces son de un grupo de soldados.
+const FILES := {
+	"music": "marcha", "boss_music": "jefe", "tension": "tension",
+	"win": "fanfarria", "lose": "derrota", "boss": "impacto",
+	"v_hurra": "voz_hurra", "v_yeah": "voz_yeah", "v_grito": "voz_grito",
+	"v_huh": "voz_huh", "v_dolor": "voz_dolor", "v_victoria": "voz_victoria",
+}
+const LOOPS := ["music", "boss_music", "tension"]
 
 
 func _ready() -> void:
@@ -22,23 +34,44 @@ func _ready() -> void:
 		_streams = _cache
 	else:
 		_build_streams()
+		_load_files()
 		_cache = _streams
 	for name in _streams:
-		if name == "music" or name == "tension":
+		if name in LOOPS:
 			continue
 		var pl := AudioStreamPlayer.new()
 		pl.stream = _streams[name]
-		pl.max_polyphony = 4
+		pl.max_polyphony = 2 if String(name).begins_with("v_") else 4
 		add_child(pl)
 		_players[name] = pl
 	music = AudioStreamPlayer.new()
 	music.stream = _streams["music"]
-	music.volume_db = -9.0
+	music.volume_db = -11.0
 	add_child(music)
+	boss_music = AudioStreamPlayer.new()
+	boss_music.stream = _streams.get("boss_music", _streams["music"])
+	boss_music.volume_db = -10.0
+	add_child(boss_music)
 	tension = AudioStreamPlayer.new()
 	tension.stream = _streams["tension"]
 	tension.volume_db = -80.0
 	add_child(tension)
+
+
+func _load_files() -> void:
+	for key in FILES:
+		var path: String = "res://assets/audio/%s.ogg" % FILES[key]
+		if not ResourceLoader.exists(path):
+			continue
+		var st: AudioStream = load(path)
+		if st is AudioStreamOggVorbis:
+			(st as AudioStreamOggVorbis).loop = key in LOOPS
+		_streams[key] = st
+
+
+## Grito del pelotón (si hay voces): con hueco mínimo para que no se pisen.
+func voice(name: String, vol_db: float = -2.0, min_gap: float = 1.2) -> void:
+	play("v_" + name, vol_db, randf_range(0.96, 1.04), min_gap)
 
 
 func _build_streams() -> void:
@@ -90,19 +123,32 @@ func keep_when_paused(names: Array) -> void:
 
 
 func start_music() -> void:
+	_boss_on = false
+	boss_music.stop()
 	if not muted and not music.playing:
 		music.play()
 		tension.play()
 
 
-func stop_music() -> void:
+## Llega el jefe: cambia la marcha por la música de la pelea.
+func start_boss_music() -> void:
+	if muted or _boss_on:
+		return
+	_boss_on = true
 	music.stop()
+	boss_music.play()
+
+
+func stop_music() -> void:
+	_boss_on = false
+	music.stop()
+	boss_music.stop()
 	tension.stop()
 
 
 ## 0 = sin zombis cerca, 1 = plaga encima
 func set_tension(t: float) -> void:
-	tension.volume_db = lerp(-40.0, -6.0, clamp(t, 0.0, 1.0)) if t > 0.02 else -80.0
+	tension.volume_db = lerp(-40.0, -9.0, clamp(t, 0.0, 1.0)) if t > 0.02 else -80.0
 
 
 # ---------- síntesis ----------

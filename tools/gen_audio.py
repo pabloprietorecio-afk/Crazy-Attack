@@ -1,0 +1,481 @@
+#!/usr/bin/env python3
+"""Música y voces de Crazy Attack, sintetizadas por código (sin muestras de terceros).
+
+Genera en assets/audio/:
+  marcha.ogg   bucle de carrera: tambores de guerra, bajo, metales y cuerdas en re menor
+  jefe.ogg     bucle de la pelea con el jefe: más rápido y pesado
+  tension.ogg  dron oscuro que sube cuando los peluches están cerca (sin ritmo)
+  fanfarria.ogg / derrota.ogg  remates de victoria y derrota
+  impacto.ogg  golpe de tambor y metales graves (aparece el jefe)
+  voz_hurra.ogg, voz_yeah.ogg, voz_grito.ogg, voz_huh.ogg, voz_dolor.ogg, voz_victoria.ogg
+               grupo de soldados gritando (síntesis de formantes, varias voces a la vez)
+
+Uso: python3 tools/gen_audio.py   (necesita numpy, scipy y ffmpeg con libvorbis)
+"""
+import os
+import subprocess
+import tempfile
+import wave
+
+import numpy as np
+from scipy.signal import butter, lfilter, sosfilt
+
+SR = 44100
+OUT = os.path.join(os.path.dirname(__file__), "..", "assets", "audio")
+rng = np.random.default_rng(7)
+
+
+# ------------------------------------------------------------------ utilidades
+
+def note(name):
+    """'D3' -> Hz (la4 = 440)."""
+    names = {"C": 0, "C#": 1, "Db": 1, "D": 2, "D#": 3, "Eb": 3, "E": 4, "F": 5, "F#": 6,
+             "Gb": 6, "G": 7, "G#": 8, "Ab": 8, "A": 9, "A#": 10, "Bb": 10, "B": 11}
+    n, o = name[:-1], int(name[-1])
+    return 440.0 * 2 ** ((names[n] + 12 * (o + 1) - 69) / 12)
+
+
+def lowpass(x, f, order=2):
+    sos = butter(order, min(f, SR * 0.45), "low", fs=SR, output="sos")
+    return sosfilt(sos, x)
+
+
+def highpass(x, f, order=2):
+    sos = butter(order, f, "high", fs=SR, output="sos")
+    return sosfilt(sos, x)
+
+
+def bandpass(x, lo, hi, order=2):
+    sos = butter(order, [lo, min(hi, SR * 0.45)], "band", fs=SR, output="sos")
+    return sosfilt(sos, x)
+
+
+def env_adsr(n, a, d, s, r, hold=None):
+    """Envolvente en muestras: ataque, caída, sostenido (nivel) y relajación (segundos)."""
+    a, d, r = int(a * SR), int(d * SR), int(r * SR)
+    hold = n - a - d - r if hold is None else int(hold * SR)
+    hold = max(hold, 0)
+    e = np.concatenate([np.linspace(0, 1, max(a, 1)), np.linspace(1, s, max(d, 1)),
+                        np.full(hold, s), np.linspace(s, 0, max(r, 1))])
+    return np.pad(e, (0, max(n - len(e), 0)))[:n]
+
+
+def saw(freq, n, detune_cents=0.0, phase=None):
+    f = freq * 2 ** (detune_cents / 1200)
+    ph = (np.arange(n) * f / SR + (rng.random() if phase is None else phase)) % 1.0
+    return 2.0 * ph - 1.0
+
+
+def stereo(x, pan=0.0):
+    l = np.cos((pan + 1) * np.pi / 4)
+    r = np.sin((pan + 1) * np.pi / 4)
+    return np.stack([x * l, x * r], axis=1)
+
+
+def place(buf, sig, t):
+    i = int(t * SR)
+    if i >= len(buf):
+        return
+    j = min(len(buf), i + len(sig))
+    buf[i:j] += sig[: j - i]
+
+
+def reverb(x, secs=1.8, damp=4000.0, mix=0.25):
+    """Sala sencilla: convolución con ruido que decae (distinto en cada canal)."""
+    n = int(secs * SR)
+    t = np.arange(n) / SR
+    out = np.zeros((len(x) + n, 2))
+    for c in range(2):
+        ir = rng.standard_normal(n) * np.exp(-t * 6.9 / secs)
+        ir = lowpass(ir, damp)
+        ir[: int(0.012 * SR)] = 0.0
+        ir /= np.sqrt(np.sum(ir ** 2))
+        size = 1 << int(np.ceil(np.log2(len(x) + n)))
+        y = np.fft.irfft(np.fft.rfft(x[:, c], size) * np.fft.rfft(ir, size), size)[: len(x) + n]
+        out[:, c] = y * mix
+    out[: len(x)] += x
+    return out
+
+
+def loop_wrap(x, length):
+    """Bucle sin costura: la cola que sobra tras el final se suma al principio."""
+    y = x[:length].copy()
+    tail = x[length:]
+    while len(tail):
+        k = min(len(tail), length)
+        y[:k] += tail[:k]
+        tail = tail[k:]
+    return y
+
+
+def master(x, peak=0.89, drive=1.4):
+    x = np.tanh(x * drive) / np.tanh(drive)
+    m = np.max(np.abs(x)) + 1e-9
+    return x * (peak / m)
+
+
+def write_ogg(name, x, quality=5):
+    os.makedirs(OUT, exist_ok=True)
+    if x.ndim == 1:
+        x = np.stack([x, x], axis=1)
+    pcm = (np.clip(x, -1, 1) * 32767).astype(np.int16)
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+        path = tmp.name
+    with wave.open(path, "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(pcm.tobytes())
+    dst = os.path.join(OUT, name)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", path, "-c:a", "libvorbis",
+                    "-q:a", str(quality), dst], check=True)
+    os.remove(path)
+    print("escrito", dst, "%.1f s" % (len(x) / SR))
+
+
+# ------------------------------------------------------------------ instrumentos
+
+def war_drum(dur=0.9, f0=62.0, vel=1.0):
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    f = f0 * (1.0 + 1.6 * np.exp(-t * 28))
+    body = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 4.5)
+    skin = lowpass(rng.standard_normal(n), 900) * np.exp(-t * 25) * 0.6
+    sub = np.sin(2 * np.pi * f0 * 0.5 * t) * np.exp(-t * 3.0) * 0.5
+    return (body + skin + sub) * vel
+
+
+def snare(dur=0.25, vel=1.0):
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    tone = np.sin(2 * np.pi * 185 * t) * np.exp(-t * 30) * 0.6
+    wires = bandpass(rng.standard_normal(n), 1500, 9000) * np.exp(-t * 16)
+    return (tone + wires) * vel
+
+
+def tom(f0, vel=1.0, dur=0.5):
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    f = f0 * (1 + 0.5 * np.exp(-t * 20))
+    return (np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 7)
+            + lowpass(rng.standard_normal(n), 2000) * np.exp(-t * 40) * 0.3) * vel
+
+
+def shaker(vel=0.3, dur=0.06):
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    return highpass(rng.standard_normal(n), 6000) * np.exp(-t * 60) * vel
+
+
+def cymbal(vel=0.5, dur=2.5):
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    return highpass(rng.standard_normal(n), 4500) * np.exp(-t * 1.6) * vel
+
+
+def bass_note(freq, dur, vel=1.0):
+    n = int(dur * SR)
+    x = saw(freq, n) * 0.6 + saw(freq * 0.5, n) * 0.5
+    t = np.arange(n) / SR
+    x = lowpass(x * env_adsr(n, 0.004, 0.08, 0.7, 0.04), 380 + 900 * np.exp(-t[0] * 0), 2)
+    return x * vel
+
+
+def brass(freqs, dur, vel=1.0, bright=2600.0, attack=0.03):
+    """Metales: sierras desafinadas con un filtro que se abre al atacar."""
+    n = int(dur * SR)
+    x = np.zeros(n)
+    for f in freqs:
+        for dc in (-8, 0, 7):
+            x += saw(f, n, dc)
+    x /= max(len(freqs) * 3, 1)
+    e = env_adsr(n, attack, 0.15, 0.75, min(0.12, dur * 0.3))
+    # filtro por bloques que sigue a la envolvente
+    out = np.zeros(n)
+    blk = 512
+    zi = None
+    for i in range(0, n, blk):
+        fc = 500 + bright * e[min(i, n - 1)]
+        b, a = butter(2, min(fc, SR * 0.45), "low", fs=SR)
+        if zi is None:
+            zi = np.zeros(max(len(a), len(b)) - 1)
+        out[i:i + blk], zi = lfilter(b, a, x[i:i + blk], zi=zi)
+    return out * e * vel
+
+
+def strings(freq, dur, vel=1.0):
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    vib = 1 + 0.004 * np.sin(2 * np.pi * 5.5 * t) * np.clip(t * 3, 0, 1)
+    ph = np.cumsum(freq * vib / SR)
+    x = sum((2 * ((ph * 2 ** (dc / 1200) + rng.random()) % 1) - 1) for dc in (-6, 0, 5))
+    x = lowpass(x / 3, 3500)
+    return x * env_adsr(n, 0.06, 0.1, 0.85, min(0.15, dur * 0.4)) * vel
+
+
+# ------------------------------------------------------------------ música
+
+def render_march():
+    bpm = 132.0
+    beat = 60.0 / bpm
+    bars = 8
+    length = int(bars * 4 * beat * SR)
+    drums = np.zeros(length + 3 * SR)
+    bass = np.zeros_like(drums)
+    br = np.zeros_like(drums)
+    st = np.zeros_like(drums)
+    # progresión heroica en re menor: i  i  VI  VI  VII  VII  i(v)  i
+    chords = [["D3", "A3", "D4"], ["D3", "A3", "D4"], ["Bb2", "F3", "Bb3"], ["Bb2", "F3", "Bb3"],
+              ["C3", "G3", "C4"], ["C3", "G3", "C4"], ["A2", "E3", "A3"], ["D3", "A3", "D4"]]
+    roots = ["D2", "D2", "Bb1", "Bb1", "C2", "C2", "A1", "D2"]
+    melody = [("D5", 1.5), ("F5", .5), ("A5", 2.0),
+              ("G5", 1.0), ("F5", .5), ("E5", .5), ("D5", 2.0),
+              ("D5", 1.5), ("F5", .5), ("Bb5", 2.0),
+              ("A5", 1.0), ("G5", .5), ("F5", .5), ("G5", 2.0),
+              ("E5", 1.5), ("G5", .5), ("C6", 2.0),
+              ("Bb5", 1.0), ("A5", .5), ("G5", .5), ("A5", 2.0),
+              ("F5", 1.0), ("E5", 1.0), ("D5", 1.0), ("C#5", 1.0),
+              ("D5", 3.0), ("A4", 1.0)]
+    for bar in range(bars):
+        t0 = bar * 4 * beat
+        # tambores de guerra: 1 y 3 fuertes, contratiempos suaves
+        place(drums, war_drum(vel=1.0), t0)
+        place(drums, war_drum(vel=0.55, f0=70), t0 + 1.5 * beat)
+        place(drums, war_drum(vel=0.9), t0 + 2 * beat)
+        place(drums, war_drum(vel=0.5, f0=70), t0 + 3.5 * beat)
+        # caja de marcha
+        for b in (1, 3):
+            place(drums, snare(vel=0.7), t0 + b * beat)
+        place(drums, snare(vel=0.25), t0 + 1.75 * beat)
+        place(drums, snare(vel=0.3), t0 + 3.75 * beat)
+        if bar % 2 == 1:
+            for k in range(4):
+                place(drums, snare(vel=0.25 + 0.12 * k), t0 + (3 + k * 0.25) * beat)
+        for k in range(8):
+            place(drums, shaker(0.18 if k % 2 else 0.3), t0 + k * 0.5 * beat)
+        if bar == bars - 1:
+            for k, f in enumerate([200, 170, 140, 110]):
+                place(drums, tom(f, 0.8), t0 + (2 + k * 0.5) * beat)
+        if bar == 0:
+            place(drums, cymbal(0.35), t0)
+        # bajo: corcheas con octava
+        r = note(roots[bar])
+        for k in range(8):
+            f = r * (2 if k % 4 == 2 else 1)
+            place(bass, bass_note(f, beat * 0.45, 0.9 if k % 2 == 0 else 0.6), t0 + k * 0.5 * beat)
+        # metales: golpes en 1, "2 y" y 4
+        fr = [note(n) for n in chords[bar]]
+        place(br, brass(fr, beat * 1.2, 0.9), t0)
+        place(br, brass(fr, beat * 0.45, 0.6, attack=0.01), t0 + 1.5 * beat)
+        place(br, brass(fr, beat * 0.9, 0.75), t0 + 3 * beat)
+    t = 0.0
+    for nm, d in melody:
+        place(st, strings(note(nm), d * beat * 0.98, 0.55) + strings(note(nm) * 0.5, d * beat * 0.98, 0.3), t)
+        t += d * beat
+    mix = (stereo(drums, 0.0) * 0.9 + stereo(bass, 0.0) * 0.55 + stereo(br, -0.25) * 0.5
+           + stereo(br, 0.25) * 0.5 + stereo(st, 0.15) * 0.42)
+    mix = reverb(mix, 1.6, 4500, 0.22)
+    return master(loop_wrap(mix, length))
+
+
+def render_boss():
+    bpm = 150.0
+    beat = 60.0 / bpm
+    bars = 8
+    length = int(bars * 4 * beat * SR)
+    drums = np.zeros(length + 3 * SR)
+    bass = np.zeros_like(drums)
+    br = np.zeros_like(drums)
+    roots = ["D2", "D2", "Eb2", "D2", "D2", "D2", "Bb1", "A1"]
+    for bar in range(bars):
+        t0 = bar * 4 * beat
+        for k in range(8):
+            v = 1.0 if k % 4 == 0 else 0.6
+            place(drums, war_drum(vel=v, f0=58 if k % 2 == 0 else 66), t0 + k * 0.5 * beat)
+        for b in (1, 3):
+            place(drums, snare(vel=0.85), t0 + b * beat)
+        for k in range(16):
+            place(drums, shaker(0.22 if k % 4 else 0.35), t0 + k * 0.25 * beat)
+        if bar % 4 == 0:
+            place(drums, cymbal(0.5), t0)
+        if bar % 2 == 1:
+            for k, f in enumerate([220, 190, 160, 130, 110, 95]):
+                place(drums, tom(f, 0.7), t0 + (2.5 + k * 0.25) * beat)
+        r = note(roots[bar])
+        for k in range(16):
+            f = r * (2 if k % 8 in (3, 6) else 1)
+            place(bass, bass_note(f, beat * 0.22, 0.9), t0 + k * 0.25 * beat)
+        # metales graves en cromatismo (re - mi bemol): amenaza
+        fr = [r * 2, r * 3, r * 4]
+        place(br, brass(fr, beat * 1.4, 1.0, bright=3200), t0)
+        place(br, brass([f * 2 ** (1 / 12) for f in fr], beat * 0.9, 0.8, bright=3200), t0 + 2 * beat)
+        place(br, brass(fr, beat * 0.4, 0.7, attack=0.01), t0 + 3.5 * beat)
+    mix = stereo(drums, 0.0) * 1.0 + stereo(bass, 0.0) * 0.6 + stereo(br, -0.2) * 0.55 + stereo(br, 0.2) * 0.55
+    mix = reverb(mix, 1.4, 4000, 0.2)
+    return master(loop_wrap(mix, length), drive=1.8)
+
+
+def render_tension():
+    dur = 8.0
+    n = int(dur * SR)
+    t = np.arange(n + 3 * SR) / SR
+    x = np.zeros(n + 3 * SR)
+    # cuerdas graves en trémolo con un semitono que roza (re / mi bemol)
+    for f, a in ((note("D2"), 0.5), (note("Eb2"), 0.3), (note("A2"), 0.25), (note("D3"), 0.2)):
+        trem = 0.6 + 0.4 * np.sin(2 * np.pi * 7.0 * t + rng.random() * 6)
+        x += lowpass(saw(f, len(t)) * trem, 900) * a
+    breath = bandpass(rng.standard_normal(len(t)), 300, 2500) * (0.5 + 0.5 * np.sin(2 * np.pi * 0.25 * t)) * 0.12
+    x = x + breath
+    mix = reverb(stereo(x, 0.0), 2.5, 2500, 0.35)
+    return master(loop_wrap(mix, n), drive=1.2)
+
+
+def render_stinger(win=True):
+    beat = 60.0 / 120.0
+    n = int(3.5 * SR)
+    x = np.zeros(n + 3 * SR)
+    d = np.zeros_like(x)
+    if win:
+        seq = [(["D4", "F#4", "A4"], 0.0, 0.4), (["D4", "F#4", "A4"], 0.5, 0.25), (["E4", "G4", "B4"], 0.75, 0.25),
+               (["F#4", "A4", "D5"], 1.0, 2.2)]
+        place(d, war_drum(vel=1.0), 0)
+        place(d, war_drum(vel=1.0), 1.0 * beat)
+        place(d, cymbal(0.6, 3.0), 1.0 * beat)
+    else:
+        seq = [(["D4", "F4", "A4"], 0.0, 0.6), (["C#4", "E4", "A4"], 0.75, 0.6), (["C4", "Eb4", "G4"], 1.5, 0.6),
+               (["A3", "D4", "F4"], 2.25, 2.0)]
+        for k in range(4):
+            place(d, war_drum(vel=0.8 - k * 0.12, f0=55), k * 0.75 * beat)
+    for chord, at, du in seq:
+        place(x, brass([note(c) for c in chord] + [note(chord[0]) * 0.5], du * beat * 2, 0.9, bright=3000), at * beat)
+    mix = stereo(x, -0.1) * 0.7 + stereo(x, 0.1) * 0.7 + stereo(d, 0.0) * 0.9
+    mix = reverb(mix, 2.0, 4500, 0.3)[: n + 2 * SR]
+    return master(mix)
+
+
+def render_impact():
+    n = int(3.0 * SR)
+    x = np.zeros(n)
+    place(x, war_drum(1.8, 45, 1.4), 0)
+    place(x, war_drum(1.2, 70, 0.7), 0.02)
+    b = brass([note("D2"), note("Eb3"), note("A2"), note("D3")], 2.2, 1.0, bright=2200, attack=0.02)
+    place(x, b, 0.0)
+    place(x, cymbal(0.5, 2.5), 0)
+    mix = reverb(stereo(x, 0.0), 2.2, 3500, 0.3)
+    return master(mix, drive=1.6)
+
+
+# ------------------------------------------------------------------ voces (síntesis de formantes)
+
+VOWELS = {  # F1..F4 (Hz) de un hombre gritando (F1 alto, típico del grito)
+    "a": (850, 1300, 2600, 3500),
+    "e": (620, 1800, 2650, 3500),
+    "o": (620, 1000, 2600, 3400),
+    "u": (420, 900, 2400, 3300),
+    "h": (850, 1300, 2600, 3500),
+    "r": (650, 1350, 1900, 3200),
+}
+BW = (110, 130, 180, 260)
+
+
+def voice(segments, f0, fscale=1.0, breath=0.08):
+    """segments: lista de (fonema, duración, f0 relativo al inicio, f0 relativo al final, voz 0..1).
+    Fuente glotal con armónicos que caen, filtrada por formantes que se mueven."""
+    total = sum(s[1] for s in segments)
+    n = int(total * SR)
+    f0c = np.zeros(n)
+    voiced = np.zeros(n)
+    targets = np.zeros((n, 4))
+    i = 0
+    for ph, d, a, b, v in segments:
+        k = int(d * SR)
+        if i + k > n:
+            k = n - i
+        f0c[i:i + k] = f0 * np.linspace(a, b, k)
+        voiced[i:i + k] = v
+        targets[i:i + k] = VOWELS[ph]
+        i += k
+    # transiciones suaves entre fonemas (coarticulación)
+    win = int(0.035 * SR)
+    ker = np.ones(win) / win
+    for c in range(4):
+        targets[:, c] = np.convolve(np.pad(targets[:, c], (win, win), mode="edge"), ker, "same")[win:-win]
+    voiced = np.convolve(np.pad(voiced, (win, win), mode="edge"), ker, "same")[win:-win]
+    # temblor y aspereza de grito
+    jit = 1 + 0.012 * lowpass(rng.standard_normal(n), 12) * 8 + 0.01 * np.sin(2 * np.pi * 6 * np.arange(n) / SR)
+    ph = np.cumsum(f0c * jit / SR)
+    src = np.zeros(n)
+    kmax = int(SR * 0.45 / max(f0c.max(), 50))
+    for k in range(1, kmax):
+        src += np.sin(2 * np.pi * k * ph) / k ** 0.95
+    src += 0.25 * np.sign(np.sin(2 * np.pi * ph)) * 0.3  # rugosidad
+    noise = bandpass(rng.standard_normal(n), 400, 7000)
+    exc = src * voiced * 0.3 + noise * (breath + (1 - voiced) * 0.6)
+    # banco de resonadores en cascada, por bloques
+    out = exc
+    blk = 256
+    for c in range(4):
+        y = np.zeros(n)
+        zi = np.zeros(2)
+        for s in range(0, n, blk):
+            F = targets[min(s, n - 1), c] * fscale
+            r = np.exp(-np.pi * BW[c] / SR)
+            th = 2 * np.pi * F / SR
+            a = [1.0, -2 * r * np.cos(th), r * r]
+            g = 1 - 2 * r * np.cos(th) + r * r
+            y[s:s + blk], zi = lfilter([g], a, out[s:s + blk], zi=zi)
+        out = y
+    out = np.diff(out, prepend=0.0)  # radiación de los labios
+    e = env_adsr(n, 0.02, 0.05, 1.0, 0.12)
+    return out * e
+
+
+def crowd(segments, voices=8, f0_range=(140, 230), spread=0.09, dur_jit=0.12, gain=1.0):
+    total = sum(s[1] for s in segments) * (1 + dur_jit) + spread + 0.1
+    n = int(total * SR)
+    mix = np.zeros((n + 2 * SR, 2))
+    for v in range(voices):
+        sc = 1 + rng.uniform(-dur_jit, dur_jit)
+        segs = [(p, d * sc, a, b, vo) for p, d, a, b, vo in segments]
+        x = voice(segs, rng.uniform(*f0_range), rng.uniform(0.92, 1.08), breath=rng.uniform(0.05, 0.14))
+        x /= np.max(np.abs(x)) + 1e-9
+        place_t = rng.uniform(0, spread)
+        st = stereo(x, rng.uniform(-0.7, 0.7)) * rng.uniform(0.6, 1.0)
+        i = int(place_t * SR)
+        mix[i:i + len(st)] += st[: max(0, len(mix) - i)]
+    mix = mix[: n + int(0.3 * SR)]
+    mix = highpass(mix.T, 120).T
+    mix = reverb(mix, 0.9, 5000, 0.18)
+    return master(mix, drive=1.5 * gain)
+
+
+def render_voices():
+    # ¡hu-RRA!
+    hurra = [("h", 0.07, 1.0, 1.0, 0.0), ("u", 0.14, 0.95, 1.05, 1.0), ("r", 0.06, 1.1, 1.15, 0.6),
+             ("a", 0.42, 1.25, 0.95, 1.0)]
+    write_ogg("voz_hurra.ogg", crowd(hurra, 9))
+    # ¡yeeAAH!
+    yeah = [("e", 0.16, 1.0, 1.2, 1.0), ("a", 0.5, 1.25, 0.9, 1.0)]
+    write_ogg("voz_yeah.ogg", crowd(yeah, 8))
+    # grito de guerra: ¡AAAAH! sostenido y ascendente (aparece el jefe)
+    grito = [("h", 0.05, 1.0, 1.0, 0.0), ("a", 1.0, 0.95, 1.2, 1.0)]
+    write_ogg("voz_grito.ogg", crowd(grito, 10, (120, 200), spread=0.15))
+    # ¡HUH! corto y seco, a la vez (arranque)
+    huh = [("h", 0.05, 1.0, 1.0, 0.0), ("u", 0.16, 1.0, 0.85, 1.0)]
+    write_ogg("voz_huh.ogg", crowd(huh, 10, (110, 170), spread=0.03, dur_jit=0.05))
+    # dolor: ¡aaah! que cae (muchas bajas de golpe)
+    dolor = [("a", 0.55, 1.35, 0.75, 1.0), ("o", 0.15, 0.75, 0.65, 0.8)]
+    write_ogg("voz_dolor.ogg", crowd(dolor, 6, (150, 240), spread=0.12))
+    # victoria: ¡hurra, hurra! y vítores
+    vic = hurra + [("a", 0.12, 0.9, 0.9, 0.0)] + hurra
+    write_ogg("voz_victoria.ogg", crowd(vic, 12, spread=0.12))
+
+
+if __name__ == "__main__":
+    write_ogg("marcha.ogg", render_march())
+    write_ogg("jefe.ogg", render_boss())
+    write_ogg("tension.ogg", render_tension())
+    write_ogg("fanfarria.ogg", render_stinger(True))
+    write_ogg("derrota.ogg", render_stinger(False))
+    write_ogg("impacto.ogg", render_impact())
+    render_voices()
