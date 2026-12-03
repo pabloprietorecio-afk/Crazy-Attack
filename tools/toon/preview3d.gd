@@ -4,6 +4,7 @@ extends SceneTree
 ## Saca una lámina con 4 poses vistas desde la cámara del juego y una de perfil.
 
 var out_path: String = "res://shots/oso3d.png"
+var variant: int = 0
 var cam: Camera3D
 var rig: Dictionary
 var shots: Array = []
@@ -21,6 +22,8 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("out="):
 			out_path = a.substr(4)
+		if a.begins_with("var="):
+			variant = int(a.substr(4))
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("#8FD0FF")
@@ -53,7 +56,7 @@ func _initialize() -> void:
 	fm.albedo_color = Color("#2E3F8F")
 	floor_mi.material_override = fm
 	root.add_child(floor_mi)
-	rig = MeshKit.toon_bear_rig(0)
+	rig = MeshKit.toon_bear_rig(variant)
 	root.add_child(rig["root"])
 	(rig["root"] as Node3D).scale = Vector3.ONE * 3.0
 	cam = Camera3D.new()

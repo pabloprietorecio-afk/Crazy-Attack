@@ -7,7 +7,7 @@ render_mode unshaded, cull_back;
 // vértice: COLOR.a * 10 = 0 tela/pelo, 1 plástico duro (brillo), 3 brilla (ojo), 4 mate oscuro.
 
 uniform vec3 light_dir = vec3(-0.29, 0.79, 0.54);
-uniform vec3 shade_col : source_color = vec3(0.56, 0.46, 0.74);
+uniform vec3 shade_col : source_color = vec3(0.42, 0.33, 0.6);
 uniform float rim_amt = 0.6;
 uniform float glow = 3.0;
 instance uniform float flash = 0.0;
@@ -38,11 +38,12 @@ float vnoise(vec3 x) {
 
 void fragment() {
 	int kind = int(COLOR.a * 10.0 + 0.5);
-	vec3 base = pow(COLOR.rgb, vec3(2.2));
+	// algo más oscuro y saturado: el tonemap y el ajuste de color de la escena lo aclaran
+	vec3 base = pow(COLOR.rgb, vec3(2.45));
 	vec3 n = normalize(wn);
 	float ndl = dot(n, normalize(light_dir));
-	float lit = smoothstep(0.02, 0.09, ndl);
-	float hi = smoothstep(0.66, 0.72, ndl);
+	float lit = smoothstep(0.3, 0.36, ndl);
+	float hi = smoothstep(0.84, 0.88, ndl);
 	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	vec3 c;
 	if (kind == 3) {

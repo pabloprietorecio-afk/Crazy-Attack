@@ -357,8 +357,8 @@ static func cone(pos: Vector3, r: float, h: float, color: Color, rot_deg: Vector
 ## Osito zombi de dibujos animados. Mismo esqueleto que bear_parts (cadera, cuello, hombros
 ## y caderas como pivotes) y además una mandíbula que se abre. Mide ~1,5 de alto.
 static func toon_bear_parts(variant: int = 0) -> Dictionary:
-	var fur: Color = [Color("#B08A52"), Color("#9A80C0"), Color("#A8714A")][variant]
-	var pale: Color = [Color("#F2DCA2"), Color("#DCCBF0"), Color("#F0C79A")][variant]
+	var fur: Color = [Color("#8C6B3C"), Color("#7A5CA8"), Color("#8E4630")][variant]
+	var pale: Color = [Color("#E3C68C"), Color("#C9B5E6"), Color("#E2B48A")][variant]
 	var patch: Color = [Color("#4FA3D9"), Color("#E0B13A"), Color("#5FBF6A")][variant]
 	var stuff := Color("#FFD23F")
 	var blood := Color("#B0102A")
