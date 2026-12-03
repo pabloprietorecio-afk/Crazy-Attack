@@ -37,6 +37,7 @@ var result_won: bool = false
 
 # pelotón
 var count: int = 10
+var squad_engaged: bool = false
 var squad_x: float = 0.0
 var target_x: float = 0.0
 var squad_z: float = 0.0
@@ -112,6 +113,7 @@ func _ready() -> void:
 	add_child(sfx)
 	fx = Fx.new()
 	add_child(fx)
+	add_child(Flames.new())
 	_build_environment()
 	world = Node3D.new()
 	add_child(world)
@@ -232,6 +234,22 @@ func _mat(c: Color, rough: float = 0.35) -> StandardMaterial3D:
 	return mat_cache[key]
 
 
+## Material con textura procedural (assets/tex), proyectada en coordenadas del mundo:
+## sirve igual para suelos, cajas y paredes sin preocuparse de sus UV.
+func _tex_mat(name: String, per_m: float, rough: float = 0.6) -> StandardMaterial3D:
+	var key: String = "tex_" + name + str(per_m)
+	if not mat_cache.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = load("res://assets/tex/%s.png" % name)
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3.ONE * per_m
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		m.roughness = rough
+		mat_cache[key] = m
+	return mat_cache[key]
+
+
 func _mesh_inst(mesh: Mesh, mat: Material, pos: Vector3, parent: Node3D, shadows: bool = true) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
@@ -336,7 +354,7 @@ func setup_level() -> void:
 	b_pos.clear(); b_vel.clear(); b_life.clear(); b_dmg.clear()
 	rng.seed = level * 7919 + difficulty * 31
 	var d: Dictionary = DIFF[difficulty]
-	level_len = min(160.0 + level * 10.0, 330.0)
+	level_len = min(260.0 + level * 22.0, 560.0)
 	z_stop = -level_len
 	start_count = 1 + 2 * int(upgrades["cuartel"])
 	count = start_count
@@ -360,6 +378,8 @@ func setup_level() -> void:
 	Engine.time_scale = 1.0
 	if fx:
 		fx.clear()
+	if Flames.inst:
+		Flames.inst.clear()
 	_build_track()
 	# secuencia del nivel: puertas alternadas con acciones (hordas, barriles, obstáculos, casillas, cajas)
 	var z: float = -26.0
@@ -421,16 +441,11 @@ func _build_track() -> void:
 	level_root.add_child(low)
 	var floor_m := PlaneMesh.new()
 	floor_m.size = Vector2(120, total + 120)
-	_mesh_inst(floor_m, _mat(Color("#D9A066"), 0.6), Vector3(0, -0.02, -total * 0.5 + 40), low, false)
-	# tablones del suelo
-	for i in range(-6, 7):
-		var line := PlaneMesh.new()
-		line.size = Vector2(0.08, total + 120)
-		_mesh_inst(line, _mat(Color("#B57E48"), 0.7), Vector3(i * 4.5 + 2.25, -0.01, -total * 0.5 + 40), low, false)
+	_mesh_inst(floor_m, _tex_mat("madera", 1.0 / 9.0, 0.55), Vector3(0, -0.02, -total * 0.5 + 40), low, false)
 	# alfombra-carretera
 	var carpet := BoxMesh.new()
 	carpet.size = Vector3(TRACK_HALF * 2 + 1.0, 0.06, total)
-	_mesh_inst(carpet, _mat(Color("#41557F"), 0.95), Vector3(0, 0.0, -total * 0.5 + 30), level_root, false)
+	_mesh_inst(carpet, _tex_mat("moqueta", 1.0 / 2.5, 0.95), Vector3(0, 0.0, -total * 0.5 + 30), level_root, false)
 	for s in [-1, 1]:
 		var edge := BoxMesh.new()
 		edge.size = Vector3(0.45, 0.1, total)
@@ -506,26 +521,10 @@ func _build_room_walls(total: float) -> void:
 	for sd in [-1.0, 1.0]:
 		var w := BoxMesh.new()
 		w.size = Vector3(1.0, 70.0, total + 160)
-		_mesh_inst(w, _mat(Color("#FF9EC4"), 0.9), Vector3(sd * 34.0, 28.0 - BRIDGE_H, zc), level_root, false)
+		_mesh_inst(w, _tex_mat("papel_pared", 1.0 / 6.0, 0.9), Vector3(sd * 34.0, 28.0 - BRIDGE_H, zc), level_root, false)
 		var base := BoxMesh.new()
 		base.size = Vector3(1.2, 1.6, total + 160)
 		_mesh_inst(base, _mat(Color("#FFFFFF"), 0.5), Vector3(sd * 33.6, 0.8 - BRIDGE_H, zc), level_root, false)
-	var stripe := BoxMesh.new()
-	stripe.size = Vector3(0.2, 70.0, 1.2)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = stripe
-	var n: int = int((total + 160) / 3.5)
-	mm.instance_count = n * 2
-	for i in n:
-		for k in 2:
-			var sx: float = (33.45 if k == 0 else -33.45)
-			mm.set_instance_transform(i * 2 + k, Transform3D(Basis(), Vector3(sx, 28.0 - BRIDGE_H, 100.0 - i * 3.5)))
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.material_override = _mat(Color("#FFD6E7"), 0.9)
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	level_root.add_child(mmi)
 
 
 ## Cuerpo de la pasarela (canto de la regla con marcas) y barandillas con postes.
@@ -533,7 +532,7 @@ func _build_bridge(total: float) -> void:
 	var zc: float = -total * 0.5 + 30
 	var body := BoxMesh.new()
 	body.size = Vector3(TRACK_HALF * 2 + 1.4, BRIDGE_H, total)
-	_mesh_inst(body, _mat(Color("#FFD23B"), 0.45), Vector3(0, -BRIDGE_H * 0.5 - 0.03, zc), level_root, false)
+	_mesh_inst(body, _tex_mat("regla", 1.0 / 3.0, 0.35), Vector3(0, -BRIDGE_H * 0.5 - 0.03, zc), level_root, false)
 	# marcas de regla en los cantos
 	var tick := BoxMesh.new()
 	tick.size = Vector3(0.04, 1.0, 0.08)
@@ -674,21 +673,15 @@ func _make_gate_node(x: float, z: float, g: Dictionary) -> Node3D:
 
 
 func _make_group(z: float, d: Dictionary) -> void:
-	var n: int = int((4 + level * 1.3 + rng.randi_range(0, 3)) * float(d["count"]) * lerp(0.4, 1.0, _prog))
-	n = clamp(n, 2, 24)
+	var n: int = int((7 + level * 2.2 + rng.randi_range(0, 5)) * float(d["count"]) * lerp(0.45, 1.0, _prog))
+	n = clamp(n, 3, 42)
 	var gx: float = rng.randf_range(-2.0, 2.0)
 	var grp := {"alive": 0, "disk": null, "z": z, "cleared": false, "woke": false}
 	var gi: int = groups.size()
-	var disk := MeshKit.cylinder(4.2, 0.02, 24)
-	var dm := StandardMaterial3D.new()
-	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dm.albedo_color = Color(0.55, 1.0, 0.2, 0.3)
-	grp["disk"] = _mesh_inst(disk, dm, Vector3(gx * 0.5, 0.06, z - 1.0), level_root, false)
-	var hp_base: float = (3.0 + level * 1.1) * float(d["hp"]) * lerp(0.6, 1.0, _prog)
+	var hp_base: float = (2.6 + level * 0.95) * float(d["hp"]) * lerp(0.6, 1.0, _prog)
 	for i in n:
 		var rabid: bool = level >= 3 and rng.randf() < 0.25
-		var pos := Vector3(clamp(gx + rng.randf_range(-2.6, 2.6), -TRACK_HALF + 0.5, TRACK_HALF - 0.5), 0, z + rng.randf_range(-3.5, 1.5))
+		var pos := Vector3(clamp(gx + rng.randf_range(-3.0, 3.0), -TRACK_HALF + 0.5, TRACK_HALF - 0.5), 0, z + rng.randf_range(-3.0 - n * 0.25, 1.5))
 		_spawn_zombie(pos, "rabid" if rabid else "small", hp_base, d, gi)
 		grp["alive"] = int(grp["alive"]) + 1
 	groups.append(grp)
@@ -711,14 +704,15 @@ func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi
 	var node: Node3D = parts["root"]
 	level_root.add_child(node)
 	node.position = pos
-	var sc: float = 1.25 if rabid else (2.7 if big else rng.randf_range(1.45, 1.7))
+	# peluches gigantes al lado de los soldaditos (los sprites guardan sus proporciones)
+	var sc: float = 1.9 if rabid else (4.3 if big else rng.randf_range(2.2, 2.7))
 	node.scale = Vector3.ONE * sc
 	var hp: float = hp_base * (0.7 if rabid else (14.0 if big else 1.0))
 	var zb := {
 		"node": node, "parts": parts, "pos": pos, "kind": kind,
 		"hp": hp, "max": hp,
 		"speed": (3.6 if rabid else (1.3 if big else 1.7)) * float(d["speed"]) * rng.randf_range(0.85, 1.15),
-		"bite": 3 if rabid else 2, "r": 0.4 * sc, "rabid": rabid, "big": big,
+		"bite": 3 if rabid else 2, "r": 0.36 * sc, "rabid": rabid, "big": big,
 		"active": false, "dead": false, "ph": rng.randf() * TAU, "walk": rng.randf() * TAU,
 		"squash": 0.0, "flash": 0.0, "group": gi, "tilt": rng.randf_range(-0.45, 0.45),
 		"twist": 0.0, "twist_t": rng.randf_range(1.0, 4.0), "lunge": 0.0, "lunged": false, "eat": 0.0,
@@ -737,7 +731,7 @@ func _make_boss(d: Dictionary) -> void:
 	level_root.add_child(node)
 	var pos := Vector3(0, 0, z_stop - 24.0)
 	node.position = pos
-	var sc: float = (6.0 if big else 5.0) if use_sprite else (5.5 if big else 4.2)
+	var sc: float = (7.8 if big else 6.6) if use_sprite else (5.5 if big else 4.2)
 	node.scale = Vector3.ONE * sc
 	var hp: float = (220.0 + level * 150.0) * float(d["hp"]) * (1.4 if big else 1.0)
 	var disk := MeshKit.cylinder(2.2, 0.02, 24)
@@ -896,7 +890,9 @@ func _step_squad(delta: float) -> void:
 	var lim: float = max(TRACK_HALF - r * 0.85, 0.0)
 	squad_x = lerp(squad_x, clamp(target_x, -lim, lim), min(delta * 10.0, 1.0))
 	if state == State.RUN:
-		squad_z -= RUN_SPEED * delta
+		# contra el oso intermedio el pelotón se para y pelea quieto
+		if not squad_engaged:
+			squad_z -= RUN_SPEED * delta
 		if squad_z <= z_stop:
 			squad_z = z_stop
 			state = State.BOSS
@@ -942,6 +938,7 @@ func _step_gates() -> void:
 
 func _step_zombies(delta: float) -> void:
 	var r: float = squad_radius()
+	squad_engaged = false
 	var nearest: float = 999.0
 	var big_active: Dictionary = {}
 	for zb in zombies:
@@ -978,9 +975,9 @@ func _step_zombies(delta: float) -> void:
 		var reach: float = r + float(zb["r"])
 		var node: Node3D = zb["node"]
 		if zb["big"] and dist < reach + 0.3:
-			# el oso grande se queda delante del pelotón y se come soldados
-			pos.z = squad_z - (reach - 0.2)
-			pos.x = lerp(pos.x, squad_x, delta * 2.0)
+			# choque: el oso se planta, el pelotón se detiene y pelean hasta que uno caiga
+			squad_engaged = true
+			pos.x = lerp(pos.x, squad_x, delta * 1.5)
 			zb["eat"] = 1.0
 			boss_eat_timer -= delta
 			if boss_eat_timer <= 0.0:
@@ -1184,6 +1181,7 @@ func _kill_zombie(zb: Dictionary, by_bullet: bool) -> void:
 		_vibrate(150)
 		hud.hide_boss()
 	_scatter_parts(zb, 1.4 if big else 1.0)
+	Flames.burn(node.global_position, 0.3 * node.scale.x, 2.6 if big else 2.0)
 	node.queue_free()
 	_group_dec(int(zb["group"]))
 	sfx.play("rip", -4.0, rng.randf_range(0.85, 1.2), 0.05)
@@ -1207,8 +1205,8 @@ func _group_dec(gi: int) -> void:
 	if int(g["alive"]) <= 0 and not g["cleared"]:
 		g["cleared"] = true
 		# limpiar la plaga devuelve el color: se apaga la luz enferma
-		var disk: MeshInstance3D = g["disk"]
-		if is_instance_valid(disk):
+		var disk: Variant = g["disk"]
+		if disk is MeshInstance3D and is_instance_valid(disk):
 			var m: StandardMaterial3D = disk.material_override
 			var tw := create_tween()
 			tw.tween_property(m, "albedo_color:a", 0.0, 0.6)
@@ -1233,6 +1231,7 @@ func _kill_boss() -> void:
 		Fx.confetti(level_root, p + Vector3(rng.randf_range(-1.5, 1.5), rng.randf_range(-1, 1), 0), MeshKit.STUFFING, 70, 1.8)
 	Fx.sparks(level_root, p, Color("#B6FF3B"), 60)
 	_scatter_parts(boss, 2.0)
+	Flames.burn(node.global_position, 0.28 * node.scale.x, 3.5)
 	node.queue_free()
 	var tr := get_tree().create_timer(1.0, true, false, true)
 	tr.timeout.connect(func() -> void: Engine.time_scale = 1.0)
@@ -1930,8 +1929,14 @@ func _animate_bear_sprite(zb: Dictionary, delta: float, move: float) -> void:
 		p["frame_t"] = 0.0
 	var m: Dictionary = sprite_sets[set_name][want]
 	var ft: float = float(p["frame_t"]) + delta * float(m["fps"]) * (0.6 + 0.8 * clamp(move, 0.0, 1.5)) * float(zb.get("anim_speed", 1.0))
+	var nf: int = int(m["frames"])
+	# pisadas de los grandes: dos por ciclo de la animación, con polvo, temblor y golpe
+	if zb["big"] and want == "walk" and zb.get("active", false):
+		var half: int = max(nf / 2, 1)
+		if int(ft) / half != int(float(p["frame_t"])) / half:
+			_stomp(zb)
 	p["frame_t"] = ft
-	sp.frame = int(ft) % int(m["frames"])
+	sp.frame = int(ft) % nf
 	var sq: float = zb["squash"]
 	sp.scale = Vector3(1.0 + sq * 0.15, 1.0 - sq * 0.15, 1.0)
 	var fl: float = max(float(zb["flash"]) - delta * 8.0, 0.0)
@@ -1939,6 +1944,22 @@ func _animate_bear_sprite(zb: Dictionary, delta: float, move: float) -> void:
 	var k: float = 1.0 + fl * (0.5 if zb["big"] else 1.2)
 	sp.modulate = Color(k, k, k)
 	zb["squash"] = max(sq - delta * 6.0, 0.0)
+
+
+func _stomp(zb: Dictionary) -> void:
+	var node: Node3D = zb["node"]
+	var sc: float = node.scale.x
+	var fp: Vector3 = node.global_position
+	zb["squash"] = 0.35
+	for k in 2:
+		var side: float = -1.0 if k == 0 else 1.0
+		fx.emit(fp + Vector3(side * 0.25 * sc, 0.1, 0.15 * sc), Fx.K_PUFF, [Color("#D9C2A0"), Color("#BFA886")], 4, 0.6, 2.2, 0.7, -0.5, 0.5, 0.35 * sc, 2.5)
+	var d: float = Vector2(fp.x - squad_x, fp.z - squad_z).length()
+	if d < 30.0:
+		shake = max(shake, 0.25 * (1.0 - d / 30.0) * (sc / 4.0))
+		sfx.play("thud", -2.0 - d * 0.3, rng.randf_range(0.55, 0.7), 0.12)
+		if d < 14.0:
+			_vibrate(15)
 
 
 func _sprite_death(zb: Dictionary) -> void:
@@ -1955,7 +1976,9 @@ func _sprite_death(zb: Dictionary) -> void:
 		var dur: float = float(frames) / max(float(m["fps"]), 1.0)
 		var tw := create_tween()
 		tw.tween_method(func(v: float) -> void: sp.frame = clampi(int(v), 0, frames - 1), 0.0, float(frames - 1), dur * 0.7)
-		tw.tween_property(sp, "scale", sp.scale * Vector3(1.2, 0.05, 1.0), 0.25)
+		# arde: se ennegrece mientras dura el fuego y se hunde en cenizas
+		tw.tween_property(sp, "modulate", Color(0.22, 0.17, 0.14), 1.2)
+		tw.tween_property(sp, "scale", sp.scale * Vector3(1.15, 0.03, 1.0), 0.45)
 		tw.tween_callback(sp.queue_free)
 		return
 	# sin vídeo de muerte: el último fotograma revienta aplastándose contra el suelo
@@ -1967,8 +1990,11 @@ func _sprite_death(zb: Dictionary) -> void:
 	sp2.scale = node.scale
 	sp2.modulate = Color(2.0, 2.0, 2.0)
 	var tw2 := create_tween()
-	tw2.tween_property(sp2, "scale", node.scale * Vector3(1.35, 0.7, 1.0), 0.08)
-	tw2.tween_property(sp2, "scale", node.scale * Vector3(1.6, 0.02, 1.0), 0.18)
+	tw2.tween_property(sp2, "scale", node.scale * Vector3(1.3, 0.55, 1.0), 0.1)
+	# arde un par de segundos: se carboniza y se consume
+	tw2.tween_property(sp2, "modulate", Color(0.22, 0.17, 0.14), 0.9)
+	tw2.tween_property(sp2, "scale", node.scale * Vector3(1.2, 0.35, 1.0), 0.9)
+	tw2.tween_property(sp2, "scale", node.scale * Vector3(1.1, 0.02, 1.0), 0.4)
 	tw2.tween_callback(sp2.queue_free)
 
 
