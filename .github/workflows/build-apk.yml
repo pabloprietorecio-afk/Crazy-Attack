@@ -71,10 +71,13 @@ jobs:
 
       - name: Capturas de pantalla (xvfb + Vulkan por software)
         continue-on-error: true
+        # el timeout va dentro de xvfb-run para que mate a Godot (fuera solo mataba a
+        # xvfb-run y el paso se quedaba colgado); y un tope para el paso entero
+        timeout-minutes: 30
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-vulkan-drivers > /dev/null 2>&1 || true
-          timeout 900 xvfb-run -a -s "-screen 0 720x1280x24" $GODOT --path . --rendering-method mobile --rendering-driver vulkan --resolution 720x1280 --fixed-fps 30 -s tests/shots.gd 2>&1 | tail -40 \
-            || timeout 600 xvfb-run -a -s "-screen 0 720x1280x24" $GODOT --path . --rendering-driver opengl3 --resolution 720x1280 --fixed-fps 30 -s tests/shots.gd 2>&1 | tail -40
+          xvfb-run -a -s "-screen 0 720x1280x24" timeout -k 20 900 $GODOT --path . --rendering-method mobile --rendering-driver vulkan --resolution 720x1280 --fixed-fps 30 -s tests/shots.gd 2>&1 | tail -40 \
+            || xvfb-run -a -s "-screen 0 720x1280x24" timeout -k 20 600 $GODOT --path . --rendering-driver opengl3 --resolution 720x1280 --fixed-fps 30 -s tests/shots.gd 2>&1 | tail -40
           ls -la shots || true
 
       - name: Publicar capturas en la rama capturas
