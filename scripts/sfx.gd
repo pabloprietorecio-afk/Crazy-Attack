@@ -117,11 +117,20 @@ func _make(dur: float, gen: Callable, pad: bool = true) -> AudioStreamWAV:
 	return w
 
 
+## Bucle con cola: Godot 4.7 lee más allá de loop_end al dar la vuelta (issue
+## godotengine/godot#124849) y en Android eso cierra el juego en el hilo de audio.
+## Se añade detrás una copia del principio del bucle (la vuelta suena igual) y
+## loop_end se queda en la longitud real.
 func _make_loop(dur: float, gen: Callable) -> AudioStreamWAV:
-	var w := _make(dur, gen, false)
+	var n: int = int(dur * RATE)
+	var w := _make(dur, gen, true)
+	var data: PackedByteArray = w.data
+	for i in PAD:
+		data.encode_s16((n + i) * 2, data.decode_s16(i * 2))
+	w.data = data
 	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	w.loop_begin = 0
-	w.loop_end = int(dur * RATE)
+	w.loop_end = n
 	return w
 
 
