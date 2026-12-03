@@ -635,6 +635,21 @@ static func toon_soldier_rig() -> Dictionary:
 		aim.append(limb(Vector3(-0.15, 0.14, -0.14), Vector3(0.07, 0.19, -0.27), 0.033, g, T_CLOTH))
 		var aim_f: Array = tf.duplicate()
 		aim_f.append(limb(Vector3(0.1, 0.22, 0.03), Vector3(0.09, 0.24, -0.36), 0.026, gd, T_HARD))
+		# bazuca al hombro derecho: tubo naranja con bandas amarillas y el corcho-cohete asomando
+		# (se tiene que distinguir de lejos del fusil)
+		var baz: Array = t.duplicate()
+		baz.append(limb(Vector3(0.12, 0.21, 0.0), Vector3(0.2, 0.16, -0.04), 0.036, g, T_CLOTH))
+		baz.append(limb(Vector3(0.2, 0.16, -0.04), Vector3(0.18, 0.25, -0.1), 0.033, g, T_CLOTH))
+		baz.append(limb(Vector3(-0.12, 0.21, 0.0), Vector3(-0.07, 0.16, -0.15), 0.036, g, T_CLOTH))
+		baz.append(limb(Vector3(-0.07, 0.16, -0.15), Vector3(0.15, 0.26, -0.22), 0.033, g, T_CLOTH))
+		var baz_f: Array = tf.duplicate()
+		var tube := Color("#E0562C")
+		var band := Color("#FFD23F")
+		baz_f.append(limb(Vector3(0.2, 0.29, 0.22), Vector3(0.2, 0.31, -0.36), 0.052, tube, T_HARD))
+		baz_f.append(limb(Vector3(0.2, 0.292, 0.13), Vector3(0.2, 0.294, 0.09), 0.057, band, T_HARD))
+		baz_f.append(limb(Vector3(0.2, 0.305, -0.22), Vector3(0.2, 0.307, -0.26), 0.057, band, T_HARD))
+		baz_f.append(ellip(Vector3(0.2, 0.312, -0.4), Vector3(0.046, 0.046, 0.065), Color("#C98A4B"), Vector3.ZERO, T_HARD, 12))
+		baz_f.append(limb(Vector3(0.2, 0.26, -0.12), Vector3(0.2, 0.2, -0.13), 0.02, Color("#2E2E2E"), T_MATTE))
 		# cabeza grande y casco con ala (de dibujo animado)
 		var h: Array = []
 		h.append(ellip(Vector3(0, 0.06, 0), Vector3(0.08, 0.08, 0.08), gl, Vector3.ZERO, T_CLOTH, 16))
@@ -648,6 +663,7 @@ static func toon_soldier_rig() -> Dictionary:
 		_toon_bear_cache[key] = {
 			"torso": merge([[run, T_CLOTH, line], [run_f, T_HARD, fine]]),
 			"aim": merge([[aim, T_CLOTH, line], [aim_f, T_HARD, fine]]),
+			"baz": merge([[baz, T_CLOTH, line], [baz_f, T_HARD, fine]]),
 			"head": merge([[h, T_CLOTH, line]]),
 			"leg": merge([[l, T_CLOTH, line], [lf, T_CLOTH, fine]]),
 		}
@@ -658,6 +674,11 @@ static func toon_soldier_rig() -> Dictionary:
 	aim_mi.visible = false
 	(rig["hip"] as Node3D).add_child(aim_mi)
 	rig["aim"] = aim_mi
+	var baz_mi := MeshInstance3D.new()
+	baz_mi.mesh = m["baz"]
+	baz_mi.visible = false
+	(rig["hip"] as Node3D).add_child(baz_mi)
+	rig["baz"] = baz_mi
 	return rig
 
 

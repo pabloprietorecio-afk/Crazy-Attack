@@ -6,8 +6,8 @@ separa cada figura de las de al lado cuando van en grupo.
 
 - Osito zombi: `toon_bear_parts`, `toon_bear_rig`. Variantes de color: 0 ocre (hordas y Oso
   Gordinflón), 1 morado (oso grande), 2 rojizo (La Osa Madre).
-- Soldadito de plástico: `toon_soldier_rig` (dos cuerpos: corriendo con el fusil cruzado y
-  apuntando al frente).
+- Soldadito de plástico: `toon_soldier_rig` (tres cuerpos: corriendo con el fusil cruzado,
+  apuntando al frente y con la bazuca naranja al hombro).
 - Muñeca de porcelana: `toon_doll_rig`. Conejo rabioso: `toon_bunny_rig`.
 
 El jefe y el oso grande son 3D de verdad en la partida (uno a la vez, se anima en
@@ -18,8 +18,8 @@ juego (cientos de figuras en 3D serían demasiadas piezas para un móvil). Las p
     godot --path . --rendering-method mobile -s tools/toon/bake3d.gd [-- only=soldado]
 
 Hornear con Vulkan (en la nube: `xvfb-run -a` y lavapipe), que es como pinta el móvil; con
-OpenGL los colores salen distintos. Escribe `soldado_run` (una hoja con dos filas: correr y
-disparar), `oso_walk/attack/die`, `muneca_walk/die` y `conejo_walk/die` (png + json).
+OpenGL los colores salen distintos. Escribe `soldado_run` (una hoja con cuatro filas: correr y
+disparar con fusil, y correr y disparar con bazuca), `oso_walk/attack/die`, `muneca_walk/die` y `conejo_walk/die` (png + json).
 
 Vista previa rápida del oso (4 poses): `-s tools/toon/preview3d.gd -- out=/ruta/oso.png`.
 

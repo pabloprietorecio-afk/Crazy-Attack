@@ -29,6 +29,8 @@ const FILES := {
 	# llegada de cada tanda: caja de música de la muñeca, gemido en masa de los peluches
 	# y chillidos de los conejos
 	"muneca": "muneca", "horda": "horda", "conejos": "conejos",
+	# osos: coro de gruñidos al llegar, gruñidos sueltos al acercarse y rugido del oso grande
+	"osos": "osos", "gr1": "grunido1", "gr2": "grunido2", "gr3": "grunido3", "rugido": "rugido",
 }
 const LOOPS := ["music", "boss_music", "tension"]
 

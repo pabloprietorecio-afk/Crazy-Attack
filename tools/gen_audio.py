@@ -549,10 +549,68 @@ def render_creatures():
     write_ogg("conejos.ogg", master(mix, drive=1.3))
 
 
+def growl(dur, f0, contour=(1.0, 1.15, 0.85), rattle=31.0, rasp=0.6, drive=2.5):
+    """Gruñido de oso: tono grave con «fritura» (modulación irregular rápida), raspado
+    de aire y formantes bajos; contour es la curva de tono a lo largo del gruñido."""
+    n = int(dur * SR)
+    tt = np.arange(n) / SR
+    k = np.interp(tt / dur, np.linspace(0, 1, len(contour)), contour)
+    jit = lowpass(rng.standard_normal(n), 9.0)
+    jit /= np.max(np.abs(jit)) + 1e-9
+    f = f0 * k * (1.0 + 0.05 * jit)
+    ph = np.cumsum(f / SR)
+    src = 2.0 * (ph % 1.0) - 1.0
+    wob = 2.0 * np.sin(2 * np.pi * rng.uniform(2.5, 4.5) * tt)
+    am = np.clip(0.5 + 0.5 * np.sin(2 * np.pi * rattle * tt + wob), 0.0, 1.0) ** 1.6
+    am = 0.35 + 0.65 * am
+    noise = bandpass(rng.standard_normal(n), 250, 2200) * rasp
+    x = (src + noise) * am
+    y = lowpass(x, 170) * 0.9 + bandpass(x, 170, 850) * 1.0 + bandpass(x, 850, 1700) * 0.45
+    env = np.minimum(1.0, tt / 0.09) * np.minimum(1.0, (dur - tt) / 0.25)
+    env *= 0.8 + 0.2 * np.sin(np.pi * tt / dur)
+    y = np.tanh(y * drive) * np.clip(env, 0.0, 1.0)
+    return y / (np.max(np.abs(y)) + 1e-9)
+
+
+def render_bears():
+    # gruñidos sueltos (osos que se acercan) y coro de gruñidos (llega una tanda de osos)
+    for i, (dur, f0, c) in enumerate([(0.9, 92.0, (1.0, 1.2, 0.8)), (0.7, 118.0, (0.9, 1.15, 1.0, 0.75)),
+                                      (1.1, 78.0, (1.1, 0.95, 1.2, 0.7))]):
+        g = growl(dur, f0, c, rattle=rng.uniform(27, 36))
+        st = reverb(np.stack([g, np.roll(g, int(0.004 * SR))], axis=1), 0.9, 3500, 0.18)
+        write_ogg("grunido%d.ogg" % (i + 1), master(st, drive=1.3))
+    dur = 3.2
+    mix = np.zeros((int((dur + 1.0) * SR), 2))
+    for k in range(9):
+        L = rng.uniform(0.6, 1.4)
+        g = growl(L, rng.uniform(70, 135), (rng.uniform(0.9, 1.1), rng.uniform(1.05, 1.25), rng.uniform(0.7, 0.9)),
+                  rattle=rng.uniform(26, 38))
+        i = 0 if k == 0 else int(rng.uniform(0, dur - L) * SR)   # el primero, sin esperar
+        mix[i:i + len(g)] += stereo(g, rng.uniform(-0.8, 0.8)) * rng.uniform(0.45, 0.9)
+    mix = reverb(mix, 1.6, 3000, 0.3)
+    write_ogg("osos.ogg", master(mix, drive=1.4))
+
+    # rugido del oso grande: largo, muy grave, con un golpe de aire y cola de reverberación
+    dur = 2.4
+    g = growl(dur, 72.0, (0.85, 1.25, 1.35, 1.1, 0.7), rattle=24.0, rasp=0.9, drive=3.5)
+    n = len(g)
+    tt = np.arange(n) / SR
+    sub = np.sin(2 * np.pi * np.cumsum(38.0 * (1.0 + 0.2 * np.sin(np.pi * tt / dur))) / SR)
+    sub *= np.minimum(1.0, tt / 0.15) * np.minimum(1.0, (dur - tt) / 0.5)
+    hit = lowpass(rng.standard_normal(n), 900) * np.exp(-tt * 9.0) * 1.2
+    x = g * 0.9 + sub * 0.55 + hit
+    st = np.stack([x, np.roll(x, int(0.009 * SR))], axis=1)
+    st = reverb(np.concatenate([st, np.zeros((SR, 2))]), 2.2, 2500, 0.35)
+    write_ogg("rugido.ogg", master(st, peak=0.95, drive=1.6))
+
+
 if __name__ == "__main__":
     import sys
     if len(sys.argv) > 1 and sys.argv[1] == "nuevos":
         render_creatures()
+        raise SystemExit
+    if len(sys.argv) > 1 and sys.argv[1] == "osos":
+        render_bears()
         raise SystemExit
     write_ogg("marcha.ogg", render_march())
     write_ogg("jefe.ogg", render_boss())
@@ -562,3 +620,4 @@ if __name__ == "__main__":
     write_ogg("impacto.ogg", render_impact())
     render_voices()
     render_creatures()
+    render_bears()

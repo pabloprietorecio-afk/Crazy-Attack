@@ -22,17 +22,20 @@ const SAVE_PATH := "user://crazy_attack.cfg"
 # (se calcula al generarlo): así no desaparece cuando el ejército crece a cientos.
 #  horde_t: segundos de fuego perfecto que necesita cada horda
 #  eat: soldados que se come un peluche por cada 2,5 de vida que le quede al llegar
-#  boss_t / mini_t: segundos mínimos que aguantan el jefe y el oso grande
+#  boss_t / mini_t: segundos mínimos que aguantan el jefe y el oso grande (el jefe solo
+#  recibe disparos desde que empieza su pelea; antes moría por el camino y no había pelea)
 #  both_bad: parejas en las que las dos puertas restan (elegir el mal menor)
 #  minus: resta como parte del pelotón esperado
 #  ball_*: bolas de plaga que lanza el jefe (cada cuánto, qué parte de los tocados muere, velocidad)
+#  roar: parte del pelotón que tumba la onda expansiva del rugido del oso grande
 const DIFF := [
 	{"hp": 0.7, "speed": 0.85, "bad": 0.45, "reward": 0.8, "count": 0.85, "horde_t": 0.6, "eat": 0.5,
-		"boss_t": 3.0, "mini_t": 1.8, "both_bad": 0.0, "minus": [0.1, 0.25], "ball_cd": 3.2, "ball_hit": 0.4, "ball_speed": 8.0},
-	{"hp": 1.0, "speed": 1.0, "bad": 0.7, "reward": 1.0, "count": 1.0, "horde_t": 1.2, "eat": 0.8,
-		"boss_t": 4.5, "mini_t": 2.6, "both_bad": 0.1, "minus": [0.18, 0.38], "ball_cd": 2.4, "ball_hit": 0.6, "ball_speed": 9.5},
+		"boss_t": 5.0, "mini_t": 1.8, "both_bad": 0.0, "minus": [0.1, 0.25], "ball_cd": 3.2, "ball_hit": 0.3, "ball_speed": 8.0, "roar": 0.05},
+	# Recreo endurecido en la ronda 8 (a Pablo le parecía demasiado fácil)
+	{"hp": 1.12, "speed": 1.07, "bad": 0.75, "reward": 1.0, "count": 1.05, "horde_t": 1.4, "eat": 0.88,
+		"boss_t": 7.0, "mini_t": 3.0, "both_bad": 0.15, "minus": [0.2, 0.42], "ball_cd": 2.4, "ball_hit": 0.45, "ball_speed": 10.0, "roar": 0.09},
 	{"hp": 1.35, "speed": 1.15, "bad": 0.85, "reward": 1.5, "count": 1.15, "horde_t": 1.6, "eat": 0.95,
-		"boss_t": 6.5, "mini_t": 3.6, "both_bad": 0.2, "minus": [0.25, 0.45], "ball_cd": 1.6, "ball_hit": 0.8, "ball_speed": 11.0},
+		"boss_t": 7.5, "mini_t": 3.6, "both_bad": 0.2, "minus": [0.25, 0.45], "ball_cd": 2.0, "ball_hit": 0.55, "ball_speed": 11.0, "roar": 0.12},
 ]
 
 var state: int = State.MENU
@@ -52,6 +55,7 @@ var count: int = 10
 var squad_engaged: bool = false
 var horde_contact: bool = false   # hay peluches pegados al frente: el pelotón se para a pelear
 var march: float = 1.0            # 0 parado, 1 avanzando (se frena y arranca suave)
+var cam_ahead: float = 2.5        # metros que la cámara va por delante del pelotón
 var squad_x: float = 0.0
 var target_x: float = 0.0
 var squad_z: float = 0.0
@@ -72,6 +76,9 @@ var zombies: Array = []
 var groups: Array = []
 var boss: Dictionary = {}
 var boss_eat_timer: float = 0.0
+var growl_t: float = 1.0           # cuándo gruñe el próximo oso que se acerca
+var waves: Array = []              # ondas expansivas de los rugidos
+var wave_mats: Array = []         # [anillo del suelo, pared de aire]
 
 # balas
 var b_pos: Array = []
@@ -340,8 +347,9 @@ func _apply_soldier_look() -> void:
 	if not _has_set(key, "run"):
 		key = "soldado3d"
 	var m: Dictionary = sprite_sets[key]["run"]
-	# soldados más pequeños (antes 1,75): los peluches parecen más grandes y el pelotón se lee mejor
-	var hq: float = 1.2
+	# soldados más pequeños (antes 1,75): los peluches parecen más grandes y el pelotón se lee mejor.
+	# La hoja 3D cubre 0,87 de alto (para que quepa la bazuca) en vez de 0,73: cuadro mayor, mismo soldado
+	var hq: float = 1.2 * (0.87 / 0.73 if key == "soldado3d" else 1.0)
 	soldier_quad.size = Vector2(hq * float(m["w"]) / float(m["h"]), hq)
 	soldier_quad.center_offset = Vector3(0, hq * 0.5, 0)
 	soldier_mat.set_shader_parameter("atlas", m["tex"])
@@ -431,6 +439,8 @@ func setup_level() -> void:
 	hazards.clear()
 	tiles.clear()
 	pballs.clear()
+	waves.clear()
+	growl_t = 1.0
 	debris.clear()
 	rockets.clear()
 	boss = {}
@@ -1204,6 +1214,7 @@ func _process(delta: float) -> void:
 		_step_zombies(delta)
 		_step_boss(delta)
 		_step_pballs(delta)
+		_step_waves(delta)
 		_step_barrels(delta)
 		_step_crates(delta)
 		_step_hazards(delta)
@@ -1339,6 +1350,7 @@ func _step_zombies(delta: float) -> void:
 	var r: float = squad_radius()
 	squad_engaged = false
 	horde_contact = false
+	var bear_near: bool = false
 	var nearest: float = 999.0
 	var big_active: Dictionary = {}
 	for zb in zombies:
@@ -1360,8 +1372,14 @@ func _step_zombies(delta: float) -> void:
 					groups[gi]["woke"] = true
 					sfx.play("growl", -4.0, rng.randf_range(0.85, 1.15), 0.3)
 					# cada tanda se anuncia con su sonido (la muñeca da miedo; los peluches, en masa)
-					var cry: String = {"muneca": "muneca", "conejo": "conejos"}.get(String(groups[gi]["look"]), "horda")
-					sfx.play(cry, -3.0, rng.randf_range(0.95, 1.05), 1.5)
+					var look: String = String(groups[gi]["look"])
+					if look == "oso":
+						# los osos llegan gruñendo, con el gemido de la masa por debajo
+						sfx.play("osos", -2.0, rng.randf_range(0.92, 1.06), 1.5)
+						sfx.play("horda", -10.0, rng.randf_range(0.95, 1.05), 1.5)
+						growl_t = 1.2
+					else:
+						sfx.play("muneca" if look == "muneca" else "conejos", -3.0, rng.randf_range(0.95, 1.05), 1.5)
 			else:
 				if ahead < 60.0:
 					_animate_bear(zb, delta, 0.15)
@@ -1378,8 +1396,14 @@ func _step_zombies(delta: float) -> void:
 		var lunge: float = max(float(zb["lunge"]) - delta, 0.0)
 		zb["lunge"] = lunge
 		var sp: float = float(zb["speed"]) * lurch * (2.4 if lunge > 0.0 else 1.0)
+		if float(zb.get("roar", 0.0)) > 0.3:
+			sp = 0.0   # se planta a rugir
 		var reach: float = r + float(zb["r"])
 		var node: Node3D = zb["node"]
+		if zb["big"] and not zb.get("roared", false) and dist < reach + 7.0:
+			_roar(zb)
+		if not zb["big"] and squad_z - pos.z < 18.0 and int(zb["group"]) >= 0 and String(groups[int(zb["group"])]["look"]) == "oso":
+			bear_near = true
 		if zb["big"] and dist < reach + 0.3:
 			# choque: el oso se planta, el pelotón se detiene y pelean hasta que uno caiga
 			squad_engaged = true
@@ -1425,6 +1449,12 @@ func _step_zombies(delta: float) -> void:
 			zb["dead"] = true
 			node.queue_free()
 			_group_dec(int(zb["group"]))
+	# los osos que se acercan gruñen de vez en cuando (el grande, más grave y más fuerte)
+	growl_t -= delta
+	if growl_t <= 0.0 and (bear_near or not big_active.is_empty()):
+		growl_t = rng.randf_range(0.6, 1.6)
+		var big_g: bool = not big_active.is_empty() and (not bear_near or rng.randf() < 0.4)
+		sfx.play(["gr1", "gr2", "gr3"][rng.randi() % 3], -2.0 if big_g else -8.0, rng.randf_range(0.62, 0.75) if big_g else rng.randf_range(0.9, 1.25), 0.25)
 	if not big_active.is_empty() and state == State.RUN:
 		hud.set_boss(String(big_active["name"]), float(big_active["hp"]) / float(big_active["max"]), int(ceil(float(big_active["hp"]))), _head_screen(big_active, 3.6 if big_active["parts"].has("toon") else 2.6))
 	elif state == State.RUN:
@@ -1580,7 +1610,9 @@ func _targets() -> Array:
 	for b in barrels:
 		if not b["dead"] and squad_z - float(b["pos"].z) < RANGE and squad_z - float(b["pos"].z) > -1.0:
 			out.append(b)
-	if not boss.is_empty() and not boss["dead"] and (boss["active"] or squad_z - float(boss["pos"].z) < RANGE):
+	# el jefe solo recibe disparos cuando empieza su pelea: antes, en los primeros niveles,
+	# moría a tiros mientras el pelotón llegaba y la pelea no se llegaba a ver
+	if not boss.is_empty() and not boss["dead"] and boss["active"]:
 		out.append(boss)
 	return out
 
@@ -1632,9 +1664,11 @@ func _step_fire(delta: float) -> void:
 		rocket_acc += delta * bazooka_lv * clamp(0.6 + count * 0.01, 0.6, 2.2)
 		while rocket_acc >= 1.0:
 			rocket_acc -= 1.0
-			var i2: int = rng.randi() % max(n_vis, 1)
+			# sale del tubo de uno de los soldados con bazuca
+			var bl: Vector2i = _baz_layout(n_vis)
+			var i2: int = (rng.randi() % bl.x) * bl.y + bl.y - 1 if bl.x > 0 else rng.randi() % max(n_vis, 1)
 			var o2: Vector3 = offs[i2] if i2 < offs.size() else Vector3.ZERO
-			var from2 := Vector3(squad_x, 0, squad_z) + o2 + Vector3(0, 0.6, -0.3)
+			var from2 := Vector3(squad_x, 0, squad_z) + o2 + (Vector3(0.33, 0.9, -0.65) if bl.x > 0 else Vector3(0, 0.6, -0.3))
 			_fire_rocket(from2)
 
 
@@ -1815,6 +1849,15 @@ func _vibrate(ms: int) -> void:
 
 # ------------------------------------------------------------ dibujo
 
+## Cuántos soldados llevan bazuca y cada cuántos del pelotón (x = cuántos, y = paso).
+## Se reparten por todo el grupo para que se vean; con la hoja de vídeo no hay bazuca.
+func _baz_layout(n: int) -> Vector2i:
+	if soldier_rows < 4 or bazooka_lv <= 0 or n <= 0:
+		return Vector2i(0, 1)
+	var nb: int = clampi(2 + 3 * bazooka_lv, 1, maxi(1, n / 3))
+	return Vector2i(nb, maxi(1, n / nb))
+
+
 static func formation(i: int) -> Vector3:
 	var r: float = 0.4 * sqrt(float(i) + 0.3)
 	var a: float = float(i) * 2.39996
@@ -1834,6 +1877,7 @@ func _sync_soldiers(delta: float) -> void:
 	if soldier_sprite:
 		soldier_shadows.multimesh.visible_instance_count = n
 	var moving: bool = state == State.RUN and march > 0.4
+	var bl: Vector2i = _baz_layout(n)
 	var k: float = min(delta * 7.0, 1.0)
 	var fs: float = min(1.0, 3.4 / max(0.4 * sqrt(float(n)), 0.01))
 	for i in n:
@@ -1851,10 +1895,12 @@ func _sync_soldiers(delta: float) -> void:
 			mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * ss), Vector3(squad_x + o.x, hop * 0.5, squad_z + o.z)))
 			var fr: float
 			if soldier_rows > 1:
-				# segunda fila: quieto disparando (cada uno a su ritmo)
+				# segunda fila: quieto disparando (cada uno a su ritmo); filas 3 y 4: con bazuca
 				fr = fposmod(t * soldier_fps * (1.4 if moving else 1.0) + float(i) * 3.7, float(soldier_frames))
 				if not moving:
 					fr += float(soldier_frames)
+				if bl.x > 0 and i % bl.y == bl.y - 1 and i / bl.y < bl.x:
+					fr += 2.0 * float(soldier_frames)
 				fr = floor(fr) + 0.5
 			else:
 				fr = fposmod(t * soldier_fps * (1.4 if moving else 0.35) + float(i) * 3.7, float(soldier_frames))
@@ -1907,8 +1953,10 @@ func _head_screen(e: Dictionary, h: float) -> Vector2:
 func _update_camera(delta: float) -> void:
 	var spread: float = squad_radius() * 0.6
 	# cámara alta y cercana (~45°), como los juegos del género: el pelotón se ve grande
-	var desired := Vector3(squad_x * 0.3, 9.0 + spread * 1.3, squad_z + 6.0 + spread)
-	var look := Vector3(squad_x * 0.4, 0.0, squad_z - 6.5)
+	# el pelotón va abajo en la pantalla (cam_ahead adelanta cámara y mirada a la vez, sin
+	# cambiar la inclinación): se ve más camino por delante
+	var desired := Vector3(squad_x * 0.3, 9.0 + spread * 1.3, squad_z + 6.0 + spread - cam_ahead)
+	var look := Vector3(squad_x * 0.4, 0.0, squad_z - 6.5 - cam_ahead)
 	var fov: float = 52.0
 	if state == State.BOSS:
 		desired = Vector3(squad_x * 0.3, 10.5 + spread * 1.3, squad_z + 7.5 + spread)
@@ -2194,10 +2242,22 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 	if toon and zb["big"]:
 		# los gigantes no apartan la cara: el giro de cabeza de golpe se queda en un ladeo
 		zb["twist"] = clamp(float(zb["twist"]), -0.25, 0.25)
+	var roar: float = float(zb.get("roar", 0.0))
+	if roar > 0.0:
+		# ruge: se yergue, abre los brazos hacia arriba y echa la cabeza atrás
+		zb["roar"] = max(roar - delta, 0.0)
+		var rk: float = clamp(min(roar, 1.6 - roar) * 4.0, 0.0, 1.0)
+		hip.rotation.x = lerp(hip.rotation.x, -0.12, rk)
+		for i in 2:
+			var ra: Node3D = arms[i]
+			ra.rotation.x = lerp(ra.rotation.x, -2.7, rk)
+			ra.rotation.z = lerp(ra.rotation.z, (-1.0 if i == 0 else 1.0) * 0.55, rk)
 	if toon:
-		# mandíbula: castañetea al andar y se abre del todo al morder
+		# mandíbula: castañetea al andar y se abre del todo al morder (y al rugir)
 		var jaw: Node3D = p["jaw"]
 		var want_open: float = 0.12 + 0.3 * absf(sin(walk * 2.0 + ph0)) + (0.45 + 0.2 * sin(t * 18.0) if eat > 0.0 else 0.0) + lunge * 0.4
+		if roar > 0.0:
+			want_open = 0.95 + 0.08 * sin(t * 40.0)
 		jaw.rotation.x = lerp(jaw.rotation.x, want_open, min(delta * 14.0, 1.0))
 	# cabeza ladeada que, de vez en cuando, gira de golpe
 	var tw: float = float(zb["twist_t"]) - delta
@@ -2210,7 +2270,10 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 			tw = rng.randf_range(0.25, 0.5)
 	zb["twist_t"] = tw
 	neck.rotation.y = lerp_angle(neck.rotation.y, float(zb["twist"]), min(delta * 18.0, 1.0))
-	if heavy:
+	if roar > 0.0:
+		neck.rotation.z = lerp(neck.rotation.z, 0.0, min(delta * 8.0, 1.0))
+		neck.rotation.x = lerp(neck.rotation.x, -0.45 + 0.04 * sin(t * 40.0), min(delta * 10.0, 1.0))
+	elif heavy:
 		neck.rotation.z = float(zb["tilt"]) + sin(walk - 0.8) * 0.13 * amp + sin(t * 11.0 + ph0) * 0.03
 		neck.rotation.x = 0.06 + absf(sin(walk - 0.5)) * 0.1 * amp + sin(t * 7.0 + ph0 * 2.0) * 0.04 + (0.35 if eat > 0.0 else 0.0) * sin(t * 15.0)
 	else:
@@ -2224,6 +2287,97 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 			g.set_instance_shader_parameter("flash", fl * (0.04 if zb["big"] else 0.4))
 	zb["flash"] = fl
 	zb["squash"] = max(sq - delta * 6.0, 0.0)
+
+
+## El oso grande ruge al acercarse: se para a rugir, sale una onda expansiva por el suelo y
+## tumba una parte del pelotón cuando llega hasta él.
+func _roar(zb: Dictionary) -> void:
+	zb["roared"] = true
+	zb["roar"] = 1.6
+	sfx.play("rugido", 3.0, rng.randf_range(0.95, 1.03))
+	shake = max(shake, 0.7)
+	fov_kick = 5.0
+	_vibrate(120)
+	if wave_mats.is_empty():
+		for w in [false, true]:
+			var m := ShaderMaterial.new()
+			m.shader = load("res://shaders/shockwave.gdshader")
+			m.set_shader_parameter("wall", w)
+			wave_mats.append(m)
+	var c: Vector3 = zb["pos"]
+	var ring := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(2, 2)
+	ring.mesh = pm
+	ring.material_override = wave_mats[0]
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(ring)
+	ring.position = Vector3(c.x, 0.06, c.z)
+	var wall := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.0
+	cm.bottom_radius = 1.0
+	cm.height = 1.0
+	cm.cap_top = false
+	cm.cap_bottom = false
+	cm.radial_segments = 40
+	cm.rings = 1
+	wall.mesh = cm
+	wall.material_override = wave_mats[1]
+	wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(wall)
+	wall.position = Vector3(c.x, 0.5, c.z)
+	waves.append({"ring": ring, "wall": wall, "c": c, "rad": float(zb["r"]) * 0.6, "hit": false, "life": 0.0})
+	Fx.smoke(level_root, c + Vector3(0, 0.4, 0), 18)
+
+
+func _step_waves(delta: float) -> void:
+	var i: int = waves.size() - 1
+	while i >= 0:
+		var w: Dictionary = waves[i]
+		var rad: float = float(w["rad"]) + 15.0 * delta
+		w["rad"] = rad
+		w["life"] = float(w["life"]) + delta
+		var c: Vector3 = w["c"]
+		var dist: float = Vector2(squad_x - c.x, squad_z - c.z).length()
+		var fade: float = clamp(1.0 - (rad - dist) / 9.0, 0.0, 1.0) if w["hit"] else 1.0
+		var ring: MeshInstance3D = w["ring"]
+		var wall: MeshInstance3D = w["wall"]
+		ring.scale = Vector3(rad, 1.0, rad)
+		wall.scale = Vector3(rad, 1.0 + rad * 0.06, rad)
+		wall.position.y = wall.scale.y * 0.5
+		ring.set_instance_shader_parameter("fade", fade)
+		wall.set_instance_shader_parameter("fade", fade)
+		# polvo que levanta el frente de la onda
+		if rng.randf() < 0.7:
+			var ang: float = rng.randf_range(-PI, PI)
+			var fp: Vector3 = c + Vector3(sin(ang) * rad, 0.15, cos(ang) * rad)
+			if absf(fp.x) < TRACK_HALF + 2.0:
+				fx.emit(fp, Fx.K_PUFF, [Color("#E8C79A"), Color("#B89874")], 1, 0.3, 1.2, 0.5, 0.0, 0.6, 0.6, 2.0)
+		if not w["hit"] and rad >= dist - squad_radius() * 0.6:
+			w["hit"] = true
+			_wave_hit()
+		if fade <= 0.0 or float(w["life"]) > 3.0:
+			ring.queue_free()
+			wall.queue_free()
+			waves.remove_at(i)
+		i -= 1
+
+
+func _wave_hit() -> void:
+	if count <= 0:
+		return
+	var lost: int = mini(maxi(2, int(ceil(float(count) * float(DIFF[difficulty]["roar"])))), count)
+	var before: int = count
+	count = max(count - lost, 0)
+	_soldier_deaths(min(before - count, 8))
+	var sp: Vector2 = _screen(Vector3(squad_x, 1.5, squad_z))
+	if sp.x >= 0.0:
+		hud.float_text("-%d" % (before - count), sp + Vector2(0, -60), Hud.C_LOSS, 96)
+	sfx.play("thud", 0.0, 0.7)
+	sfx.voice("oh")
+	shake = max(shake, 0.5)
+	_vibrate(80)
 
 
 func _step_barrels(delta: float) -> void:
@@ -2368,10 +2522,14 @@ func _fire_rocket(from: Vector3) -> void:
 	node.mesh = rocket_mesh
 	level_root.add_child(node)
 	node.global_position = from
+	node.scale = Vector3.ONE * 1.8   # cohete grande: se tiene que ver que es otra arma
+	# fogonazo delante y llamarada de gases por detrás del tubo
+	fx.emit(from, Fx.K_SPARK, [Color(3.2, 1.8, 0.6), Color(3.0, 2.6, 1.2)], 5, 1.0, 3.0, 0.18, 0.0, 0.2, 0.9, 2.0)
+	fx.emit(from + Vector3(0, 0, 1.1), Fx.K_PUFF, [Color("#F2EEE8"), Color("#C9C2B8")], 3, 0.8, 2.2, 0.6, -0.5, 0.3, 1.0, 2.5)
 	# recto hacia delante, con un pequeño arco
 	var v := Vector3(rng.randf_range(-0.4, 0.4), 2.2, -17.0)
 	rockets.append({"node": node, "pos": from, "vel": v, "life": RANGE / 17.0 + 0.2, "dmg": (8.0 + level * 3.0) * (1.0 + gun_bonus)})
-	sfx.play("rocket", -6.0, rng.randf_range(0.9, 1.1), 0.08)
+	sfx.play("rocket", -3.0, rng.randf_range(0.85, 1.0), 0.08)
 
 
 func _step_rockets(delta: float) -> void:
@@ -2388,9 +2546,9 @@ func _step_rockets(delta: float) -> void:
 		node.global_position = p
 		if v.length() > 0.1:
 			node.look_at(p + v, Vector3.UP)
-		if rng.randf() < 0.8:
-			fx.emit(p, Fx.K_PUFF, [Color("#EDEAE4"), Color("#D5D0C8")], 1, 0.1, 0.5, 0.5, 0.5, 0.3, 0.7, 2.0)
-			fx.emit(p, Fx.K_SPARK, [Color(3.0, 1.6, 2.4), Color(2.0, 2.6, 3.0)], 1, 0.2, 1.0, 0.25, 0.0, 0.0, 0.6, 1.0)
+		# estela gruesa de humo y llama naranja (antes era fina y se confundía con las balas)
+		fx.emit(p, Fx.K_PUFF, [Color("#EDEAE4"), Color("#D5D0C8")], 2, 0.1, 0.5, 0.7, 0.5, 0.3, 1.0, 2.0)
+		fx.emit(p, Fx.K_SPARK, [Color(3.2, 1.6, 0.4), Color(3.0, 2.4, 0.8)], 2, 0.2, 1.2, 0.22, 0.0, 0.0, 0.9, 1.0)
 		var close: bool = false
 		for tg in _targets():
 			var tp: Vector3 = tg["pos"]
@@ -2405,11 +2563,13 @@ func _step_rockets(delta: float) -> void:
 
 
 func _explode(p: Vector3, dmg: float) -> void:
-	Fx.sparks(level_root, p, Color("#FFB03B"), 30)
-	Fx.confetti(level_root, p, Color("#FFE23B"), 22, 1.2)
-	Fx.smoke(level_root, p, 4)
-	sfx.play("boom", -8.0, rng.randf_range(1.1, 1.4), 0.05)
-	shake = max(shake, 0.12)
+	# explosión de bazuca: bola de fuego, chispas y humo, bastante más que un balazo
+	Fx.sparks(level_root, p, Color("#FFB03B"), 46)
+	Fx.confetti(level_root, p, Color("#FFE23B"), 24, 1.4)
+	Fx.smoke(level_root, p, 9)
+	fx.emit(p + Vector3(0, 0.4, 0), Fx.K_PUFF, [Color(3.0, 1.5, 0.4), Color(2.6, 0.9, 0.2), Color(3.0, 2.2, 0.8)], 8, 1.5, 3.5, 0.35, -1.0, 0.5, 1.6, 3.0)
+	sfx.play("boom", -4.0, rng.randf_range(0.9, 1.15), 0.05)
+	shake = max(shake, 0.16)
 	for tg in _targets():
 		if tg["dead"]:
 			continue

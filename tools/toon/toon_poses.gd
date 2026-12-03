@@ -33,9 +33,12 @@ static func _soldier(rig: Dictionary, anim: String, u: float) -> void:
 	var hip: Node3D = rig["hip"]
 	var legs: Array = rig["legs"]
 	var w: float = TAU * u
-	var running: bool = anim == "run"
-	(rig["torso"] as Node3D).visible = running
-	(rig["aim"] as Node3D).visible = not running
+	# run / shoot con fusil; baz_run / baz_shoot con la bazuca al hombro
+	var bazooka: bool = anim.begins_with("baz")
+	var running: bool = anim == "run" or anim == "baz_run"
+	(rig["torso"] as Node3D).visible = running and not bazooka
+	(rig["aim"] as Node3D).visible = not running and not bazooka
+	(rig["baz"] as Node3D).visible = bazooka
 	if running:
 		# zancada de dibujo animado: piernas rígidas que van y vienen, cadera que bota y gira
 		(legs[0] as Node3D).rotation.x = sin(w) * 0.75
@@ -45,8 +48,9 @@ static func _soldier(rig: Dictionary, anim: String, u: float) -> void:
 		(rig["neck"] as Node3D).rotation.x = 0.12
 	else:
 		# quieto disparando: piernas abiertas, una delante, y culatazo dos veces por ciclo
-		var k: float = fmod(u * 2.0, 1.0)
-		var kick: float = max(0.0, 1.0 - k * 5.0)
+		# (la bazuca, un solo disparo por ciclo y con mucho más retroceso)
+		var k: float = u if bazooka else fmod(u * 2.0, 1.0)
+		var kick: float = max(0.0, 1.0 - k * (3.0 if bazooka else 5.0)) * (1.6 if bazooka else 1.0)
 		(legs[0] as Node3D).rotation = Vector3(0.25, 0, -0.12)
 		(legs[1] as Node3D).rotation = Vector3(-0.15, 0, 0.12)
 		hip.position.y = 0.228

@@ -12,7 +12,7 @@ const SS := 2   # supermuestreo
 # nombre, pose, animaciones [nombre, fotogramas, fps], ancho, alto, inclinación de la cámara,
 # borde de abajo y de arriba del fotograma (unidades del modelo) y si se juntan en una hoja
 const JOBS := [
-	["soldado", "soldado", [["run", 12, 12.0], ["shoot", 12, 12.0]], 128, 160, 38.0, -0.07, 0.66, true],
+	["soldado", "soldado", [["run", 12, 12.0], ["shoot", 12, 12.0], ["baz_run", 12, 12.0], ["baz_shoot", 12, 12.0]], 128, 192, 38.0, -0.07, 0.8, true],
 	["oso", "oso", [["walk", 12, 10.0], ["attack", 10, 12.0], ["die", 10, 12.0]], 200, 256, 30.0, -0.22, 1.62, false],
 	["muneca", "muneca", [["walk", 12, 9.0], ["die", 10, 12.0]], 176, 256, 30.0, -0.16, 1.9, false],
 	["conejo", "conejo", [["walk", 10, 14.0], ["die", 10, 12.0]], 192, 200, 30.0, -0.2, 1.4, false],

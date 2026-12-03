@@ -1,5 +1,6 @@
 extends SceneTree
-## Capturas rápidas de los personajes grandes (oso intermedio y jefe), saltando el resto del nivel.
+## Capturas rápidas de los personajes grandes (oso intermedio con su rugido y jefe), saltando el
+## resto del nivel. El pelotón lleva bazuca para ver los soldados con bazuca y sus cohetes.
 ## Uso: godot --path . --resolution 720x1280 -s tests/shots_quick.gd -- out=carpeta
 
 var main: Node
@@ -8,6 +9,8 @@ var out_dir: String = "res://shots_quick"
 var phase: int = 0
 var mark: int = -1
 var shot_n: int = 0
+var roar_shot: bool = false
+var wave_shot: bool = false
 
 
 func _initialize() -> void:
@@ -43,7 +46,8 @@ func _process(_delta: float) -> bool:
 		main.set("autoplay", true)
 		main.call("start_run")
 		main.get("hud").get("hint").visible = false
-		main.set("count", 150)
+		main.set("count", 60)
+		main.set("bazooka_lv", 2)
 	if frame < 40:
 		return false
 	var hud: Node = main.get("hud")
@@ -56,8 +60,18 @@ func _process(_delta: float) -> bool:
 		phase = 1
 		mark = frame
 	elif phase == 1:
+		# pelotón fijo y pequeño: el oso llega hasta él (con muchos soldados muere antes)
+		main.set("count", 60)
 		if frame == mark + 40:
 			_snap("oso_grande_llega")
+		for zb in main.get("zombies"):
+			if zb["big"] and not zb["dead"] and float(zb.get("roar", 0.0)) > 0.0 and float(zb["roar"]) < 1.3 and not roar_shot:
+				roar_shot = true
+				_snap("rugido")
+		var waves: Array = main.get("waves")
+		if not wave_shot and not waves.is_empty() and bool(waves[0]["hit"]):
+			wave_shot = true
+			_snap("onda_expansiva")
 		if bool(main.get("squad_engaged")) and frame > mark + 41:
 			print("ENGANCHADO boss_box visible=", hud.get("boss_box").visible, " pos=", hud.get("boss_box").position)
 			phase = 2
