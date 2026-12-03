@@ -251,7 +251,7 @@ func _build_squad_nodes() -> void:
 		# soldado sacado de vídeo: un cuadrado por soldado, animado en el shader
 		var m: Dictionary = sprite_sets["soldado"]["run"]
 		var q := QuadMesh.new()
-		var hq: float = 1.35
+		var hq: float = 1.75
 		q.size = Vector2(hq * float(m["w"]) / float(m["h"]), hq)
 		q.center_offset = Vector3(0, hq * 0.5, 0)
 		mm.use_custom_data = true
@@ -1895,7 +1895,9 @@ func _apply_anim(sp: Sprite3D, set_name: String, anim: String) -> void:
 
 func _sprite_for(set_name: String, anim: String) -> Sprite3D:
 	var sp := Sprite3D.new()
-	sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	# billboard completo: los vídeos están grabados desde arriba, como nuestra cámara;
+	# con FIXED_Y la cámara alta los aplastaba
+	sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	sp.shaded = false
 	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
 	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
