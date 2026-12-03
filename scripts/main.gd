@@ -40,14 +40,14 @@ const SAVE_PATH := "user://crazy_attack.cfg"
 const DIFF := [
 	{"hp": 0.7, "speed": 0.85, "bad": 0.45, "reward": 0.8, "count": 0.85, "horde_t": 0.6, "eat": 0.5,
 		"boss_t": 12.0, "mini_t": 1.8, "both_bad": 0.0, "minus": [0.1, 0.25], "ball_cd": 3.2, "ball_hit": 0.2, "ball_speed": 8.0, "roar": 0.05,
-		"brute_t": 1.5, "brute_p": 0.3, "giant_t": 1.0, "giant_hit": 0.3},
+		"brute_t": 1.5, "brute_p": 0.3, "giant_t": 1.0, "giant_hit": 0.3, "sky_hit": 0.12, "balloon_t": 1.0},
 	# Recreo endurecido en la ronda 8 (a Pablo le parecía demasiado fácil)
 	{"hp": 1.12, "speed": 1.07, "bad": 0.75, "reward": 1.0, "count": 1.05, "horde_t": 1.6, "eat": 0.88,
 		"boss_t": 13.0, "mini_t": 3.0, "both_bad": 0.15, "minus": [0.2, 0.42], "ball_cd": 2.3, "ball_hit": 0.3, "ball_speed": 10.0, "roar": 0.09,
-		"brute_t": 2.3, "brute_p": 0.4, "giant_t": 1.5, "giant_hit": 0.4},
+		"brute_t": 2.3, "brute_p": 0.4, "giant_t": 1.5, "giant_hit": 0.4, "sky_hit": 0.18, "balloon_t": 1.4},
 	{"hp": 1.35, "speed": 1.15, "bad": 0.85, "reward": 1.5, "count": 1.15, "horde_t": 1.9, "eat": 0.95,
 		"boss_t": 12.0, "mini_t": 3.6, "both_bad": 0.2, "minus": [0.25, 0.45], "ball_cd": 1.9, "ball_hit": 0.27, "ball_speed": 11.0, "roar": 0.12,
-		"brute_t": 2.6, "brute_p": 0.45, "giant_t": 1.8, "giant_hit": 0.5},
+		"brute_t": 2.6, "brute_p": 0.45, "giant_t": 1.8, "giant_hit": 0.5, "sky_hit": 0.24, "balloon_t": 1.7},
 ]
 
 var state: int = State.MENU
@@ -645,6 +645,8 @@ func setup_level() -> void:
 	heavy = {}
 	_wgate_last = -9
 	_wgate_n = 0
+	_calm_t = 0.0
+	_chant_cd = 6.0
 	bazooka_planned = 0
 	gun_bonus = 0.0
 	super_timer = 0.0
@@ -717,6 +719,8 @@ func setup_level() -> void:
 	xrng.seed = level * 15485863 + difficulty * 7919 + seed_offset * 31337
 	_place_brutes(d)
 	_place_giants()
+	srng.seed = level * 49157 + difficulty * 101 + seed_offset * 2741
+	_place_sky()
 	total_enemies = zombies.size() + 1
 	_sync_soldiers(0.0)
 	_update_camera(1.0)
@@ -1571,7 +1575,9 @@ func _process(delta: float) -> void:
 		_step_grenades(delta)
 		_step_heavy(delta)
 		_step_giants(delta)
+		_step_sky(delta)
 		_step_specials(delta)
+		_step_chant(delta)
 		_update_ranks()
 		super_timer = max(super_timer - delta, 0.0)
 		combo_timer -= delta
@@ -1759,6 +1765,13 @@ func _step_zombies(delta: float) -> void:
 		var ph: float = zb["ph"]
 		var lurch: float = 0.25 + 1.6 * pow(abs(sin(t * (5.0 if zb["rabid"] else 2.6) + ph)), 4.0)
 		var dist: float = Vector2(pos.x - squad_x, pos.z - squad_z).length()
+		# oso caído del cielo: se levanta mareado un momento (se le puede disparar y no muerde)
+		if zb.has("dizzy"):
+			zb["dizzy"] = float(zb["dizzy"]) - delta
+			if float(zb["dizzy"]) > 0.0:
+				_animate_bear(zb, delta, 0.1)
+				continue
+			zb.erase("dizzy")
 		# se lanza contra el pelotón cuando lo tiene cerca
 		if not zb["lunged"] and dist < 6.5 and not zb["big"]:
 			zb["lunged"] = true
@@ -1840,6 +1853,7 @@ func _step_zombies(delta: float) -> void:
 	var tension: float = clamp(1.0 - (nearest - 4.0) / 24.0, 0.0, 1.0) if nearest < 900.0 else 0.0
 	if state == State.BOSS:
 		tension = 1.0
+	_tension_now = tension
 	sfx.set_tension(tension)
 
 
@@ -2038,6 +2052,9 @@ func _targets() -> Array:
 	for g in giants:
 		if int(g["state"]) == 1:
 			out.append(g)
+	for b in balloons:
+		if int(b["state"]) == 0:
+			out.append(b)
 	return out
 
 
@@ -2133,7 +2150,7 @@ func _step_bullets(delta: float) -> void:
 			# barrido entre el fotograma anterior y este, para no atravesar sin tocar
 			if tp.z > p.z - rr and tp.z < prev.z + rr and abs(p.x - tp.x) < rr:
 				hit = true
-				if impacts < 4:
+				if impacts < 4 and not tg.has("balloon"):
 					impacts += 1
 					fx.emit(p, Fx.K_PUFF, [Color("#F2EEE8"), tg.get("color", Color.WHITE)], 2, 0.5, 2.0, 0.35, -3.0, 0.4, 0.6, 2.0)
 					fx.emit(p, Fx.K_SPARK, [Color(4.0, 3.2, 1.4), Color(3.5, 3.5, 4.0)], 2, 0.5, 3.0, 0.14, 0.0, 0.0, 2.0, 1.0)
@@ -3227,6 +3244,15 @@ func _step_giants(delta: float) -> void:
 
 
 func _giant_rise(g: Dictionary) -> void:
+	# con el tanque o el súper soldado en marcha, el gigante va a por él: sale por su lado y
+	# golpea donde estará al caer el manotazo (ronda 10)
+	var prey: Dictionary = _swat_target()
+	if not prey.is_empty():
+		var px: float = (prey["pos"] as Vector3).x
+		if absf(px) > 0.3:
+			g["side"] = signf(px)
+		g["z"] = (prey["pos"] as Vector3).z - RUN_SPEED * march * 1.55
+		g["prey"] = true
 	var side: float = g["side"]
 	var gz: float = g["z"]
 	var rig: Dictionary = MeshKit.toon_doll_rig() if g["look"] == "muneca" else MeshKit.toon_bear_rig(2)
@@ -3261,6 +3287,10 @@ func _giant_rise(g: Dictionary) -> void:
 	# se le puede tumbar a tiros antes del golpe (sus manos están en el borde de la pista)
 	g["pos"] = Vector3(side * (TRACK_HALF - 0.9), 0.0, gz)
 	g["hp"] = max(dps() * float(DIFF[difficulty]["giant_t"]), 6.0)
+	# a por el tanque o el súper soldado aguanta más: si no, el propio especial lo tumba
+	# siempre antes del manotazo
+	if g.get("prey", false):
+		g["hp"] = float(g["hp"]) * 2.2
 	g["max"] = g["hp"]
 	sfx.play("rugido", 0.0, 0.72)
 	Fx.smoke(level_root, Vector3(side * (TRACK_HALF + 1.5), 0.5, gz), 14)
@@ -3282,6 +3312,13 @@ func _giant_hit(g: Dictionary) -> void:
 	sfx.play("boom", 0.0, 0.6)
 	shake = max(shake, 0.7)
 	_vibrate(110)
+	# el tanque o el súper soldado que pille en su mitad sale volando de un manotazo
+	for sp in [tank, hero]:
+		if sp.is_empty() or sp.has("swat") or float(sp["life"]) <= 0.0:
+			continue
+		var spp: Vector3 = sp["pos"]
+		if spp.x * side > -0.8 and absf(spp.z - gz) < 4.0:
+			_swat_special(sp, side)
 	var n: int = mini(count, offs.size())
 	if n <= 0:
 		return
@@ -3326,6 +3363,522 @@ func _giant_free(g: Dictionary) -> void:
 	g["dead"] = true
 	(g["node"] as Node3D).queue_free()
 	(g["zone"] as MeshInstance3D).queue_free()
+
+
+# ------------------------------------------------------------ canto de marcha (ronda 10)
+
+## En los tramos tranquilos (sin peluches cerca ni nada cayendo del cielo) el pelotón canta
+## una cadencia de llamada y respuesta; en cuanto asoma el enemigo se corta.
+var _tension_now: float = 0.0
+var _calm_t: float = 0.0
+var _chant_cd: float = 6.0
+
+
+func _calm_now() -> bool:
+	if _tension_now > 0.01 or not planes.is_empty() or not balloons.is_empty() or not sky_drops.is_empty():
+		return false
+	for g in giants:
+		if int(g["state"]) == 1 or int(g["state"]) == 2:
+			return false
+	return true
+
+
+func _step_chant(delta: float) -> void:
+	if state != State.RUN:
+		if sfx.chant_playing():
+			sfx.chant_stop()
+		return
+	var calm: bool = _calm_now()
+	_calm_t = _calm_t + delta if calm else 0.0
+	_chant_cd -= delta
+	if sfx.chant_playing():
+		if not calm:
+			sfx.chant_stop()
+			_chant_cd = 8.0
+			if OS.has_environment("CA_DEBUG"):
+				print("  canto cortado t=", snappedf(t, 0.1))
+	elif _calm_t > 1.5 and _chant_cd <= 0.0 and sfx.chant_start():
+		_chant_cd = 28.0
+		if OS.has_environment("CA_DEBUG"):
+			print("  canto t=", snappedf(t, 0.1), " z=", int(squad_z))
+
+
+# ------------------------------------------------------------ ataques del cielo (ronda 10)
+
+## El enemigo también ataca desde arriba (a Pablo le encantó el misil y pidió algo así para
+## los peluches). Dos sucesos, colocados con su propio dado (srng) para no mover el trazado:
+## - Avión de juguete pilotado por un oso: cruza la pista de lado y suelta osos hechos bola
+##   en una fila con un hueco; un círculo rojo avisa de dónde caen. Aplastan a los soldados
+##   que pillen dentro y se levantan como zombis. En los niveles altos da varias pasadas.
+## - Globo gigante de colores con un oso en la cesta: baja flotando delante del pelotón.
+##   A tiros se revienta (la cesta cae y el oso no se levanta); si toca el suelo salen osos.
+const PLANE_Y := 4.4
+const PLANE_SPEED := 15.0
+const PLANE_SC := 2.1
+const SKY_ROW_AHEAD := 12.5   # la fila de osos cae a esta distancia por delante del pelotón
+const DROP_FALL := 0.62
+const BALL_SC := 0.8
+const BALLOON_SC := 1.5
+const BALLOON_TIME := 6.5
+
+var srng := RandomNumberGenerator.new()   # dado propio de los ataques del cielo
+var sky: Array = []          # sucesos por llegar: {"kind", "z", "done"}
+var planes: Array = []       # aviones en vuelo
+var sky_drops: Array = []    # osos bola avisados o cayendo
+var balloons: Array = []     # globos (también son blancos)
+var warn_edge_mat: StandardMaterial3D
+var sky_shadow_mat: StandardMaterial3D
+
+
+func _place_sky() -> void:
+	sky.clear()
+	planes.clear()
+	sky_drops.clear()
+	balloons.clear()
+	if level < 2:
+		return
+	var evs: Array = []
+	for k in (1 if level < 6 else 2):
+		evs.append("avion")
+	for k in (0 if level < 3 else (1 if level < 7 else 2)):
+		evs.append("globo")
+	for i in range(evs.size() - 1, 0, -1):
+		var j: int = srng.randi_range(0, i)
+		var tmp: String = evs[i]
+		evs[i] = evs[j]
+		evs[j] = tmp
+	var n: int = evs.size()
+	for k in n:
+		var z: float = -level_len * lerp(0.2, 0.8, (float(k) + srng.randf_range(0.25, 0.75)) / float(n))
+		# lejos de los gigantes de los lados: dos sustos a la vez no se leen
+		for g in giants:
+			if absf(z - float(g["z"])) < 22.0:
+				z += 26.0 if z + 26.0 < -30.0 else -26.0
+		sky.append({"kind": evs[k], "z": z, "done": false})
+
+
+func _step_sky(delta: float) -> void:
+	if state == State.RUN:
+		for ev in sky:
+			if not ev["done"] and squad_z <= float(ev["z"]):
+				ev["done"] = true
+				if OS.has_environment("CA_DEBUG"):
+					print("CIELO ", ev["kind"], " nivel=", level, " t=", snappedf(t, 0.1), " pelotón=", count, " z=", int(squad_z))
+				if ev["kind"] == "avion":
+					_launch_plane()
+				else:
+					_launch_balloon()
+	_step_planes(delta)
+	_step_sky_drops(delta)
+	_step_balloons(delta)
+
+
+## Círculo rojo de aviso en el suelo, con un borde que se ve por encima del pelotón
+func _warn_ring(c: Vector3, rad: float) -> MeshInstance3D:
+	var ring := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = rad
+	cm.bottom_radius = rad
+	cm.height = 0.04
+	cm.radial_segments = 36
+	ring.mesh = cm
+	if giant_mat == null:
+		giant_mat = StandardMaterial3D.new()
+		giant_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		giant_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		giant_mat.albedo_color = Color(1.0, 0.12, 0.1, 0.38)
+	ring.material_override = giant_mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var edge := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = rad - 0.3
+	tm.outer_radius = rad
+	tm.rings = 48
+	tm.ring_segments = 6
+	edge.mesh = tm
+	if warn_edge_mat == null:
+		warn_edge_mat = StandardMaterial3D.new()
+		warn_edge_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		warn_edge_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		warn_edge_mat.albedo_color = Color(1.0, 0.1, 0.08, 0.9)
+		warn_edge_mat.no_depth_test = true
+		warn_edge_mat.render_priority = 8
+	edge.material_override = warn_edge_mat
+	edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.add_child(edge)
+	level_root.add_child(ring)
+	ring.position = c
+	return ring
+
+
+## Cuántos soldados quedan dentro de un círculo y cuántos se pierden (parte de sky_hit)
+func _crush_in_circle(c: Vector3, rad: float, hit: float) -> int:
+	var n: int = mini(count, offs.size())
+	if n <= 0:
+		return 0
+	var inside: int = 0
+	for k in n:
+		var o: Vector3 = offs[k]
+		if Vector2(squad_x + o.x - c.x, squad_z + o.z - c.z).length() < rad:
+			inside += 1
+	if inside == 0:
+		return 0
+	var lost: int = int(ceil(float(count) * float(inside) / float(n) * hit))
+	var before: int = count
+	count = max(count - lost, 0)
+	_soldier_deaths(mini(before - count, 8))
+	sfx.voice("dolor" if lost * 5 >= before else "oh")
+	return before - count
+
+
+# ---- avión de juguete
+
+func _launch_plane() -> void:
+	var m: Dictionary = MeshKit.toy_plane()
+	var node := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = m["body"]
+	node.add_child(body)
+	var prop := MeshInstance3D.new()
+	prop.mesh = m["prop"]
+	prop.position = m["prop_at"]
+	node.add_child(prop)
+	var pilot := MeshInstance3D.new()
+	pilot.mesh = m["pilot"]
+	pilot.position = m["pilot_at"]
+	node.add_child(pilot)
+	node.scale = Vector3.ONE * PLANE_SC
+	node.visible = false
+	level_root.add_child(node)
+	var passes: int = 1 if level < 6 else 2
+	var pl := {"node": node, "prop": prop, "pilot": pilot, "t": 0.0, "pass": 0, "passes": passes,
+		"dir": -1.0 if srng.randf() < 0.5 else 1.0, "row": [], "x": 0.0, "z": 0.0}
+	planes.append(pl)
+	_plane_row(pl)
+	hud.shout_text("¡AVIÓN ENEMIGO!", Color("#FF5A4E"), 64)
+	sfx.voice("cuidado", -2.0)
+
+
+## Una pasada: dos osos bola en dos de los tres carriles; el hueco nunca es el carril donde
+## está ahora el pelotón (hay que moverse). Los círculos salen antes que el avión.
+func _plane_row(pl: Dictionary) -> void:
+	var lanes: Array = [-2.65, 0.0, 2.65]
+	var near: int = 0
+	for li in 3:
+		if absf(squad_x - float(lanes[li])) < absf(squad_x - float(lanes[near])):
+			near = li
+	var others: Array = []
+	for li in 3:
+		if li != near:
+			others.append(li)
+	var gap: int = others[srng.randi_range(0, 1)]
+	# con un pelotón pequeño, un solo oso por pasada (el pelotón entero no cabe por el hueco
+	# y las pérdidas se encadenan)
+	var single: int = -1
+	if count < 25:
+		single = others[0] if others[1] == gap else others[1]
+		single = near if srng.randf() < 0.5 else single
+	var z: float = squad_z - SKY_ROW_AHEAD
+	var rad: float = [1.3, 1.45, 1.6][difficulty]
+	var row: Array = []
+	for li in 3:
+		if li == gap or (single >= 0 and li != single):
+			continue
+		var x: float = float(lanes[li]) + srng.randf_range(-0.25, 0.25)
+		var dr := {"x": x, "z": z, "rad": rad, "ring": _warn_ring(Vector3(x, 0.1, z), rad), "state": 0, "t": 0.0}
+		sky_drops.append(dr)
+		row.append(dr)
+	pl["row"] = row
+	pl["z"] = z
+	pl["t"] = -0.55
+	pl["x"] = -float(pl["dir"]) * 9.5
+
+
+func _step_planes(delta: float) -> void:
+	var i: int = planes.size() - 1
+	while i >= 0:
+		var pl: Dictionary = planes[i]
+		pl["t"] = float(pl["t"]) + delta
+		var node: Node3D = pl["node"]
+		var dir: float = pl["dir"]
+		(pl["prop"] as Node3D).rotation.z += delta * 45.0
+		if float(pl["t"]) < 0.0:
+			i -= 1
+			continue
+		if not node.visible:
+			node.visible = true
+			sfx.play("avion", 2.0, rng.randf_range(0.95, 1.05))
+		var x: float = float(pl["x"]) + dir * PLANE_SPEED * delta
+		pl["x"] = x
+		node.position = Vector3(x, PLANE_Y + sin(t * 3.0) * 0.15, float(pl["z"]))
+		node.rotation = Vector3(0.0, -PI * 0.5 * dir, sin(t * 2.5) * 0.12)
+		# el piloto mira al pelotón
+		var pilot: Node3D = pl["pilot"]
+		pilot.rotation = Vector3(-0.35, -PI * 0.5 * dir, 0.0)
+		for dr in pl["row"]:
+			if int(dr["state"]) == 0 and (x - float(dr["x"])) * dir > -1.3:
+				_release_ball(dr, node.position + Vector3(0, -0.7, 0))
+		if absf(x) > 9.6 and x * dir > 0.0:
+			pl["pass"] = int(pl["pass"]) + 1
+			node.visible = false
+			if int(pl["pass"]) < int(pl["passes"]) and state == State.RUN:
+				pl["dir"] = -dir
+				_plane_row(pl)
+				pl["t"] = -0.9
+			else:
+				node.queue_free()
+				planes.remove_at(i)
+		i -= 1
+
+
+func _release_ball(dr: Dictionary, from: Vector3) -> void:
+	var bn := MeshInstance3D.new()
+	bn.mesh = MeshKit.bear_ball()
+	bn.scale = Vector3.ONE * BALL_SC
+	level_root.add_child(bn)
+	bn.position = from
+	dr["node"] = bn
+	dr["from"] = from
+	dr["state"] = 1
+	dr["t"] = 0.0
+	sfx.play("silbido", -4.0, rng.randf_range(0.9, 1.1), 0.1)
+
+
+func _step_sky_drops(delta: float) -> void:
+	if giant_mat != null and not sky_drops.is_empty():
+		giant_mat.albedo_color.a = 0.3 + 0.25 * absf(sin(t * 9.0))
+	var i: int = sky_drops.size() - 1
+	while i >= 0:
+		var dr: Dictionary = sky_drops[i]
+		(dr["ring"] as Node3D).scale = Vector3.ONE * (1.0 + sin(t * 16.0) * 0.04)
+		if int(dr["state"]) == 1:
+			dr["t"] = float(dr["t"]) + delta
+			var u: float = clamp(float(dr["t"]) / DROP_FALL, 0.0, 1.0)
+			var a: Vector3 = dr["from"]
+			var b := Vector3(float(dr["x"]), BALL_SC * 0.95, float(dr["z"]))
+			var p: Vector3 = a.lerp(b, u)
+			p.y = lerp(a.y, b.y, u * u)
+			var bn: Node3D = dr["node"]
+			bn.position = p
+			bn.rotation.x += delta * 7.0
+			bn.rotation.z += delta * 3.0
+			if u >= 1.0:
+				_ball_land(dr)
+				sky_drops.remove_at(i)
+		i -= 1
+
+
+## El oso bola cae: aplasta a los soldados del círculo y se levanta como zombi
+func _ball_land(dr: Dictionary) -> void:
+	var c := Vector3(float(dr["x"]), 0.0, float(dr["z"]))
+	(dr["ring"] as Node3D).queue_free()
+	(dr["node"] as Node3D).queue_free()
+	Fx.smoke(level_root, c + Vector3(0, 0.3, 0), 12)
+	fx.emit(c + Vector3(0, 0.2, 0), Fx.K_PUFF, [Color("#D9C2A0"), Color("#BFA886")], 10, 2.0, 5.0, 0.6, -1.0, 0.2, 0.9, 2.5)
+	Fx.confetti(level_root, c + Vector3(0, 0.5, 0), MeshKit.STUFFING, 10, 0.8)
+	sfx.play("thud", 4.0, rng.randf_range(0.6, 0.75))
+	sfx.play("squelch", -2.0, 0.8, 0.05)
+	shake = max(shake, 0.45)
+	_vibrate(50)
+	var lost: int = 0
+	if state == State.RUN or state == State.BOSS:
+		lost = _crush_in_circle(c, float(dr["rad"]), float(DIFF[difficulty]["sky_hit"]))
+	if OS.has_environment("CA_DEBUG"):
+		print("  plaf t=", snappedf(t, 0.1), " perdidos=", lost, " quedan=", count, " x=", snappedf(float(dr["x"]), 0.1), " pelotón_x=", snappedf(squad_x, 0.1))
+	var sp: Vector2 = _screen(c + Vector3(0, 1.6, 0))
+	if sp.x >= 0.0:
+		hud.float_text("¡PLAF!" if lost == 0 else "¡PLAF! -%d" % lost, sp, Hud.C_LOSS, Hud.F_H2, 70.0)
+	# se levanta como un oso zombi más
+	var d: Dictionary = DIFF[difficulty]
+	# poca vida: un oso con mucha vida muerde a muchos soldados al llegar
+	var zb: Dictionary = _spawn_zombie(c, "small", max(1.2 * float(d["hp"]), dps() * 0.1), d, -1, "oso")
+	zb["active"] = true
+	zb["squash"] = 1.0
+	zb["dizzy"] = 1.1
+
+
+# ---- globo gigante
+
+func _launch_balloon() -> void:
+	var m: Dictionary = MeshKit.balloon()
+	var node := Node3D.new()
+	var env := MeshInstance3D.new()
+	env.mesh = m["envelope"]
+	node.add_child(env)
+	var bas := MeshInstance3D.new()
+	bas.mesh = m["basket"]
+	node.add_child(bas)
+	var rig: Dictionary = MeshKit.toon_bear_rig(0)
+	var bear: Node3D = rig["root"]
+	bear.scale = Vector3.ONE * 0.52
+	bear.position = Vector3(0, 0.1, 0)
+	node.add_child(bear)
+	node.scale = Vector3.ONE * BALLOON_SC
+	level_root.add_child(node)
+	if sky_shadow_mat == null:
+		sky_shadow_mat = StandardMaterial3D.new()
+		sky_shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sky_shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sky_shadow_mat.albedo_color = Color(0, 0, 0, 0.3)
+	var sh := _mesh_inst(MeshKit.cylinder(1.6, 0.02, 24), sky_shadow_mat, Vector3(0, 0.05, 0), level_root, false)
+	var x: float = srng.randf_range(-2.3, 2.3)
+	var hp: float = max(dps() * float(DIFF[difficulty]["balloon_t"]), 10.0)
+	balloons.append({"node": node, "env": env, "rig": rig, "shadow": sh, "x": x, "t": 0.0, "y": 13.0,
+		"pos": Vector3(x, 0.0, squad_z - 23.0), "hp": hp, "max": hp, "r": 2.3, "dead": false, "big": false,
+		"balloon": true, "state": 0, "squash": 0.0, "flash": 0.0, "color": Color("#FDD835"), "vy": 0.0})
+	hud.shout_text("¡GLOBO A LA VISTA!", Color("#FFD23F"), 60)
+	sfx.voice("cuidado", -2.0)
+
+
+func _step_balloons(delta: float) -> void:
+	var i: int = balloons.size() - 1
+	while i >= 0:
+		var b: Dictionary = balloons[i]
+		b["t"] = float(b["t"]) + delta
+		var node: Node3D = b["node"]
+		var env: MeshInstance3D = b["env"]
+		var rig: Dictionary = b["rig"]
+		var st: int = b["state"]
+		var sh: MeshInstance3D = b["shadow"]
+		if st == 0:
+			# baja flotando por delante del pelotón, balanceándose; el oso saluda desde la cesta
+			var u: float = clamp(float(b["t"]) / BALLOON_TIME, 0.0, 1.0)
+			b["y"] = 13.0 * pow(1.0 - u, 1.25)
+			var p := Vector3(float(b["x"]) + sin(float(b["t"]) * 0.9) * 0.5, 0.0, squad_z - lerp(23.0, 9.5, u))
+			b["pos"] = p
+			node.position = p + Vector3(0, float(b["y"]), 0)
+			node.rotation = Vector3(0.0, node.rotation.y + delta * 0.3, sin(float(b["t"]) * 1.3) * 0.06)
+			ToonPoses.pose(rig, "oso", "attack", fmod(float(b["t"]) * 0.7, 1.0))
+			sh.position = Vector3(p.x, 0.05, p.z)
+			sh.scale = Vector3.ONE * lerp(1.4, 0.6, float(b["y"]) / 13.0)
+			var fl: float = max(float(b["flash"]) - delta * 8.0, 0.0)
+			b["flash"] = fl
+			env.set_instance_shader_parameter("flash", fl * 0.12)
+			if u >= 1.0:
+				_balloon_land(b)
+		elif st == 1:
+			# reventado: la cesta cae a plomo con el oso
+			b["vy"] = float(b["vy"]) - 24.0 * delta
+			b["y"] = max(float(b["y"]) + float(b["vy"]) * delta, 0.0)
+			node.position = (b["pos"] as Vector3) + Vector3(0, float(b["y"]), 0)
+			node.rotation.z += delta * 1.5
+			sh.position = Vector3((b["pos"] as Vector3).x, 0.05, (b["pos"] as Vector3).z)
+			if float(b["y"]) <= 0.0:
+				var c: Vector3 = b["pos"]
+				Fx.smoke(level_root, c + Vector3(0, 0.4, 0), 16)
+				Fx.confetti(level_root, c + Vector3(0, 0.8, 0), MeshKit.STUFFING, 40, 1.3)
+				Fx.sparks(level_root, c + Vector3(0, 0.6, 0), Color("#B6FF3B"), 24)
+				sfx.play("thud", 4.0, 0.6)
+				sfx.play("squelch", 0.0, 0.7)
+				shake = max(shake, 0.4)
+				node.queue_free()
+				sh.queue_free()
+				balloons.remove_at(i)
+		elif st == 2:
+			# en el suelo: se desinfla, cae de lado sobre la cesta y desaparece
+			var k: float = clamp(float(b["t"]) / 1.2, 0.0, 1.0)
+			env.scale = Vector3(1.0 - 0.35 * k, max(1.0 - 0.6 * k, 0.05), 1.0 - 0.35 * k)
+			env.rotation.z = -1.25 * k * k
+			if float(b["t"]) > 2.4:
+				Fx.smoke(level_root, (b["pos"] as Vector3) + Vector3(0, 0.5, 0), 10)
+				node.queue_free()
+				sh.queue_free()
+				balloons.remove_at(i)
+		i -= 1
+
+
+## A tiros: el globo revienta en confeti y la cesta cae con el oso (no se levanta)
+func _pop_balloon(b: Dictionary) -> void:
+	if int(b["state"]) != 0:
+		return
+	b["state"] = 1
+	b["dead"] = true
+	b["vy"] = 1.5
+	b["t"] = 0.0
+	(b["env"] as Node3D).visible = false
+	var node: Node3D = b["node"]
+	var ep: Vector3 = node.position + Vector3(0, 2.9 * BALLOON_SC, 0)
+	fx.emit(ep, Fx.K_CONFETTI, [Color(2.4, 0.5, 0.4), Color(2.4, 1.4, 0.2), Color(2.4, 2.2, 0.4), Color(0.6, 2.0, 0.6), Color(0.5, 1.2, 2.6), Color(1.6, 0.6, 2.2)], 70, 4.0, 10.0, 1.2, -8.0, 0.3, 1.6, 1.0)
+	Fx.sparks(level_root, ep, Color("#FFE23B"), 30)
+	sfx.play("boom", 4.0, 1.5)
+	sfx.play("pop", 6.0, 0.45)
+	shake = max(shake, 0.35)
+	_vibrate(70)
+	kills += 1
+	if OS.has_environment("CA_DEBUG"):
+		print("  globo reventado t=", snappedf(t, 0.1), " pelotón=", count)
+	hud.shout_text("¡GLOBO REVENTADO!", Color("#7DFF8A"), 64)
+	sfx.voice("yeah")
+
+
+## Aterriza sin reventar: los osos saltan de la cesta y van a por el pelotón
+func _balloon_land(b: Dictionary) -> void:
+	if OS.has_environment("CA_DEBUG"):
+		print("  globo aterriza t=", snappedf(t, 0.1), " pelotón=", count)
+	b["state"] = 2
+	b["dead"] = true
+	b["t"] = 0.0
+	(b["rig"]["root"] as Node3D).visible = false
+	var c: Vector3 = b["pos"]
+	var d: Dictionary = DIFF[difficulty]
+	var n: int = mini(2 + level / 4 + (1 if difficulty >= 2 else 0), 6)
+	var hp: float = max(1.2 * float(d["hp"]), dps() * 0.1)
+	for k in n:
+		var a: float = TAU * float(k) / float(n) + srng.randf_range(-0.3, 0.3)
+		var p := c + Vector3(cos(a) * 1.6, 0.0, sin(a) * 1.3 - 0.4)
+		p.x = clamp(p.x, -TRACK_HALF + 0.5, TRACK_HALF - 0.5)
+		var zb: Dictionary = _spawn_zombie(p, "small", hp, d, -1, "oso")
+		zb["active"] = true
+		zb["squash"] = 1.0
+		zb["dizzy"] = 0.5
+	Fx.smoke(level_root, c + Vector3(0, 0.4, 0), 12)
+	sfx.play("thud", 2.0, 0.7)
+	sfx.play("osos", -2.0, 1.0, 1.0)
+	hud.shout_text("¡OSOS AL ATAQUE!", Color("#FF5A4E"), 60)
+
+
+# ---- gigantes contra el tanque y el súper soldado
+
+## Especial que un gigante puede apartar de un manotazo (el tanque antes que el soldado)
+func _swat_target() -> Dictionary:
+	for sp in [tank, hero]:
+		if not sp.is_empty() and not sp.has("swat") and float(sp["life"]) > 0.0:
+			return sp
+	return {}
+
+
+func _swat_special(sp: Dictionary, side: float) -> void:
+	sp["swat"] = {"t": 0.0, "vel": Vector3(-side * 13.0, 12.0, -2.0),
+		"spin": Vector3(rng.randf_range(4.0, 8.0), rng.randf_range(-6.0, 6.0), -side * 9.0)}
+	hud.shout_text("¡MANOTAZO!", Color("#FF5A4E"), 70)
+	sfx.play("thud", 6.0, 0.5)
+	sfx.play("boom", 0.0, 0.8)
+	sfx.voice("oh", 0.0)
+	shake = max(shake, 0.8)
+	_vibrate(120)
+	var sp2: Vector2 = _screen((sp["pos"] as Vector3) + Vector3(0, 2.0, 0))
+	if sp2.x >= 0.0:
+		hud.float_text("¡FUERA!", sp2, Hud.C_LOSS, Hud.F_H2, 80.0)
+
+
+## El tanque o el súper soldado sale volando y se pierde fuera de la pista
+func _step_swat(sp: Dictionary, delta: float) -> bool:
+	var sw: Dictionary = sp["swat"]
+	sw["t"] = float(sw["t"]) + delta
+	var v: Vector3 = sw["vel"]
+	v.y -= 26.0 * delta
+	sw["vel"] = v
+	var p: Vector3 = sp["pos"]
+	p += v * delta
+	sp["pos"] = p
+	var node: Node3D = sp["node"]
+	node.position = p
+	node.rotation += (sw["spin"] as Vector3) * delta
+	if float(sw["t"]) > 1.15:
+		Fx.smoke(level_root, p, 14)
+		node.queue_free()
+		return true
+	return false
 
 
 # ------------------------------------------------------------ granadas
@@ -3581,7 +4134,7 @@ func _heavy_minigun(delta: float, firing: bool) -> void:
 func _flame_targets(p: Vector3) -> Array:
 	var out: Array = []
 	for tg in _targets():
-		if tg["dead"] or tg.has("reward"):
+		if tg["dead"] or tg.has("reward") or tg.has("balloon"):
 			continue
 		var tp: Vector3 = tg["pos"]
 		var dz: float = p.z - tp.z
@@ -4330,6 +4883,10 @@ func _launch_tank() -> void:
 func _step_tank(delta: float) -> void:
 	if tank.is_empty():
 		return
+	if tank.has("swat"):
+		if _step_swat(tank, delta):
+			tank = {}
+		return
 	var node: Node3D = tank["node"]
 	var tu: Node3D = tank["turret"]
 	var p: Vector3 = tank["pos"]
@@ -4427,6 +4984,10 @@ func _launch_hero() -> void:
 
 func _step_hero(delta: float) -> void:
 	if hero.is_empty():
+		return
+	if hero.has("swat"):
+		if _step_swat(hero, delta):
+			hero = {}
 		return
 	var node: Node3D = hero["node"]
 	var rig: Dictionary = hero["rig"]
@@ -4572,6 +5133,13 @@ func _damage(tg: Dictionary, dmg: float) -> void:
 	elif tg.has("giant"):
 		if float(tg["hp"]) <= 0.0:
 			_giant_beaten(tg)
+	elif tg.has("balloon"):
+		# los impactos se ven en la tela del globo (las balas van bajas)
+		if rng.randf() < 0.3:
+			var bp: Vector3 = (tg["node"] as Node3D).position + Vector3(rng.randf_range(-1.2, 1.2), 2.9 * BALLOON_SC + rng.randf_range(-1.0, 1.0), 1.6)
+			fx.emit(bp, Fx.K_SPARK, [Color(4.0, 3.2, 1.4), Color(3.5, 3.5, 4.0)], 3, 0.5, 3.0, 0.14, 0.0, 0.0, 2.0, 1.0)
+		if float(tg["hp"]) <= 0.0:
+			_pop_balloon(tg)
 	elif tg.has("reward"):
 		_barrel_label(tg)
 		if float(tg["hp"]) <= 0.0:
@@ -4850,6 +5418,20 @@ func _bot() -> void:
 				scores[k] -= 90.0
 			elif c > -0.1:
 				scores[k] -= 35.0
+	# ataques del cielo: fuera de los círculos rojos y debajo del globo para reventarlo
+	for dr in sky_drops:
+		var dzs: float = squad_z - float(dr["z"])
+		if dzs < -2.5 or dzs > 18.0 or _bot_ignores("s" + str(dr["z"]) + str(dr["x"])):
+			continue
+		for k in cands.size():
+			if absf(float(cands[k]) - float(dr["x"])) < float(dr["rad"]) + r * 0.6:
+				scores[k] -= 70.0
+	for bl in balloons:
+		if int(bl["state"]) != 0 or _bot_ignores("b" + str(bl["x"])):
+			continue
+		for k in cands.size():
+			if absf(float(cands[k]) - float(bl["pos"].x)) < 1.6:
+				scores[k] += 30.0
 	for tl in tiles:
 		var dz3: float = squad_z - float(tl["z"])
 		if dz3 < -3.0 or dz3 > 18.0 or _bot_ignores("t" + str(tl["z"])):

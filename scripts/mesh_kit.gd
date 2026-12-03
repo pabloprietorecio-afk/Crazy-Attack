@@ -1139,3 +1139,205 @@ static func toon_bunny_rig() -> Dictionary:
 			"leg": merge([[l, T_CLOTH, line]]),
 		}
 	return _rig_from(_toon_bear_cache[key], 0.26, 0.4, Vector3(0.2, 0.3, 0.06), 0.13, Vector3(0, 0.06, 0.16))
+
+
+# ------------------------------------------------------------ ataques del cielo (ronda 10)
+
+## Avión de juguete: biplano rojo y amarillo de hojalata con un oso zombi de piloto, gafas
+## de aviador y bufanda. Morro hacia -Z, ~2,1 de envergadura. Devuelve "body", "prop" (la
+## hélice, gira en Z, va en "prop_at") y "pilot" (la cabeza, gira para mirar a la cámara,
+## va en "pilot_at").
+static func toy_plane() -> Dictionary:
+	if _toon_bear_cache.has("plane"):
+		return _toon_bear_cache["plane"]
+	var red := Color("#E53935")
+	var red_d := Color("#B71C1C")
+	var yel := Color("#FFD23F")
+	var blue := Color("#1E88E5")
+	var white := Color("#F7F3E8")
+	var p: Array = []
+	# fuselaje rechoncho con franja blanca y capó amarillo
+	p.append(ellip(Vector3(0, 0, 0.05), Vector3(0.27, 0.27, 0.86), red, Vector3.ZERO, T_HARD, 24))
+	p.append(ellip(Vector3(0, 0, 0.42), Vector3(0.2, 0.2, 0.08), white, Vector3.ZERO, T_HARD, 16))
+	p.append(part(cylinder(0.25, 0.2, 20), Vector3(0, 0, -0.74), yel, Vector3.ONE, Vector3(90, 0, 0), T_HARD))
+	p.append(part(cylinder(0.13, 0.08, 14), Vector3(0, 0, -0.86), red_d, Vector3.ONE, Vector3(90, 0, 0), T_HARD))
+	# dos alas amarillas con puntas rojas y puntales azules
+	for wy in [-0.15, 0.43]:
+		p.append(part(box(Vector3(2.0, 0.07, 0.44)), Vector3(0, wy, -0.22), yel, Vector3.ONE, Vector3.ZERO, T_HARD))
+		for sx in [-1.0, 1.0]:
+			p.append(part(box(Vector3(0.16, 0.08, 0.45)), Vector3(sx * 1.02, wy, -0.22), red, Vector3.ONE, Vector3.ZERO, T_HARD))
+			# diana de colores en cada ala (bando de los peluches)
+			p.append(part(cylinder(0.13, 0.02, 16), Vector3(sx * 0.62, wy + 0.04, -0.22), blue, Vector3.ONE, Vector3.ZERO, T_HARD))
+			p.append(part(cylinder(0.07, 0.025, 14), Vector3(sx * 0.62, wy + 0.045, -0.22), white, Vector3.ONE, Vector3.ZERO, T_HARD))
+	for sx in [-0.78, 0.78]:
+		for sz in [-0.38, -0.06]:
+			p.append(part(cylinder(0.025, 0.55, 6), Vector3(sx, 0.14, sz), blue, Vector3.ONE, Vector3.ZERO, T_HARD))
+	# cola: estabilizador amarillo y timón azul
+	p.append(part(box(Vector3(0.82, 0.05, 0.26)), Vector3(0, 0.04, 0.8), yel, Vector3.ONE, Vector3.ZERO, T_HARD))
+	p.append(part(box(Vector3(0.05, 0.38, 0.3)), Vector3(0, 0.24, 0.82), blue, Vector3.ONE, Vector3(-10, 0, 0), T_HARD))
+	# tren de aterrizaje
+	for sx in [-0.3, 0.3]:
+		p.append(limb(Vector3(sx * 0.4, -0.18, -0.34), Vector3(sx, -0.38, -0.34), 0.022, blue, T_HARD))
+		p.append(part(cylinder(0.12, 0.07, 14), Vector3(sx, -0.4, -0.34), Color("#262626"), Vector3.ONE, Vector3(0, 0, 90), T_MATTE))
+		p.append(part(cylinder(0.05, 0.075, 10), Vector3(sx, -0.4, -0.34), white, Vector3.ONE, Vector3(0, 0, 90), T_HARD))
+	# cabina: aro de madera alrededor del piloto
+	p.append(part(cylinder(0.22, 0.07, 18), Vector3(0, 0.25, 0.12), Color("#6B4423"), Vector3.ONE, Vector3.ZERO, T_HARD))
+	var body := merge([[p, T_HARD, toon_mat(0.03)]])
+	# hélice de madera con buje rojo
+	var q: Array = []
+	q.append(part(box(Vector3(0.1, 1.0, 0.035)), Vector3.ZERO, Color("#8A5A2B"), Vector3.ONE, Vector3.ZERO, T_HARD))
+	q.append(ellip(Vector3(0, 0, -0.04), Vector3(0.08, 0.08, 0.08), red, Vector3.ZERO, T_HARD, 12))
+	var prop := merge([[q, T_HARD, toon_mat(0.02)]])
+	# piloto: cabeza de oso zombi (la cara mira a -Z) con gafas de aviador y bufanda
+	var fur := Color("#8C6B3C")
+	var pale := Color("#E3C68C")
+	var h: Array = []
+	h.append(ellip(Vector3(0, 0.14, 0), Vector3(0.2, 0.18, 0.18), fur, Vector3.ZERO, T_CLOTH, 20))
+	for sx in [-1.0, 1.0]:
+		h.append(ellip(Vector3(sx * 0.15, 0.29, 0.01), Vector3(0.07, 0.07, 0.045), fur, Vector3.ZERO, T_CLOTH, 12))
+		h.append(ellip(Vector3(sx * 0.15, 0.29, -0.025), Vector3(0.04, 0.04, 0.02), pale, Vector3.ZERO, T_CLOTH, 10))
+		# gafas: aro de latón y cristal azulado sobre cada ojo
+		h.append(part(cylinder(0.06, 0.04, 14), Vector3(sx * 0.075, 0.17, -0.16), BRASS, Vector3.ONE, Vector3(90, 0, 0), T_HARD))
+		h.append(part(cylinder(0.045, 0.045, 14), Vector3(sx * 0.075, 0.17, -0.165), Color("#9FE3FF"), Vector3.ONE, Vector3(90, 0, 0), T_HARD))
+	# ojo rojo que brilla tras el cristal derecho
+	h.append(ellip(Vector3(0.075, 0.17, -0.19), Vector3(0.022, 0.022, 0.01), Color("#FF2A2A"), Vector3.ZERO, T_GLOW, 8))
+	h.append(part(box(Vector3(0.42, 0.04, 0.3)), Vector3(0, 0.2, 0.0), Color("#5A3B2A"), Vector3.ONE, Vector3.ZERO, T_CLOTH))
+	h.append(ellip(Vector3(0, 0.07, -0.15), Vector3(0.09, 0.07, 0.06), pale, Vector3.ZERO, T_CLOTH, 14))
+	h.append(ellip(Vector3(0, 0.1, -0.205), Vector3(0.03, 0.024, 0.02), INK, Vector3.ZERO, T_HARD, 8))
+	# boca cosida con dientes
+	for k in 3:
+		h.append(cone(Vector3((k - 1) * 0.03, 0.03, -0.19), 0.012, 0.035, Color("#F4ECD2"), Vector3(180, 0, 0), T_HARD))
+	# bufanda roja y blanca que ondea hacia atrás
+	h.append(ellip(Vector3(0, -0.04, 0.0), Vector3(0.17, 0.05, 0.16), red, Vector3.ZERO, T_CLOTH, 14))
+	h.append(part(box(Vector3(0.08, 0.03, 0.34)), Vector3(0.06, -0.03, 0.26), white, Vector3.ONE, Vector3(-12, 8, 0), T_CLOTH))
+	var pilot := merge([[h, T_CLOTH, toon_mat(0.018)]])
+	var out := {"body": body, "prop": prop, "prop_at": Vector3(0, 0, -0.9), "pilot": pilot, "pilot_at": Vector3(0, 0.28, 0.12)}
+	_toon_bear_cache["plane"] = out
+	return out
+
+
+## Oso zombi hecho una bola (lo que suelta el avión): brazos y patas abrazando el cuerpo,
+## orejas fuera, un ojo cosido y otro rojo. Radio ~1, la cara mira a +Z.
+static func bear_ball() -> ArrayMesh:
+	if _toon_bear_cache.has("bear_ball"):
+		return _toon_bear_cache["bear_ball"]
+	var fur := Color("#8C6B3C")
+	var fur_d := Color("#6E522C")
+	var pale := Color("#E3C68C")
+	var p: Array = []
+	p.append(ellip(Vector3.ZERO, Vector3(1.0, 0.94, 1.0), fur, Vector3.ZERO, T_CLOTH, 28))
+	# parche de otra tela y relleno que asoma por una costura
+	p.append(ellip(Vector3(-0.62, 0.2, -0.62), Vector3(0.34, 0.3, 0.12), Color("#4FA3D9"), Vector3(0, -45, 10), T_CLOTH, 16))
+	for k in 6:
+		var a: float = float(k) * 1.1
+		p.append(ellip(Vector3(0.7 + 0.08 * cos(a), 0.42 + 0.08 * sin(a), -0.5), Vector3(0.09, 0.08, 0.07), Color("#FFD23F"), Vector3.ZERO, T_CLOTH, 10))
+	for sx in [-1.0, 1.0]:
+		# orejas
+		p.append(ellip(Vector3(sx * 0.56, 0.78, 0.12), Vector3(0.27, 0.26, 0.17), fur, Vector3(0, 0, -sx * 20), T_CLOTH, 16))
+		p.append(ellip(Vector3(sx * 0.56, 0.77, 0.24), Vector3(0.15, 0.14, 0.07), pale, Vector3(0, 0, -sx * 20), T_CLOTH, 12))
+		# brazos que abrazan la bola, con garras
+		p.append(ellip(Vector3(sx * 0.62, -0.18, 0.62), Vector3(0.26, 0.24, 0.44), fur_d, Vector3(10, sx * 40, 0), T_CLOTH, 16))
+		for c in 3:
+			p.append(cone(Vector3(sx * (0.36 + c * 0.07), -0.24 + c * 0.03, 0.98), 0.03, 0.12, Color("#F4ECD2"), Vector3(70, 0, 0), T_HARD))
+		# patas recogidas por debajo
+		p.append(ellip(Vector3(sx * 0.42, -0.78, 0.4), Vector3(0.28, 0.22, 0.32), fur_d, Vector3(30, 0, 0), T_CLOTH, 16))
+		p.append(ellip(Vector3(sx * 0.42, -0.82, 0.62), Vector3(0.16, 0.12, 0.08), pale, Vector3(30, 0, 0), T_CLOTH, 12))
+	# cara: hocico, nariz, un ojo cosido en X y otro rojo
+	p.append(ellip(Vector3(0, 0.12, 0.9), Vector3(0.34, 0.25, 0.2), pale, Vector3.ZERO, T_CLOTH, 18))
+	p.append(ellip(Vector3(0, 0.2, 1.06), Vector3(0.1, 0.07, 0.06), INK, Vector3.ZERO, T_HARD, 10))
+	for k in 2:
+		p.append(part(box(Vector3(0.22, 0.04, 0.04)), Vector3(-0.32, 0.42, 0.88), INK, Vector3.ONE, Vector3(0, 0, 45 if k == 0 else -45), T_MATTE))
+	p.append(ellip(Vector3(0.32, 0.42, 0.87), Vector3(0.1, 0.1, 0.05), Color("#F4ECD2"), Vector3.ZERO, T_HARD, 12))
+	p.append(ellip(Vector3(0.32, 0.42, 0.91), Vector3(0.05, 0.05, 0.03), Color("#FF2A2A"), Vector3.ZERO, T_GLOW, 10))
+	for k in 4:
+		p.append(cone(Vector3(-0.12 + k * 0.08, -0.02, 1.02), 0.025, 0.08, Color("#F4ECD2"), Vector3(180, 0, 0), T_HARD))
+	var m := merge([[p, T_CLOTH, toon_mat(0.035)]])
+	_toon_bear_cache["bear_ball"] = m
+	return m
+
+
+## Globo aerostático de colores con cesta de mimbre. La cesta va en y=0 y el globo encima
+## (~4,4 de alto en total). Gajos verticales del arco iris y faja amarilla en la boca.
+static func balloon() -> Dictionary:
+	if _toon_bear_cache.has("balloon"):
+		return _toon_bear_cache["balloon"]
+	var gore_cols: Array = [Color("#E53935"), Color("#FB8C00"), Color("#FDD835"), Color("#43A047"),
+		Color("#1E88E5"), Color("#8E24AA"), Color("#E53935"), Color("#FB8C00"), Color("#FDD835"),
+		Color("#43A047"), Color("#1E88E5"), Color("#8E24AA")]
+	var R: float = 1.45
+	var yc: float = 2.95
+	var rings: int = 22
+	var per: int = 5
+	var ng: int = gore_cols.size()
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	# perfil: casi esfera arriba que se estrecha hasta la boca
+	var prof: Array = []
+	for i in rings + 1:
+		var s: float = float(i) / rings
+		var r: float
+		var y: float
+		if s < 0.68:
+			var a: float = s / 0.68 * PI * 0.62
+			r = R * sin(a)
+			y = R * cos(a)
+		else:
+			var u: float = (s - 0.68) / 0.32
+			r = lerp(R * sin(PI * 0.62), R * 0.3, u)
+			y = lerp(R * cos(PI * 0.62), -R * 1.18, u)
+		prof.append(Vector2(r, y))
+	for g in ng:
+		var base: int = verts.size()
+		for i in rings + 1:
+			var pr: Vector2 = prof[i]
+			var a2: Vector2 = prof[min(i + 1, rings)] - prof[max(i - 1, 0)]
+			var n2 := Vector2(-a2.y, a2.x).normalized()
+			if i == 0:
+				n2 = Vector2(0, 1)
+			for j in per + 1:
+				var th: float = TAU * (float(g) + float(j) / per) / ng
+				verts.append(Vector3(pr.x * cos(th), yc + pr.y, pr.x * sin(th)))
+				norms.append(Vector3(n2.x * cos(th), n2.y, n2.x * sin(th)).normalized())
+				var c: Color = gore_cols[g]
+				if i <= 1:
+					c = Color("#FDD835")
+				c.a = T_HARD / 10.0
+				cols.append(c)
+		for i in rings:
+			for j in per:
+				var a: int = base + i * (per + 1) + j
+				var b: int = a + per + 1
+				idx.append_array([a, b, a + 1, a + 1, b, b + 1])
+	var arr: Array = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_INDEX] = idx
+	var env := ArrayMesh.new()
+	env.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	env.surface_set_material(0, toon_mat(0.035))
+	# faja de la boca, cuerdas y cesta de mimbre con sacos de arena
+	var wick := Color("#B07A3F")
+	var wick_d := Color("#7A4E24")
+	var p: Array = []
+	var mouth_y: float = yc - R * 1.18
+	p.append(part(cylinder(R * 0.33, 0.14, 18), Vector3(0, mouth_y + 0.05, 0), Color("#FDD835"), Vector3.ONE, Vector3.ZERO, T_HARD))
+	for k in 8:
+		var a3: float = TAU * k / 8.0 + PI / 8.0
+		var top := Vector3(cos(a3) * R * 0.32, mouth_y, sin(a3) * R * 0.32)
+		var bot := Vector3(signf(cos(a3)) * 0.4, 0.62, signf(sin(a3)) * 0.4)
+		p.append(limb(top, bot, 0.016, Color("#EFE6D0"), T_MATTE))
+	p.append(part(box(Vector3(0.86, 0.6, 0.86)), Vector3(0, 0.3, 0), wick, Vector3.ONE, Vector3.ZERO, T_MATTE))
+	p.append(part(box(Vector3(0.94, 0.09, 0.94)), Vector3(0, 0.62, 0), wick_d, Vector3.ONE, Vector3.ZERO, T_MATTE))
+	for k in 3:
+		p.append(part(box(Vector3(0.88, 0.035, 0.88)), Vector3(0, 0.12 + k * 0.16, 0), wick_d, Vector3.ONE, Vector3.ZERO, T_MATTE))
+	for k in 4:
+		var a4: float = TAU * k / 4.0
+		p.append(ellip(Vector3(cos(a4) * 0.5, 0.36, sin(a4) * 0.5), Vector3(0.09, 0.13, 0.09), Color("#D9C29A"), Vector3.ZERO, T_CLOTH, 10))
+	var basket := merge([[p, T_MATTE, toon_mat(0.025)]])
+	var out := {"envelope": env, "basket": basket, "top": yc + R}
+	_toon_bear_cache["balloon"] = out
+	return out

@@ -24,6 +24,15 @@ const LOUD := ["rugido", "roar", "grito_muneca", "v_dolor", "v_grito"]
 var _bus: int = -1
 var _lp: AudioEffectLowPassFilter
 var _duck_tw: Tween
+## Canto de marcha (ronda 10): en los tramos tranquilos el sargento canta un verso y el
+## pelotón lo repite (tools/audio/cadencia.py, letra propia). La marcha baja mientras suena.
+const MUSIC_DB := -11.0
+var chant: AudioStreamPlayer
+var _chants: Array = []
+var _chant_i: int = 0
+var _chant_tw: Tween
+var _chant_fading: bool = false
+var _music_tw: Tween
 
 ## Música, remates y voces grabadas a fichero por tools/gen_audio.py (sustituyen a la
 ## síntesis en tiempo real cuando existen). Las voces son de un grupo de soldados.
@@ -32,7 +41,9 @@ const FILES := {
 	"win": "fanfarria", "lose": "derrota", "boss": "impacto",
 	"v_hurra": "voz_hurra", "v_yeah": "voz_yeah", "v_grito": "voz_grito",
 	"v_huh": "voz_huh", "v_dolor": "voz_dolor", "v_victoria": "voz_victoria",
-	"v_oh": "voz_oh",
+	"v_oh": "voz_oh", "v_cuidado": "voz_cuidado",
+	# explosión y salida de la bazuca grabadas (Freedoom, BSD; ver assets/audio/LICENCIAS.md)
+	"boom": "explosion", "rocket": "bazuca",
 	# llegada de cada tanda: caja de música de la muñeca, gemido en masa de los peluches
 	# y chillidos de los conejos
 	"muneca": "muneca", "horda": "horda", "conejos": "conejos",
@@ -62,7 +73,7 @@ func _ready() -> void:
 	music = AudioStreamPlayer.new()
 	music.bus = "Juego"
 	music.stream = _streams["music"]
-	music.volume_db = -11.0
+	music.volume_db = MUSIC_DB
 	add_child(music)
 	boss_music = AudioStreamPlayer.new()
 	boss_music.bus = "Juego"
@@ -74,6 +85,14 @@ func _ready() -> void:
 	tension.stream = _streams["tension"]
 	tension.volume_db = -80.0
 	add_child(tension)
+	chant = AudioStreamPlayer.new()
+	chant.bus = "Juego"
+	add_child(chant)
+	chant.finished.connect(func() -> void: _fade_music(MUSIC_DB, 1.2))
+	for nm in ["cadencia1", "cadencia2"]:
+		var path: String = "res://assets/audio/%s.ogg" % nm
+		if ResourceLoader.exists(path):
+			_chants.append(load(path))
 
 
 func _load_files() -> void:
@@ -154,6 +173,8 @@ func _build_streams() -> void:
 	_streams["pickup"] = _make(0.6, _pickup)
 	_streams["squelch"] = _make(0.18, _squelch)
 	_streams["thud"] = _make(0.3, _thud)
+	_streams["avion"] = _make(2.6, _plane)
+	_streams["silbido"] = _make(0.7, _whistle)
 	_streams["music"] = _make_loop(_march_len(), _march)
 	_streams["tension"] = _make_loop(4.0, _tension)
 
@@ -203,6 +224,50 @@ func stop_music() -> void:
 	music.stop()
 	boss_music.stop()
 	tension.stop()
+	if chant and chant.playing:
+		chant.stop()
+		music.volume_db = MUSIC_DB
+
+
+## Empieza una cadencia (se alternan). Devuelve false si no hay o ya suena.
+func chant_start() -> bool:
+	if muted or _chants.is_empty() or chant.playing or _boss_on:
+		return false
+	if _chant_tw:
+		_chant_tw.kill()
+	_chant_fading = false
+	chant.stream = _chants[_chant_i % _chants.size()]
+	_chant_i += 1
+	chant.volume_db = -2.0
+	chant.play()
+	_fade_music(-26.0, 0.8)
+	return true
+
+
+## Llegan enemigos: el canto se corta con un fundido y vuelve la marcha
+func chant_stop() -> void:
+	if not chant.playing or _chant_fading:
+		return
+	_chant_fading = true
+	if _chant_tw:
+		_chant_tw.kill()
+	_chant_tw = create_tween()
+	_chant_tw.tween_property(chant, "volume_db", -40.0, 0.5)
+	_chant_tw.tween_callback(func() -> void:
+		chant.stop()
+		_chant_fading = false)
+	_fade_music(MUSIC_DB, 0.8)
+
+
+func chant_playing() -> bool:
+	return chant != null and chant.playing and not _chant_fading
+
+
+func _fade_music(db: float, secs: float) -> void:
+	if _music_tw:
+		_music_tw.kill()
+	_music_tw = create_tween()
+	_music_tw.tween_property(music, "volume_db", db, secs)
 
 
 ## 0 = sin zombis cerca, 1 = plaga encima
@@ -543,3 +608,21 @@ func _squelch(t: float, d: float) -> float:
 
 func _thud(t: float, _d: float) -> float:
 	return 0.8 * sin(TAU * lerp(90.0, 40.0, min(t / 0.2, 1.0)) * t) * _env(t, 0.003, 0.09) + 0.3 * randf_range(-1, 1) * exp(-t * 50.0)
+
+
+## Avioneta de juguete: motor de hélice que zumba (diente de sierra con el batir de las
+## palas) y se acerca y se aleja (sube y baja el tono y el volumen)
+func _plane(t: float, d: float) -> float:
+	var u: float = t / d
+	var f: float = lerp(150.0, 105.0, smoothstep(0.35, 0.65, u))
+	var saw: float = 2.0 * fmod(t * f, 1.0) - 1.0
+	var blades: float = 0.55 + 0.45 * sin(TAU * 31.0 * t)
+	var env: float = sin(PI * u) * min(t / 0.1, 1.0)
+	return (0.5 * saw * blades + 0.12 * randf_range(-1, 1)) * env * 0.8
+
+
+## Silbido de algo que cae del cielo (agudo a grave)
+func _whistle(t: float, d: float) -> float:
+	var u: float = t / d
+	var f: float = lerp(1500.0, 620.0, u)
+	return 0.35 * sin(TAU * f * t) * min(t / 0.05, 1.0) * (1.0 - u * 0.5)
