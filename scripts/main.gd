@@ -1838,6 +1838,10 @@ func _make_tile(z: float) -> void:
 
 
 func _update_weapons_hud() -> void:
+	# la partida puede acabar a mitad de fotograma: al terminar no se vuelve a escribir
+	if state == State.END:
+		hud.set_weapons("")
+		return
 	var parts: Array = []
 	if bazooka_lv > 0:
 		parts.append("BAZUCA nv.%d" % bazooka_lv)
