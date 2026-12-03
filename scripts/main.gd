@@ -21,7 +21,7 @@ const SAVE_PATH := "user://crazy_attack.cfg"
 const DIFF := [
 	{"hp": 0.7, "speed": 0.85, "bad": 0.45, "reward": 0.8, "count": 0.85},
 	{"hp": 1.0, "speed": 1.0, "bad": 0.7, "reward": 1.0, "count": 1.0},
-	{"hp": 1.5, "speed": 1.2, "bad": 0.9, "reward": 1.5, "count": 1.2},
+	{"hp": 1.35, "speed": 1.15, "bad": 0.85, "reward": 1.5, "count": 1.15},
 ]
 
 var state: int = State.MENU
@@ -446,12 +446,41 @@ func _build_track() -> void:
 	# patas gigantes de la cama y la pared del fondo con ventana
 	for s in [-1, 1]:
 		_mesh_inst(MeshKit.cylinder(1.3, 30.0, 16), _mat(Color("#F5F1E8"), 0.4), Vector3(s * 18.0, 15.0, -level_len * 0.6), low)
+	_build_room_walls(total)
 	var wall := BoxMesh.new()
 	wall.size = Vector3(160, 90, 2)
 	_mesh_inst(wall, _mat(Color("#5DB8FF"), 0.9), Vector3(0, 45, -total - 30), level_root, false)
 	var win := QuadMesh.new()
 	win.size = Vector2(40, 28)
 	_mesh_inst(win, MeshKit.glow_mat(Color("#FFF6D8"), 1.6), Vector3(18, 40, -total - 28.9), level_root, false)
+
+
+## Paredes laterales del cuarto con papel pintado de rayas y rodapié: dan fondo a los lados.
+func _build_room_walls(total: float) -> void:
+	var zc: float = -total * 0.5 + 30
+	for sd in [-1.0, 1.0]:
+		var w := BoxMesh.new()
+		w.size = Vector3(1.0, 70.0, total + 160)
+		_mesh_inst(w, _mat(Color("#FF9EC4"), 0.9), Vector3(sd * 34.0, 28.0 - BRIDGE_H, zc), level_root, false)
+		var base := BoxMesh.new()
+		base.size = Vector3(1.2, 1.6, total + 160)
+		_mesh_inst(base, _mat(Color("#FFFFFF"), 0.5), Vector3(sd * 33.6, 0.8 - BRIDGE_H, zc), level_root, false)
+	var stripe := BoxMesh.new()
+	stripe.size = Vector3(0.2, 70.0, 1.2)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = stripe
+	var n: int = int((total + 160) / 3.5)
+	mm.instance_count = n * 2
+	for i in n:
+		for k in 2:
+			var sx: float = (33.45 if k == 0 else -33.45)
+			mm.set_instance_transform(i * 2 + k, Transform3D(Basis(), Vector3(sx, 28.0 - BRIDGE_H, 100.0 - i * 3.5)))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = _mat(Color("#FFD6E7"), 0.9)
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(mmi)
 
 
 ## Cuerpo de la pasarela (canto de la regla con marcas) y barandillas con postes.
@@ -659,7 +688,7 @@ func _make_boss(d: Dictionary) -> void:
 	var dm := StandardMaterial3D.new()
 	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dm.albedo_color = Color(0.55, 1.0, 0.2, 0.4)
+	dm.albedo_color = Color(0.55, 1.0, 0.2, 0.22)
 	_mesh_inst(disk, dm, Vector3(0, 0.03, 0), node, false)
 	boss = {
 		"node": node, "parts": parts, "pos": pos, "hp": hp, "max": hp, "r": 0.45 * sc,
@@ -931,7 +960,7 @@ func _step_zombies(delta: float) -> void:
 			node.queue_free()
 			_group_dec(int(zb["group"]))
 	if not big_active.is_empty() and state == State.RUN:
-		hud.set_boss(String(big_active["name"]), float(big_active["hp"]) / float(big_active["max"]))
+		hud.set_boss(String(big_active["name"]), float(big_active["hp"]) / float(big_active["max"]), int(ceil(float(big_active["hp"]))), _head_screen(big_active, 2.6))
 	elif state == State.RUN:
 		hud.hide_boss()
 	var tension: float = clamp(1.0 - (nearest - 4.0) / 24.0, 0.0, 1.0) if nearest < 900.0 else 0.0
@@ -972,7 +1001,7 @@ func _step_boss(delta: float) -> void:
 			sfx.play("fump", -2.0, 0.6)
 			_vibrate(30)
 	_animate_bear(boss, delta, move)
-	hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]))
+	hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, 4.6))
 
 
 func _targets() -> Array:
@@ -1227,6 +1256,15 @@ func _animate_world(delta: float) -> void:
 			var n3: Node3D = nd
 			if is_instance_valid(n3):
 				n3.position.y = sin(t * 2.0 + n3.position.x) * 0.05
+
+
+## Posición en pantalla por encima de la cabeza de un enemigo grande (para su vida)
+func _head_screen(e: Dictionary, h: float) -> Vector2:
+	var node: Node3D = e["node"]
+	var wp: Vector3 = node.global_position + Vector3(0, h * node.scale.y / 2.0 + 1.0, 0)
+	if not cam.is_inside_tree() or cam.is_position_behind(wp):
+		return Vector2(-1, -1)
+	return cam.unproject_position(wp)
 
 
 func _update_camera(delta: float) -> void:
@@ -1487,7 +1525,7 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 	if fl != float(zb["flash"]) or fl > 0.0:
 		for mi in p["meshes"]:
 			var g: MeshInstance3D = mi
-			g.set_instance_shader_parameter("flash", fl * (0.1 if zb["big"] else 0.4))
+			g.set_instance_shader_parameter("flash", fl * (0.04 if zb["big"] else 0.4))
 	zb["flash"] = fl
 	zb["squash"] = max(sq - delta * 6.0, 0.0)
 

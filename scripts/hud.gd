@@ -18,6 +18,7 @@ var top_level: Label
 var top_coins: Label
 var boss_box: VBoxContainer
 var boss_bar: ProgressBar
+var boss_hp: Label
 var boss_name: Label
 var shout: Label
 var hint: Label
@@ -134,10 +135,12 @@ func _build_boss() -> void:
 	boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_box.visible = false
 	root.add_child(boss_box)
-	boss_name = lbl("LA OSA MADRE", 34, Color("#B6FF3B"))
+	boss_name = lbl("LA OSA MADRE", 30, Color("#B6FF3B"))
 	boss_box.add_child(boss_name)
+	boss_hp = lbl("624", 76, Color.WHITE, 18)
+	boss_box.add_child(boss_hp)
 	boss_bar = ProgressBar.new()
-	boss_bar.custom_minimum_size = Vector2(0, 34)
+	boss_bar.custom_minimum_size = Vector2(0, 30)
 	boss_bar.show_percentage = false
 	boss_bar.add_theme_stylebox_override("background", flat(Color("#3a2433"), 17, NAVY, 5))
 	var fill := flat(Color("#E8344E"), 17, NAVY, 0)
@@ -157,7 +160,7 @@ func _build_count() -> void:
 	st.content_margin_right = 18
 	count_box.add_theme_stylebox_override("panel", st)
 	count_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	count_lbl = lbl("10", 44, Color.WHITE, 10)
+	count_lbl = lbl("10", 54, Color.WHITE, 12)
 	count_box.add_child(count_lbl)
 	root.add_child(count_box)
 
@@ -343,10 +346,27 @@ func set_top(level: int, diff: int, coins: int) -> void:
 	top_coins.text = " %d" % coins
 
 
-func set_boss(name: String, frac: float) -> void:
+## Vida del enemigo grande: número enorme y barra, pegados encima de su cabeza
+## (si no está en pantalla, arriba como antes).
+func set_boss(name: String, frac: float, hp: int = -1, head: Vector2 = Vector2(-1, -1)) -> void:
 	boss_box.visible = true
 	boss_name.text = name
 	boss_bar.value = frac * 100.0
+	boss_hp.visible = hp >= 0
+	boss_hp.text = str(max(hp, 0))
+	var w: float = 360.0
+	if head.x >= 0.0:
+		boss_box.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		boss_box.size = Vector2(w, 0)
+		var sz: Vector2 = get_viewport().get_visible_rect().size
+		var x: float = clamp(head.x - w * 0.5, 16.0, sz.x - w - 16.0)
+		var y: float = clamp(head.y - boss_box.get_combined_minimum_size().y, 100.0, sz.y * 0.6)
+		boss_box.position = boss_box.position.lerp(Vector2(x, y), 0.35) if boss_box.position.y > 1.0 else Vector2(x, y)
+	else:
+		boss_box.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		boss_box.offset_top = 110
+		boss_box.offset_left = 60
+		boss_box.offset_right = -60
 
 
 func hide_boss() -> void:
