@@ -70,6 +70,10 @@ var level_root: Node3D
 var cam: Camera3D
 var shake: float = 0.0
 var soldiers_mm: MultiMeshInstance3D
+var soldier_shadows: MultiMeshInstance3D
+var soldier_sprite: bool = false
+var soldier_frames: int = 1
+var soldier_fps: float = 10.0
 var bullets_mm: MultiMeshInstance3D
 var count_label: Label3D
 var hud: Hud
@@ -77,6 +81,7 @@ var sfx: Sfx
 var fx: Fx
 var bear_parts_cache: Array = []
 var bear_sprites: Dictionary = {}   # animaciones del oso sacadas de vídeo (assets/osos/*.png + .json)
+var sprite_sets: Dictionary = {}   # todos los personajes en sprite (ver SPRITE_SETS)
 var drum_meshes: Dictionary = {}
 var car_mesh: Mesh
 var crate_mesh: Mesh
@@ -241,11 +246,51 @@ func _mesh_inst(mesh: Mesh, mat: Material, pos: Vector3, parent: Node3D, shadows
 func _build_squad_nodes() -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = MeshKit.soldier()
-	mm.instance_count = MAX_VISIBLE
-	mm.visible_instance_count = 0
-	soldiers_mm = MultiMeshInstance3D.new()
-	soldiers_mm.multimesh = mm
+	soldier_sprite = _has_set("soldado", "run")
+	if soldier_sprite:
+		# soldado sacado de vídeo: un cuadrado por soldado, animado en el shader
+		var m: Dictionary = sprite_sets["soldado"]["run"]
+		var q := QuadMesh.new()
+		var hq: float = 1.35
+		q.size = Vector2(hq * float(m["w"]) / float(m["h"]), hq)
+		q.center_offset = Vector3(0, hq * 0.5, 0)
+		mm.use_custom_data = true
+		mm.mesh = q
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://shaders/sprite_mm.gdshader")
+		sm.set_shader_parameter("atlas", m["tex"])
+		sm.set_shader_parameter("grid", Vector2(float(m["cols"]), float(m["rows"])))
+		sm.set_shader_parameter("frames", float(m["frames"]))
+		soldier_frames = int(m["frames"])
+		soldier_fps = float(m["fps"])
+		mm.instance_count = MAX_VISIBLE
+		mm.visible_instance_count = 0
+		soldiers_mm = MultiMeshInstance3D.new()
+		soldiers_mm.multimesh = mm
+		soldiers_mm.material_override = sm
+		soldiers_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# sombras de mancha bajo cada soldado
+		var sh := MultiMesh.new()
+		sh.transform_format = MultiMesh.TRANSFORM_3D
+		sh.mesh = MeshKit.cylinder(0.3, 0.01, 12)
+		sh.instance_count = MAX_VISIBLE
+		sh.visible_instance_count = 0
+		soldier_shadows = MultiMeshInstance3D.new()
+		soldier_shadows.multimesh = sh
+		var shm := StandardMaterial3D.new()
+		shm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		shm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		shm.albedo_color = Color(0.05, 0.08, 0.2, 0.35)
+		soldier_shadows.material_override = shm
+		soldier_shadows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		soldier_shadows.extra_cull_margin = 400.0
+		add_child(soldier_shadows)
+	else:
+		mm.mesh = MeshKit.soldier()
+		mm.instance_count = MAX_VISIBLE
+		mm.visible_instance_count = 0
+		soldiers_mm = MultiMeshInstance3D.new()
+		soldiers_mm.multimesh = mm
 	soldiers_mm.extra_cull_margin = 400.0
 	add_child(soldiers_mm)
 	var bm := MultiMesh.new()
@@ -652,7 +697,17 @@ func _make_group(z: float, d: Dictionary) -> void:
 func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi: int) -> Dictionary:
 	var rabid: bool = kind == "rabid"
 	var big: bool = kind == "big"
-	var parts: Dictionary = _build_bear_sprite() if (kind == "small" and bear_sprites.has("walk")) else _build_bear(1 if rabid else (2 if big else 0))
+	var set_name: String = ""
+	if big and _has_set("jefe"):
+		set_name = "jefe"
+	elif rabid and _has_set("conejo"):
+		set_name = "conejo"
+	elif kind == "small":
+		if _has_set("muneca") and rng.randf() < 0.35:
+			set_name = "muneca"
+		elif _has_set("oso"):
+			set_name = "oso"
+	var parts: Dictionary = _build_bear_sprite(set_name) if set_name != "" else _build_bear(1 if rabid else (2 if big else 0))
 	var node: Node3D = parts["root"]
 	level_root.add_child(node)
 	node.position = pos
@@ -676,12 +731,13 @@ func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi
 
 func _make_boss(d: Dictionary) -> void:
 	var big: bool = level % 5 == 0
-	var parts: Dictionary = _build_bear(2 if not big else 0)
+	var use_sprite: bool = _has_set("jefe")
+	var parts: Dictionary = _build_bear_sprite("jefe") if use_sprite else _build_bear(2 if not big else 0)
 	var node: Node3D = parts["root"]
 	level_root.add_child(node)
 	var pos := Vector3(0, 0, z_stop - 24.0)
 	node.position = pos
-	var sc: float = 5.5 if big else 4.2
+	var sc: float = (4.6 if big else 3.8) if use_sprite else (5.5 if big else 4.2)
 	node.scale = Vector3.ONE * sc
 	var hp: float = (220.0 + level * 150.0) * float(d["hp"]) * (1.4 if big else 1.0)
 	var disk := MeshKit.cylinder(2.2, 0.02, 24)
@@ -1227,6 +1283,8 @@ func _sync_soldiers(delta: float) -> void:
 		pops.pop_back()
 	var mm: MultiMesh = soldiers_mm.multimesh
 	mm.visible_instance_count = n
+	if soldier_sprite:
+		soldier_shadows.multimesh.visible_instance_count = n
 	var moving: bool = state == State.RUN
 	var k: float = min(delta * 7.0, 1.0)
 	var fs: float = min(1.0, 3.4 / max(0.4 * sqrt(float(n)), 0.01))
@@ -1240,8 +1298,15 @@ func _sync_soldiers(delta: float) -> void:
 		var s: float = ease(pp, -2.4) * (1.0 + 0.25 * sin(pp * PI))
 		var hop: float = abs(sin(t * 13.0 + i * 0.73)) * (0.09 if moving else 0.03)
 		var yaw: float = sin(t * 3.0 + i) * 0.08 + (squad_x - target_x) * 0.04
-		var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * max(s, 0.01) * SOLDIER_VIS)
-		mm.set_instance_transform(i, Transform3D(basis, Vector3(squad_x + o.x, hop, squad_z + o.z)))
+		if soldier_sprite:
+			var ss: float = max(s, 0.01)
+			mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * ss), Vector3(squad_x + o.x, hop * 0.5, squad_z + o.z)))
+			var fr: float = fposmod(t * soldier_fps * (1.4 if moving else 0.35) + float(i) * 3.7, float(soldier_frames))
+			mm.set_instance_custom_data(i, Color(fr / float(soldier_frames), 0, 0, 0))
+			soldier_shadows.multimesh.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(ss, 1, ss)), Vector3(squad_x + o.x, 0.04, squad_z + o.z)))
+		else:
+			var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * max(s, 0.01) * SOLDIER_VIS)
+			mm.set_instance_transform(i, Transform3D(basis, Vector3(squad_x + o.x, hop, squad_z + o.z)))
 	count_label.visible = false
 	var wp := Vector3(squad_x, 1.2, squad_z - squad_radius() - 0.3)
 	if cam.is_inside_tree() and not cam.is_position_behind(wp):
@@ -1783,38 +1848,64 @@ func _step_debris(delta: float) -> void:
 
 # ------------------------------------------------------------ osos en sprites (vídeo de PixVerse)
 
+## Personajes en sprite sacados de vídeos de PixVerse.
+## Conjunto -> animación -> metadatos del atlas (frames, cols, rows, w, h, fps, tex).
+## "oso" vive en assets/osos/<anim>; el resto en assets/sprites/<conjunto>_<anim>.
+const SPRITE_SETS := {
+	"oso": {"dir": "res://assets/osos/%s", "anims": ["walk", "attack", "die"], "height": 1.1},
+	"muneca": {"dir": "res://assets/sprites/muneca_%s", "anims": ["walk", "die"], "height": 1.15},
+	"conejo": {"dir": "res://assets/sprites/conejo_%s", "anims": ["walk", "die"], "height": 0.95},
+	"jefe": {"dir": "res://assets/sprites/jefe_%s", "anims": ["walk", "attack", "die"], "height": 1.0},
+	"soldado": {"dir": "res://assets/sprites/soldado_%s", "anims": ["run", "die"], "height": 1.0},
+}
+
+
 func _load_bear_sprites() -> void:
-	for anim in ["walk", "attack", "die"]:
-		var base: String = "res://assets/osos/%s" % anim
-		if not ResourceLoader.exists(base + ".png") or not FileAccess.file_exists(base + ".json"):
-			continue
-		var meta: Variant = JSON.parse_string(FileAccess.get_file_as_string(base + ".json"))
-		if typeof(meta) != TYPE_DICTIONARY:
-			continue
-		var m: Dictionary = meta
-		m["tex"] = load(base + ".png")
-		bear_sprites[anim] = m
+	for set_name in SPRITE_SETS:
+		var def: Dictionary = SPRITE_SETS[set_name]
+		var anims: Dictionary = {}
+		for anim in def["anims"]:
+			var base: String = String(def["dir"]) % anim
+			if not ResourceLoader.exists(base + ".png") or not FileAccess.file_exists(base + ".json"):
+				continue
+			var meta: Variant = JSON.parse_string(FileAccess.get_file_as_string(base + ".json"))
+			if typeof(meta) != TYPE_DICTIONARY:
+				continue
+			var m: Dictionary = meta
+			m["tex"] = load(base + ".png")
+			anims[anim] = m
+		if not anims.is_empty():
+			sprite_sets[set_name] = anims
+	bear_sprites = sprite_sets.get("oso", {})
 
 
-func _sprite_for(anim: String) -> Sprite3D:
-	var m: Dictionary = bear_sprites[anim]
-	var sp := Sprite3D.new()
+func _has_set(set_name: String, anim: String = "walk") -> bool:
+	return sprite_sets.has(set_name) and sprite_sets[set_name].has(anim)
+
+
+func _apply_anim(sp: Sprite3D, set_name: String, anim: String) -> void:
+	var m: Dictionary = sprite_sets[set_name][anim]
 	sp.texture = m["tex"]
 	sp.hframes = int(m["cols"])
 	sp.vframes = int(m["rows"])
+	# altura fija por personaje (el nodo lleva además su escala); los pies en el suelo
+	sp.pixel_size = float(SPRITE_SETS[set_name]["height"]) / float(m["h"])
+	sp.offset = Vector2(0, float(m["h"]) * 0.5)
+
+
+func _sprite_for(set_name: String, anim: String) -> Sprite3D:
+	var sp := Sprite3D.new()
 	sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	sp.shaded = false
 	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
 	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	# 1,1 m de alto (el nodo lleva además la escala del oso); los pies en el suelo
-	sp.pixel_size = 1.1 / float(m["h"])
-	sp.offset = Vector2(0, float(m["h"]) * 0.5)
+	_apply_anim(sp, set_name, anim)
 	return sp
 
 
-func _build_bear_sprite() -> Dictionary:
+func _build_bear_sprite(set_name: String = "oso") -> Dictionary:
 	var root := Node3D.new()
-	var sp := _sprite_for("walk")
+	var sp := _sprite_for(set_name, "walk")
 	root.add_child(sp)
 	var shadow := MeshKit.cylinder(0.32, 0.01, 16)
 	var sm := StandardMaterial3D.new()
@@ -1822,50 +1913,60 @@ func _build_bear_sprite() -> Dictionary:
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.albedo_color = Color(0, 0, 0, 0.35)
 	_mesh_inst(shadow, sm, Vector3(0, 0.02, 0), root, false)
-	return {"root": root, "sprite": sp, "anim": "walk", "frame_t": randf() * 10.0}
+	return {"root": root, "sprite": sp, "set": set_name, "anim": "walk", "frame_t": randf() * 10.0}
 
 
 func _animate_bear_sprite(zb: Dictionary, delta: float, move: float) -> void:
 	var p: Dictionary = zb["parts"]
 	var sp: Sprite3D = p["sprite"]
-	var want: String = "attack" if (float(zb["lunge"]) > 0.0 and bear_sprites.has("attack")) else "walk"
+	var set_name: String = p["set"]
+	var want: String = "attack" if ((float(zb["lunge"]) > 0.0 or float(zb.get("eat", 0.0)) > 0.0) and _has_set(set_name, "attack")) else "walk"
 	if want != String(p["anim"]):
-		var m2: Dictionary = bear_sprites[want]
-		sp.texture = m2["tex"]
-		sp.hframes = int(m2["cols"])
-		sp.vframes = int(m2["rows"])
-		sp.pixel_size = 1.1 / float(m2["h"])
-		sp.offset = Vector2(0, float(m2["h"]) * 0.5)
+		_apply_anim(sp, set_name, want)
 		p["anim"] = want
 		p["frame_t"] = 0.0
-	var m: Dictionary = bear_sprites[want]
-	var ft: float = float(p["frame_t"]) + delta * float(m["fps"]) * (0.4 + 0.8 * clamp(move, 0.0, 1.5))
+	var m: Dictionary = sprite_sets[set_name][want]
+	var ft: float = float(p["frame_t"]) + delta * float(m["fps"]) * (0.6 + 0.8 * clamp(move, 0.0, 1.5)) * float(zb.get("anim_speed", 1.0))
 	p["frame_t"] = ft
 	sp.frame = int(ft) % int(m["frames"])
 	var sq: float = zb["squash"]
 	sp.scale = Vector3(1.0 + sq * 0.15, 1.0 - sq * 0.15, 1.0)
 	var fl: float = max(float(zb["flash"]) - delta * 8.0, 0.0)
 	zb["flash"] = fl
-	var k: float = 1.0 + fl * 1.2
+	var k: float = 1.0 + fl * (0.5 if zb["big"] else 1.2)
 	sp.modulate = Color(k, k, k)
 	zb["squash"] = max(sq - delta * 6.0, 0.0)
 
 
 func _sprite_death(zb: Dictionary) -> void:
 	var node: Node3D = zb["node"]
-	if not bear_sprites.has("die"):
+	var p: Dictionary = zb["parts"]
+	var set_name: String = p["set"]
+	if _has_set(set_name, "die"):
+		var sp := _sprite_for(set_name, "die")
+		level_root.add_child(sp)
+		sp.global_position = node.global_position
+		sp.scale = node.scale
+		var m: Dictionary = sprite_sets[set_name]["die"]
+		var frames: int = int(m["frames"])
+		var dur: float = float(frames) / max(float(m["fps"]), 1.0)
+		var tw := create_tween()
+		tw.tween_method(func(v: float) -> void: sp.frame = clampi(int(v), 0, frames - 1), 0.0, float(frames - 1), dur * 0.7)
+		tw.tween_property(sp, "scale", sp.scale * Vector3(1.2, 0.05, 1.0), 0.25)
+		tw.tween_callback(sp.queue_free)
 		return
-	var sp := _sprite_for("die")
-	level_root.add_child(sp)
-	sp.global_position = node.global_position
-	sp.scale = node.scale
-	var m: Dictionary = bear_sprites["die"]
-	var frames: int = int(m["frames"])
-	var dur: float = float(frames) / max(float(m["fps"]), 1.0)
-	var tw := create_tween()
-	tw.tween_method(func(v: float) -> void: sp.frame = clampi(int(v), 0, frames - 1), 0.0, float(frames - 1), dur * 0.7)
-	tw.tween_property(sp, "modulate:a", 0.0, 0.3)
-	tw.tween_callback(sp.queue_free)
+	# sin vídeo de muerte: el último fotograma revienta aplastándose contra el suelo
+	var cur: Sprite3D = p["sprite"]
+	var sp2 := _sprite_for(set_name, String(p["anim"]))
+	sp2.frame = cur.frame
+	level_root.add_child(sp2)
+	sp2.global_position = node.global_position
+	sp2.scale = node.scale
+	sp2.modulate = Color(2.0, 2.0, 2.0)
+	var tw2 := create_tween()
+	tw2.tween_property(sp2, "scale", node.scale * Vector3(1.35, 0.7, 1.0), 0.08)
+	tw2.tween_property(sp2, "scale", node.scale * Vector3(1.6, 0.02, 1.0), 0.18)
+	tw2.tween_callback(sp2.queue_free)
 
 
 # ------------------------------------------------------------ bot (pruebas)

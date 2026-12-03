@@ -94,6 +94,25 @@ def key_magenta(img, lo=8, hi=24):
     return out
 
 
+def key_green(img, lo=10, hi=40):
+    """Fondo verde de croma: se mide cuánto domina el verde sobre rojo y azul."""
+    px = img.load()
+    w, h = img.size
+    out = Image.new('RGBA', (w, h))
+    po = out.load()
+    for y in range(h):
+        for x in range(w):
+            r, g, b = px[x, y]
+            m = g - max(r, b)
+            a = 255 if m <= lo else (0 if m >= hi else int(255 * (hi - m) / (hi - lo)))
+            if a < 255:
+                g = min(g, max(r, b))  # quita el reflejo verde del borde
+            po[x, y] = (r, g, b, a)
+    a = out.getchannel('A').filter(ImageFilter.MedianFilter(3))
+    out.putalpha(a)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('src'); ap.add_argument('out')
@@ -105,7 +124,9 @@ def main():
     ap.add_argument('--work', type=int, default=360, help='altura de trabajo antes de quitar el fondo')
     ap.add_argument('--tol', type=float, default=0.16)
     ap.add_argument('--magenta', action='store_true', help='fondo rosa/magenta con degradado')
+    ap.add_argument('--green', action='store_true', help='fondo verde de croma')
     ap.add_argument('--crop', default='', help='x0,y0,x1,y1 en fracciones del fotograma (quita marcas de agua)')
+    ap.add_argument('--blank', default='', help='x0,y0,x1,y1 (fracciones, tras el recorte) que se vuelven transparentes: marca de agua')
     ap.add_argument('--keypx', default='', help='x,y del píxel que da el color de fondo')
     a = ap.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
@@ -123,7 +144,11 @@ def main():
             f0 = frames[0]
             cs = [f0.getpixel((2, 2)), f0.getpixel((f0.width - 3, 2)), f0.getpixel((2, f0.height - 3)), f0.getpixel((f0.width - 3, f0.height - 3))]
             key = tuple(sum(c[i] for c in cs) // 4 for i in range(3))
-        cut = [key_magenta(f) if a.magenta else key_out(f, key, tol=a.tol) for f in frames]
+        cut = [key_magenta(f) if a.magenta else (key_green(f) if a.green else key_out(f, key, tol=a.tol)) for f in frames]
+        if a.blank:
+            bx = [float(v) for v in a.blank.split(',')]
+            for c in cut:
+                c.paste((0, 0, 0, 0), (int(bx[0] * c.width), int(bx[1] * c.height), int(bx[2] * c.width), int(bx[3] * c.height)))
         box = None
         for c in cut:
             bb = c.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox()
