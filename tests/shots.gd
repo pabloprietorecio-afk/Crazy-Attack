@@ -9,6 +9,7 @@ var started: bool = false
 var shot_n: int = 0
 var boss_seen: float = -1.0
 var end_frame: int = -1
+var engaged_frame: int = -1
 
 
 func _initialize() -> void:
@@ -45,8 +46,16 @@ func _process(_delta: float) -> bool:
 		started = true
 	if started:
 		var f: int = frame - 45
-		if f in [100, 220, 330, 450, 600, 800, 1000]:
+		if f in [100, 220, 330, 450, 600, 800]:
 			_snap("carrera_%d" % f)
+		# combate quieto contra el oso intermedio
+		if engaged_frame < 0 and bool(main.get("squad_engaged")):
+			engaged_frame = frame
+		if engaged_frame > 0 and frame == engaged_frame + 15:
+			_snap("oso_intermedio")
+		# el renderizado por software es lento: tras 800 fotogramas se salta al final del nivel
+		if f == 820 and int(main.get("state")) == 1:
+			main.set("squad_z", float(main.get("z_stop")) + 26.0)
 		if int(main.get("state")) == 2 and boss_seen < 0.0:
 			boss_seen = frame
 		if boss_seen > 0.0 and frame == int(boss_seen) + 90:

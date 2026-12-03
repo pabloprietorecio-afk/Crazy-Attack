@@ -19,7 +19,7 @@ void vertex() {
 	float k = clamp(age, 0.0, 1.0);
 	float heat = INSTANCE_CUSTOM.z;
 	// el fuego se estrecha al subir; el humo crece
-	float grow = heat > 0.0 ? 0.35 : 1.6;
+	float grow = heat > 0.0 ? 0.35 : 1.0;
 	float size = length(MODEL_MATRIX[0].xyz) * (1.0 + grow * (1.0 - pow(1.0 - k, 2.0)));
 	float angle = seed * 43.0 + (fract(seed * 7.31) - 0.5) * 1.2 * k * 6.2832;
 	float c = cos(angle);

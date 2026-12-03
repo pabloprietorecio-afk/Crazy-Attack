@@ -675,6 +675,9 @@ func _make_gate_node(x: float, z: float, g: Dictionary) -> Node3D:
 func _make_group(z: float, d: Dictionary) -> void:
 	var n: int = int((7 + level * 2.2 + rng.randi_range(0, 5)) * float(d["count"]) * lerp(0.45, 1.0, _prog))
 	n = clamp(n, 3, 42)
+	# las primeras hordas son pequeñas: se empieza con un soldado
+	if _prog < 0.2:
+		n = min(n, 3 + level)
 	var gx: float = rng.randf_range(-2.0, 2.0)
 	var grp := {"alive": 0, "disk": null, "z": z, "cleared": false, "woke": false}
 	var gi: int = groups.size()

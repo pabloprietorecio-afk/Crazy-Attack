@@ -82,8 +82,9 @@ func _process(delta: float) -> void:
 			var a: float = randf() * TAU
 			var d: float = sqrt(randf()) * r * 0.8
 			var sp := p0 + Vector3(cos(a) * d, 0.15 + randf() * 0.3 * r, sin(a) * d)
-			if randf() < 0.25 + tt * 0.5:
-				_spawn(sp + Vector3(0, r * 0.6, 0), Vector3(randf_range(-0.3, 0.3), 1.2 + randf(), randf_range(-0.3, 0.3)), r * randf_range(0.9, 1.4), randf_range(1.0, 1.5), 0.0)
+			# poco humo y oscuro: que se vea el fuego, no una nube gris tapando a los soldados
+			if randf() < 0.08 + tt * 0.3:
+				_spawn(sp + Vector3(0, r * 1.2, 0), Vector3(randf_range(-0.3, 0.3), 1.4 + randf(), randf_range(-0.3, 0.3)), r * randf_range(0.5, 0.8), randf_range(0.8, 1.2), 0.0)
 			else:
 				_spawn(sp, Vector3(randf_range(-0.2, 0.2), 1.6 + randf() * 1.4, randf_range(-0.2, 0.2)), r * randf_range(0.55, 0.95), randf_range(0.45, 0.8), randf_range(1.1, 1.5) * (1.0 - tt * 0.5))
 		i -= 1
@@ -101,4 +102,4 @@ func _process(delta: float) -> void:
 	for k in n:
 		mm.set_instance_transform(k, Transform3D(Basis().scaled(Vector3.ONE * size[k]), pos[k]))
 		mm.set_instance_custom_data(k, Color(seed[k], age[k], heat[k], 0.0))
-		mm.set_instance_color(k, Color(0.22, 0.2, 0.2, 0.85) if heat[k] <= 0.0 else Color(0.3, 0.25, 0.2, 1.0))
+		mm.set_instance_color(k, Color(0.12, 0.1, 0.1, 0.5) if heat[k] <= 0.0 else Color(0.3, 0.25, 0.2, 1.0))
