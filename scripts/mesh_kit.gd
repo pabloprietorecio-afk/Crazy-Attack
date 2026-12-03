@@ -293,12 +293,14 @@ static func rocket() -> ArrayMesh:
 
 
 static func bullet() -> ArrayMesh:
-	var p: Array = [part(capsule(0.045, 0.6), Vector3.ZERO, Color("#FFE23B"), Vector3.ONE, Vector3(90, 0, 0), GLOW)]
+	# trazadora: núcleo casi blanco que el glow convierte en un rayo brillante
+	var p: Array = [part(capsule(0.07, 0.7), Vector3.ZERO, Color("#FFF3B0"), Vector3.ONE, Vector3(90, 0, 0), GLOW)]
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.3, 0.25, 0.05)
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(1.0, 0.95, 0.7)
 	m.emission_enabled = true
-	m.emission = Color(1.0, 0.85, 0.3)
-	m.emission_energy_multiplier = 4.0
+	m.emission = Color(1.0, 0.75, 0.25)
+	m.emission_energy_multiplier = 7.0
 	return merge([[p, GLOW, m]])
 
 

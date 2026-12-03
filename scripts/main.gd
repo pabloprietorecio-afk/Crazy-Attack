@@ -7,6 +7,8 @@ signal finished(won: bool)
 
 enum State { MENU, RUN, BOSS, END }
 
+const BRIDGE_H := 7.0
+const SOLDIER_VIS := 1.5   # tamaño visual de los soldados
 const TRACK_HALF := 4.0
 const RUN_SPEED := 8.0
 const RANGE := 24.0
@@ -110,7 +112,7 @@ func _ready() -> void:
 	add_child(world)
 	cam = Camera3D.new()
 	cam.keep_aspect = Camera3D.KEEP_WIDTH
-	cam.fov = 58.0
+	cam.fov = 52.0
 	cam.far = 400.0
 	add_child(cam)
 	cam.current = true
@@ -203,9 +205,9 @@ func _build_environment() -> void:
 	sun.light_color = Color(1.0, 0.92, 0.8)
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 45.0
+	sun.directional_shadow_max_distance = 32.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.shadow_blur = 1.5
+	sun.shadow_blur = 0.6
 	add_child(sun)
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-25, 150, 0)
@@ -367,14 +369,19 @@ func setup_level() -> void:
 
 func _build_track() -> void:
 	var total: float = level_len + 140.0
+	# la pista es una pasarela elevada (una regla gigante sobre el cuarto); el suelo y los
+	# juguetes del decorado quedan abajo, para dar profundidad como un puente
+	var low := Node3D.new()
+	low.position.y = -BRIDGE_H
+	level_root.add_child(low)
 	var floor_m := PlaneMesh.new()
 	floor_m.size = Vector2(120, total + 120)
-	_mesh_inst(floor_m, _mat(Color("#D9A066"), 0.6), Vector3(0, -0.02, -total * 0.5 + 40), level_root, false)
+	_mesh_inst(floor_m, _mat(Color("#D9A066"), 0.6), Vector3(0, -0.02, -total * 0.5 + 40), low, false)
 	# tablones del suelo
 	for i in range(-6, 7):
 		var line := PlaneMesh.new()
 		line.size = Vector2(0.08, total + 120)
-		_mesh_inst(line, _mat(Color("#B57E48"), 0.7), Vector3(i * 4.5 + 2.25, -0.01, -total * 0.5 + 40), level_root, false)
+		_mesh_inst(line, _mat(Color("#B57E48"), 0.7), Vector3(i * 4.5 + 2.25, -0.01, -total * 0.5 + 40), low, false)
 	# alfombra-carretera
 	var carpet := BoxMesh.new()
 	carpet.size = Vector3(TRACK_HALF * 2 + 1.0, 0.06, total)
@@ -383,6 +390,7 @@ func _build_track() -> void:
 		var edge := BoxMesh.new()
 		edge.size = Vector3(0.45, 0.1, total)
 		_mesh_inst(edge, _mat(Color("#E8344E"), 0.4), Vector3(s * (TRACK_HALF + 0.3), 0.02, -total * 0.5 + 30), level_root, false)
+	_build_bridge(total)
 	var dash := BoxMesh.new()
 	dash.size = Vector3(0.22, 0.08, 1.6)
 	var zz: float = 20.0
@@ -394,7 +402,7 @@ func _build_track() -> void:
 	zz = 15.0
 	while zz > -total:
 		for s in [-1, 1]:
-			var x: float = s * rng.randf_range(6.5, 13.0)
+			var x: float = s * rng.randf_range(7.5, 16.0)
 			var c: Color = cols[rng.randi() % cols.size()]
 			var k: int = rng.randi() % 5
 			var pos := Vector3(x, 0, zz + rng.randf_range(-3, 3))
@@ -402,7 +410,7 @@ func _build_track() -> void:
 				var sz: float = rng.randf_range(1.4, 3.0)
 				var b := BoxMesh.new()
 				b.size = Vector3(sz, sz, sz)
-				var mi := _mesh_inst(b, _mat(c), pos + Vector3(0, sz * 0.5, 0), level_root)
+				var mi := _mesh_inst(b, _mat(c), pos + Vector3(0, sz * 0.5, 0), low)
 				mi.rotation.y = rng.randf_range(0, 1.2)
 				var stud := MeshKit.cylinder(sz * 0.16, sz * 0.12, 10)
 				for q in 4:
@@ -412,10 +420,10 @@ func _build_track() -> void:
 			elif k == 2:
 				var r: float = rng.randf_range(0.9, 1.8)
 				var sp := MeshKit.sphere(r, 20, 12)
-				_mesh_inst(sp, _mat(c, 0.25), pos + Vector3(0, r, 0), level_root)
+				_mesh_inst(sp, _mat(c, 0.25), pos + Vector3(0, r, 0), low)
 			elif k == 3:
 				var cr := Node3D.new()
-				level_root.add_child(cr)
+				low.add_child(cr)
 				cr.position = pos + Vector3(0, 0.45, 0)
 				cr.rotation = Vector3(0, rng.randf_range(0, PI), PI * 0.5)
 				_mesh_inst(MeshKit.cylinder(0.45, 5.0, 8), _mat(c, 0.6), Vector3.ZERO, cr)
@@ -431,19 +439,69 @@ func _build_track() -> void:
 					var bh: float = rng.randf_range(0.5, 0.9)
 					var bk := BoxMesh.new()
 					bk.size = Vector3(rng.randf_range(3.0, 4.0), bh, rng.randf_range(2.2, 2.8))
-					var bm := _mesh_inst(bk, _mat(cols[rng.randi() % cols.size()], 0.7), pos + Vector3(0, hh + bh * 0.5, 0), level_root)
+					var bm := _mesh_inst(bk, _mat(cols[rng.randi() % cols.size()], 0.7), pos + Vector3(0, hh + bh * 0.5, 0), low)
 					bm.rotation.y = rng.randf_range(-0.3, 0.3)
 					hh += bh
 		zz -= rng.randf_range(9.0, 14.0)
 	# patas gigantes de la cama y la pared del fondo con ventana
 	for s in [-1, 1]:
-		_mesh_inst(MeshKit.cylinder(1.3, 30.0, 16), _mat(Color("#F5F1E8"), 0.4), Vector3(s * 18.0, 15.0, -level_len * 0.6), level_root)
+		_mesh_inst(MeshKit.cylinder(1.3, 30.0, 16), _mat(Color("#F5F1E8"), 0.4), Vector3(s * 18.0, 15.0, -level_len * 0.6), low)
 	var wall := BoxMesh.new()
 	wall.size = Vector3(160, 90, 2)
 	_mesh_inst(wall, _mat(Color("#5DB8FF"), 0.9), Vector3(0, 45, -total - 30), level_root, false)
 	var win := QuadMesh.new()
 	win.size = Vector2(40, 28)
 	_mesh_inst(win, MeshKit.glow_mat(Color("#FFF6D8"), 1.6), Vector3(18, 40, -total - 28.9), level_root, false)
+
+
+## Cuerpo de la pasarela (canto de la regla con marcas) y barandillas con postes.
+func _build_bridge(total: float) -> void:
+	var zc: float = -total * 0.5 + 30
+	var body := BoxMesh.new()
+	body.size = Vector3(TRACK_HALF * 2 + 1.4, BRIDGE_H, total)
+	_mesh_inst(body, _mat(Color("#FFD23B"), 0.45), Vector3(0, -BRIDGE_H * 0.5 - 0.03, zc), level_root, false)
+	# marcas de regla en los cantos
+	var tick := BoxMesh.new()
+	tick.size = Vector3(0.04, 1.0, 0.08)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = tick
+	var n: int = int(total / 1.0)
+	mm.instance_count = n * 2
+	for i in n:
+		var z: float = 30.0 - float(i)
+		var long: bool = i % 10 == 0
+		var h: float = 1.4 if long else (0.9 if i % 5 == 0 else 0.5)
+		for sd in 2:
+			var sx: float = (TRACK_HALF + 0.72) * (1.0 if sd == 0 else -1.0)
+			mm.set_instance_transform(i * 2 + sd, Transform3D(Basis().scaled(Vector3(1, h, 1)), Vector3(sx, -0.1 - h * 0.5, z)))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = _mat(Color("#3A2A10"), 0.8)
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(mmi)
+	# barandillas: postes (MultiMesh) y pasamanos
+	var post := MeshKit.cylinder(0.07, 0.9, 8)
+	var pm := MultiMesh.new()
+	pm.transform_format = MultiMesh.TRANSFORM_3D
+	pm.mesh = post
+	var np: int = int(total / 2.5)
+	pm.instance_count = np * 2
+	for i in np:
+		for sd in 2:
+			var sx2: float = (TRACK_HALF + 0.62) * (1.0 if sd == 0 else -1.0)
+			pm.set_instance_transform(i * 2 + sd, Transform3D(Basis(), Vector3(sx2, 0.45, 30.0 - i * 2.5)))
+	var pmi := MultiMeshInstance3D.new()
+	pmi.multimesh = pm
+	pmi.material_override = _mat(Color("#E9EEF5"), 0.3)
+	level_root.add_child(pmi)
+	for sd in [-1.0, 1.0]:
+		var rail := BoxMesh.new()
+		rail.size = Vector3(0.16, 0.12, total)
+		_mesh_inst(rail, _mat(Color("#2FA8FF"), 0.25), Vector3(sd * (TRACK_HALF + 0.62), 0.92, zc), level_root)
+		var rail2 := BoxMesh.new()
+		rail2.size = Vector3(0.08, 0.06, total)
+		_mesh_inst(rail2, _mat(Color("#E9EEF5"), 0.3), Vector3(sd * (TRACK_HALF + 0.62), 0.5, zc), level_root, false)
 
 
 func _gate_value(good: bool, d: Dictionary) -> Dictionary:
@@ -744,7 +802,7 @@ func _process(delta: float) -> void:
 
 func squad_radius() -> float:
 	var n: int = min(count, MAX_VISIBLE)
-	return min(0.3 * sqrt(float(n)) + 0.25, 3.4)
+	return min(0.4 * sqrt(float(n)) + 0.33, 3.6)
 
 
 func _step_squad(delta: float) -> void:
@@ -962,7 +1020,7 @@ func _step_fire(delta: float) -> void:
 			break
 		var i: int = rng.randi() % max(n_vis, 1)
 		var o: Vector3 = offs[i] if i < offs.size() else Vector3.ZERO
-		var from := Vector3(squad_x, 0, squad_z) + o + Vector3(0.1, 0.43, -0.42)
+		var from := Vector3(squad_x, 0, squad_z) + o + Vector3(0.15, 0.62, -0.6)
 		b_pos.append(from)
 		b_vel.append(Vector3(0, 0, -BULLET_SPEED))
 		b_life.append(RANGE / BULLET_SPEED + 0.25)
@@ -1003,7 +1061,7 @@ func _step_bullets(delta: float) -> void:
 				if impacts < 4:
 					impacts += 1
 					fx.emit(p, Fx.K_PUFF, [Color("#F2EEE8"), tg.get("color", Color.WHITE)], 2, 0.5, 2.0, 0.35, -3.0, 0.4, 0.6, 2.0)
-					fx.emit(p, Fx.K_SPARK, [Color(3.0, 2.6, 1.2)], 1, 0.5, 2.0, 0.12, 0.0, 0.0, 1.0, 1.0)
+					fx.emit(p, Fx.K_SPARK, [Color(4.0, 3.2, 1.4), Color(3.5, 3.5, 4.0)], 2, 0.5, 3.0, 0.14, 0.0, 0.0, 2.0, 1.0)
 				_damage(tg, float(b_dmg[i]))
 				sfx.play("fump", -12.0, rng.randf_range(0.9, 1.1), 0.05)
 				break
@@ -1019,7 +1077,7 @@ func _step_bullets(delta: float) -> void:
 	for k in n:
 		var v: Vector3 = b_vel[k]
 		var basis := Basis.looking_at(v.normalized(), Vector3.UP) if v.length() > 0.01 else Basis()
-		mm.set_instance_transform(k, Transform3D(basis.scaled(Vector3(1, 1, 1.6)), b_pos[k]))
+		mm.set_instance_transform(k, Transform3D(basis.scaled(Vector3(1, 1, 2.6)), b_pos[k]))
 
 
 ## Desmonta un peluche: cabeza, brazos y piernas salen volando y se encogen.
@@ -1125,7 +1183,7 @@ func _vibrate(ms: int) -> void:
 # ------------------------------------------------------------ dibujo
 
 static func formation(i: int) -> Vector3:
-	var r: float = 0.3 * sqrt(float(i) + 0.3)
+	var r: float = 0.4 * sqrt(float(i) + 0.3)
 	var a: float = float(i) * 2.39996
 	return Vector3(cos(a) * r, 0, sin(a) * r * 0.85)
 
@@ -1142,7 +1200,7 @@ func _sync_soldiers(delta: float) -> void:
 	mm.visible_instance_count = n
 	var moving: bool = state == State.RUN
 	var k: float = min(delta * 7.0, 1.0)
-	var fs: float = min(1.0, 3.3 / max(0.3 * sqrt(float(n)), 0.01))
+	var fs: float = min(1.0, 3.4 / max(0.4 * sqrt(float(n)), 0.01))
 	for i in n:
 		var target: Vector3 = formation(i) * fs
 		var o: Vector3 = offs[i]
@@ -1153,7 +1211,7 @@ func _sync_soldiers(delta: float) -> void:
 		var s: float = ease(pp, -2.4) * (1.0 + 0.25 * sin(pp * PI))
 		var hop: float = abs(sin(t * 13.0 + i * 0.73)) * (0.09 if moving else 0.03)
 		var yaw: float = sin(t * 3.0 + i) * 0.08 + (squad_x - target_x) * 0.04
-		var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * max(s, 0.01))
+		var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * max(s, 0.01) * SOLDIER_VIS)
 		mm.set_instance_transform(i, Transform3D(basis, Vector3(squad_x + o.x, hop, squad_z + o.z)))
 	count_label.visible = false
 	var wp := Vector3(squad_x, 1.2, squad_z - squad_radius() - 0.3)
@@ -1173,11 +1231,12 @@ func _animate_world(delta: float) -> void:
 
 func _update_camera(delta: float) -> void:
 	var spread: float = squad_radius() * 0.6
-	var desired := Vector3(squad_x * 0.45, 6.8 + spread, squad_z + 8.0 + spread)
-	var look := Vector3(squad_x * 0.55, 0.6, squad_z - 8.0)
+	# cámara alta y cercana (~45°), como los juegos del género: el pelotón se ve grande
+	var desired := Vector3(squad_x * 0.3, 9.0 + spread * 1.3, squad_z + 6.0 + spread)
+	var look := Vector3(squad_x * 0.4, 0.0, squad_z - 6.5)
 	if state == State.BOSS:
-		desired = Vector3(squad_x * 0.45, 8.0 + spread, squad_z + 9.5 + spread)
-		look = Vector3(squad_x * 0.5, 2.0, squad_z - 12.0)
+		desired = Vector3(squad_x * 0.3, 10.5 + spread * 1.3, squad_z + 7.5 + spread)
+		look = Vector3(squad_x * 0.35, 1.5, squad_z - 10.0)
 	var k: float = min(delta * 5.0, 1.0)
 	var cp: Vector3 = cam.position.lerp(desired, k) if delta < 0.9 else desired
 	cam.position = cp
