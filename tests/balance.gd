@@ -1,7 +1,8 @@
 extends SceneTree
 ## Partidas simuladas con un bot que elige la mejor puerta.
 ## Uso: godot --headless --path . --fixed-fps 60 -s tests/balance.gd -- levels=1-8 diffs=0,1,2
-## (seed=N cambia la semilla de las partidas: el bot con errores es una sola muestra por nivel)
+## (seed=N cambia la semilla de las partidas: el bot con errores es una sola muestra por nivel;
+## especiales=M,T,S da al bot esos misiles, tanques y súper soldados y los gasta como un jugador)
 
 var runs: Array = []
 var idx: int = -1
@@ -14,6 +15,7 @@ var done: bool = false
 var bot_error: float = 0.0
 var wins: Dictionary = {}
 var seed_offset: int = 0
+var specials: Dictionary = {}   # especiales=M,T,S: el bot empieza con esos misiles, tanques y súper soldados
 
 
 func _initialize() -> void:
@@ -29,6 +31,9 @@ func _initialize() -> void:
 			bot_error = float(a.substr(6))
 		elif a.begins_with("seed="):
 			seed_offset = int(a.substr(5))
+		elif a.begins_with("especiales="):
+			var q: PackedStringArray = a.substr(11).split(",")
+			specials = {"misil": int(q[0]), "tanque": int(q[1]), "super": int(q[2])}
 		elif a.begins_with("diffs="):
 			diffs = []
 			for x in a.substr(6).split(","):
@@ -57,6 +62,9 @@ func _next() -> void:
 	main.set("level", cur[0])
 	main.set("difficulty", cur[1])
 	main.set("upgrades", {"cuartel": 0, "taller": 0})
+	if not specials.is_empty():
+		main.set("specials", specials.duplicate())
+		main.set("bot_specials", true)
 	main.call("setup_level")
 	main.call("start_run")
 	main.connect("finished", _on_finished)
@@ -66,7 +74,9 @@ func _next() -> void:
 func _on_finished(won: bool) -> void:
 	var names := ["Siesta", "Recreo", "Pesadilla"]
 	var st: Dictionary = main.get("last_stats")
-	var line: String = "BAL nivel=%d dif=%s %s soldados=%d max=%d estrellas=%d peluches=%d/%d perdidos=%d/%d t=%.1fs" % [cur[0], names[cur[1]], "GANA" if won else "PIERDE", main.get("count"), int(st.get("peak", 0)), int(st.get("stars", 0)), main.get("kills"), int(st.get("total", 0)), int(st.get("lost", 0)), int(st.get("gained", 0)), timer]
+	var sp_left: Dictionary = main.get("specials")
+	var used: String = "" if specials.is_empty() else " gastados=%d/%d/%d" % [int(specials["misil"]) - int(sp_left["misil"]), int(specials["tanque"]) - int(sp_left["tanque"]), int(specials["super"]) - int(sp_left["super"])]
+	var line: String = "BAL nivel=%d dif=%s %s soldados=%d max=%d estrellas=%d peluches=%d/%d perdidos=%d/%d t=%.1fs" % [cur[0], names[cur[1]], "GANA" if won else "PIERDE", main.get("count"), int(st.get("peak", 0)), int(st.get("stars", 0)), main.get("kills"), int(st.get("total", 0)), int(st.get("lost", 0)), int(st.get("gained", 0)), timer] + used
 	print(line)
 	var key: String = names[cur[1]]
 	wins[key] = int(wins.get(key, 0)) + (1 if won else 0)

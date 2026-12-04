@@ -37,22 +37,44 @@ const SAVE_PATH := "user://crazy_attack.cfg"
 #  Ronda 10 (Pablo: "sigue siendo extremadamente fácil"): las hordas se recalculan al despertar
 #  con el fuego real del pelotón si supera al esperado; el jefe se mide con el fuego real (y la
 #  mitad de lo que aporten los especiales); boss_t, horde_t y ball_hit más altos; jefes por relevos.
+## Dificultades (4 dic, 15:00; Pablo: «el nivel medio sea igual que el de pesadilla, y el de
+## pesadilla lo hacemos más complicado… comprando soldados especiales y tanques es bastante fácil
+## pasarlo»; y «en nivel recreo hay que hacerlo un poquito más complicado»). Cada modo del menú
+## usa una fila de la tabla (TIER): Siesta, la 0 (un poco más dura que la de antes); Recreo, la 2
+## (el Pesadilla de antes, con su mismo trazado de niveles); Pesadilla, la 3 (nueva, hace falta
+## gastar más en especiales). La fila 1 es el Recreo de antes: no la usa ningún modo, se queda por
+## si hay que volver atrás.
+##  sp_k: parte del fuego de los especiales que cuenta para la vida del jefe al entrar a pelear
+##  mis_boss: parte de la vida del jefe que se lleva un misil
+const TIER := [0, 2, 3]
 const DIFF := [
-	{"hp": 0.7, "speed": 0.85, "bad": 0.45, "reward": 0.8, "count": 0.85, "horde_t": 0.6, "eat": 0.5,
-		"boss_t": 12.0, "mini_t": 1.8, "both_bad": 0.0, "minus": [0.1, 0.25], "ball_cd": 3.2, "ball_hit": 0.2, "ball_speed": 8.0, "roar": 0.05,
-		"brute_t": 1.5, "brute_p": 0.3, "giant_t": 1.0, "giant_hit": 0.3, "sky_hit": 0.12, "balloon_t": 1.0},
-	# Recreo endurecido en la ronda 8 (a Pablo le parecía demasiado fácil)
+	# Siesta: un 30 % del camino hacia el Recreo de antes (antes: hp 0,7, horde_t 0,6, eat 0,5…)
+	{"hp": 0.83, "speed": 0.92, "bad": 0.54, "reward": 0.8, "count": 0.91, "horde_t": 0.9, "eat": 0.61,
+		"boss_t": 12.3, "mini_t": 2.15, "both_bad": 0.05, "minus": [0.13, 0.3], "ball_cd": 2.9, "ball_hit": 0.23, "ball_speed": 8.6, "roar": 0.06,
+		"brute_t": 1.75, "brute_p": 0.33, "giant_t": 1.15, "giant_hit": 0.33, "sky_hit": 0.14, "balloon_t": 1.1, "sp_k": 0.5, "mis_boss": 0.12},
+	# Recreo de antes (endurecido en la ronda 8); sin uso desde el 4 dic
 	{"hp": 1.12, "speed": 1.07, "bad": 0.75, "reward": 1.0, "count": 1.05, "horde_t": 1.6, "eat": 0.88,
 		"boss_t": 13.0, "mini_t": 3.0, "both_bad": 0.15, "minus": [0.2, 0.42], "ball_cd": 2.3, "ball_hit": 0.3, "ball_speed": 10.0, "roar": 0.09,
-		"brute_t": 2.3, "brute_p": 0.4, "giant_t": 1.5, "giant_hit": 0.4, "sky_hit": 0.18, "balloon_t": 1.4},
+		"brute_t": 2.3, "brute_p": 0.4, "giant_t": 1.5, "giant_hit": 0.4, "sky_hit": 0.18, "balloon_t": 1.4, "sp_k": 0.5, "mis_boss": 0.12},
+	# Pesadilla de antes = Recreo desde el 4 dic
 	{"hp": 1.35, "speed": 1.15, "bad": 0.85, "reward": 1.5, "count": 1.15, "horde_t": 1.9, "eat": 0.95,
 		"boss_t": 12.0, "mini_t": 3.6, "both_bad": 0.2, "minus": [0.25, 0.45], "ball_cd": 1.9, "ball_hit": 0.27, "ball_speed": 11.0, "roar": 0.12,
-		"brute_t": 2.6, "brute_p": 0.45, "giant_t": 1.8, "giant_hit": 0.5, "sky_hit": 0.24, "balloon_t": 1.7},
+		"brute_t": 2.6, "brute_p": 0.45, "giant_t": 1.8, "giant_hit": 0.5, "sky_hit": 0.24, "balloon_t": 1.7, "sp_k": 0.5, "mis_boss": 0.12},
+	# Pesadilla nueva: todo más duro y los especiales cunden menos contra el jefe
+	{"hp": 1.45, "speed": 1.18, "bad": 0.87, "reward": 1.6, "count": 1.2, "horde_t": 2.1, "eat": 1.0,
+		"boss_t": 13.0, "mini_t": 3.9, "both_bad": 0.22, "minus": [0.26, 0.47], "ball_cd": 1.8, "ball_hit": 0.28, "ball_speed": 11.3, "roar": 0.13,
+		"brute_t": 2.8, "brute_p": 0.47, "giant_t": 2.0, "giant_hit": 0.52, "sky_hit": 0.26, "balloon_t": 1.85, "sp_k": 0.7, "mis_boss": 0.09},
 ]
+
+
+## Fila de DIFF (y de las demás tablas por dificultad) del modo elegido
+func _dl() -> int:
+	return int(TIER[clampi(difficulty, 0, 2)])
 
 var state: int = State.MENU
 var autoplay: bool = false
 var bot_error: float = 0.0   # probabilidad de que el bot elija la puerta peor (simula a un jugador)
+var bot_specials: bool = false   # solo pruebas: el bot lanza los especiales que tenga (tests/balance.gd)
 var seed_offset: int = 0     # solo pruebas: otra semilla para el mismo nivel
 var _bot_choice: Dictionary = {}
 var skip_save: bool = false
@@ -74,7 +96,7 @@ var upgrades: Dictionary = {"cuartel": 0, "taller": 0, "sarg": 0, "cap": 0}
 # tienda: especiales de un solo uso (se lanzan en partida con su icono), insignias (soldados de
 # rango con los que se empieza cada nivel) y uniformes (color de los soldaditos)
 const SPECIALS := {
-	"misil": {"name": "MISIL", "price": 250, "desc": "Cae del cielo: arrasa una horda o quita un tercio de vida al jefe."},
+	"misil": {"name": "MISIL", "price": 250, "desc": "Cae del cielo: arrasa una horda o le quita un buen trozo de vida al jefe."},
 	"tanque": {"name": "TANQUE", "price": 450, "desc": "Va delante del pelotón 12 s: dispara obuses y aplasta peluches."},
 	"super": {"name": "SÚPER SOLDADO", "price": 350, "desc": "Un soldado dorado gigante pelea delante 15 s."},
 }
@@ -702,9 +724,9 @@ func setup_level() -> void:
 	boss = {}
 	bosses.clear()
 	b_pos.clear(); b_vel.clear(); b_life.clear(); b_dmg.clear(); b_col.clear()
-	rng.seed = level * 7919 + difficulty * 31 + seed_offset * 104729
-	wrng.seed = level * 92821 + difficulty * 13 + seed_offset * 7177
-	var d: Dictionary = DIFF[difficulty]
+	rng.seed = level * 7919 + _dl() * 31 + seed_offset * 104729
+	wrng.seed = level * 92821 + _dl() * 13 + seed_offset * 7177
+	var d: Dictionary = DIFF[_dl()]
 	level_len = min(260.0 + level * 22.0, 560.0)
 	z_stop = -level_len
 	start_count = 1 + 2 * int(upgrades["cuartel"])
@@ -824,10 +846,10 @@ func setup_level() -> void:
 		flip = not flip
 		z -= rng.randf_range(17.0, 23.0)
 	_make_boss(d)
-	xrng.seed = level * 15485863 + difficulty * 7919 + seed_offset * 31337
+	xrng.seed = level * 15485863 + _dl() * 7919 + seed_offset * 31337
 	_place_brutes(d)
 	_place_giants()
-	srng.seed = level * 49157 + difficulty * 101 + seed_offset * 2741
+	srng.seed = level * 49157 + _dl() * 101 + seed_offset * 2741
 	_place_sky()
 	total_enemies = zombies.size() + 1
 	_sync_soldiers(0.0)
@@ -850,12 +872,12 @@ func _build_track() -> void:
 	if Cielo.outdoor(theme):
 		cielo = Cielo.new()
 		level_root.add_child(cielo)
-		cielo.setup(cam, env_res, sun_light, sfx, theme, level * 131 + seed_offset * 17 + difficulty)
+		cielo.setup(cam, env_res, sun_light, sfx, theme, level * 131 + seed_offset * 17 + _dl())
 	# los muñecos gigantes sentados son solo del cuarto infantil (Pablo, 4 dic): cada rincón
 	# tiene sus propios adornos
 	var slots: Array = _toy_slots(total) if room else []
 	if not room:
-		Scenery.new(level_root, total, level * 7717 + difficulty * 131 + seed_offset * 7).build(theme)
+		Scenery.new(level_root, total, level * 7717 + _dl() * 131 + seed_offset * 7).build(theme)
 	_build_room_toys(slots)
 	# la pista es una pasarela elevada (una regla gigante sobre el cuarto); el suelo y los
 	# juguetes del decorado quedan abajo, para dar profundidad como un puente
@@ -978,7 +1000,7 @@ const ROOM_WALL_X := 33.0   # junto a la cara de dentro del rodapié (RoomWalls)
 ## Sitios de los peluches (con su propio dado), solo en el cuarto infantil.
 func _toy_slots(total: float) -> Array:
 	var tr := RandomNumberGenerator.new()
-	tr.seed = level * 911 + difficulty * 37 + 77
+	tr.seed = level * 911 + _dl() * 37 + 77
 	var out: Array = []
 	var last: String = ""
 	for side in [-1.0, 1.0]:
@@ -1124,7 +1146,7 @@ func _gate_value(good: bool, d: Dictionary) -> Dictionary:
 		return {"op": "+", "v": _nice(max(base, _exp * rng.randf_range(0.3, 0.75)))}
 	var rb: float = rng.randf()
 	if rb < 0.25:
-		return {"op": "÷", "v": 3 if (difficulty == 2 and _prog > 0.3 and rng.randf() < 0.35) else 2}
+		return {"op": "÷", "v": 3 if (_dl() >= 2 and _prog > 0.3 and rng.randf() < 0.35) else 2}
 	# las restas se llevan una parte del pelotón esperado (más en Pesadilla);
 	# al principio no pueden borrarlo entero
 	var mr: Array = d["minus"]
@@ -1228,7 +1250,7 @@ func _weapon_op(d: Dictionary) -> Dictionary:
 		opts.append("granadas")
 	var key: String = opts[wrng.randi() % opts.size()]
 	var sdps: float = 1.25 * (1.0 + 0.15 * int(upgrades["taller"]))
-	var hp: float = max(5.0, _exp * sdps * [1.2, 1.7, 2.0][difficulty] * (1.0 + 0.03 * level))
+	var hp: float = max(5.0, _exp * sdps * [1.35, 1.7, 2.0, 2.3][_dl()] * (1.0 + 0.03 * level))
 	return {"op": "w", "w": key, "v": int(ceil(hp)), "hp": hp, "max": hp, "open": false}
 
 
@@ -1408,7 +1430,7 @@ func _shoot_weapon_gate(g: Dictionary, side: int, dmg: float, p: Vector3) -> voi
 
 ## Coste en daño de subir un punto una puerta; cada punto cuesta un poco más.
 func _gate_cost(gained: int) -> float:
-	return (3.0 + level * 1.0) * float(DIFF[difficulty]["hp"]) * (1.0 + 0.06 * gained)
+	return (3.0 + level * 1.0) * float(DIFF[_dl()]["hp"]) * (1.0 + 0.06 * gained)
 
 
 ## Puertas de suma o resta por cruzar que están a tiro (en orden, de la más cercana).
@@ -1492,7 +1514,7 @@ const NM_BOSS := 0.0
 
 
 func _nightmare_early() -> float:
-	if difficulty != 2:
+	if _dl() < 2:
 		return 0.0
 	return clampf((8.0 - float(level)) / 6.0, 0.0, 1.0)
 
@@ -1807,7 +1829,7 @@ func _end(won: bool) -> void:
 	_refresh_specials_hud()
 	sfx.set_tension(0.0)
 	sfx.stop_music()
-	var d: Dictionary = DIFF[difficulty]
+	var d: Dictionary = DIFF[_dl()]
 	var gain: int = 0
 	var stars: int = 0
 	var lvl_played: int = level
@@ -2001,7 +2023,7 @@ func _step_squad(delta: float) -> void:
 ## en Pesadilla: la vida salía del pelotón de un jugador perfecto). Mientras se acerca y nadie
 ## le ha disparado, la vida es lo que tarda en abrirla el pelotón que lleva: segundos de fuego
 ## de todo el pelotón, por dificultad. Al primer disparo se queda fija.
-const WGATE_T := [0.9, 1.15, 1.3]
+const WGATE_T := [0.98, 1.15, 1.3, 1.45]
 
 
 func _fit_weapon_gate(g: Dictionary) -> void:
@@ -2012,7 +2034,7 @@ func _fit_weapon_gate(g: Dictionary) -> void:
 		var op: Dictionary = g["left"] if side == 0 else g["right"]
 		if op["op"] != "w" or op["open"] or op.get("hit", false):
 			continue
-		var hp: float = max(5.0, dps() * float(WGATE_T[difficulty]) * (1.0 + 0.02 * level))
+		var hp: float = max(5.0, dps() * float(WGATE_T[_dl()]) * (1.0 + 0.02 * level))
 		op["hp"] = hp
 		op["max"] = hp
 		var v: int = int(ceil(hp))
@@ -2109,10 +2131,10 @@ func _step_zombies(delta: float) -> void:
 					# mini_t se ajustó con el pelotón a 8 m/s: más despacio tarda más en llegar al
 					# oso y, sin compensarlo, el oso moría antes de la pelea cuerpo a cuerpo
 					if zb.get("brute", false):
-						_toughen(zb, float(DIFF[difficulty]["brute_t"]))
+						_toughen(zb, float(DIFF[_dl()]["brute_t"]))
 						sfx.play("gr" + str(1 + rng.randi() % 3), 0.0, 0.6)
 					else:
-						_toughen(zb, float(DIFF[difficulty]["mini_t"]) * 8.0 / RUN_SPEED)
+						_toughen(zb, float(DIFF[_dl()]["mini_t"]) * 8.0 / RUN_SPEED)
 						sfx.say("oso_grande", 2)
 					sfx.play("roar", 0.0, 1.25)
 					hud.shout_text(String(zb.get("name", "")), Color("#FF9A1F"), 60)
@@ -2181,7 +2203,7 @@ func _step_zombies(delta: float) -> void:
 			if boss_eat_timer <= 0.0:
 				boss_eat_timer = 0.3
 				var before: int = count
-				count = max(count - maxi(int(zb.get("bite_min", 2)), int(ceil(count * float(zb.get("bite_k", 0.03)) * float(DIFF[difficulty]["eat"])))), 0)
+				count = max(count - maxi(int(zb.get("bite_min", 2)), int(ceil(count * float(zb.get("bite_k", 0.03)) * float(DIFF[_dl()]["eat"])))), 0)
 				_soldier_deaths(min(before - count, 3))
 				shake = max(shake, 0.2)
 				sfx.play("fump", -3.0, 0.7)
@@ -2212,7 +2234,7 @@ func _step_zombies(delta: float) -> void:
 		if dist < reach:
 			# un peluche que llega entero se come más soldados: según la vida que le queda
 			var bite: int = zb["bite"]
-			bite = maxi(bite, int(ceil(float(zb["hp"]) * float(DIFF[difficulty]["eat"]) / 2.5)))
+			bite = maxi(bite, int(ceil(float(zb["hp"]) * float(DIFF[_dl()]["eat"]) / 2.5)))
 			bite = mini(bite, maxi(int(ceil(count * 0.35)), int(zb["bite"])))
 			var before2: int = count
 			count = max(count - bite, 0)
@@ -2301,7 +2323,7 @@ func _step_boss(delta: float) -> void:
 			var before: int = count
 			# muerde la mitad que antes: la pelea dura mucho más (boss_t)
 			# ronda 10: pelea más larga (relevos) con mordisco algo menor para no hundir al pelotón
-			var bite: int = maxi(2, int(ceil(count * 0.014 * float(DIFF[difficulty]["eat"]))))
+			var bite: int = maxi(2, int(ceil(count * 0.014 * float(DIFF[_dl()]["eat"]))))
 			# con furia, cada mordisco se lleva una parte fija del pelotón con el que empezó
 			if boss_rage > 0.0:
 				bite = maxi(bite, int(ceil(float(_rage_count0) * 0.035 * boss_rage)))
@@ -2313,7 +2335,7 @@ func _step_boss(delta: float) -> void:
 			_vibrate(30)
 	boss["throw_cd"] = float(boss.get("throw_cd", 1.4)) - delta
 	if float(boss["throw_cd"]) <= 0.0:
-		var cd: float = float(DIFF[difficulty]["ball_cd"])
+		var cd: float = float(DIFF[_dl()]["ball_cd"])
 		match look:
 			"muneca":
 				boss["throw_cd"] = cd * 2.2 * rng.randf_range(0.85, 1.15)
@@ -2354,7 +2376,7 @@ func _boss_throw() -> void:
 	var p := Vector3(lerp(bpos.x, lane, 0.4), 1.15, bpos.z + float(boss["r"]) * 0.6)
 	node.position = p
 	_pball_id += 1
-	pballs.append({"node": node, "pos": p, "x": lane, "r": 1.15, "speed": float(DIFF[difficulty]["ball_speed"]) * 0.65, "done": false, "id": _pball_id})
+	pballs.append({"node": node, "pos": p, "x": lane, "r": 1.15, "speed": float(DIFF[_dl()]["ball_speed"]) * 0.65, "done": false, "id": _pball_id})
 	boss["lunge"] = 0.4
 	boss["squash"] = 0.6
 	sfx.play("growl2", -1.0, 0.55, 0.2)
@@ -2402,7 +2424,7 @@ func _pball_hit(b: Dictionary) -> void:
 			hud.float_text("¡ESQUIVADO!", sp + Vector2(0, -40), Hud.C_CYAN, Hud.F_BODY, 70.0)
 		sfx.play("pickup", -10.0, 1.6, 0.1)
 		return
-	var lost: int = int(ceil(float(count) * float(inside) / float(n) * float(DIFF[difficulty]["ball_hit"])))
+	var lost: int = int(ceil(float(count) * float(inside) / float(n) * float(DIFF[_dl()]["ball_hit"])))
 	count = max(count - lost, 0)
 	_soldier_deaths(mini(lost, 8))
 	var hp3 := Vector3(bx, 0.6, squad_z)
@@ -2695,7 +2717,7 @@ func _bot_ignores(key: String) -> bool:
 ## cambio de ritmo cambiaba qué puertas fallaba y el resultado era casi lotería)
 func _bot_roll(key: String) -> float:
 	var r := RandomNumberGenerator.new()
-	r.seed = hash("%s|%d|%d|%d" % [key, level, difficulty, seed_offset])
+	r.seed = hash("%s|%d|%d|%d" % [key, level, _dl(), seed_offset])
 	return r.randf()
 
 
@@ -3409,7 +3431,7 @@ func _step_waves(delta: float) -> void:
 func _wave_hit(power: float = 1.0) -> void:
 	if count <= 0:
 		return
-	var lost: int = mini(maxi(2, int(ceil(float(count) * float(DIFF[difficulty]["roar"]) * power))), count)
+	var lost: int = mini(maxi(2, int(ceil(float(count) * float(DIFF[_dl()]["roar"]) * power))), count)
 	var before: int = count
 	count = max(count - lost, 0)
 	_soldier_deaths(min(before - count, 8))
@@ -3755,9 +3777,13 @@ func _place_giants() -> void:
 
 ## Cada rincón de la casa tiene su gigante (ronda 10): en el cuarto, oso o muñeca; en el
 ## arenero, un cangrejo; en la ciudad, un robot de piezas; en la selva, un gorila.
-const GIANT_LOOKS := {"arenero": "cangrejo", "ciudad": "robot", "selva": "gorila"}
+## Tanda 4: en la playa, un pulpo; en la montaña de cojines, un dragón de peluche; en el
+## jardín, un topo minero; en el espacio, un marciano (scripts/gigantes_nuevos.gd).
+const GIANT_LOOKS := {"arenero": "cangrejo", "ciudad": "robot", "selva": "gorila",
+	"playa": "pulpo", "cojines": "dragon", "jardin": "topo", "espacio": "marciano"}
 # escala de la malla y altura del modelo (para que asome lo mismo por el borde de la pista)
-const GIANT_FIT := {"oso": [10.0, 1.55], "muneca": [8.8, 1.85], "cangrejo": [10.5, 1.05], "robot": [9.0, 1.6], "gorila": [9.5, 1.55]}
+const GIANT_FIT := {"oso": [10.0, 1.55], "muneca": [8.8, 1.85], "cangrejo": [10.5, 1.05], "robot": [9.0, 1.6], "gorila": [9.5, 1.55],
+	"pulpo": [10.0, 1.3], "dragon": [9.5, 1.6], "topo": [10.0, 1.5], "marciano": [9.0, 1.7]}
 
 
 func _giant_look(k: int) -> String:
@@ -3852,6 +3878,14 @@ func _giant_rise(g: Dictionary) -> void:
 			rig = MeshKit.toon_robot_rig()
 		"gorila":
 			rig = MeshKit.toon_gorilla_rig()
+		"pulpo":
+			rig = GigantesNuevos.pulpo_rig()
+		"dragon":
+			rig = GigantesNuevos.dragon_rig()
+		"topo":
+			rig = GigantesNuevos.topo_rig()
+		"marciano":
+			rig = GigantesNuevos.marciano_rig()
 		_:
 			rig = MeshKit.toon_bear_rig(2)
 	var node: Node3D = rig["root"]
@@ -3887,7 +3921,7 @@ func _giant_rise(g: Dictionary) -> void:
 	g["t"] = 0.0
 	# se le puede tumbar a tiros antes del golpe (sus manos están en el borde de la pista)
 	g["pos"] = Vector3(side * (TRACK_HALF - 0.9), 0.0, gz)
-	g["hp"] = max(dps() * float(DIFF[difficulty]["giant_t"]), 6.0)
+	g["hp"] = max(dps() * float(DIFF[_dl()]["giant_t"]), 6.0)
 	# a por el tanque o el súper soldado aguanta más: si no, el propio especial lo tumba
 	# siempre antes del manotazo
 	if g.get("prey", false):
@@ -3901,8 +3935,13 @@ func _giant_rise(g: Dictionary) -> void:
 			sfx.play("clac", 3.0, 0.55)
 		"gorila":
 			sfx.play("rugido", 0.0, 0.75)
-		"cangrejo":
+		"cangrejo", "pulpo":
 			sfx.play("rugido", 0.0, 1.05)
+		"marciano":
+			sfx.play("rugido", -2.0, 1.15)
+			sfx.play("clac", 0.0, 1.4)
+		"dragon", "topo":
+			sfx.play("rugido", 0.0, 0.85)
 		_:
 			sfx.play("rugido", 0.0, 0.72)
 	sfx.say("gigante", 2)
@@ -3947,7 +3986,7 @@ func _giant_hit(g: Dictionary) -> void:
 		if sp.x >= 0.0 and absf(squad_z - gz) < 8.0:
 			hud.float_text("¡ESQUIVADO!", sp + Vector2(0, -40), Hud.C_CYAN, Hud.F_BODY, 70.0)
 		return
-	var lost: int = int(ceil(float(count) * float(inside) / float(n) * float(DIFF[difficulty]["giant_hit"])))
+	var lost: int = int(ceil(float(count) * float(inside) / float(n) * float(DIFF[_dl()]["giant_hit"])))
 	var before: int = count
 	count = max(count - lost, 0)
 	_soldier_deaths(mini(before - count, 8))
@@ -4005,6 +4044,22 @@ func _road_look() -> Dictionary:
 			return {"top": Scenery.flat_mat(Color("#E9C68E"), 0.9), "under": Scenery.flat_mat(Color("#3A2616"), 1.0),
 				"edge": Scenery.flat_mat(Color("#B9CC4E"), 0.6), "tint": Color(0.55, 0.4, 0.25),
 				"dust": [Color("#E9C68E"), Color("#C9A46E"), Color("#8A6A3E")]}
+		"playa":
+			return {"top": Scenery.tex("tablas", 1.0 / 5.4, 0.8), "under": Scenery.tex("tablas", 1.0 / 4.0, 0.85, Color("#B08A5A")),
+				"edge": Scenery.flat_mat(Color("#F7F4EC"), 0.5), "tint": Color(0.45, 0.32, 0.2),
+				"dust": [Color("#E8D3A6"), Color("#C9A06E"), Color("#F5E6C8")]}
+		"cojines":
+			return {"top": Scenery.tex("punto", 1.0 / 1.2, 0.95, Color("#FF5F6E"), 1.3), "under": Scenery.tex("punto", 1.0 / 1.6, 0.95, Color("#B9A2E8"), 1.2),
+				"edge": Scenery.flat_mat(Color("#FFF1D8"), 0.9), "tint": Color(0.55, 0.3, 0.4),
+				"dust": [Color("#FFF1D8"), Color("#FFB3C1"), Color("#B9A2E8")]}
+		"jardin":
+			return {"top": Scenery.tex("piedras", 1.0 / 6.5, 0.9), "under": Scenery.tex("tierra", 1.0 / 6.0, 0.95),
+				"edge": Scenery.flat_mat(Color("#B9B3A6"), 0.8), "tint": Color(0.4, 0.32, 0.22),
+				"dust": [Color("#C9B79A"), Color("#8A6A3E"), Color("#6E9E4A")]}
+		"espacio":
+			return {"top": Scenery.tex("panel", 1.0 / 4.0, 0.4), "under": Scenery.flat_mat(Color("#2A2E44"), 0.5),
+				"edge": Scenery.flat_mat(Color("#FFC21A"), 0.45), "tint": Color(0.2, 0.22, 0.3),
+				"dust": [Color("#9AA3B8"), Color("#5A6078"), Color("#FFC21A")]}
 	return {"top": _tex_mat("puzle", 1.0 / 4.5, 0.95), "under": _tex_mat("regla", 1.0 / 3.0, 0.35),
 		"edge": _mat(Color("#E8344E"), 0.4), "tint": Color(0.5, 0.55, 0.85), "dust": [Color("#C9CCE0"), Color("#9AA0C8"), Color("#F0E6D2")]}
 
@@ -4217,7 +4272,7 @@ const SKY_ROW_AHEAD := 12.5   # la fila de osos cae a esta distancia por delante
 const ROLL_AHEAD := 34.0
 const ROLL_SPEED := 6.5
 const ROLL_SC := 1.0   # al tocar el suelo crece un poco (de lejos se leía pequeño)
-const ROLL_HP := [0.2, 0.3, 0.4]   # vida en segundos de fuego de todo el pelotón
+const ROLL_HP := [0.23, 0.3, 0.4, 0.5]   # vida en segundos de fuego de todo el pelotón
 const DROP_FALL := 0.62
 const BALL_SC := 0.8
 const BALLOON_SC := 1.5
@@ -4405,7 +4460,7 @@ func _plane_row(pl: Dictionary) -> void:
 	# la mitad de las pasadas (desde el nivel 3) sueltan los osos lejos y llegan rodando
 	var roll: bool = level >= 3 and srng.randf() < 0.5
 	var z: float = squad_z - (ROLL_AHEAD if roll else SKY_ROW_AHEAD)
-	var rad: float = [1.3, 1.45, 1.6][difficulty]
+	var rad: float = [1.35, 1.45, 1.6, 1.7][_dl()]
 	var row: Array = []
 	for li in 3:
 		if li == gap or (single >= 0 and li != single):
@@ -4514,14 +4569,14 @@ func _ball_land(dr: Dictionary) -> void:
 	_vibrate(50)
 	var lost: int = 0
 	if state == State.RUN or state == State.BOSS:
-		lost = _crush_in_circle(c, float(dr["rad"]), float(DIFF[difficulty]["sky_hit"]))
+		lost = _crush_in_circle(c, float(dr["rad"]), float(DIFF[_dl()]["sky_hit"]))
 	if OS.has_environment("CA_DEBUG"):
 		print("  plaf t=", snappedf(t, 0.1), " perdidos=", lost, " quedan=", count, " x=", snappedf(float(dr["x"]), 0.1), " pelotón_x=", snappedf(squad_x, 0.1))
 	var sp: Vector2 = _screen(c + Vector3(0, 1.6, 0))
 	if sp.x >= 0.0:
 		hud.float_text("¡PLAF!" if lost == 0 else "¡PLAF! -%d" % lost, sp, Hud.C_LOSS, Hud.F_H2, 70.0)
 	# se levanta como un oso zombi más
-	var d: Dictionary = DIFF[difficulty]
+	var d: Dictionary = DIFF[_dl()]
 	# poca vida: un oso con mucha vida muerde a muchos soldados al llegar
 	var zb: Dictionary = _spawn_zombie(c, "small", max(1.2 * float(d["hp"]), dps() * 0.1), d, -1, "oso")
 	zb["active"] = true
@@ -4538,7 +4593,7 @@ func _start_roller(dr: Dictionary) -> void:
 	var c := Vector3(float(dr["x"]), 0.0, float(dr["z"]))
 	fx.emit(c + Vector3(0, 0.2, 0), Fx.K_PUFF, [Color("#D9C2A0"), Color("#BFA886")], 10, 2.0, 5.0, 0.6, -1.0, 0.2, 0.9, 2.5)
 	sfx.play("thud", 0.0, rrng.randf_range(0.6, 0.75))
-	var hp: float = max(dps() * float(ROLL_HP[difficulty]), 3.0)
+	var hp: float = max(dps() * float(ROLL_HP[_dl()]), 3.0)
 	rollers.append({"node": bn, "pos": Vector3(c.x, ROLL_SC * 0.95, c.z), "r": 1.0, "hp": hp, "max": hp,
 		"dead": false, "big": false, "roller": true, "squash": 0.0, "flash": 0.0, "color": Color("#8C6B3C"),
 		"hit": false, "t": 0.0, "x0": c.x, "wob": rrng.randf() * TAU, "puff": 0.0, "bump": 0.0})
@@ -4606,7 +4661,7 @@ func _roller_hit(ro: Dictionary) -> void:
 		if inside > 0:
 			# arrolla una franja: con un pelotón grande que ocupa toda la pista no se puede
 			# esquivar del todo, así que cada oso quita menos que uno que cae encima
-			lost = int(ceil(float(count) * float(inside) / float(n) * float(DIFF[difficulty]["sky_hit"]) * 0.6))
+			lost = int(ceil(float(count) * float(inside) / float(n) * float(DIFF[_dl()]["sky_hit"]) * 0.6))
 			var before: int = count
 			count = max(count - lost, 0)
 			lost = before - count
@@ -4660,7 +4715,7 @@ func _launch_dive() -> void:
 	var pn: Dictionary = _plane_node()
 	var lanes: Array = [-2.65, 0.0, 2.65]
 	var lane: float = float(lanes[srng.randi_range(0, 2)])
-	var rad: float = [1.3, 1.45, 1.6][difficulty]
+	var rad: float = [1.35, 1.45, 1.6, 1.7][_dl()]
 	var row: Array = []
 	# con un pelotón pequeño, dos osos y no tres (como en el avión)
 	for k in (2 if count < 25 else 3):
@@ -4761,7 +4816,7 @@ func _launch_balloon() -> void:
 		sky_shadow_mat.albedo_color = Color(0, 0, 0, 0.3)
 	var sh := _mesh_inst(MeshKit.cylinder(1.6, 0.02, 24), sky_shadow_mat, Vector3(0, 0.05, 0), level_root, false)
 	var x: float = srng.randf_range(-2.3, 2.3)
-	var hp: float = max(dps() * float(DIFF[difficulty]["balloon_t"]), 10.0)
+	var hp: float = max(dps() * float(DIFF[_dl()]["balloon_t"]), 10.0)
 	balloons.append({"node": node, "env": env, "rig": rig, "shadow": sh, "x": x, "t": 0.0, "y": 13.0,
 		"pos": Vector3(x, 0.0, squad_z - 23.0), "hp": hp, "max": hp, "r": 2.3, "dead": false, "big": false,
 		"balloon": true, "state": 0, "squash": 0.0, "flash": 0.0, "color": Color("#FDD835"), "vy": 0.0})
@@ -4859,8 +4914,8 @@ func _balloon_land(b: Dictionary) -> void:
 	b["t"] = 0.0
 	(b["rig"]["root"] as Node3D).visible = false
 	var c: Vector3 = b["pos"]
-	var d: Dictionary = DIFF[difficulty]
-	var n: int = mini(2 + level / 4 + (1 if difficulty >= 2 else 0), 6)
+	var d: Dictionary = DIFF[_dl()]
+	var n: int = mini(2 + level / 4 + (1 if _dl() >= 2 else 0), 6)
 	var hp: float = max(1.2 * float(d["hp"]), dps() * 0.1)
 	for k in n:
 		var a: float = TAU * float(k) / float(n) + srng.randf_range(-0.3, 0.3)
@@ -5337,7 +5392,7 @@ func _fight_dps() -> float:
 		extra += max(25.0 + level * 6.0, dps() * 0.9) / 0.75
 	if not heavy.is_empty() and String(heavy["kind"]) == "ametralladora":
 		extra += max(dps() * 0.9, 14.0 + level * 5.0)
-	return dps() + extra * 0.5
+	return dps() + extra * float(DIFF[_dl()]["sp_k"])
 
 
 ## Vida del jefe que entra a pelear: segundos de fuego del pelotón real (no del esperado)
@@ -5352,7 +5407,7 @@ func _boss_toughen(b: Dictionary) -> void:
 		share = 0.7 if b["look"] == "oso" else 0.5
 	elif n >= 3:
 		share = 0.5 if b["look"] == "oso" else 0.35
-	var floor_hp: float = _fight_dps() * float(DIFF[difficulty]["boss_t"]) * share * (1.0 + NM_BOSS * _nightmare_early())
+	var floor_hp: float = _fight_dps() * float(DIFF[_dl()]["boss_t"]) * share * (1.0 + NM_BOSS * _nightmare_early())
 	if float(b["hp"]) < floor_hp:
 		b["hp"] = floor_hp
 		b["max"] = floor_hp
@@ -5647,7 +5702,7 @@ func _cone_hit(c: Dictionary) -> void:
 		if sp.x >= 0.0:
 			hud.float_text("¡ESQUIVADO!", sp + Vector2(0, -40), Hud.C_CYAN, Hud.F_BODY, 70.0)
 		return
-	var lost: int = mini(maxi(2, int(ceil(float(count) * power * float(DIFF[difficulty]["roar"]) * SCREAM_K))), count)
+	var lost: int = mini(maxi(2, int(ceil(float(count) * power * float(DIFF[_dl()]["roar"]) * SCREAM_K))), count)
 	last_scream_lost = lost
 	var before: int = count
 	count = max(count - lost, 0)
@@ -5680,7 +5735,7 @@ func _step_rage(delta: float) -> void:
 			continue
 		var hp: float = float(b["hp"])
 		if b.get("fresh", false):
-			hp = maxf(hp, dps_now * float(DIFF[difficulty]["boss_t"]) * 0.35)
+			hp = maxf(hp, dps_now * float(DIFF[_dl()]["boss_t"]) * 0.35)
 		team_hp += hp
 	var ttk: float = team_hp / dps_now
 	var allowed: float = maxf(75.0 - boss_fight_t, 12.0)
@@ -5777,7 +5832,7 @@ func _step_bunny_leap(delta: float) -> bool:
 		if sp.x >= 0.0:
 			hud.float_text("¡ESQUIVADO!", sp + Vector2(0, -40), Hud.C_CYAN, Hud.F_BODY, 70.0)
 		return true
-	var lost: int = int(ceil(float(count) * float(inside) / float(n) * float(DIFF[difficulty]["ball_hit"]) * 1.1))
+	var lost: int = int(ceil(float(count) * float(inside) / float(n) * float(DIFF[_dl()]["ball_hit"]) * 1.1))
 	var before: int = count
 	count = max(count - lost, 0)
 	_soldier_deaths(mini(before - count, 8))
@@ -6123,7 +6178,7 @@ func _missile_blast(p: Vector3) -> void:
 		var bp: Vector3 = boss["pos"]
 		if Vector2(bp.x - p.x, bp.z - p.z).length() < 8.0 + float(boss["r"]):
 			# ronda 10: un misil ya no se lleva un tercio del jefe (Pablo lo mataba de un misilazo)
-			_damage(boss, float(boss["max"]) * 0.12)
+			_damage(boss, float(boss["max"]) * float(DIFF[_dl()]["mis_boss"]))
 
 
 # ---- tanque: cae delante del pelotón, apunta la torreta, dispara obuses y aplasta peluches
@@ -6670,7 +6725,36 @@ func _bot_value(op: Dictionary, dz: float) -> int:
 	return int(count * 1.5) + 6 if can else count
 
 
+## Especiales del bot (solo pruebas de equilibrio, 4 dic): como haría un jugador, los gasta contra
+## lo grande. Contra el jefe, todos los que tenga, uno de cada tipo a la vez; en el camino, el
+## misil contra el oso grande y el tanque o el súper soldado cuando una horda para al pelotón.
+func _bot_specials() -> void:
+	var boss_on: bool = not boss.is_empty() and not boss["dead"] and boss["active"]
+	if boss_on:
+		for k in ["misil", "tanque", "super"]:
+			use_special(k)
+		return
+	var big_near: bool = false
+	var horde_near: bool = false
+	for zb in zombies:
+		if zb["dead"] or not zb["active"]:
+			continue
+		var ahead: float = squad_z - float((zb["pos"] as Vector3).z)
+		if ahead < 0.0 or ahead > 22.0:
+			continue
+		if zb["big"]:
+			big_near = true
+		elif ahead < 9.0:
+			horde_near = true
+	if big_near:
+		use_special("misil")
+	if horde_near and horde_contact:
+		use_special("tanque" if int(specials.get("tanque", 0)) > int(specials.get("super", 0)) else "super")
+
+
 func _bot() -> void:
+	if bot_specials:
+		_bot_specials()
 	var cands: Array = [-3.0, -1.5, 0.0, 1.5, 3.0]
 	var scores: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
 	var r: float = squad_radius()
@@ -6848,11 +6932,11 @@ func _bot() -> void:
 # roja: la quitó de los gigantes); el del láser, los ojos que se encienden y una mira roja en el
 # suelo. Los dos se esquivan llevando el pelotón a otro sitio.
 
-const SWIPE_WIND := [1.0, 0.85, 0.75]   # carga por dificultad (s)
+const SWIPE_WIND := [0.95, 0.85, 0.75, 0.68]   # carga por dificultad (s)
 const SWIPE_HIT := 0.16
 const SWIPE_REC := 0.5
 const SWIPE_K := 0.07                   # parte del pelotón que se lleva de lleno (× eat)
-const LASER_CHARGE := [1.1, 0.95, 0.85]
+const LASER_CHARGE := [1.05, 0.95, 0.85, 0.78]
 const LASER_FIRE := 0.8
 const LASER_HALF := 0.8                 # medio ancho de la franja que quema
 const LASER_K := 0.12
@@ -6901,7 +6985,7 @@ func _swipe_start(a: Dictionary) -> void:
 	a["sw_x"] = p.x
 	a["sw_hit"] = false
 	var rage_k: float = (1.0 + boss_rage * 0.4) if is_same(a, boss) else 1.0
-	a["sw_wind"] = float(SWIPE_WIND[difficulty]) / rage_k
+	a["sw_wind"] = float(SWIPE_WIND[_dl()]) / rage_k
 	match String(a.get("look", "oso")):
 		"conejo":
 			_bunny_voice(-5.0)
@@ -6933,7 +7017,7 @@ func _swipe_hit(a: Dictionary) -> void:
 	if f <= 0.05 or count <= 0:
 		return
 	var before: int = count
-	var kill: int = maxi(2 if f > 0.3 else 1, int(ceil(float(count) * SWIPE_K * f * float(DIFF[difficulty]["eat"]))))
+	var kill: int = maxi(2 if f > 0.3 else 1, int(ceil(float(count) * SWIPE_K * f * float(DIFF[_dl()]["eat"]))))
 	count = max(count - kill, 0)
 	_soldier_deaths(mini(before - count, 6))
 	Fx.confetti(level_root, Vector3(squad_x + s * r * 0.4, 1.0, squad_z), Color("#3FBF3F"), 16)
@@ -7084,7 +7168,7 @@ func _laser_start() -> void:
 	boss["lz_id"] = _atk_n
 	boss["lz_t"] = 0.0
 	boss["lz_x"] = clamp(squad_x, -TRACK_HALF + LASER_HALF, TRACK_HALF - LASER_HALF)
-	boss["lz_charge"] = float(LASER_CHARGE[difficulty])
+	boss["lz_charge"] = float(LASER_CHARGE[_dl()])
 	boss["lz_hit"] = false
 	boss["lz_fx"] = 0.0
 	_bunny_voice(-3.0)
@@ -7279,7 +7363,7 @@ func _laser_hit(lx: float) -> void:
 	if f <= 0.05 or count <= 0:
 		return
 	var before: int = count
-	var kill: int = maxi(2 if f > 0.3 else 1, int(ceil(float(count) * LASER_K * f * float(DIFF[difficulty]["eat"]))))
+	var kill: int = maxi(2 if f > 0.3 else 1, int(ceil(float(count) * LASER_K * f * float(DIFF[_dl()]["eat"]))))
 	count = max(count - kill, 0)
 	_soldier_deaths(mini(before - count, 6))
 	Fx.sparks(level_root, Vector3(lx, 0.6, squad_z), Color("#FFB03A"), 24)
@@ -7298,11 +7382,11 @@ func _laser_hit(lx: float) -> void:
 ## (cabe incluso con un pelotón que llena la pista), solo un par de los de delante.
 const EYE_RIP := 0.55        # se lo arranca
 const EYE_REL := 0.95        # lo suelta
-const EYE_FLY := [1.1, 0.95, 0.85]
+const EYE_FLY := [1.05, 0.95, 0.85, 0.8]
 const EYE_SAFE := 0.9
 const EYE_RING := 1.3        # radio de la diana de aviso (sacando de ella el centro del pelotón, a salvo)
 const EYE_SCALE := 1.5       # el botón lanzado, más grande que en la cara para que se lea en vuelo
-const EYE_K := [0.15, 0.22, 0.28]
+const EYE_K := [0.17, 0.22, 0.28, 0.32]
 const EYE_SOCKET := Vector3(-0.14, 0.33, 0.31)   # ojo de botón en la cabeza (MeshKit.toon_bear_parts)
 
 
@@ -7326,7 +7410,7 @@ func _eye_start(b: Dictionary) -> void:
 	level_root.add_child(ring)
 	ring.position = Vector3(to.x, 0.08, to.z)
 	eyes.append({"id": _eye_id, "owner": b, "ring": ring, "node": null, "to": to, "from": Vector3.ZERO, "t": -1.0,
-		"dur": float(EYE_FLY[difficulty]), "smoke": 0.0, "done": false})
+		"dur": float(EYE_FLY[_dl()]), "smoke": 0.0, "done": false})
 	sfx.play("growl", -1.0, 0.7, 0.2)
 	var sp: Vector2 = _head_screen(b, float(b.get("head_h", 2.9)))
 	if sp.x >= 0.0:
@@ -7527,7 +7611,7 @@ func _eye_blast(e: Dictionary) -> void:
 		if sp.x >= 0.0:
 			hud.float_text("¡ESQUIVADO!", sp + Vector2(0, -40), Hud.C_CYAN, Hud.F_BODY, 70.0)
 		return
-	var lost: int = mini(maxi(2, int(ceil(float(count) * power * float(EYE_K[difficulty])))), count)
+	var lost: int = mini(maxi(2, int(ceil(float(count) * power * float(EYE_K[_dl()])))), count)
 	last_eye_lost = lost
 	var before: int = count
 	count = maxi(count - lost, 0)

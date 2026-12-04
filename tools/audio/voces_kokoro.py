@@ -60,9 +60,21 @@ EVENTOS = {
     "derrota": ("sarg", ["¡Retirada! ¡Retirada!", "¡Nos han superado! ¡Atrás!"]),
 }
 
-VOZ = {"sarg": ("em_alex", 1.03), "radio": ("em_santa", 1.1)}
+# el sargento va más deprisa (4 dic, 15:01; Pablo: «no se dice con ninguna emoción. Hay que hacer
+# como que grita. Con ánimo»): Kokoro no sabe gritar, así que se simula después (FX_GRITO)
+VOZ = {"sarg": ("em_alex", 1.15), "radio": ("em_santa", 1.1)}
 
-# sargento: voz cercana, presencia y algo de saturación de grito, sala corta
+# sargento gritando (4 dic): tono 2,5 semitonos más alto sin cambiar el timbre (un grito sube de
+# tono), menos cuerpo y mucha presencia en 1,7 y 3,4 kHz (donde la voz se esfuerza), saturación
+# fuerte, compresión y la voz doblada 21 ms después con un pelín menos de tono (suena más grande),
+# en una sala corta. Va con -filter_complex: [0] -> [o]
+FX_GRITO = ("[0]aresample=44100,rubberband=pitch=1.16:formant=preserved,highpass=f=170,"
+            "equalizer=f=320:t=q:w=1:g=-4,equalizer=f=1700:t=q:w=1.1:g=6,equalizer=f=3400:t=q:w=1.4:g=3,"
+            "volume=3.2,asoftclip=type=atan,acompressor=threshold=0.15:ratio=6:attack=3:release=70:makeup=2,"
+            "asplit=2[a][b];[b]adelay=21,rubberband=pitch=0.985,volume=0.45[b2];"
+            "[a][b2]amix=inputs=2:normalize=0,aecho=0.8:0.55:35|62:0.22|0.12,apad=pad_dur=0.12,"
+            "loudnorm=I=-14:TP=-1.0:LRA=9[o]")
+# sargento hasta el 4 dic (sin gritar): voz cercana, presencia y algo de saturación, sala corta
 FX_SARG = ("highpass=f=110,equalizer=f=2600:t=q:w=1.2:g=4,equalizer=f=250:t=q:w=1:g=-2,"
            "acompressor=threshold=0.12:ratio=5:attack=5:release=80:makeup=2,asoftclip=type=tanh,"
            "aecho=0.8:0.5:28|46:0.18|0.1,apad=pad_dur=0.12")
@@ -95,7 +107,7 @@ def speak(tts, who: str, text: str, wav: str) -> None:
     raw = wav + ".raw.wav"
     sf.write(raw, samples, rate)
     if who == "sarg":
-        ff("-i", raw, "-af", "aresample=44100," + FX_SARG + ",loudnorm=I=-14:TP=-1.0:LRA=9", "-ac", "1", wav)
+        ff("-i", raw, "-filter_complex", FX_GRITO, "-map", "[o]", "-ac", "1", wav)
     else:
         # chasquido de abrir (ruido corto y clic), la voz con ruido de radio debajo y el de cerrar
         ff("-i", raw,

@@ -23,6 +23,12 @@ const SKIES := {
 	"arenero": {"top": "#2A8FE6", "low": "#CDE9FF", "lit": "#FFFFFF", "shade": "#C9DDF4"},
 	"ciudad": {"top": "#3593EA", "low": "#D4EBFF", "lit": "#FFFFFF", "shade": "#C4D6F0"},
 	"selva": {"top": "#3D9FE2", "low": "#D3EEF2", "lit": "#FFFFFF", "shade": "#CBDFEA"},
+	# tanda 4: rincones nuevos
+	"playa": {"top": "#1C86E8", "low": "#CFF1FF", "lit": "#FFFFFF", "shade": "#C6E2F6"},
+	"jardin": {"top": "#3296EC", "low": "#DDF2FF", "lit": "#FFFFFF", "shade": "#CCDDF0"},
+	# el cuarto de los astronautas: cielo de noche con estrellas, planetas y estrellas fugaces
+	# (sin sol, sin nubes y sin tormentas)
+	"espacio": {"top": "#070A26", "low": "#1E1F5E", "lit": "#FFFFFF", "shade": "#FFFFFF", "night": true},
 }
 
 var cam: Camera3D
@@ -48,6 +54,10 @@ var _sun0: float = -1.0
 var _sun_x0: float = 0.0
 var _tan_v: float = 0.9
 var _tan_h: float = 0.49
+var _night: bool = false
+var _planets: Array = []   # de noche: {node, fx, fy, d, v, spin}
+var _shooting: Array = []  # estrellas fugaces: {node, t, life, from, dir}
+var _shoot_cd: float = 3.0
 
 static var _shaders: Dictionary = {}
 static var _cloud_meshes: Array = []
@@ -69,7 +79,13 @@ func setup(camera: Camera3D, environment: Environment, light: DirectionalLight3D
 	var pal: Dictionary = SKIES[th]
 	if env:
 		env.background_color = Color(pal["low"])
+	_night = bool(pal.get("night", false))
 	_build_dome(pal)
+	if _night:
+		_dome_mat.set_shader_parameter("stars", 1.0)
+		_build_planets()
+		_shoot_cd = rng.randf_range(2.0, 5.0)
+		return
 	_build_sun()
 	_build_clouds(pal)
 	# la primera tormenta llega pronto (para que se vea en casi todas las misiones)
@@ -123,8 +139,11 @@ uniform vec4 storm_col : source_color = vec4(0.42, 0.47, 0.58, 1.0);
 uniform float tan_v = 0.9;
 uniform float storm = 0.0;
 uniform float flash = 0.0;
+uniform float stars = 0.0;
+uniform float time = 0.0;
 varying vec3 ldir;
 void vertex() { ldir = VERTEX; }
+float hh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void fragment() {
 	vec3 d = normalize(ldir);
 	// altura en la pantalla: -1 abajo, 1 arriba (el telón va girado con la cámara)
@@ -133,6 +152,22 @@ void fragment() {
 	vec3 c = mix(low_col.rgb, top_col.rgb, k);
 	c = mix(c, storm_col.rgb, storm * (0.25 + 0.35 * k));
 	c += flash * vec3(0.55, 0.6, 0.7);
+	if (stars > 0.0) {
+		// de noche: estrellas que titilan (en dos tamaños) y una nebulosa morada
+		vec2 sp = vec2(d.x / max(-d.z, 0.05), d.y / max(-d.z, 0.05)) * 60.0;
+		vec2 cell = floor(sp);
+		vec2 fr = fract(sp) - 0.5;
+		float r1 = hh(cell);
+		vec2 off = vec2(hh(cell + 7.3), hh(cell + 3.1)) - 0.5;
+		float dd = length(fr - off * 0.6);
+		float big = step(0.93, r1);
+		float tw = 0.6 + 0.4 * sin(time * (1.5 + r1 * 4.0) + r1 * 40.0);
+		float st = (1.0 - smoothstep(0.02, 0.06 + big * 0.06, dd)) * step(0.72, r1) * tw;
+		vec3 scol = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.95, 0.7), hh(cell + 1.7));
+		float neb = smoothstep(0.35, 1.0, sin(sp.x * 0.05 + sp.y * 0.03) * 0.5 + sin(sp.x * 0.021 - sp.y * 0.05 + 1.3) * 0.5);
+		c += vec3(0.32, 0.12, 0.45) * neb * 0.45 * k;
+		c += scol * st * (1.4 + big * 1.6) * smoothstep(-0.2, 0.4, f);
+	}
 	ALBEDO = c;
 }
 """)
@@ -264,6 +299,10 @@ func step(delta: float) -> void:
 	_tan_h = tan(deg_to_rad(cam.fov * 0.5))
 	_tan_v = _tan_h * (vp.y / maxf(vp.x, 1.0))
 	_dome_mat.set_shader_parameter("tan_v", _tan_v)
+	if _night:
+		_dome_mat.set_shader_parameter("time", _t)
+		_step_night(delta)
+		return
 	# sol: cruza el cielo muy despacio y gira los rayos
 	var sx: float = _sun_x0 + sin(_t * 0.02) * 0.18
 	# delante de las nubes blancas (que pasan por detrás) y detrás de la de tormenta, que lo tapa
@@ -487,3 +526,135 @@ static func _bolt_strip(st: SurfaceTool, pts: Array, w: float) -> void:
 		st.add_vertex(a - side)
 		st.add_vertex(b + side_b)
 		st.add_vertex(b - side_b)
+
+
+# ------------------------------------------------------------ noche (rincón del espacio)
+
+## Planetas pintados en el telón: uno grande con anillos, una luna con cráteres y uno pequeño
+func _build_planets() -> void:
+	var sh := _shader("planet", """
+shader_type spatial;
+render_mode unshaded, fog_disabled, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+uniform vec4 a_col : source_color;
+uniform vec4 b_col : source_color;
+uniform float ring = 0.0;
+uniform float craters = 0.0;
+uniform float spin = 0.0;
+float hh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float rr = ring > 0.5 ? 0.55 : 0.9;
+	float r = length(p) / rr;
+	vec3 c = vec3(0.0);
+	float a = 0.0;
+	// anillo por detrás (la mitad de arriba la tapa el planeta)
+	vec2 q = vec2(p.x * cos(0.35) + p.y * sin(0.35), (-p.x * sin(0.35) + p.y * cos(0.35)) * 3.4);
+	float rd = length(q);
+	float ringm = ring * step(0.72, rd) * (1.0 - step(0.98, rd)) * (0.75 + 0.25 * sin(rd * 60.0));
+	if (r < 1.0) {
+		vec2 n = p / rr;
+		float band = sin(n.y * 9.0 + sin(n.x * 3.0 + spin) * 0.8);
+		c = mix(a_col.rgb, b_col.rgb, smoothstep(-0.2, 0.4, band));
+		if (craters > 0.5) {
+			c = mix(vec3(0.86, 0.86, 0.9), vec3(0.62, 0.62, 0.72), smoothstep(0.3, 0.7, hh(floor(n * 5.0))));
+			vec2 g = fract(n * 3.0) - 0.5;
+			c *= 1.0 - 0.25 * (1.0 - smoothstep(0.12, 0.2, length(g)));
+		}
+		float lit = clamp(0.35 + dot(normalize(vec3(n, sqrt(max(1.0 - dot(n, n), 0.0)))), normalize(vec3(-0.6, 0.6, 0.6))), 0.18, 1.2);
+		c *= lit;
+		c += vec3(0.5, 0.6, 1.0) * pow(r, 6.0) * 0.5;
+		a = 1.0;
+		// la mitad de abajo del anillo pasa por delante del planeta
+		if (ringm > 0.0 && q.y > 0.0) { c = mix(c, vec3(0.96, 0.9, 0.75), 0.9); }
+	} else if (ringm > 0.0) {
+		c = vec3(0.92, 0.85, 0.7) * 0.9;
+		a = 0.95;
+	} else {
+		// halo
+		a = (1.0 - smoothstep(1.0, 1.25, r)) * 0.35;
+		c = b_col.rgb * 1.2;
+	}
+	ALBEDO = c;
+	ALPHA = a;
+}
+""")
+	var defs := [
+		{"a": "#FF9A5C", "b": "#FFD79A", "ring": 1.0, "craters": 0.0, "size": 150.0, "fx": rng.randf_range(0.35, 0.6) * (-1.0 if rng.randf() < 0.5 else 1.0), "fy": 0.74, "d": DEPTH - 30.0},
+		{"a": "#E6E6EE", "b": "#B9B9C9", "ring": 0.0, "craters": 1.0, "size": 58.0, "fx": 0.0, "fy": 0.86, "d": DEPTH - 50.0},
+		{"a": "#6FD8FF", "b": "#3A7BE0", "ring": 0.0, "craters": 0.0, "size": 34.0, "fx": 0.0, "fy": 0.66, "d": DEPTH - 60.0},
+	]
+	defs[1]["fx"] = -float(defs[0]["fx"]) * 0.9
+	defs[2]["fx"] = float(defs[0]["fx"]) * -0.2
+	for dd in defs:
+		var m := ShaderMaterial.new()
+		m.shader = sh
+		m.set_shader_parameter("a_col", Color(dd["a"]))
+		m.set_shader_parameter("b_col", Color(dd["b"]))
+		m.set_shader_parameter("ring", dd["ring"])
+		m.set_shader_parameter("craters", dd["craters"])
+		var q := QuadMesh.new()
+		q.size = Vector2(float(dd["size"]), float(dd["size"]))
+		var mi := MeshInstance3D.new()
+		mi.mesh = q
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.extra_cull_margin = 16384.0
+		add_child(mi)
+		_planets.append({"node": mi, "mat": m, "fx": dd["fx"], "fy": dd["fy"], "d": dd["d"], "v": rng.randf_range(0.002, 0.005), "ph": rng.randf_range(0, TAU)})
+
+
+func _step_night(delta: float) -> void:
+	for pl in _planets:
+		var n: Node3D = pl["node"]
+		n.position = _at(float(pl["fx"]) + sin(_t * float(pl["v"]) + float(pl["ph"])) * 0.06, float(pl["fy"]) + sin(_t * 0.05 + float(pl["ph"])) * 0.01, float(pl["d"]))
+		(pl["mat"] as ShaderMaterial).set_shader_parameter("spin", _t * 0.05)
+	# estrellas fugaces cada pocos segundos: cruzan la parte de arriba en diagonal
+	_shoot_cd -= delta
+	if _shoot_cd <= 0.0:
+		_shoot_cd = rng.randf_range(3.5, 8.0)
+		_shoot_star()
+	var done: Array = []
+	for s in _shooting:
+		var lt: float = float(s["t"]) + delta
+		s["t"] = lt
+		var k: float = lt / float(s["life"])
+		var n2: Node3D = s["node"]
+		var from: Vector2 = s["from"]
+		var dir: Vector2 = s["dir"]
+		var at: Vector2 = from + dir * k
+		n2.position = _at(at.x, at.y, DEPTH - 80.0)
+		n2.rotation = Vector3(0, 0, atan2(dir.y * _tan_v, dir.x * _tan_h))
+		(s["mat"] as ShaderMaterial).set_shader_parameter("fade", sin(clampf(k, 0.0, 1.0) * PI))
+		if k >= 1.0:
+			n2.queue_free()
+			done.append(s)
+	for s in done:
+		_shooting.erase(s)
+
+
+func _shoot_star() -> void:
+	var m := ShaderMaterial.new()
+	m.shader = _shader("shoot", """
+shader_type spatial;
+render_mode unshaded, fog_disabled, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
+uniform float fade = 1.0;
+void fragment() {
+	float tail = UV.x;
+	float w = 1.0 - smoothstep(0.0, 0.5, abs(UV.y - 0.5) * (1.6 + (1.0 - tail) * 3.0));
+	float head = 1.0 - smoothstep(0.0, 0.08, 1.0 - tail);
+	ALBEDO = mix(vec3(0.6, 0.75, 1.0), vec3(1.6, 1.5, 1.2), tail) * (1.0 + head * 2.0);
+	ALPHA = w * pow(tail, 1.5) * fade;
+}
+""")
+	var q := QuadMesh.new()
+	q.size = Vector2(60.0, 3.0)
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 16384.0
+	add_child(mi)
+	var sd: float = -1.0 if rng.randf() < 0.5 else 1.0
+	var from := Vector2(sd * rng.randf_range(-0.2, 0.9), rng.randf_range(0.72, 0.95))
+	var dir := Vector2(-sd * rng.randf_range(0.6, 1.0), -rng.randf_range(0.12, 0.25))
+	_shooting.append({"node": mi, "mat": m, "t": 0.0, "life": rng.randf_range(0.7, 1.1), "from": from, "dir": dir})
