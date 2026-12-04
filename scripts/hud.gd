@@ -91,6 +91,20 @@ var result_title: Label
 var result_stars: Array = []
 var result_rows: VBoxContainer
 var result_next: Button
+var result_menu: Button
+# graduación del jugador (ronda 14)
+var rank_card: Control
+var rank_divisa: Grados.Divisa
+var rank_name_lbl: Label
+var rank_bar: ProgressBar
+var rank_info: Label
+var promo: Control
+var promo_divisa: Grados.Divisa
+var promo_name: Label
+var promo_coins: Label
+var promo_rays: Control
+var promo_confetti: CPUParticles2D
+var _promo_tw: Tween
 var _shout_tw: Tween
 var _result_won: bool = false
 var _sound_on: bool = true
@@ -146,6 +160,7 @@ func _ready() -> void:
 	_build_ammo()
 	_build_pause()
 	_build_result()
+	_build_promo()
 	_build_shop()
 	_apply_safe_area()
 	get_viewport().size_changed.connect(_apply_safe_area)
@@ -242,6 +257,8 @@ func _apply_safe_area() -> void:
 	weapons.offset_top = -100 - _safe_bottom
 	weapons.offset_bottom = -50 - _safe_bottom
 	menu_box.offset_top = _safe_top + 150
+	if rank_card:
+		rank_card.position = Vector2(S3, _safe_top + S2)
 	menu_box.offset_bottom = -S4 * 2 - _safe_bottom
 	shop_box.offset_top = _safe_top + S4
 	shop_box.offset_bottom = -S4 - _safe_bottom
@@ -487,6 +504,10 @@ func _build_menu() -> void:
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(sp)
+	# graduación (ronda 14): arriba a la izquierda, en el hueco libre junto a los botones (dentro
+	# de la columna empujaba «¡A la carga!» fuera de las pantallas 16:9)
+	rank_card = _build_rank_card()
+	menu.add_child(rank_card)
 	menu_level = lbl("Nivel 1", F_H1)
 	v.add_child(menu_level)
 	# selector de escenario (ronda 13): por nivel, o uno fijo de los cuatro rincones
@@ -539,6 +560,199 @@ func _build_menu() -> void:
 func _on_diff(i: int) -> void:
 	set_difficulty(i)
 	difficulty_changed.emit(i)
+
+
+# ------------------------------------------------------------ graduación (ronda 14)
+
+func _rank_bar(h: int) -> ProgressBar:
+	var b := ProgressBar.new()
+	b.custom_minimum_size = Vector2(0, h)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.show_percentage = false
+	b.max_value = 1.0
+	b.step = 0.0
+	b.add_theme_stylebox_override("background", flat(Color("#33405F"), h / 2, NAVY, 4))
+	var fill := flat(C_LIME, h / 2, NAVY, 4)
+	fill.content_margin_top = 0
+	fill.content_margin_bottom = 0
+	b.add_theme_stylebox_override("fill", fill)
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return b
+
+
+## Tarjeta del menú: divisa, empleo y barra de méritos hasta el siguiente.
+func _build_rank_card() -> Control:
+	var card := PanelContainer.new()
+	var cs := flat(C_CARD, 24, Color.WHITE, 4)
+	cs.content_margin_left = 12
+	cs.content_margin_right = 16
+	cs.content_margin_top = 6
+	cs.content_margin_bottom = 8
+	card.add_theme_stylebox_override("panel", cs)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.position = Vector2(S3, S2)
+	card.custom_minimum_size = Vector2(500, 0)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(h)
+	rank_divisa = Grados.Divisa.new()
+	rank_divisa.custom_minimum_size = Vector2(52, 84)
+	rank_divisa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(rank_divisa)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(v)
+	rank_name_lbl = lbl("Soldado raso", 34, C_YELLOW, 8)
+	rank_name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	v.add_child(rank_name_lbl)
+	rank_bar = _rank_bar(18)
+	v.add_child(rank_bar)
+	rank_info = lbl("", 22, Color.WHITE, 6)
+	rank_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	v.add_child(rank_info)
+	return card
+
+
+func _next_text(merits: int) -> String:
+	var pr: Array = Grados.progress(merits)
+	var i: int = Grados.index_for(merits)
+	if int(pr[1]) <= 0:
+		return "¡Lo más alto del escalafón!"
+	return "%d / %d méritos para %s" % [int(pr[0]), int(pr[1]), Grados.rank_name(i + 1)]
+
+
+func set_rank(i: int, merits: int) -> void:
+	rank_divisa.rank = i
+	rank_name_lbl.text = Grados.rank_name(i).to_upper()
+	var pr: Array = Grados.progress(merits)
+	rank_bar.value = 1.0 if int(pr[1]) <= 0 else float(pr[0]) / float(pr[1])
+	rank_info.text = _next_text(merits)
+
+
+## Pantalla de ascenso: divisa nueva que entra de golpe, rayos que giran y confeti.
+func _build_promo() -> void:
+	promo = Control.new()
+	promo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	promo.visible = false
+	root.add_child(promo)
+	var shade := ColorRect.new()
+	shade.color = Color(0.05, 0.07, 0.18, 0.82)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	promo.add_child(shade)
+	promo_rays = Rays.new()
+	promo_rays.set_anchors_preset(Control.PRESET_CENTER)
+	promo_rays.size = Vector2(1400, 1400)
+	promo_rays.position = Vector2(-700, -760)
+	promo_rays.pivot_offset = Vector2(700, 700)
+	promo_rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	promo.add_child(promo_rays)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 50
+	v.offset_right = -50
+	v.offset_top = 170
+	v.offset_bottom = -90
+	v.add_theme_constant_override("separation", S2)
+	promo.add_child(v)
+	v.add_child(lbl("¡ASCENSO!", F_HERO - 10, C_YELLOW, 22))
+	promo_divisa = Grados.Divisa.new()
+	promo_divisa.custom_minimum_size = Vector2(220, 340)
+	promo_divisa.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	promo_divisa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(promo_divisa)
+	v.add_child(lbl("Ahora eres", F_BODY, Color.WHITE, 8))
+	promo_name = lbl("CABO", F_H1, C_LIME, 14)
+	promo_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(promo_name)
+	promo_coins = lbl("+75 botones de paga", F_H2, C_YELLOW, 10)
+	v.add_child(promo_coins)
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(sp)
+	var ok := btn("¡A LA ORDEN!", C_GREEN, F_H1 - 4)
+	ok.custom_minimum_size = Vector2(0, 130)
+	ok.pressed.connect(func() -> void:
+		_click()
+		hide_promotion())
+	v.add_child(ok)
+	promo_confetti = CPUParticles2D.new()
+	promo_confetti.emitting = false
+	promo_confetti.one_shot = true
+	promo_confetti.amount = 140
+	promo_confetti.lifetime = 3.2
+	promo_confetti.explosiveness = 0.85
+	promo_confetti.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	promo_confetti.emission_rect_extents = Vector2(360, 10)
+	promo_confetti.direction = Vector2(0, 1)
+	promo_confetti.spread = 30.0
+	promo_confetti.initial_velocity_min = 120.0
+	promo_confetti.initial_velocity_max = 420.0
+	promo_confetti.gravity = Vector2(0, 420)
+	promo_confetti.angular_velocity_min = -360.0
+	promo_confetti.angular_velocity_max = 360.0
+	promo_confetti.scale_amount_min = 8.0
+	promo_confetti.scale_amount_max = 16.0
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+	grad.colors = PackedColorArray([C_YELLOW, C_PINK, C_BLUE, C_LIME, C_ORANGE, C_RED])
+	promo_confetti.color_initial_ramp = grad
+	promo.add_child(promo_confetti)
+
+
+## Rayos de sol que giran detrás de la divisa.
+class Rays extends Control:
+	func _draw() -> void:
+		var c: Vector2 = size * 0.5
+		var r: float = size.x * 0.5
+		for k in 16:
+			var a: float = float(k) * TAU / 16.0
+			var p := PackedVector2Array([c, c + Vector2(cos(a - 0.09), sin(a - 0.09)) * r, c + Vector2(cos(a + 0.09), sin(a + 0.09)) * r])
+			draw_colored_polygon(p, Color(1.0, 0.88, 0.3, 0.13))
+
+
+func show_promotion(i: int, coins: int) -> void:
+	promo.visible = true
+	promo.modulate.a = 0.0
+	promo_divisa.rank = i
+	promo_name.text = Grados.rank_name(i).to_upper()
+	promo_coins.text = "+%d botones de paga" % coins
+	promo_divisa.pivot_offset = promo_divisa.custom_minimum_size * 0.5
+	promo_divisa.scale = Vector2.ONE * 0.1
+	promo_name.pivot_offset = Vector2(310, 40)
+	promo_name.scale = Vector2.ONE * 0.4
+	promo_confetti.position = Vector2(get_viewport().get_visible_rect().size.x * 0.5, -20)
+	promo_confetti.restart()
+	promo_confetti.emitting = true
+	if _promo_tw:
+		_promo_tw.kill()
+	_promo_tw = create_tween()
+	_promo_tw.tween_property(promo, "modulate:a", 1.0, 0.25)
+	_promo_tw.tween_property(promo_divisa, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_promo_tw.parallel().tween_property(promo_name, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(0.15)
+	var rt := create_tween().set_loops(0)
+	rt.bind_node(promo_rays)
+	promo_rays.rotation = 0.0
+	rt.tween_property(promo_rays, "rotation", TAU, 14.0).from(0.0)
+	if sfx:
+		sfx.call("play", "win", 0.0)
+		get_tree().create_timer(0.35, true, false, true).timeout.connect(func() -> void:
+			if sfx:
+				sfx.call("voice", "hurra", 0.0, 0.0))
+
+
+func hide_promotion() -> void:
+	var tw := create_tween()
+	tw.tween_property(promo, "modulate:a", 0.0, 0.2)
+	tw.tween_callback(func() -> void: promo.visible = false)
+
+
+func is_promotion_shown() -> bool:
+	return promo.visible
 
 
 func set_scene(name: String, by_level: bool) -> void:
@@ -767,6 +981,7 @@ func _build_result() -> void:
 	m.custom_minimum_size = Vector2(0, 100)
 	m.pressed.connect(func() -> void: menu_pressed.emit())
 	v.add_child(m)
+	result_menu = m
 
 
 func _row(name: String, value: String, color: Color = Color.WHITE) -> Label:
@@ -791,6 +1006,7 @@ func _on_result_main() -> void:
 
 
 func show_menu(level: int) -> void:
+	promo.visible = false
 	menu_level.text = "Nivel %d" % level
 	menu.visible = true
 	shop.visible = false
@@ -806,6 +1022,7 @@ func show_menu(level: int) -> void:
 
 
 func show_play() -> void:
+	promo.visible = false
 	menu.visible = false
 	shop.visible = false
 	result.visible = false
@@ -838,6 +1055,33 @@ func show_result(won: bool, stats: Dictionary) -> void:
 	else:
 		_row("Recorrido", "%d%%" % int(stats.get("progress", 0)), C_LOSS)
 	var coin_lbl := _row("Botones", "+0", C_YELLOW)
+	var merit_lbl := _row("Méritos", "+0", C_LIME)
+	var m_gain: int = int(stats.get("merits", 0))
+	var m_before: int = int(stats.get("m_before", 0))
+	var m_after: int = int(stats.get("m_after", m_before))
+	var r_before: int = int(stats.get("r_before", 0))
+	var r_after: int = int(stats.get("r_after", r_before))
+	var rh := HBoxContainer.new()
+	rh.add_theme_constant_override("separation", S2)
+	rh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	result_rows.add_child(rh)
+	var dv := Grados.Divisa.new()
+	dv.custom_minimum_size = Vector2(48, 78)
+	dv.rank = r_before
+	dv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rh.add_child(dv)
+	var rv := VBoxContainer.new()
+	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rv.alignment = BoxContainer.ALIGNMENT_CENTER
+	rv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rh.add_child(rv)
+	var rn := lbl(Grados.rank_name(r_before).to_upper(), F_SMALL + 4, C_YELLOW, 8)
+	rn.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	rv.add_child(rn)
+	var rb := _rank_bar(22)
+	var pr0: Array = Grados.progress(m_before)
+	rb.value = 0.0 if int(pr0[1]) <= 0 else float(pr0[0]) / float(pr0[1])
+	rv.add_child(rb)
 	var stars: int = int(stats.get("stars", 0))
 	for i in 3:
 		var s: Star = result_stars[i]
@@ -866,6 +1110,28 @@ func show_result(won: bool, stats: Dictionary) -> void:
 	tw.tween_callback(func() -> void:
 		if sfx and gain > 0:
 			sfx.call("play", "pickup", -4.0, 1.2))
+	# méritos: la barra se llena; si hay ascenso, llega al final y sale la pantalla de ascenso
+	tw.tween_method(func(x: float) -> void: merit_lbl.text = "+%d" % int(x), 0.0, float(m_gain), 0.5)
+	var promoted: bool = r_after > r_before
+	var pr1: Array = Grados.progress(m_after)
+	var to_v: float = 1.0 if promoted else (1.0 if int(pr1[1]) <= 0 else float(pr1[0]) / float(pr1[1]))
+	tw.tween_property(rb, "value", to_v, 0.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	# con ascenso, los botones esperan a que salga (si no, se podría pasar de largo)
+	for b in [result_next, result_menu]:
+		var bt: Button = b
+		bt.mouse_filter = Control.MOUSE_FILTER_IGNORE if promoted else Control.MOUSE_FILTER_STOP
+		bt.modulate.a = 0.55 if promoted else 1.0
+	if promoted:
+		var promo_c: int = int(stats.get("promo", 0))
+		tw.tween_callback(func() -> void:
+			for b in [result_next, result_menu]:
+				var bt: Button = b
+				bt.mouse_filter = Control.MOUSE_FILTER_STOP
+				bt.modulate.a = 1.0
+			dv.rank = r_after
+			rn.text = Grados.rank_name(r_after).to_upper()
+			rb.value = 0.0 if int(pr1[1]) <= 0 else float(pr1[0]) / float(pr1[1])
+			show_promotion(r_after, promo_c))
 
 
 func is_result_shown() -> bool:

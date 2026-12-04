@@ -59,6 +59,7 @@ var skip_save: bool = false
 var level: int = 1
 var difficulty: int = 1
 var coins: int = 0
+var merits: int = 0   # ronda 14: méritos del jugador para su graduación (Grados)
 var upgrades: Dictionary = {"cuartel": 0, "taller": 0, "sarg": 0, "cap": 0}
 # tienda: especiales de un solo uso (se lanzan en partida con su icono), insignias (soldados de
 # rango con los que se empieza cada nivel) y uniformes (color de los soldaditos)
@@ -333,6 +334,8 @@ func _load() -> void:
 		level = int(cf.get_value("p", "level", 1))
 		difficulty = int(cf.get_value("p", "difficulty", 1))
 		coins = int(cf.get_value("p", "coins", 0))
+		# partidas de antes de la graduación: méritos aproximados por el nivel alcanzado
+		merits = int(cf.get_value("p", "merits", Grados.merits_from_level(level)))
 		upgrades["cuartel"] = int(cf.get_value("p", "cuartel", 0))
 		upgrades["taller"] = int(cf.get_value("p", "taller", 0))
 		upgrades["sarg"] = int(cf.get_value("p", "sarg", 0))
@@ -367,6 +370,7 @@ func _save() -> void:
 	cf.set_value("p", "difficulty", difficulty)
 	cf.set_value("p", "scene", scene_pick)
 	cf.set_value("p", "coins", coins)
+	cf.set_value("p", "merits", merits)
 	cf.set_value("p", "cuartel", upgrades["cuartel"])
 	cf.set_value("p", "taller", upgrades["taller"])
 	cf.set_value("p", "sarg", int(upgrades.get("sarg", 0)))
@@ -400,6 +404,7 @@ func upgrade_cost(key: String) -> int:
 
 func _refresh_menu() -> void:
 	hud.set_top(level, difficulty, coins)
+	hud.set_rank(Grados.index_for(merits), merits)
 	var th: String = scene_pick if scene_pick != "" else Scenery.theme_for(level)
 	hud.set_scene(String(Scenery.NAMES.get(th, th)), scene_pick == "")
 	hud.set_upgrade("cuartel", "Cuartel +2", upgrades["cuartel"], upgrade_cost("cuartel"), coins >= upgrade_cost("cuartel"))
@@ -1707,6 +1712,7 @@ func _end(won: bool) -> void:
 	var d: Dictionary = DIFF[difficulty]
 	var gain: int = 0
 	var stars: int = 0
+	var lvl_played: int = level
 	if won:
 		gain = int((kills + count / 2 + level * 10) * float(d["reward"]))
 		# estrellas: ganar es una; las otras dos premian perder pocos soldados por el
@@ -1726,9 +1732,20 @@ func _end(won: bool) -> void:
 		if state == State.END or state == State.MENU:
 			sfx.coro_between())
 	coins += gain
+	var progress: int = int(clamp(-squad_z / level_len, 0.0, 1.0) * 100.0)
+	# graduación (ronda 14): méritos de la misión y, si toca, ascenso con su paga
+	var m_gain: int = Grados.merits_for(won, stars, lvl_played, progress, difficulty)
+	var m_before: int = merits
+	var r_before: int = Grados.index_for(merits)
+	merits += m_gain
+	var r_after: int = Grados.index_for(merits)
+	var promo: int = 0
+	for r in range(r_before + 1, r_after + 1):
+		promo += Grados.promo_coins(r)
+	coins += promo
 	last_stats = {"kills": kills, "alive": count, "gain": gain, "stars": stars, "peak": peak_count, "total": total_enemies,
-		"lost": lost_total, "gained": gained_total,
-		"progress": int(clamp(-squad_z / level_len, 0.0, 1.0) * 100.0)}
+		"lost": lost_total, "gained": gained_total, "progress": progress,
+		"merits": m_gain, "m_before": m_before, "m_after": merits, "r_before": r_before, "r_after": r_after, "promo": promo}
 	_save()
 	hud.set_top(level, difficulty, coins)
 	finished.emit(won)
