@@ -24,6 +24,13 @@ theme/custom_font="res://assets/fonts/LilitaOne-Regular.ttf"
 [input_devices]
 pointing/emulate_mouse_from_touch=true
 
+[shader_globals]
+
+sprite_lod_bias={
+"type": "float",
+"value": 0.0
+}
+
 [rendering]
 renderer/rendering_method="mobile"
 renderer/rendering_method.mobile="mobile"

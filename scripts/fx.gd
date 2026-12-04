@@ -57,6 +57,19 @@ func _ready() -> void:
 		_mm.append(mm)
 
 
+## Gráficos ALTOS: humo y chispas más redondos (con 8 lados el humo se veía como polígonos grises
+## a la resolución del móvil). Son MultiMesh: el coste extra son triángulos, no llamadas de dibujo.
+static func set_quality(high: bool) -> void:
+	if inst == null or inst._mm.size() < 3:
+		return
+	var puff: SphereMesh = (inst._mm[K_PUFF] as MultiMesh).mesh
+	puff.radial_segments = 16 if high else 8
+	puff.rings = 8 if high else 4
+	var spark: SphereMesh = (inst._mm[K_SPARK] as MultiMesh).mesh
+	spark.radial_segments = 10 if high else 6
+	spark.rings = 5 if high else 3
+
+
 static func _vc_mat(unshaded: bool) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true

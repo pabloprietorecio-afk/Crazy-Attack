@@ -9,6 +9,7 @@ from PIL import Image
 import os
 
 R = np.random.default_rng(7)
+S = 1   # factor de resolución (--hd)
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 
 
@@ -40,7 +41,7 @@ def ramp(t, stops):
 
 def wood():
     # tablones: vetas alargadas en Y, cada tablón con su tono y juntas oscuras
-    n = 512
+    n = 512 * S
     grain = noise(n, n, 2.2, aniso=(1.0, 0.08))  # muy estirado en vertical
     fine = noise(n, n, 1.2, aniso=(1.0, 0.3))
     rings = (np.sin((grain * 22.0) + fine * 3.0) * 0.5 + 0.5)
@@ -50,11 +51,11 @@ def wood():
     t = 0.45 + (rings - 0.5) * 0.35 + (fine - 0.5) * 0.25 + shade
     col = ramp(t, [(0.0, (120, 70, 35)), (0.45, (178, 115, 62)), (0.75, (214, 160, 98)), (1.0, (232, 190, 130))])
     edge = (x % (n // 4))
-    gap = ((edge < 2) | (edge > n // 4 - 2)).astype(float)
+    gap = ((edge < 2 * S) | (edge > n // 4 - 2 * S)).astype(float)
     # juntas transversales escalonadas por tablón
     y = np.arange(n)[:, None].repeat(n, 1)
-    off = np.array([0, 200, 90, 330])[plank]
-    gap = np.maximum(gap, (((y + off) % n) < 2).astype(float))
+    off = np.array([0, 200, 90, 330])[plank] * S
+    gap = np.maximum(gap, (((y + off) % n) < 2 * S).astype(float))
     col *= (1.0 - gap[..., None] * 0.55)
     save(col, 'assets/tex/madera.png')
 
@@ -103,6 +104,24 @@ def fx_noise():
     save(img, 'assets/fx/noise.png')
 
 
+def _main_hd(funcs):
+    """--hd a,b: vuelve a generar SOLO esas texturas al doble de resolución (S = 2), con el mismo
+    aspecto: los tamaños en píxeles se multiplican por S y el relieve de las normales también."""
+    import sys
+    global S
+    if '--hd' not in sys.argv:
+        return False
+    names = sys.argv[sys.argv.index('--hd') + 1].split(',')
+    for name in names:
+        S = 2
+        funcs[name]()
+    S = 1
+    print('hd', names)
+    return True
+
+
 if __name__ == '__main__':
+    if _main_hd({'madera': wood}):
+        raise SystemExit
     wood(); carpet(); wallpaper(); ruler(); fx_noise()
     print('ok')

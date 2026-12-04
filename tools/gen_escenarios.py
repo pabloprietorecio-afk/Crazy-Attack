@@ -10,6 +10,7 @@ import numpy as np
 from PIL import Image
 
 R = np.random.default_rng(1010)
+S = 1   # factor de resolución (--hd)
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 OUT = os.path.join(ROOT, 'assets', 'tex')
 
@@ -83,7 +84,7 @@ def stamp_disks(n, count, rmin, rmax, rng=R):
 # ------------------------------------------------------------------ arenero (desierto)
 
 def sand():
-    n = 512
+    n = 512 * S
     x, y = grid(n)
     warp = noise(n, n, 2.6)
     big = noise(n, n, 3.0)
@@ -92,7 +93,7 @@ def sand():
     rip = 0.5 + 0.5 * np.sin(ph)
     rip = rip ** 1.8  # cresta afilada y valle ancho
     grain = noise(n, n, 0.2)
-    peb, _ = stamp_disks(n, 26, 2.0, 5.0)
+    peb, _ = stamp_disks(n, 26, 2.0 * S, 5.0 * S)
     h = rip * 0.55 + big * 0.9 + grain * 0.12 + peb * 0.5
     t = 0.48 + (rip - 0.5) * 0.22 + (big - 0.5) * 0.35 + (grain - 0.5) * 0.25
     col = ramp(t, [(0.0, (176, 132, 78)), (0.4, (222, 184, 124)), (0.7, (240, 212, 158)), (1.0, (252, 236, 196))])
@@ -102,7 +103,7 @@ def sand():
     col = np.where((sp > 0.992)[..., None], np.minimum(col * 1.18, 1), col)
     col = np.where((peb > 0)[..., None], ramp(0.35 + peb * 0.45, [(0, (120, 112, 104)), (1, (205, 196, 182))]), col)
     save(col, 'arena')
-    normals(h, 14.0, 'arena')
+    normals(h, 14.0 * S, 'arena')
 
 
 def sand_trail():
@@ -132,25 +133,25 @@ def sand_trail():
 
 
 def grass():
-    n = 256
+    n = 256 * S
     blades = noise(n, n, 0.5, aniso=(0.25, 1.0))
     clump = noise(n, n, 2.4)
     t = 0.5 + (blades - 0.5) * 0.7 + (clump - 0.5) * 0.45
     col = ramp(t, [(0.0, (46, 110, 40)), (0.45, (86, 160, 58)), (0.8, (134, 200, 78)), (1.0, (196, 226, 120))])
     save(col, 'cesped')
-    normals(blades * 0.6 + clump * 0.4, 6.0, 'cesped')
+    normals(blades * 0.6 + clump * 0.4, 6.0 * S, 'cesped')
 
 
 # ------------------------------------------------------------------ ciudad de bloques
 
 def asphalt():
-    n = 512
+    n = 512 * S
     agg = noise(n, n, 0.35)
     mid = noise(n, n, 1.6)
     big = noise(n, n, 3.2)
     cr = noise(n, n, 2.2)
     crack = np.clip(1 - np.abs(cr - 0.5) / 0.012, 0, 1) * (big > 0.55)
-    peb, _ = stamp_disks(n, 380, 1.0, 2.6)
+    peb, _ = stamp_disks(n, 380, 1.0 * S, 2.6 * S)
     t = 0.42 + (agg - 0.5) * 0.35 + (mid - 0.5) * 0.2 + (big - 0.5) * 0.22 + peb * 0.22
     col = ramp(t, [(0.0, (40, 42, 48)), (0.5, (78, 80, 88)), (1.0, (136, 138, 146))])
     col *= (1 - crack[..., None] * 0.55)
@@ -158,12 +159,12 @@ def asphalt():
     oil = np.clip((noise(n, n, 3.4) - 0.72) * 5, 0, 1)
     col *= (1 - oil[..., None] * 0.25)
     save(col, 'asfalto')
-    normals(agg * 0.3 + peb * 0.6 - crack * 0.7, 9.0, 'asfalto')
+    normals(agg * 0.3 + peb * 0.6 - crack * 0.7, 9.0 * S, 'asfalto')
 
 
 def baseplate():
     """Placa de construcción con 8x8 tetones (blanca: el color lo pone el material)."""
-    n = 256
+    n = 256 * S
     x, y = grid(n)
     cell = n / 8
     u = (x % cell) / cell - 0.5
@@ -180,7 +181,7 @@ def baseplate():
     t = 0.78 + (plast - 0.5) * 0.06 + lit * 0.16 - ring * 0.22
     col = np.stack([t, t, t], -1)
     save(np.clip(col, 0, 1), 'placa')
-    normals(h, 22.0, 'placa')
+    normals(h, 22.0 * S, 'placa')
 
 
 def bricks():
@@ -227,11 +228,11 @@ def window():
 # ------------------------------------------------------------------ selva entre macetas
 
 def soil():
-    n = 512
+    n = 512 * S
     clump = noise(n, n, 1.4)
     big = noise(n, n, 3.0)
     fine = noise(n, n, 0.4)
-    peb, pidx = stamp_disks(n, 70, 2.0, 6.0)
+    peb, pidx = stamp_disks(n, 70, 2.0 * S, 6.0 * S)
     t = 0.4 + (clump - 0.5) * 0.5 + (big - 0.5) * 0.3 + (fine - 0.5) * 0.2
     col = ramp(t, [(0.0, (34, 22, 14)), (0.45, (74, 50, 30)), (0.8, (112, 80, 50)), (1.0, (150, 112, 74))])
     h = clump * 0.6 + big * 0.5 + fine * 0.15
@@ -245,7 +246,7 @@ def soil():
     x, y = grid(n)
     for i in range(60):
         cx, cy = R.uniform(0, n, 2)
-        L = R.uniform(7, 16)
+        L = R.uniform(7, 16) * S
         W = L * R.uniform(0.3, 0.45)
         a = R.uniform(0, np.pi)
         dx = (x - cx + n / 2) % n - n / 2
@@ -253,22 +254,22 @@ def soil():
         u = dx * np.cos(a) + dy * np.sin(a)
         w = -dx * np.sin(a) + dy * np.cos(a)
         m = (u / L) ** 2 + (w / (W * (1 - np.abs(u / L)) + 0.01)) ** 2 < 1.0
-        vein = np.abs(w) < 0.8
+        vein = np.abs(w) < 0.8 * S
         c = lc[i % 4] * (0.85 + 0.15 * (u[..., None] / L))
         col = np.where(m[..., None], np.where(vein[..., None], c * 0.75, c), col)
         h = np.where(m, h + 0.25, h)
     save(col, 'tierra')
-    normals(h, 10.0, 'tierra')
+    normals(h, 10.0 * S, 'tierra')
 
 
 def moss():
-    n = 256
+    n = 256 * S
     f = noise(n, n, 0.3)
     c = noise(n, n, 2.0)
     t = 0.5 + (f - 0.5) * 0.8 + (c - 0.5) * 0.4
     col = ramp(t, [(0.0, (30, 70, 24)), (0.5, (70, 130, 40)), (0.85, (130, 176, 60)), (1.0, (190, 210, 96))])
     save(col, 'musgo')
-    normals(f * 0.7 + c * 0.3, 8.0, 'musgo')
+    normals(f * 0.7 + c * 0.3, 8.0 * S, 'musgo')
 
 
 def terracotta():
@@ -338,7 +339,25 @@ def fern():
     Image.fromarray((rgba * 255).astype(np.uint8), 'RGBA').save(os.path.join(OUT, 'helecho.png'), optimize=True)
 
 
+def _main_hd(funcs):
+    """--hd a,b: vuelve a generar SOLO esas texturas al doble de resolución (S = 2), con el mismo
+    aspecto: los tamaños en píxeles se multiplican por S y el relieve de las normales también."""
+    import sys
+    global S
+    if '--hd' not in sys.argv:
+        return False
+    names = sys.argv[sys.argv.index('--hd') + 1].split(',')
+    for name in names:
+        S = 2
+        funcs[name]()
+    S = 1
+    print('hd', names)
+    return True
+
+
 if __name__ == '__main__':
+    if _main_hd({'arena': sand, 'cesped': grass, 'asfalto': asphalt, 'placa': baseplate, 'tierra': soil, 'musgo': moss}):
+        raise SystemExit
     sand(); sand_trail(); grass()
     asphalt(); baseplate(); bricks(); window()
     soil(); moss(); terracotta()

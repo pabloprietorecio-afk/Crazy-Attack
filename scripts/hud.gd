@@ -20,6 +20,7 @@ signal upgrade_pressed(key: String)
 signal pause_pressed
 signal resume_pressed
 signal settings_changed(sound: bool, vibration: bool, toon: bool)
+signal gfx_changed(high: bool, fps: bool)
 signal sounds_changed(eleven: bool)
 signal mission_chosen(level: int)   # ronda 15: selector de misiones
 signal tip_play(level: int)         # recomendación tras varios fracasos: jugar una anterior
@@ -146,6 +147,12 @@ var _result_won: bool = false
 var _sound_on: bool = true
 var _vib_on: bool = true
 var _toon_on: bool = true
+var _gfx_high: bool = true
+var _fps_on: bool = false
+var gfx_btn: Button
+var fps_btn: Button
+var fps_lbl: Label
+var _fps_t: float = 0.0
 var _eleven_on: bool = true
 var _safe_top: float = 0.0
 var _safe_bottom: float = 0.0
@@ -937,6 +944,13 @@ func _build_pause() -> void:
 
 
 func _refresh_toggles() -> void:
+	if gfx_btn:
+		gfx_btn.text = "GRÁFICOS\n%s" % ("ALTOS" if _gfx_high else "NORMALES")
+		_style_btn(gfx_btn, C_PINK if _gfx_high else C_OFF)
+		fps_btn.text = "VER FPS\n%s" % ("SÍ" if _fps_on else "NO")
+		_style_btn(fps_btn, C_BLUE if _fps_on else C_OFF)
+	if sound_btn == null:
+		return
 	sound_btn.text = "SONIDO\n%s" % ("SÍ" if _sound_on else "NO")
 	vib_btn.text = "VIBRACIÓN\n%s" % ("SÍ" if _vib_on else "NO")
 	toon_btn.text = "PERSONAJES: %s\n(al reiniciar)" % ("DIBUJO 3D" if _toon_on else "VÍDEO")
@@ -953,6 +967,33 @@ func set_settings(sound: bool, vibration: bool, toon: bool = true) -> void:
 	_vib_on = vibration
 	_toon_on = toon
 	_refresh_toggles()
+
+
+func set_gfx(high: bool, fps: bool) -> void:
+	_gfx_high = high
+	_fps_on = fps
+	if fps_lbl == null:
+		fps_lbl = lbl("", 24, Color.WHITE, 6)
+		fps_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		fps_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fps_lbl.position = Vector2(S2, 150)
+		fps_lbl.z_index = 50
+		add_child(fps_lbl)
+	fps_lbl.visible = fps
+	_refresh_toggles()
+
+
+func _process(delta: float) -> void:
+	_update_fps(delta)
+
+
+func _update_fps(delta: float) -> void:
+	if fps_lbl == null or not _fps_on:
+		return
+	_fps_t -= delta
+	if _fps_t <= 0.0:
+		_fps_t = 0.5
+		fps_lbl.text = "%d FPS" % int(round(Engine.get_frames_per_second()))
 
 
 func set_sounds(eleven: bool) -> void:
@@ -1881,6 +1922,7 @@ func _build_options() -> void:
 	cv.add_child(lbl("VOLUMEN", F_H2, Color.WHITE, 10))
 	cv.add_child(_vol_row("Música", "music"))
 	cv.add_child(_vol_row("Efectos y voces", "fx"))
+	v.add_child(_gfx_row())
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1892,6 +1934,30 @@ func _build_options() -> void:
 		options.visible = false)
 	v.add_child(back)
 
+
+## Calidad de imagen y contador de FPS (en OPCIONES: en la pausa ya no cabían en 16:9)
+func _gfx_row() -> Control:
+	var gr := HBoxContainer.new()
+	gr.add_theme_constant_override("separation", S2)
+	gfx_btn = btn("", C_BLUE, 30)
+	fps_btn = btn("", C_BLUE, 30)
+	for b in [gfx_btn, fps_btn]:
+		var bb: Button = b
+		bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bb.custom_minimum_size = Vector2(0, 110)
+		gr.add_child(bb)
+	gfx_btn.pressed.connect(func() -> void:
+		_gfx_high = not _gfx_high
+		_refresh_toggles()
+		gfx_changed.emit(_gfx_high, _fps_on)
+		_click())
+	fps_btn.pressed.connect(func() -> void:
+		_fps_on = not _fps_on
+		_refresh_toggles()
+		gfx_changed.emit(_gfx_high, _fps_on)
+		_click())
+	_refresh_toggles()
+	return gr
 
 ## Fila con nombre, barra deslizante grande (para el dedo) y el valor en %.
 func _vol_row(title: String, key: String) -> Control:

@@ -306,6 +306,8 @@ var sound_on: bool = true
 var vibration_on: bool = true
 var eleven_on: bool = true   # sonidos de ElevenLabs retocados (false: los anteriores, sintetizados)
 var toon_on: bool = true   # osos de dibujos animados en 3D (false: los de vídeo de PixVerse)
+var gfx_high: bool = true   # gráficos ALTOS: antialiasing 4x, sombras suaves y con más detalle, filtrado 16x
+var show_fps: bool = false  # contador de imágenes por segundo en la esquina (para medir en el móvil)
 var ui_font: Font
 # marcador del pelotón: cambios que se muestran como +N / -N y estrellas del final
 var peak_count: int = 0
@@ -384,12 +386,19 @@ func _ready() -> void:
 		eleven_on = on
 		sfx.set_eleven(on)
 		_save())
+	hud.gfx_changed.connect(func(high: bool, fps: bool) -> void:
+		gfx_high = high
+		show_fps = fps
+		_apply_gfx()
+		_save())
 	hud.shop_opened.connect(_on_shop_open)
 	hud.shop_buy.connect(_on_shop_buy)
 	hud.special_pressed.connect(use_special)
 	hud.sfx = sfx
 	hud.set_settings(sound_on, vibration_on, toon_on)
 	hud.set_sounds(eleven_on)
+	hud.set_gfx(gfx_high, show_fps)
+	_apply_gfx()
 	sfx.set_eleven(eleven_on)
 	hud.set_volumes(vol_music, vol_fx)
 	sfx.set_volumes(vol_music, vol_fx)
@@ -452,6 +461,8 @@ func _load() -> void:
 		vibration_on = bool(cf.get_value("s", "vibration", true))
 		toon_on = bool(cf.get_value("s", "toon", true))
 		eleven_on = bool(cf.get_value("s", "eleven", true))
+		gfx_high = bool(cf.get_value("s", "gfx_high", true))
+		show_fps = bool(cf.get_value("s", "fps", false))
 		vol_music = clamp(float(cf.get_value("s", "vol_music", 1.0)), 0.0, 1.0)
 		vol_fx = clamp(float(cf.get_value("s", "vol_fx", 1.0)), 0.0, 1.0)
 
@@ -481,6 +492,8 @@ func _save() -> void:
 	cf.set_value("s", "vibration", vibration_on)
 	cf.set_value("s", "toon", toon_on)
 	cf.set_value("s", "eleven", eleven_on)
+	cf.set_value("s", "gfx_high", gfx_high)
+	cf.set_value("s", "fps", show_fps)
 	cf.set_value("s", "vol_music", vol_music)
 	cf.set_value("s", "vol_fx", vol_fx)
 	cf.save(SAVE_PATH)
@@ -496,6 +509,27 @@ func _on_settings(sound: bool, vib: bool, toon: bool) -> void:
 
 func _apply_settings() -> void:
 	AudioServer.set_bus_mute(0, not sound_on)
+
+
+## Calidad de imagen. ALTOS (por defecto desde la 0.1.55): antialiasing 4x (también suaviza el
+## contorno de los soldados y peluches), sombras del sol con el doble de resolución y borde suave,
+## filtrado anisótropo 8x en el suelo, humo más redondo y hojas de sprites algo más nítidas.
+## NORMALES deja lo de la 0.1.54 (las texturas al doble de resolución se quedan en los dos).
+func _apply_gfx() -> void:
+	var vp: Viewport = get_viewport()
+	vp.msaa_3d = Viewport.MSAA_4X if gfx_high else Viewport.MSAA_2X
+	# 8x y no 16x: en las GPU Mali el filtrado anisótropo N cuesta hasta N veces más por muestra
+	# (hoja de referencia de Arm) y en el ordenador 16x añadía un 40 % al tiempo de dibujo
+	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_8X if gfx_high else Viewport.ANISOTROPY_4X
+	RenderingServer.directional_shadow_atlas_set_size(4096 if gfx_high else 2048, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(
+		RenderingServer.SHADOW_QUALITY_SOFT_LOW if gfx_high else RenderingServer.SHADOW_QUALITY_HARD)
+	if sun_light:
+		sun_light.shadow_blur = 0.8 if gfx_high else 0.6
+	Fx.set_quality(gfx_high)
+	RenderingServer.global_shader_parameter_set("sprite_lod_bias", -0.4 if gfx_high else 0.0)
+	if hud:
+		hud.set_gfx(gfx_high, show_fps)
 
 
 func upgrade_cost(key: String) -> int:
