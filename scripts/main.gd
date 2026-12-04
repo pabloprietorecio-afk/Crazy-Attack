@@ -881,16 +881,11 @@ func _build_track() -> void:
 		zz -= rng.randf_range(9.0, 14.0)
 	if not room:
 		return
-	# patas gigantes de la cama y la pared del fondo con ventana
+	# patas gigantes de la cama; paredes con friso, papel pintado infantil, ventanas con cortinas
+	# y adornos (ronda 14, scripts/room_walls.gd)
 	for s in [-1, 1]:
 		_mesh_inst(MeshKit.cylinder(1.3, 30.0, 16), _mat(Color("#F5F1E8"), 0.4), Vector3(s * 18.0, 15.0, -level_len * 0.6), low)
-	_build_room_walls(total)
-	var wall := BoxMesh.new()
-	wall.size = Vector3(160, 90, 2)
-	_mesh_inst(wall, _mat(Color("#5DB8FF"), 0.9), Vector3(0, 45, -total - 30), level_root, false)
-	var win := QuadMesh.new()
-	win.size = Vector2(40, 28)
-	_mesh_inst(win, MeshKit.glow_mat(Color("#FFF6D8"), 1.6), Vector3(18, 40, -total - 28.9), level_root, false)
+	RoomWalls.build(level_root, total, -BRIDGE_H, level)
 
 
 ## Luz, cielo y niebla del rincón de la casa
@@ -908,18 +903,6 @@ func _apply_theme_env(th: String) -> void:
 		sun_light.light_energy = float(e["sun_e"])
 
 
-## Paredes laterales del cuarto con papel pintado de rayas y rodapié: dan fondo a los lados.
-func _build_room_walls(total: float) -> void:
-	var zc: float = -total * 0.5 + 30
-	for sd in [-1.0, 1.0]:
-		var w := BoxMesh.new()
-		w.size = Vector3(1.0, 70.0, total + 160)
-		_mesh_inst(w, _tex_mat("papel_pared", 1.0 / 6.0, 0.9), Vector3(sd * 34.0, 28.0 - BRIDGE_H, zc), level_root, false)
-		var base := BoxMesh.new()
-		base.size = Vector3(1.2, 1.6, total + 160)
-		_mesh_inst(base, _mat(Color("#FFFFFF"), 0.5), Vector3(sd * 33.6, 0.8 - BRIDGE_H, zc), level_root, false)
-
-
 ## Ronda 13 (Pablo: «si es una habitación infantil, hay que poner grandes peluches y juguetes
 ## apoyados en las paredes… que muevan las cabezas al ritmo del pelotón»; y luego: «peluches de
 ## verdad, no zombies, con textura de verdad, apoyados sobre la pared del fondo, no tan pegados
@@ -927,7 +910,7 @@ func _build_room_walls(total: float) -> void:
 ## espalda contra las paredes del cuarto y un par contra la pared del final. No se levantan, pero
 ## giran la cabeza siguiendo al pelotón y la mecen al ritmo de la marcha (_step_room_toys). Usan
 ## su propio dado: el trazado del nivel no cambia.
-const ROOM_WALL_X := 33.0   # cara de dentro del rodapié (_build_room_walls)
+const ROOM_WALL_X := 33.0   # junto a la cara de dentro del rodapié (RoomWalls)
 
 
 ## Sitios de los peluches (con su propio dado), solo en el cuarto infantil.
