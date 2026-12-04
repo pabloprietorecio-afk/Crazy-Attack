@@ -2,7 +2,8 @@ extends SceneTree
 ## Vídeo (fotogramas) de los ataques nuevos de la ronda 15: zarpazo lateral del jefe oso o del oso
 ## grande y láser de los ojos del conejo jefe. El primer ataque lo esquiva el bot; el segundo,
 ## no (para ver el golpe).
-## Uso: godot --path . --resolution 720x1280 --fixed-fps 30 -s tests/rec_ataques.gd -- modo=oso|conejo|grande out=carpeta
+## Ronda 16: modo=ojo graba al jefe oso arrancándose el ojo de botón y lanzándolo.
+## Uso: godot --path . --resolution 720x1280 --fixed-fps 30 -s tests/rec_ataques.gd -- modo=oso|conejo|grande|ojo out=carpeta
 var main: Node
 var out_dir := "res://rec_ataques"
 var modo := "oso"
@@ -27,7 +28,7 @@ func _go() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	main.set("skip_save", true)
 	root.add_child(main)
-	main.set("level", 4 if modo == "oso" else (5 if modo == "conejo" else 3))
+	main.set("level", 4 if modo == "oso" or modo == "ojo" else (5 if modo == "conejo" else 3))
 	main.set("difficulty", 1)
 	main.call("setup_level")
 	main.set("autoplay", true)
@@ -72,9 +73,12 @@ func _process(_d: float) -> bool:
 		b["hp"] = float(b["max"]) * 0.1
 		return false
 	# no dejar que el jefe muera mientras se graba
-	b["hp"] = maxf(float(b["hp"]), float(b["max"]) * 0.5)
-	var key := "lz_id" if modo == "conejo" else "sw_id"
-	var tkey := "lz_t" if modo == "conejo" else "sw_t"
+	# (con el ojo, por encima del 66 % para que no ruja a la vez y se vea solo el ojo)
+	b["hp"] = maxf(float(b["hp"]), float(b["max"]) * (0.7 if modo == "ojo" else 0.5))
+	var key := "lz_id" if modo == "conejo" else ("ey_id" if modo == "ojo" else "sw_id")
+	var tkey := "lz_t" if modo == "conejo" else ("ey_t" if modo == "ojo" else "sw_t")
+	if modo == "ojo" and float(b.get("ey_t", -1.0)) < 0.0 and (main.get("eyes") as Array).is_empty() and int(b.get("throw_n", 0)) % 3 != 2:
+		b["throw_n"] = 2
 	var id: int = int(b.get(key, 0))
 	if id != last_id and float(b.get(tkey, -1.0)) >= 0.0:
 		last_id = id
@@ -89,7 +93,7 @@ func _process(_d: float) -> bool:
 		var c0 := int(main.get("count"))
 		if rec == 1 or rec % 15 == 0:
 			print("  fotograma ", frames, " ", tkey, "=", snappedf(float(b.get(tkey, -1.0)), 0.01), " pelotón=", c0, " x=", snappedf(float(main.get("squad_x")), 0.1))
-		if rec >= 66:
+		if rec >= (80 if modo == "ojo" else 66):
 			rec = -1
 			if n_atk >= 2:
 				quit()

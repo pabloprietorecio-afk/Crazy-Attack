@@ -100,7 +100,7 @@ const FILES := {
 	# (tools/gen_audio.py ataques)
 	"zarpazo": "zarpazo", "laser_carga": "laser_carga", "laser": "laser",
 	# ronda 16: ficha rota que se arrastra hasta el pelotón y trueno de la tormenta del cielo
-	"arrastre": "arrastre", "trueno": "trueno",
+	"arrastre": "arrastre", "trueno": "trueno", "arranque": "arranque",
 }
 const LOOPS := ["music", "boss_music", "tension"]
 ## Interruptor de la pausa (ronda 13): Pablo teme que los de ElevenLabs suenen demasiado

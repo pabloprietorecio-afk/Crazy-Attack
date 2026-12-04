@@ -936,6 +936,44 @@ def render_ronda16():
     write_ogg_lufs("trueno.ogg", master(reverb(mix, 1.4, 3500, 0.25), peak=0.9, drive=1.2), -18)
 
 
+def render_arranque():
+    """Ronda 16. arranque.ogg: el oso jefe se arranca el ojo de botón. Tela que se rasga a
+    tirones (crujidos de hilo cada vez más seguidos), «plop» del botón al soltarse y un
+    chasquido de hilo que se tensa. Tiene su propio generador para no cambiar los demás."""
+    r = np.random.default_rng(1616)
+    dur = 0.9
+    n = int(dur * SR)
+    mix = np.zeros((n + SR // 2, 2))
+    # rasgado: ráfagas cortas de ruido filtrado, cada vez más juntas y agudas
+    tt0 = 0.0
+    k = 0
+    while tt0 < 0.42:
+        m = int((0.012 + r.random() * 0.018) * SR)
+        tt = np.arange(m) / SR
+        lo = 900 + 120 * k
+        burst = bandpass(r.standard_normal(m), lo, lo * 4.5) * np.exp(-tt * 90) * (0.5 + 0.5 * r.random())
+        place(mix, stereo(burst * 1.2, -0.15 + 0.3 * r.random()), tt0)
+        tt0 += 0.045 * (1.0 - 0.06 * k) + r.random() * 0.012
+        k += 1
+    # tirón final: rasgado largo
+    m = int(0.16 * SR)
+    tt = np.arange(m) / SR
+    rip = bandpass(r.standard_normal(m), 1400, 7000) * np.clip(tt / 0.02, 0, 1) * np.exp(-tt * 18)
+    place(mix, stereo(rip * 1.3, 0.1), 0.44)
+    # plop del botón (caída de tono, de dibujos animados)
+    m = int(0.14 * SR)
+    tt = np.arange(m) / SR
+    f = 620 * np.exp(-tt * 14) + 170
+    plop = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-tt * 26)
+    place(mix, stereo(plop * 0.9, 0.0), 0.5)
+    # hilo tenso que chasquea
+    m = int(0.2 * SR)
+    tt = np.arange(m) / SR
+    tw = (np.sin(2 * np.pi * 1180 * tt) + 0.4 * np.sin(2 * np.pi * 2360 * tt)) * np.exp(-tt * 30)
+    place(mix, stereo(tw * 0.25, 0.25), 0.52)
+    write_ogg_lufs("arranque.ogg", master(reverb(mix, 0.5, 6000, 0.12), peak=0.85, drive=1.15), -17)
+
+
 if __name__ == "__main__":
     import sys
     if len(sys.argv) > 1 and sys.argv[1] == "nuevos":
@@ -957,6 +995,9 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "ronda16":
         render_ronda16()
         raise SystemExit
+    if len(sys.argv) > 1 and sys.argv[1] == "arranque":
+        render_arranque()
+        raise SystemExit
     write_ogg("marcha.ogg", render_march())
     write_ogg("jefe.ogg", render_boss())
     write_ogg("tension.ogg", render_tension())
@@ -971,3 +1012,4 @@ if __name__ == "__main__":
     render_derrumbe()
     render_ataques()
     render_ronda16()
+    render_arranque()

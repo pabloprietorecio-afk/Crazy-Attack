@@ -177,6 +177,7 @@ var growl_t: float = 1.0           # cuándo gruñe el próximo oso que se acerc
 var waves: Array = []              # ondas expansivas de los rugidos
 var cones: Array = []              # ronda 13: gritos de la muñeca en cono (aviso y onda)
 var last_scream_lost: int = -1     # para las pruebas (tests/doll_dodge.gd)
+var last_eye_lost: int = -1
 var _cone_id: int = 0
 var cone_warn_mat: StandardMaterial3D
 ## Ronda 13 (Pablo: «la lucha contra la muñeca en el modo difícil se ha hecho interminable… no
@@ -236,6 +237,11 @@ var rocket_mesh: Mesh
 var barrels: Array = []
 var drags: Array = []   # fichas rotas que se arrastran hasta el pelotón (ronda 16)
 var cielo: Cielo = null   # cielo vivo de los rincones al aire libre (ronda 16)
+var eyes: Array = []   # ojos de botón que lanza el oso jefe (ronda 16)
+var _eye_id: int = 0
+var eye_mesh: Mesh = null
+var eye_socket_mesh: Mesh = null
+var eye_ring_mat: ShaderMaterial = null
 var crates: Array = []
 var hazards: Array = []      # pelotas y coches que cruzan
 var tiles: Array = []        # casillas negativas (pegamento, plaga)
@@ -675,6 +681,7 @@ func setup_level() -> void:
 	groups.clear()
 	barrels.clear()
 	drags.clear()
+	_eye_clear_all()
 	crates.clear()
 	hazards.clear()
 	tiles.clear()
@@ -1899,6 +1906,7 @@ func _process(delta: float) -> void:
 		_step_cones(delta)
 		_step_barrels(delta)
 		_step_drags(delta)
+		_step_eyes(delta)
 		_step_crates(delta)
 		_step_hazards(delta)
 		_step_tiles(delta)
@@ -2257,6 +2265,10 @@ func _step_boss(delta: float) -> void:
 		_animate_bear(boss, delta, 0.0)
 		hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, head_h))
 		return
+	if _step_eye_windup(delta):
+		_animate_bear(boss, delta, 0.0)
+		hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, head_h))
+		return
 	var pos: Vector3 = boss["pos"]
 	var dist: float = squad_z - pos.z
 	var reach: float = float(boss["r"]) + squad_radius() * 0.8
@@ -2316,7 +2328,13 @@ func _step_boss(delta: float) -> void:
 				boss["lz_next"] = not bool(boss.get("lz_next", true))
 			_:
 				boss["throw_cd"] = cd * rng.randf_range(0.8, 1.2)
-				_boss_throw()
+				# ronda 16 (Pablo): de cada tres lanzamientos, uno es el ojo de botón arrancado
+				var tn: int = int(boss.get("throw_n", 0)) + 1
+				boss["throw_n"] = tn
+				if look == "oso" and tn % 3 == 0 and float(boss.get("ey_t", -1.0)) < 0.0:
+					_eye_start(boss)
+				else:
+					_boss_throw()
 	_animate_bear(boss, delta, move)
 	hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, head_h))
 
@@ -3278,6 +3296,8 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 		neck.rotation.x = (-0.9 if rabid else 0.0) + sin(t * 7.0 + ph0 * 2.0) * 0.08 + (0.35 if eat > 0.0 else 0.0) * sin(t * 15.0)
 	# zarpazo lateral (ronda 15): pisa la postura de brazos, cadera y cuello
 	_pose_swipe(zb, arms, hip, neck, p.get("jaw"))
+	# ojo arrancado (ronda 16)
+	_pose_eye(zb, arms, hip, neck)
 	# destello al recibir disparos
 	var fl: float = max(float(zb["flash"]) - delta * 8.0, 0.0)
 	if fl != float(zb["flash"]) or fl > 0.0:
@@ -5362,6 +5382,8 @@ func _tag_out() -> void:
 	out["eat"] = 0.0
 	out["sw_t"] = -1.0
 	out["lz_t"] = -1.0
+	out["ey_t"] = -1.0
+	out["ey_f"] = 0.0
 	_laser_clear()
 	if not out.has("bench"):
 		out["bench"] = Vector3(0.0, 0.0, z_stop - 27.0)
@@ -5450,10 +5472,12 @@ const SCREAM_WARN := 1.2
 ## era de ±2,3 m a la altura del pelotón y el daño iba por los soldados que pisaba; un pelotón
 ## grande ocupa casi toda la pista y solo se puede apartar 1 m, así que siempre quedaba dentro.
 ## Ahora la cuña mide ±1,2 m, el aviso dura más y el daño depende de lo lejos que quede el centro
-## del pelotón del eje de la cuña: centrado, como antes; apartado 0,9 m o más, solo caen un par
+## del pelotón del eje de la cuña: centrado, mucho daño; apartado 0,9 m o más, solo caen un par
 ## de los de delante, sea cual sea el tamaño del pelotón.
+## Después (Pablo: «si los soldados no se apartan, debería hacer bastante daño»): centrado se
+## lleva el 10 / 18 / 24 % del pelotón según la dificultad (antes, el 3,5 / 6 / 8 %).
 const SCREAM_HALF_W := 1.2
-const SCREAM_K := 0.7
+const SCREAM_K := 2.0
 const SCREAM_SAFE := 0.9
 
 
@@ -6696,6 +6720,15 @@ func _bot() -> void:
 			var off: float = absf(px * cos(cyaw) - pz * sin(cyaw))
 			if off < SCREAM_SAFE + 0.2:
 				scores[k] -= 80.0 * (1.0 - off / (SCREAM_SAFE + 0.2)) + 20.0
+	# ojo de botón del oso (ronda 16): el centro del pelotón fuera de donde marca el círculo
+	for ey in eyes:
+		if _bot_ignores("e" + str(ey["id"])):
+			continue
+		var ex: float = float((ey["to"] as Vector3).x)
+		for k in cands.size():
+			var eo: float = absf(float(cands[k]) - ex)
+			if eo < EYE_SAFE + 0.2:
+				scores[k] -= 80.0 * (1.0 - eo / (EYE_SAFE + 0.2)) + 20.0
 	# gigante de un lado a punto de golpear: a la otra mitad de la pista
 	for gg in giants:
 		if int(gg["state"]) != 1 or _bot_ignores("g" + str(gg["z"])):
@@ -7254,3 +7287,289 @@ func _laser_hit(lx: float) -> void:
 	shake = max(shake, 0.6)
 	_vibrate(70)
 	sfx.play("v_grito", -5.0, rng.randf_range(0.95, 1.1), 0.3)
+
+
+# ------------------------------------------------------------ ojo-granada del oso jefe
+## Ronda 16 (Pablo: «que el oso de peluche se arranque el ojo y lo tire como una granada. Causaría
+## gran daño»). Se lleva la zarpa a la cara (aviso: aparece en el suelo el círculo de donde va a
+## caer y sale «¡OJO!»), se arranca el ojo de botón de un tirón (sale relleno), echa el brazo atrás
+## y lo lanza en parábola. Explota donde marcaba el círculo. Como el grito de la muñeca, el daño va
+## por lo lejos que quede el centro del pelotón: centrado se lleva muchos; apartado EYE_SAFE m o más
+## (cabe incluso con un pelotón que llena la pista), solo un par de los de delante.
+const EYE_RIP := 0.55        # se lo arranca
+const EYE_REL := 0.95        # lo suelta
+const EYE_FLY := [1.1, 0.95, 0.85]
+const EYE_SAFE := 0.9
+const EYE_RING := 1.3        # radio de la diana de aviso (sacando de ella el centro del pelotón, a salvo)
+const EYE_SCALE := 1.5       # el botón lanzado, más grande que en la cara para que se lea en vuelo
+const EYE_K := [0.15, 0.22, 0.28]
+const EYE_SOCKET := Vector3(-0.14, 0.33, 0.31)   # ojo de botón en la cabeza (MeshKit.toon_bear_parts)
+
+
+func _eye_start(b: Dictionary) -> void:
+	b["ey_t"] = 0.0
+	b["ey_ripped"] = false
+	_eye_id += 1
+	b["ey_id"] = _eye_id
+	var to := Vector3(clampf(squad_x, -TRACK_HALF + 1.0, TRACK_HALF - 1.0), 0.0, squad_z)
+	if eye_ring_mat == null:
+		# diana por encima de todo: un pelotón grande la taparía entera
+		eye_ring_mat = ShaderMaterial.new()
+		eye_ring_mat.shader = load("res://shaders/objetivo.gdshader")
+		eye_ring_mat.render_priority = 10
+	var ring := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(EYE_RING * 2.0, EYE_RING * 2.0)
+	ring.mesh = pm
+	ring.material_override = eye_ring_mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(ring)
+	ring.position = Vector3(to.x, 0.08, to.z)
+	eyes.append({"id": _eye_id, "owner": b, "ring": ring, "node": null, "to": to, "from": Vector3.ZERO, "t": -1.0,
+		"dur": float(EYE_FLY[difficulty]), "smoke": 0.0, "done": false})
+	sfx.play("growl", -1.0, 0.7, 0.2)
+	var sp: Vector2 = _head_screen(b, float(b.get("head_h", 2.9)))
+	if sp.x >= 0.0:
+		var sx: float = 170.0 if sp.x < get_viewport().get_visible_rect().size.x * 0.5 else -170.0
+		hud.float_text("¡OJO!", sp + Vector2(sx, 70), Hud.C_LOSS, Hud.F_H2)
+
+
+func _eye_entry(id: int) -> Dictionary:
+	for e in eyes:
+		if int(e["id"]) == id:
+			return e
+	return {}
+
+
+## Mano del brazo del lado del botón (en el mundo)
+func _eye_hand(b: Dictionary) -> Vector3:
+	var arms: Array = b["parts"].get("arms", [])
+	if arms.is_empty():
+		return (b["node"] as Node3D).global_position + Vector3(0, 5.0, 1.0)
+	return (arms[0] as Node3D).global_transform * Vector3(0.0, -0.42, 0.06)
+
+
+## Mientras se lo arranca, el jefe se queda quieto; devuelve true hasta que lo suelta
+func _step_eye_windup(delta: float) -> bool:
+	var et: float = float(boss.get("ey_t", -1.0))
+	if et < 0.0:
+		return false
+	et += delta
+	boss["ey_t"] = et
+	var e: Dictionary = _eye_entry(int(boss["ey_id"]))
+	if e.is_empty():
+		boss["ey_t"] = -1.0
+		return false
+	if et >= EYE_RIP and not bool(boss["ey_ripped"]):
+		boss["ey_ripped"] = true
+		_eye_rip(boss, e)
+	var held: Node3D = e["node"]
+	if held != null and is_instance_valid(held):
+		held.global_position = _eye_hand(boss)
+		held.rotation.z += delta * 3.0
+	if et >= EYE_REL:
+		boss["ey_t"] = -1.0
+		boss["ey_f"] = 0.3
+		boss["lunge"] = 0.6
+		e["from"] = _eye_hand(boss)
+		e["t"] = 0.0
+		sfx.play("whisper", -6.0, 0.8, 0.1)
+		sfx.play("growl2", -2.0, 0.6, 0.2)
+		return false
+	return true
+
+
+func _eye_rip(b: Dictionary, e: Dictionary) -> void:
+	if eye_mesh == null:
+		eye_mesh = MeshKit.merge([[[
+			MeshKit.part(MeshKit.cylinder(0.72, 0.1, 26), Vector3.ZERO, Color("#FF3B24"), Vector3.ONE, Vector3(90, 0, 0), MeshKit.GLOW),
+			MeshKit.part(MeshKit.cylinder(0.62, 0.18, 22), Vector3.ZERO, Color("#3A3B46"), Vector3.ONE, Vector3(90, 0, 0), MeshKit.MATTE),
+			MeshKit.part(MeshKit.cylinder(0.52, 0.24, 22), Vector3.ZERO, Color("#22232A"), Vector3.ONE, Vector3(90, 0, 0)),
+			MeshKit.part(MeshKit.cylinder(0.09, 0.3, 8), Vector3(-0.16, -0.16, 0), Color("#8C8A99"), Vector3.ONE, Vector3(90, 0, 0), MeshKit.MATTE),
+			MeshKit.part(MeshKit.cylinder(0.09, 0.3, 8), Vector3(0.16, -0.16, 0), Color("#8C8A99"), Vector3.ONE, Vector3(90, 0, 0), MeshKit.MATTE),
+			MeshKit.part(MeshKit.cylinder(0.09, 0.3, 8), Vector3(-0.16, 0.16, 0), Color("#8C8A99"), Vector3.ONE, Vector3(90, 0, 0), MeshKit.MATTE),
+			MeshKit.part(MeshKit.cylinder(0.09, 0.3, 8), Vector3(0.16, 0.16, 0), Color("#8C8A99"), Vector3.ONE, Vector3(90, 0, 0), MeshKit.MATTE),
+			MeshKit.part(MeshKit.box(Vector3(0.75, 0.07, 0.07)), Vector3(0, 0, 0.14), Color("#E8DCC0"), Vector3.ONE, Vector3(0, 0, 45), MeshKit.MATTE),
+			MeshKit.part(MeshKit.box(Vector3(0.75, 0.07, 0.07)), Vector3(0, 0, -0.14), Color("#E8DCC0"), Vector3.ONE, Vector3(0, 0, -45), MeshKit.MATTE),
+			MeshKit.part(MeshKit.capsule(0.03, 0.7), Vector3(0.2, -0.75, 0), Color("#E8DCC0"), Vector3.ONE, Vector3(0, 0, 15), MeshKit.MATTE),
+			MeshKit.ellip(Vector3(0.25, -0.55, 0.05), Vector3(0.14, 0.12, 0.12), Color("#F4F1EA"), Vector3.ZERO, MeshKit.MATTE, 10),
+		], MeshKit.PLASTIC, MeshKit.toy_mat()]])
+	var node := MeshInstance3D.new()
+	node.mesh = eye_mesh
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(node)
+	node.global_position = _eye_hand(b)
+	node.scale = Vector3.ONE * EYE_SCALE
+	e["node"] = node
+	# la cuenca vacía, con relleno asomando y el hilo colgando
+	var parts: Dictionary = b["parts"]
+	if parts.has("toon") and parts.has("neck"):
+		if eye_socket_mesh == null:
+			eye_socket_mesh = MeshKit.merge([[[
+				MeshKit.ellip(Vector3.ZERO, Vector3(0.095, 0.088, 0.03), Color("#140A16"), Vector3.ZERO, MeshKit.MATTE, 14),
+				MeshKit.ellip(Vector3(-0.06, 0.05, 0.01), Vector3(0.035, 0.03, 0.03), Color("#F4F1EA"), Vector3.ZERO, MeshKit.MATTE, 8),
+				MeshKit.ellip(Vector3(0.065, -0.03, 0.01), Vector3(0.03, 0.035, 0.03), Color("#F4F1EA"), Vector3.ZERO, MeshKit.MATTE, 8),
+				MeshKit.ellip(Vector3(0.0, -0.075, 0.015), Vector3(0.04, 0.025, 0.025), Color("#F4F1EA"), Vector3.ZERO, MeshKit.MATTE, 8),
+				MeshKit.part(MeshKit.capsule(0.008, 0.16), Vector3(0.02, -0.14, 0.02), Color("#E8DCC0"), Vector3.ONE, Vector3(0, 0, 8), MeshKit.MATTE),
+			], MeshKit.PLASTIC, MeshKit.toy_mat()]])
+		var old = b.get("ey_sock")
+		if old != null and is_instance_valid(old):
+			(old as Node).queue_free()
+		var sock := MeshInstance3D.new()
+		sock.mesh = eye_socket_mesh
+		sock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		(parts["neck"] as Node3D).add_child(sock)
+		sock.position = EYE_SOCKET
+		b["ey_sock"] = sock
+		b["ey_sock_t"] = 4.0
+	var hp: Vector3 = (node as Node3D).global_position
+	Fx.confetti(level_root, hp, Color("#F4F1EA"), 22, 0.8)
+	Fx.sparks(level_root, hp, Color("#FF5F3B"), 14)
+	sfx.play("arranque", -2.0, rng.randf_range(0.95, 1.05), 0.2)
+	b["squash"] = 0.5
+	shake = maxf(shake, 0.15)
+
+
+## Ojos en vuelo: parábola girando, humo y chispas; al caer, explosión donde marcaba el círculo
+func _step_eyes(delta: float) -> void:
+	# la cuenca vuelve a tener botón al rato (es un peluche de dibujos)
+	for b in bosses:
+		var st: float = float(b.get("ey_sock_t", 0.0))
+		if st > 0.0:
+			st -= delta
+			b["ey_sock_t"] = st
+			if st <= 0.0:
+				var sock = b.get("ey_sock")
+				if sock != null and is_instance_valid(sock):
+					(sock as Node).queue_free()
+				b["ey_sock"] = null
+	if eyes.is_empty():
+		return
+	var done: Array = []
+	for e in eyes:
+		var ring: MeshInstance3D = e["ring"]
+		var owner: Dictionary = e["owner"]
+		var ft: float = float(e["t"])
+		if ft < 0.0:
+			# todavía en la mano: si el jefe cae o se va al banquillo, se anula
+			if owner.is_empty() or owner["dead"] or not is_same(owner, boss) or state != State.BOSS:
+				done.append(e)
+				if not owner.is_empty():
+					owner["ey_t"] = -1.0
+			elif is_instance_valid(ring):
+				ring.scale = Vector3.ONE * (1.0 + 0.06 * sin(t * 16.0))
+				ring.set_instance_shader_parameter("fill", 0.4 * clampf(float(owner.get("ey_t", 0.0)) / EYE_REL, 0.0, 1.0))
+			continue
+		ft += delta
+		e["t"] = ft
+		var k: float = clampf(ft / float(e["dur"]), 0.0, 1.0)
+		var from: Vector3 = e["from"]
+		var to: Vector3 = e["to"]
+		var node: Node3D = e["node"]
+		var p: Vector3 = from.lerp(to + Vector3(0, 0.5, 0), k) + Vector3(0, 6.0 * 4.0 * k * (1.0 - k), 0)
+		if node != null and is_instance_valid(node):
+			node.global_position = p
+			# gira de canto a canto, pero sobre todo de cara a la cámara para que se vea el botón
+			node.rotation = Vector3(-0.6 + 0.35 * sin(ft * 9.0), 0.5 * sin(ft * 6.0), ft * 11.0)
+			node.scale = Vector3.ONE * EYE_SCALE * (1.0 + 0.4 * k)
+		if is_instance_valid(ring):
+			ring.scale = Vector3.ONE * (1.0 + 0.1 * sin(t * (16.0 + 30.0 * k)))
+			ring.set_instance_shader_parameter("fill", 0.4 + 0.6 * k)
+		var sm: float = float(e["smoke"]) - delta
+		if sm <= 0.0:
+			sm = 0.03
+			# estela de humo oscuro con chispas rojas: se ve venir contra el decorado
+			fx.emit(p, Fx.K_PUFF, [Color(0.3, 0.26, 0.3), Color(0.42, 0.36, 0.4)], 1, 0.2, 0.8, 0.35, 0.5, 0.4, 0.9, 2.0)
+			fx.emit(p, Fx.K_SPARK, [Color(3.0, 0.6, 0.3), Color(3.0, 1.4, 0.4)], 2, 0.6, 2.5, 0.25, -2.0, 0.0, 1.0, 1.0)
+		e["smoke"] = sm
+		if k >= 1.0:
+			done.append(e)
+			_eye_blast(e)
+	for e in done:
+		_eye_free(e)
+		eyes.erase(e)
+
+
+func _eye_free(e: Dictionary) -> void:
+	for k in ["ring", "node"]:
+		var n = e.get(k)
+		if n != null and is_instance_valid(n):
+			(n as Node).queue_free()
+
+
+func _eye_clear_all() -> void:
+	for e in eyes:
+		_eye_free(e)
+	eyes.clear()
+
+
+func _eye_blast(e: Dictionary) -> void:
+	var to: Vector3 = e["to"]
+	var p: Vector3 = to + Vector3(0, 0.6, 0)
+	Fx.sparks(level_root, p, Color("#FFB03B"), 60)
+	Fx.smoke(level_root, to, 18)
+	Fx.confetti(level_root, p, Color("#F4F1EA"), 30, 1.4)
+	# bola de fuego por encima del pelotón (a ras de suelo la tapaban los soldados)
+	fx.emit(to + Vector3(0, 1.6, 0), Fx.K_PUFF, [Color(3.0, 1.5, 0.4), Color(2.6, 0.9, 0.2), Color(3.0, 2.2, 0.8)], 30, 3.0, 9.0, 0.55, -1.0, 0.8, 3.6, 3.0)
+	fx.emit(to + Vector3(0, 2.6, 0), Fx.K_PUFF, [Color(0.35, 0.3, 0.32), Color(0.5, 0.44, 0.45)], 12, 1.5, 4.0, 1.1, -0.5, 1.0, 3.2, 2.0)
+	_road_decal("socavon", 2, Color(0.2, 0.12, 0.1), Vector2(3.0, 3.0), Vector3(to.x, 0.05, to.z), rng.randf() * TAU, 0.06)
+	sfx.play("boom", 2.0, rng.randf_range(0.7, 0.8), 0.05)
+	shake = maxf(shake, 0.6)
+	fov_kick = 4.0
+	_vibrate(100)
+	if count <= 0 or state != State.BOSS:
+		return
+	var off: float = Vector2(squad_x - to.x, 0.0).length()
+	var power: float = 1.0 - smoothstep(0.2, EYE_SAFE, off)
+	var sp: Vector2 = _screen(Vector3(squad_x, 1.5, squad_z))
+	var r: float = squad_radius()
+	if off > r + EYE_RING:
+		if sp.x >= 0.0:
+			hud.float_text("¡ESQUIVADO!", sp + Vector2(0, -40), Hud.C_CYAN, Hud.F_BODY, 70.0)
+		return
+	var lost: int = mini(maxi(2, int(ceil(float(count) * power * float(EYE_K[difficulty])))), count)
+	last_eye_lost = lost
+	var before: int = count
+	count = maxi(count - lost, 0)
+	_soldier_deaths(mini(before - count, 10))
+	if sp.x >= 0.0:
+		if power < 0.05:
+			hud.float_text("¡ESQUIVADO!", sp + Vector2(0, -40), Hud.C_CYAN, Hud.F_BODY, 70.0)
+		hud.float_text("-%d" % (before - count), sp + Vector2(0, -60), Hud.C_LOSS, 96)
+	sfx.voice("dolor" if power > 0.3 else "oh", 2.0, 0.3)
+
+
+## Postura del ojo arrancado: la zarpa del lado del botón sube a la cara, tirón hacia fuera, brazo
+## atrás por encima de la cabeza y, al soltarlo, latigazo hacia delante (ey_f)
+func _pose_eye(a: Dictionary, arms: Array, hip: Node3D, neck: Node3D) -> void:
+	var et: float = float(a.get("ey_t", -1.0))
+	var ef: float = float(a.get("ey_f", 0.0))
+	if (et < 0.0 and ef <= 0.0) or arms.is_empty():
+		return
+	var arm: Node3D = arms[0]
+	if et >= 0.0:
+		if et < EYE_RIP:
+			var k: float = smoothstep(0.0, EYE_RIP * 0.8, et)
+			arm.rotation = Vector3(lerpf(-0.3, -2.45, k), lerpf(0.0, 0.55, k), 0.0)
+			neck.rotation.x = lerpf(neck.rotation.x, 0.25, k)
+			neck.rotation.y = 0.18 * k
+			hip.rotation.x -= 0.1 * k
+		elif et < EYE_RIP + 0.15:
+			# el tirón
+			var k2: float = (et - EYE_RIP) / 0.15
+			arm.rotation = Vector3(lerpf(-2.45, -2.0, k2), lerpf(0.55, -0.45, k2), 0.0)
+			neck.rotation.x = -0.35 * (1.0 - k2 * 0.5)
+			neck.rotation.y = -0.3 * sin(k2 * PI)
+		else:
+			# brazo atrás, por encima de la cabeza
+			var k3: float = smoothstep(EYE_RIP + 0.15, EYE_REL, et)
+			arm.rotation = Vector3(lerpf(-2.0, -3.15, k3), lerpf(-0.45, 0.0, k3), 0.0)
+			hip.rotation.x -= 0.18 * k3
+			neck.rotation.x = -0.15
+	else:
+		ef = maxf(ef - get_process_delta_time(), 0.0)
+		a["ey_f"] = ef
+		var k4: float = 1.0 - ef / 0.3
+		arm.rotation = Vector3(lerpf(-3.15, -1.1, smoothstep(0.0, 0.5, k4)), 0.0, 0.0)
+		hip.rotation.x += 0.25 * sin(k4 * PI)
+
