@@ -3781,7 +3781,7 @@ func _step_chant(delta: float) -> void:
 		return
 	_chant_cd -= delta
 	if _calm_t > 0.7 and _chant_cd <= 0.0 and sfx.chant_start():
-		_chant_cd = 1.2   # entre verso y verso, si sigue tranquilo
+		_chant_cd = 9.0   # ronda 13: arengas del sargento, no versos seguidos; si no, cansan
 		if OS.has_environment("CA_DEBUG"):
 			print("  canto t=", snappedf(t, 0.1), " z=", int(squad_z))
 

@@ -37,9 +37,14 @@ OF THE POSSIBILITY OF SUCH DAMAGE.
 
 `voz_hurra.ogg`, `voz_yeah.ogg`, `voz_oh.ogg`, `voz_victoria.ogg`, `voz_grito.ogg` y `voz_huh.ogg`
 son coros sintetizados por formantes en `tools/gen_audio.py` (ronda 13: se recuperaron las de
-antes de la 0.1.34, que se habían cambiado por voces de SVOX Pico). Los versos del canto de
-marcha (`canto_01.ogg` a `canto_08.ogg`) son un tarareo sin palabras hecho con
-`tools/audio/tarareo.py`. Ninguno usa grabaciones.
+antes de la 0.1.34, que se habían cambiado por voces de SVOX Pico). Ninguno usa grabaciones.
+`tools/audio/tarareo.py` hace un tarareo de marcha sin palabras (ahora sin usar).
+
+## Arengas del sargento (Kokoro TTS, Apache 2.0)
+
+`canto_01.ogg` y `canto_02.ogg` son la frase «¡Todos conmigo!» del clip `follow_on.ogg` de
+A Tank Story II (del mismo autor; Kokoro TTS, voz «em_alex», con efecto de radio) seguida del
+«¡hurra!» del pelotón. Se montan con `tools/audio/arenga.py`.
 
 ## Avisos de ataque aéreo (Kokoro TTS, Apache 2.0)
 

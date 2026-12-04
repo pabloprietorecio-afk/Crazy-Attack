@@ -30,6 +30,8 @@ var _duck_tw: Tween
 ## cortaban al primer peluche y en el móvil casi no se oían.
 ## Ronda 13: Pablo no quiere palabras ni las voces de Pico (solo hay voces de mujer): ahora es
 ## un tarareo de coro de hombres («na-ra-ra, ta-ta-ta», tools/audio/tarareo.py), 8 versos.
+## Ronda 13 (después): de momento, mientras Pablo busca una grabación, son arengas: el sargento
+## habla con la voz de A Tank Story II y el pelotón contesta «¡hurra!» (tools/audio/arenga.py).
 const MUSIC_DB := -11.0
 const CHANT_DB := 1.0   # cánticos por encima de todo (ronda 12: antes no se oían)
 var chant: AudioStreamPlayer
