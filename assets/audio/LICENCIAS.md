@@ -33,9 +33,16 @@ AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (
 NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
 OF THE POSSIBILITY OF SUCH DAMAGE.
 
-## Voces del pelotón y canto de marcha (SVOX Pico, Apache 2.0)
+## Voces del pelotón y canto de marcha (código propio)
 
-`voz_hurra.ogg`, `voz_yeah.ogg`, `voz_oh.ogg`, `voz_cuidado.ogg`, `voz_victoria.ogg`,
-y los versos del canto de marcha (`canto_01.ogg` a `canto_15.ogg`) se hicieron con el sintetizador de voz SVOX Pico
-(licencia Apache 2.0) y se procesaron con ffmpeg (coro de voces, eco, compresión). La letra
-del canto de marcha es propia.
+`voz_hurra.ogg`, `voz_yeah.ogg`, `voz_oh.ogg`, `voz_victoria.ogg`, `voz_grito.ogg` y `voz_huh.ogg`
+son coros sintetizados por formantes en `tools/gen_audio.py` (ronda 13: se recuperaron las de
+antes de la 0.1.34, que se habían cambiado por voces de SVOX Pico). Los versos del canto de
+marcha (`canto_01.ogg` a `canto_08.ogg`) son un tarareo sin palabras hecho con
+`tools/audio/tarareo.py`. Ninguno usa grabaciones.
+
+## Avisos de ataque aéreo (Kokoro TTS, Apache 2.0)
+
+`voz_aviso_avion.ogg` y `voz_aviso_aire.ogg` son los avisos de radio `raid_1.ogg` y `raid_2.ogg`
+de A Tank Story II (del mismo autor): Kokoro TTS (licencia Apache 2.0), voz «em_santa», con
+efecto de radio. Son voces sintéticas generadas por IA.

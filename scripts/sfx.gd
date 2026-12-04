@@ -28,6 +28,8 @@ var _duck_tw: Tween
 ## pelotón lo repite (tools/audio/cadencia.py, letra propia). La marcha baja mientras suena.
 ## Ronda 11: versos cortos (unos 6 s) que se encadenan; antes eran cadencias de 25 s que se
 ## cortaban al primer peluche y en el móvil casi no se oían.
+## Ronda 13: Pablo no quiere palabras ni las voces de Pico (solo hay voces de mujer): ahora es
+## un tarareo de coro de hombres («na-ra-ra, ta-ta-ta», tools/audio/tarareo.py), 8 versos.
 const MUSIC_DB := -11.0
 const CHANT_DB := 1.0   # cánticos por encima de todo (ronda 12: antes no se oían)
 var chant: AudioStreamPlayer
@@ -44,7 +46,10 @@ const FILES := {
 	"win": "fanfarria", "lose": "derrota", "boss": "impacto",
 	"v_hurra": "voz_hurra", "v_yeah": "voz_yeah", "v_grito": "voz_grito",
 	"v_huh": "voz_huh", "v_dolor": "voz_dolor", "v_victoria": "voz_victoria",
-	"v_oh": "voz_oh", "v_cuidado": "voz_cuidado",
+	"v_oh": "voz_oh",
+	# avisos de ataque aéreo por radio (ronda 13): los mismos de A Tank Story (Kokoro, voz
+	# «em_santa» con efecto de radio); a Pablo le gusta esa voz para avisar de aviones y globos
+	"v_aviso_avion": "voz_aviso_avion", "v_aviso_aire": "voz_aviso_aire",
 	# explosión y salida de la bazuca grabadas (Freedoom, BSD; ver assets/audio/LICENCIAS.md)
 	"boom": "explosion", "rocket": "bazuca",
 	# llegada de cada tanda: caja de música de la muñeca, gemido en masa de los peluches

@@ -3947,7 +3947,7 @@ func _launch_plane() -> void:
 	planes.append(pl)
 	_plane_row(pl)
 	hud.shout_text("¡AVIÓN ENEMIGO!", Color("#FF5A4E"), 64)
-	sfx.voice("cuidado", -2.0)
+	sfx.voice("aviso_avion", 5.0, 8.0)
 
 
 ## Una pasada: dos osos bola en dos de los tres carriles; el hueco nunca es el carril donde
@@ -4112,7 +4112,6 @@ func _start_roller(dr: Dictionary) -> void:
 	if not _roll_shout:
 		_roll_shout = true
 		hud.shout_text("¡OSOS RODANDO!", Color("#FF5A4E"), 64)
-		sfx.voice("cuidado", -2.0)
 
 
 func _step_rollers(delta: float) -> void:
@@ -4247,7 +4246,7 @@ func _launch_dive() -> void:
 	dives.append({"node": pn["node"], "prop": pn["prop"], "pilot": pn["pilot"], "shadow": sh, "lane": lane,
 		"z": squad_z - DIVE_FROM, "row": row, "whoosh": false, "last": Vector3.ZERO})
 	hud.shout_text("¡AVIÓN EN PICADO!", Color("#FF5A4E"), 64)
-	sfx.voice("cuidado", -2.0)
+	sfx.voice("aviso_aire", 5.0, 8.0)
 	sfx.play("avion", -2.0, 0.85)
 
 
@@ -4333,7 +4332,7 @@ func _launch_balloon() -> void:
 		"pos": Vector3(x, 0.0, squad_z - 23.0), "hp": hp, "max": hp, "r": 2.3, "dead": false, "big": false,
 		"balloon": true, "state": 0, "squash": 0.0, "flash": 0.0, "color": Color("#FDD835"), "vy": 0.0})
 	hud.shout_text("¡GLOBO A LA VISTA!", Color("#FFD23F"), 60)
-	sfx.voice("cuidado", -2.0)
+	sfx.voice("aviso_aire", 5.0, 8.0)
 
 
 func _step_balloons(delta: float) -> void:
