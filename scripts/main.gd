@@ -233,6 +233,8 @@ var rocket_mesh: Mesh
 
 # objetos del nivel y armas
 var barrels: Array = []
+var drags: Array = []   # fichas rotas que se arrastran hasta el pelotón (ronda 16)
+var cielo: Cielo = null   # cielo vivo de los rincones al aire libre (ronda 16)
 var crates: Array = []
 var hazards: Array = []      # pelotas y coches que cruzan
 var tiles: Array = []        # casillas negativas (pegamento, plaga)
@@ -661,6 +663,9 @@ func setup_level() -> void:
 	_apply_soldier_look()
 	if level_root:
 		level_root.queue_free()
+	if cielo and is_instance_valid(cielo):
+		cielo.release()
+	cielo = null
 	level_root = Node3D.new()
 	world.add_child(level_root)
 	gates.clear()
@@ -668,6 +673,7 @@ func setup_level() -> void:
 	zombies.clear()
 	groups.clear()
 	barrels.clear()
+	drags.clear()
 	crates.clear()
 	hazards.clear()
 	tiles.clear()
@@ -833,6 +839,10 @@ func _build_track() -> void:
 	room_toys.clear()
 	var room: bool = theme == "cuarto"
 	_apply_theme_env(theme)
+	if Cielo.outdoor(theme):
+		cielo = Cielo.new()
+		level_root.add_child(cielo)
+		cielo.setup(cam, env_res, sun_light, sfx, theme, level * 131 + seed_offset * 17 + difficulty)
 	# los muñecos gigantes sentados son solo del cuarto infantil (Pablo, 4 dic): cada rincón
 	# tiene sus propios adornos
 	var slots: Array = _toy_slots(total) if room else []
@@ -1466,6 +1476,19 @@ func _recolor_gate(vis: Dictionary, good: bool) -> void:
 	gm.emission = edge
 
 
+## Pesadilla en las primeras misiones (ronda 16; Pablo, desde cero en Pesadilla: «he llegado a la
+## misión 5 sin demasiados problemas»). Las hordas aguantan más y el jefe también, sobre todo en
+## las misiones 1 y 2; el extra se va apagando hasta desaparecer en la 8. Recreo y Siesta, igual.
+const NM_HOLD := 0.25
+const NM_BOSS := 0.0
+
+
+func _nightmare_early() -> float:
+	if difficulty != 2:
+		return 0.0
+	return clampf((8.0 - float(level)) / 6.0, 0.0, 1.0)
+
+
 func _make_group(z: float, d: Dictionary) -> void:
 	var n: int = int((9 + level * 2.5 + rng.randi_range(0, 6)) * float(d["count"]) * lerp(0.5, 1.0, _prog))
 	n = clamp(n, 3, 48)
@@ -1479,7 +1502,7 @@ func _make_group(z: float, d: Dictionary) -> void:
 	# esperado (un poco más en cada nivel); ya no depende del nivel a secas, que en los
 	# niveles altos hacía imposibles las primeras hordas con pocos soldados
 	var sdps: float = 1.25 * (1.0 + 0.15 * int(upgrades["taller"]))
-	var hold: float = float(d["horde_t"]) * lerp(0.6, 1.0, _prog) * (1.0 + 0.04 * (level - 1))
+	var hold: float = float(d["horde_t"]) * lerp(0.6, 1.0, _prog) * (1.0 + 0.04 * (level - 1)) * (1.0 + NM_HOLD * _nightmare_early())
 	var hp_base: float = max(1.2 * float(d["hp"]), _exp * sdps * hold / float(n))
 	grp["plan"] = _exp * sdps
 	_exp = max(_exp * 0.93, 1.0)
@@ -1874,6 +1897,7 @@ func _process(delta: float) -> void:
 		_step_waves(delta)
 		_step_cones(delta)
 		_step_barrels(delta)
+		_step_drags(delta)
 		_step_crates(delta)
 		_step_hazards(delta)
 		_step_tiles(delta)
@@ -1905,6 +1929,8 @@ func _process(delta: float) -> void:
 	_sync_soldiers(delta)
 	_animate_world(delta)
 	_update_camera(delta)
+	if cielo and is_instance_valid(cielo):
+		cielo.step(delta)
 
 
 ## Cada cambio del pelotón se ve: el marcador salta y sale un +N / -N junto a él
@@ -3283,7 +3309,7 @@ func _roar(zb: Dictionary) -> void:
 	zb["roared"] = true
 	zb["roar"] = 1.6
 	sfx.play("rugido", 2.0, rng.randf_range(0.95, 1.03))
-	sfx.duck(1.5)
+	# ronda 16 (Pablo: bajar el resto del sonido mientras ruge «no queda bien»): sin sfx.duck
 	shake = max(shake, 0.7)
 	fov_kick = 5.0
 	_vibrate(120)
@@ -3411,16 +3437,95 @@ func _break_barrel(b: Dictionary) -> void:
 	if b["dead"]:
 		return
 	b["dead"] = true
+	# ronda 16 (Pablo: «que se vea cómo se desplazan, cómo se arrastran hacia el pelotón»): al
+	# romperla, la ficha da un salto y se arrastra por el suelo hasta el pelotón; el premio llega
+	# al tocarlo (_step_drags)
 	var node: Node3D = b["node"]
 	var p: Vector3 = node.global_position + Vector3(0, 0.8, 0)
-	Fx.confetti(level_root, p, Color("#FFE23B"), 40, 1.3)
-	Fx.sparks(level_root, p, Color("#FFB03B"), 30)
-	sfx.play("boom", -4.0, 1.3)
+	Fx.sparks(level_root, p, Color("#FFB03B"), 26)
+	fx.emit(p, Fx.K_CONFETTI, [Color(2.6, 2.4, 0.8), Color(2.2, 2.6, 3.0)], 18, 2.5, 6.0, 0.7, -9.0, 0.5, 1.2, 1.0)
+	sfx.play("clac", -2.0, 0.9)
+	sfx.play("boom", -9.0, 1.5)
+	shake = max(shake, 0.15)
+	_vibrate(30)
+	var lb: Label3D = b["label"]
+	lb.text = String(b["title"])
+	lb.modulate = Color("#B6FF3B")
+	b["dt"] = 0.0
+	b["dust"] = 0.0
+	b["y0"] = node.position.y
+	drags.append(b)
+
+
+## Fichas rotas que se arrastran hasta el pelotón (ronda 16). Primero un saltito de «¡abierta!»;
+## luego se desliza cada vez más deprisa hacia la primera fila, cabeceando por los baches del
+## suelo y levantando polvo. Si algo la entretiene más de 4 s, el premio llega igual.
+const DRAG_POP := 0.28
+const DRAG_MAX := 9.0
+
+
+func _step_drags(delta: float) -> void:
+	if drags.is_empty():
+		return
+	var r: float = squad_radius()
+	var done: Array = []
+	for b in drags:
+		var node: Node3D = b["node"]
+		if not is_instance_valid(node):
+			done.append(b)
+			continue
+		var dt: float = float(b["dt"]) + delta
+		b["dt"] = dt
+		var tgt := Vector3(squad_x, 0.0, squad_z - r * 0.55)
+		var to: Vector3 = tgt - Vector3(node.position.x, 0.0, node.position.z)
+		var dist: float = to.length()
+		if dist < 0.6 + r * 0.25 or dt > 4.0:
+			done.append(b)
+			_grant_barrel(b)
+			continue
+		var y0: float = float(b["y0"])
+		if dt < DRAG_POP:
+			# salto de «¡abierta!» en el sitio, con un estirón
+			var k: float = dt / DRAG_POP
+			node.position.y = y0 + sin(k * PI) * 0.9
+			node.scale = Vector3(1.0 - 0.15 * sin(k * PI), 1.0 + 0.25 * sin(k * PI), 1.0 - 0.15 * sin(k * PI))
+			continue
+		if not b.get("sliding", false):
+			b["sliding"] = true
+			sfx.play("arrastre", -6.0, randf_range(0.92, 1.08), 0.05)
+		var sp: float = minf(2.0 + (dt - DRAG_POP) * 13.0, DRAG_MAX)
+		var step: Vector3 = to / maxf(dist, 0.001) * minf(sp * delta, dist)
+		node.position += step
+		b["pos"] = node.position
+		# arrastrada: inclinada hacia el pelotón, cabeceando de lado y con botes pequeños
+		var w: float = dt * 17.0
+		node.position.y = y0 + absf(sin(w)) * 0.1
+		node.rotation = Vector3(0.24, node.rotation.y + delta * 1.5, sin(w) * 0.13)
+		node.scale = Vector3.ONE
+		var du: float = float(b["dust"]) - delta
+		if du <= 0.0:
+			du = 0.04
+			var back: Vector3 = node.position - step.normalized() * 0.7
+			fx.emit(back + Vector3(0, 0.15, 0), Fx.K_PUFF, [Color(0.86, 0.78, 0.64), Color(0.7, 0.66, 0.6)], 3, 0.5, 1.6, 0.6, -0.5, 0.7, 1.5, 2.0)
+		b["dust"] = du
+	for b in done:
+		drags.erase(b)
+
+
+## La ficha llega al pelotón: se entrega su premio
+func _grant_barrel(b: Dictionary) -> void:
+	var node: Node3D = b["node"]
+	if is_instance_valid(node):
+		var p: Vector3 = node.global_position + Vector3(0, 0.8, 0)
+		Fx.confetti(level_root, p, Color("#FFE23B"), 40, 1.3)
+		Fx.sparks(level_root, p, Color("#FFB03B"), 24)
+		node.queue_free()
+	if count <= 0 or state != State.RUN and state != State.BOSS:
+		return
 	sfx.play("pickup", 0.0)
 	sfx.voice("yeah")
-	shake = max(shake, 0.25)
+	fov_kick = 3.0
 	_vibrate(50)
-	node.queue_free()
 	match String(b["reward"]):
 		"bazuca":
 			bazooka_lv += 1
@@ -5226,7 +5331,7 @@ func _boss_toughen(b: Dictionary) -> void:
 		share = 0.7 if b["look"] == "oso" else 0.5
 	elif n >= 3:
 		share = 0.5 if b["look"] == "oso" else 0.35
-	var floor_hp: float = _fight_dps() * float(DIFF[difficulty]["boss_t"]) * share
+	var floor_hp: float = _fight_dps() * float(DIFF[difficulty]["boss_t"]) * share * (1.0 + NM_BOSS * _nightmare_early())
 	if float(b["hp"]) < floor_hp:
 		b["hp"] = floor_hp
 		b["max"] = floor_hp
@@ -5473,7 +5578,7 @@ func _cone_fire(c: Dictionary) -> void:
 	if not boss.is_empty():
 		boss["squash"] = 0.8
 	sfx.play("grito_muneca", 2.0, rng.randf_range(0.95, 1.05))
-	sfx.duck(1.4)
+	# ronda 16: tampoco baja el resto del sonido con el grito de la muñeca (Pablo)
 	shake = max(shake, 0.5)
 	_vibrate(90)
 	var sp: Vector2 = _head_screen(boss, float(boss.get("head_h", 2.2))) if not boss.is_empty() else Vector2(-1, -1)

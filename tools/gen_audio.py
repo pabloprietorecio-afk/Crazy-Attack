@@ -884,6 +884,58 @@ def render_ataques():
     write_ogg_lufs("laser.ogg", master(reverb(stereo(x, 0.0), 0.6, 6000, 0.12), peak=0.9, drive=1.6), -16)
 
 
+def render_ronda16():
+    """Ronda 16. arrastre.ogg: ficha de juguete arrastrada por el suelo hasta el pelotón (roce
+    con botes que se acelera). trueno.ogg: chasquido del rayo y retumbo lejano de la tormenta,
+    de dibujos animados (sin graves por debajo de 70 Hz: el móvil no los da y hacen vibrar)."""
+    # arrastre
+    dur = 1.7
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    noise = rng.standard_normal(n)
+    scrape = np.zeros(n)
+    hop = 512
+    for i in range(0, n - hop, hop):
+        u = i / n
+        fc = 520 + 900 * u
+        seg = noise[i:i + hop * 2]
+        scrape[i:i + len(seg)] += bandpass(seg, fc * 0.6, fc * 1.8) * np.hanning(len(seg))
+    bumps = 0.55 + 0.45 * np.abs(np.sin(17.0 * t * (1 + 0.4 * t)))
+    grit = highpass(rng.standard_normal(n), 2500) * (rng.random(n) < 0.0025) * 2.5
+    env = np.clip(t / 0.05, 0, 1) * np.clip((dur - t) / 0.35, 0, 1)
+    x = (scrape * bumps * 1.4 + grit) * env
+    # golpecitos de madera en cada bote
+    mix = np.zeros((n + SR // 4, 2))
+    place(mix, stereo(x, 0.0), 0.0)
+    for k in range(7):
+        m = int(0.05 * SR)
+        tt = np.arange(m) / SR
+        knock = np.sin(2 * np.pi * (420 + 40 * k) * tt) * np.exp(-tt * 70) * 0.35
+        place(mix, stereo(knock, 0.0), 0.12 + k * 0.2)
+    write_ogg_lufs("arrastre.ogg", master(reverb(mix, 0.5, 5000, 0.1), peak=0.85, drive=1.1), -20)
+    # trueno
+    dur = 3.4
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    mix = np.zeros((n + SR, 2))
+    m = int(0.18 * SR)
+    tt = np.arange(m) / SR
+    crack = bandpass(rng.standard_normal(m), 1200, 9000) * np.exp(-tt * 22)
+    crack += bandpass(rng.standard_normal(m), 300, 1500) * np.exp(-tt * 12) * 0.8
+    place(mix, stereo(crack * 0.9, -0.2), 0.0)
+    brown = np.cumsum(rng.standard_normal(n))
+    brown = highpass(brown - np.mean(brown), 70)
+    rumble = lowpass(brown, 420)
+    rumble /= np.max(np.abs(rumble)) + 1e-9
+    roll = np.zeros(n)
+    for k in range(6):
+        c = 0.12 + k * 0.42 + rng.random() * 0.15
+        roll += np.exp(-((t - c) / (0.16 + 0.05 * k)) ** 2) * (1.0 - k * 0.12)
+    env = np.clip(t / 0.04, 0, 1) * np.exp(-t * 0.9) * (0.35 + roll)
+    place(mix, np.stack([rumble * env * 1.1, np.roll(rumble, 400) * env * 1.1], axis=1), 0.05)
+    write_ogg_lufs("trueno.ogg", master(reverb(mix, 1.4, 3500, 0.25), peak=0.9, drive=1.2), -18)
+
+
 if __name__ == "__main__":
     import sys
     if len(sys.argv) > 1 and sys.argv[1] == "nuevos":
@@ -902,6 +954,9 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "ataques":
         render_ataques()
         raise SystemExit
+    if len(sys.argv) > 1 and sys.argv[1] == "ronda16":
+        render_ronda16()
+        raise SystemExit
     write_ogg("marcha.ogg", render_march())
     write_ogg("jefe.ogg", render_boss())
     write_ogg("tension.ogg", render_tension())
@@ -915,3 +970,4 @@ if __name__ == "__main__":
     render_nutcrackers()
     render_derrumbe()
     render_ataques()
+    render_ronda16()

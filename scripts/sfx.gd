@@ -99,6 +99,8 @@ const FILES := {
 	# ronda 15: zarpazo lateral de los jefes y del oso grande, y láser de los ojos del conejo jefe
 	# (tools/gen_audio.py ataques)
 	"zarpazo": "zarpazo", "laser_carga": "laser_carga", "laser": "laser",
+	# ronda 16: ficha rota que se arrastra hasta el pelotón y trueno de la tormenta del cielo
+	"arrastre": "arrastre", "trueno": "trueno",
 }
 const LOOPS := ["music", "boss_music", "tension"]
 ## Interruptor de la pausa (ronda 13): Pablo teme que los de ElevenLabs suenen demasiado
@@ -276,7 +278,8 @@ func set_volumes(music_v: float, fx_v: float) -> void:
 		AudioServer.set_bus_volume_db(bi, linear_to_db(maxf(v, 0.001)))
 
 
-## Rugido ensordecedor: el resto del juego baja y se ahoga durante `hold` segundos
+## Rugido ensordecedor: el resto del juego baja y se ahoga durante `hold` segundos.
+## Ronda 16: ya no se usa (a Pablo no le gustó que bajara todo con el rugido y el grito).
 func duck(hold: float = 1.4, depth_db: float = -22.0) -> void:
 	if _bus < 0:
 		return

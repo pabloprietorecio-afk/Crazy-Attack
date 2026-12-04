@@ -312,10 +312,18 @@ func _sandbox() -> void:
 	var end := BoxMesh.new()
 	end.size = Vector3(54.4, 10.0, 2.4)
 	_mesh(end, wood, Vector3(0, LOW + 4.0, -total - 18.0), true)
-	# seto al fondo
+	# seto al fondo (ronda 16: más bajo y con copa redondeada, para que se vea el cielo vivo
+	# por encima; antes era una caja de 34 m que tapaba el horizonte)
+	var leaves := tex("cesped", 1.0 / 5.0, 1.0, Color("#3E7F3A"))
 	var hedge := BoxMesh.new()
-	hedge.size = Vector3(220.0, 34.0, 8.0)
-	_mesh(hedge, tex("cesped", 1.0 / 5.0, 1.0, Color("#3E7F3A")), Vector3(0, LOW + 16.0, -total - 70.0))
+	hedge.size = Vector3(240.0, 13.0, 9.0)
+	_mesh(hedge, leaves, Vector3(0, LOW + 6.5, -total - 70.0))
+	_type("seto_copa", cached("seto_copa", func() -> Mesh: return MeshKit.sphere(1.0, 14, 8)), leaves, false, 0.0)
+	var hx: float = -120.0
+	while hx < 120.0:
+		var rr: float = r.randf_range(4.2, 6.0)
+		_put("seto_copa", xf(Vector3(hx, LOW + 12.0 + r.randf_range(-0.5, 0.8), -total - 70.0 + r.randf_range(-1.0, 1.0)), r.randf_range(0, TAU), Vector3(rr * 1.3, rr, rr)))
+		hx += rr * 1.6
 	_sandbox_fence()
 	_sandbox_props()
 
@@ -555,7 +563,7 @@ const CITY_COLS := ["#E8344E", "#FFD23F", "#2FA8FF", "#3FBF3F", "#FF9A1F", "#F4F
 
 
 func _city() -> void:
-	_ground(tex("placa", 1.0 / 3.0, 0.5, Color("#BFC5CF"), 1.0), 130.0)
+	_ground(tex("placa", 1.0 / 3.0, 0.5, Color("#BFC5CF"), 1.0), 240.0)
 	# autopista elevada: asfalto con líneas, quitamiedos de piezas rojas y blancas, pilares
 	var road := BoxMesh.new()
 	road.size = Vector3(HALF * 2 + 1.0, 0.06, total)
@@ -603,20 +611,56 @@ func _city() -> void:
 		z -= 3.2
 	_city_blocks()
 	_city_street()
-	# paredes del cuarto con nubes pintadas (la ciudad está en un rincón del cuarto de juegos)
-	_side_walls(flat_mat(Color("#9ED3FF"), 0.9), 42.0, 80.0)
-	_type("nube", cached("nube", func() -> Mesh: return toy([
-		MeshKit.ellip(Vector3(0, 0, 0), Vector3(4.0, 2.2, 0.4), Color("#FFFFFF"), Vector3.ZERO, MeshKit.MATTE, 12),
-		MeshKit.ellip(Vector3(3.2, -0.6, 0), Vector3(2.8, 1.6, 0.4), Color("#FFFFFF"), Vector3.ZERO, MeshKit.MATTE, 12),
-		MeshKit.ellip(Vector3(-3.0, -0.7, 0), Vector3(2.6, 1.5, 0.4), Color("#FFFFFF"), Vector3.ZERO, MeshKit.MATTE, 12)])))
-	z = 10.0
-	while z > -total:
-		for s in [-1.0, 1.0]:
-			_put("nube", xf(Vector3(s * 41.4, r.randf_range(16.0, 40.0), z + r.randf_range(-8, 8)), PI * 0.5, Vector3.ONE * r.randf_range(1.0, 1.8)))
-		z -= r.randf_range(22.0, 34.0)
-	var back := BoxMesh.new()
-	back.size = Vector3(170.0, 90.0, 2.0)
-	_mesh(back, flat_mat(Color("#9ED3FF"), 0.9), Vector3(0, 30.0, -total - 40.0))
+	# ronda 16 (Pablo: «tiene como 2 paredes azules que hay que quitar»): sin paredes; la ciudad
+	# queda al aire libre, con el cielo vivo de scripts/cielo.gd y más edificios al fondo
+	_city_skyline()
+
+
+## Ronda 16: sin las paredes azules se veía dónde acababa la ciudad. Detrás de la primera fila va
+## otra de edificios más altos (como un skyline de piezas) y al fondo del todo una fila baja, para
+## que por encima quede el cielo vivo (scripts/cielo.gd).
+func _city_skyline() -> void:
+	for i in CITY_COLS.size():
+		var c := Color(CITY_COLS[i])
+		_type("lejos%d" % i, cached("edif_box", func() -> Mesh: return MeshKit.box(Vector3.ONE)), tex("ladrillo", 1.0 / 9.6, 0.45, c.lerp(Color("#DCEBFF"), 0.12), 1.0), false, 0.0)
+	_type("ventana_lejos", cached("ventana", func() -> Mesh:
+		var q := QuadMesh.new()
+		q.size = Vector2(1.0, 1.0)
+		return q), _window_mat(), false, 0.0)
+	for s in [-1.0, 1.0]:
+		var z: float = 40.0
+		while z > -total - 90.0:
+			var depth: float = r.randf_range(8.0, 14.0)
+			var width: float = r.randf_range(9.0, 15.0)
+			var h: float = r.randf_range(20.0, 44.0)
+			var x0: float = 37.0 + width * 0.5 + r.randf_range(0.0, 7.0)
+			var ci: int = r.randi_range(0, CITY_COLS.size() - 1)
+			var center := Vector3(s * x0, LOW, z - depth * 0.5)
+			_put("lejos%d" % ci, xf(center + Vector3(0, h * 0.5, 0), 0.0, Vector3(width, h, depth)))
+			_put("teton%d" % ci, xf(center + Vector3(-width * 0.22, h, 0), 0.0, Vector3.ONE * 1.6))
+			_put("teton%d" % ci, xf(center + Vector3(width * 0.22, h, 0), 0.0, Vector3.ONE * 1.6))
+			# ventanas en la fachada que mira a la pista, un piso sí y otro no
+			var floors: int = int((h - 3.0) / 6.0)
+			var cols_x: int = maxi(int((depth - 2.0) / 3.2), 1)
+			for f in floors:
+				var wy: float = LOW + 4.0 + float(f) * 6.0
+				for c2 in cols_x:
+					var wz: float = center.z - depth * 0.5 + (float(c2) + 0.5) * depth / float(cols_x)
+					_put("ventana_lejos", Transform3D(Basis.from_euler(Vector3(0, -s * PI * 0.5, 0)) * Basis.from_scale(Vector3(1.8, 2.4, 1.0)), Vector3(s * (x0 - width * 0.5) - s * 0.03, wy, wz)))
+			z -= depth + r.randf_range(2.0, 9.0)
+	# fila baja al fondo, de lado a lado (deja ver el cielo por encima en la pelea del jefe)
+	var x: float = -75.0
+	while x < 75.0:
+		var w: float = r.randf_range(10.0, 16.0)
+		var h: float = r.randf_range(9.0, 20.0)
+		var ci: int = r.randi_range(0, CITY_COLS.size() - 1)
+		var zc: float = -total - 70.0 - r.randf_range(0.0, 10.0)
+		_put("lejos%d" % ci, xf(Vector3(x + w * 0.5, LOW + h * 0.5, zc), 0.0, Vector3(w, h, 10.0)))
+		for f in int((h - 3.0) / 5.0):
+			for c3 in maxi(int((w - 2.0) / 3.2), 1):
+				var wx: float = x + 1.6 + float(c3) * 3.2 + 0.8
+				_put("ventana_lejos", Transform3D(Basis.from_scale(Vector3(1.8, 2.4, 1.0)), Vector3(wx, LOW + 3.5 + float(f) * 5.0, zc + 5.03)))
+		x += w + r.randf_range(0.5, 3.0)
 
 
 ## Pieza de construcción: caja con tetones arriba (nx x nz)
@@ -825,19 +869,101 @@ func _jungle() -> void:
 		z -= 6.0
 		k += 1
 	_jungle_plants()
-	_side_walls(flat_mat(Color("#E4EFD6"), 0.9), 40.0, 80.0)
-	# ventanales con luz al fondo de las paredes
-	var glow := QuadMesh.new()
-	glow.size = Vector2(18.0, 26.0)
-	z = -10.0
-	while z > -total:
-		for s in [-1.0, 1.0]:
-			var g := _mesh(glow, MeshKit.glow_mat(Color("#FFF6D8"), 1.3), Vector3(s * 39.4, 22.0, z))
-			g.rotation.y = -s * PI * 0.5
-		z -= 70.0
-	var back := BoxMesh.new()
-	back.size = Vector3(170.0, 90.0, 2.0)
-	_mesh(back, flat_mat(Color("#E4EFD6"), 0.9), Vector3(0, 30.0, -total - 40.0))
+	_greenhouse()
+
+
+## Ronda 16 (Pablo: «el resto de paredes están un poco simples, hay que completarlas»): las paredes
+## lisas con dos ventanales de luz pasan a ser un invernadero: zócalo de ladrillo, cristaleras con
+## marcos blancos de hierro, montantes con remaches y, por los cristales, el césped del jardín y el
+## cielo vivo (scripts/cielo.gd).
+const GH_X := 40.0
+const GH_H := 72.0
+const GH_BAY := 9.0
+
+
+func _greenhouse() -> void:
+	var zc: float = -total * 0.5 + 20.0
+	var length: float = total + 180.0
+	var top: float = LOW + GH_H
+	# jardín de fuera (se ve por los cristales)
+	var lawn := PlaneMesh.new()
+	lawn.size = Vector2(320.0, length + 120.0)
+	_mesh(lawn, tex("cesped", 1.0 / 6.0, 0.95, Color("#B9E08E")), Vector3(0, LOW - 0.08, zc - 40.0))
+	var brick := tex("ladrillo", 1.0 / 9.6, 0.7, Color("#E9A27E"), 1.0)
+	var white := flat_mat(Color("#F6F5EF"), 0.35)
+	var glass := _glass_mat()
+	_type("gh_post", cached("gh_post", func() -> Mesh: return toy([
+		P(MeshKit.box(Vector3(0.9, 1.0, 0.9)), Vector3(0, 0.5, 0), Color("#F6F5EF"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE)])), null, false, 0.0)
+	_type("gh_rivet", cached("gh_rivet", func() -> Mesh: return toy([
+		P(MeshKit.sphere(0.32, 8, 5), Vector3.ZERO, Color("#E4E2D8"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE)])), null, false, NEAR)
+	_type("gh_brace", cached("gh_brace", func() -> Mesh: return toy([
+		P(MeshKit.box(Vector3(0.35, 1.0, 0.35)), Vector3.ZERO, Color("#F6F5EF"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE)])), null, false, MID)
+	for s in [-1.0, 1.0]:
+		var x: float = s * GH_X
+		# zócalo de ladrillo con su remate blanco
+		var knee := BoxMesh.new()
+		knee.size = Vector3(2.4, 7.0, length)
+		_mesh(knee, brick, Vector3(x, LOW + 3.5, zc), true)
+		var cap := BoxMesh.new()
+		cap.size = Vector3(3.2, 0.6, length)
+		_mesh(cap, white, Vector3(x, LOW + 7.2, zc))
+		# cristal y travesaños
+		var g := BoxMesh.new()
+		g.size = Vector3(0.2, GH_H - 7.5, length)
+		_mesh(g, glass, Vector3(x, LOW + 7.5 + (GH_H - 7.5) * 0.5, zc))
+		for hy in [7.8, 24.0, 40.0, 56.0, GH_H]:
+			var bar := BoxMesh.new()
+			bar.size = Vector3(0.7, 0.7, length)
+			_mesh(bar, white, Vector3(x - s * 0.15, LOW + hy, zc))
+		# montantes cada GH_BAY metros, con remaches y una cruz de refuerzo en cada paño bajo
+		var z: float = 30.0
+		var k: int = 0
+		while z > -total - 90.0:
+			_put("gh_post", xf(Vector3(x - s * 0.2, LOW + 7.0, z), 0.0, Vector3(1.0, GH_H - 7.0, 1.0)))
+			for hy in [7.8, 24.0, 40.0, 56.0]:
+				_put("gh_rivet", xf(Vector3(x - s * 0.7, LOW + hy, z)))
+			if k % 2 == 0:
+				var mid := Vector3(x - s * 0.25, LOW + 15.9, z - GH_BAY * 0.5)
+				var ang: float = atan2(GH_BAY, 16.0)
+				var ln: float = sqrt(GH_BAY * GH_BAY + 16.2 * 16.2)
+				_put("gh_brace", xf(mid, 0.0, Vector3(1.0, ln, 1.0), ang))
+				_put("gh_brace", xf(mid, 0.0, Vector3(1.0, ln, 1.0), -ang))
+			z -= GH_BAY
+			k += 1
+	# pared del fondo: igual, de lado a lado
+	var zb: float = -total - 60.0
+	var w: float = GH_X * 2.0 + 3.0
+	var kb := BoxMesh.new()
+	kb.size = Vector3(w, 7.0, 2.4)
+	_mesh(kb, brick, Vector3(0, LOW + 3.5, zb), true)
+	var cb := BoxMesh.new()
+	cb.size = Vector3(w + 0.8, 0.6, 3.2)
+	_mesh(cb, white, Vector3(0, LOW + 7.2, zb))
+	var gb := BoxMesh.new()
+	gb.size = Vector3(w, GH_H - 7.5, 0.2)
+	_mesh(gb, glass, Vector3(0, LOW + 7.5 + (GH_H - 7.5) * 0.5, zb))
+	for hy in [7.8, 24.0, 40.0, 56.0, GH_H]:
+		var bar := BoxMesh.new()
+		bar.size = Vector3(w, 0.7, 0.7)
+		_mesh(bar, white, Vector3(0, LOW + hy, zb + 0.15))
+	var px: float = -GH_X
+	while px <= GH_X + 0.1:
+		_put("gh_post", xf(Vector3(px, LOW + 7.0, zb + 0.2), 0.0, Vector3(1.0, GH_H - 7.0, 1.0)))
+		px += GH_BAY
+
+
+static func _glass_mat() -> StandardMaterial3D:
+	var key: String = "gh_glass"
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.86, 0.97, 0.95, 0.16)
+	m.roughness = 0.06
+	m.metallic_specular = 0.9
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mat_cache[key] = m
+	return m
 
 
 func _jungle_plants() -> void:
