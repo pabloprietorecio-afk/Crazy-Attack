@@ -127,6 +127,7 @@ var giant_mat: StandardMaterial3D
 var env_res: Environment
 var sun_light: DirectionalLight3D
 var theme: String = "cuarto"   # rincón de la casa del nivel (Scenery.THEMES)
+var scene_pick: String = ""    # ronda 13: escenario elegido en el menú ("" = cambia con cada nivel)
 var grenade_mesh: Mesh
 var nade_mat: ShaderMaterial
 var shop_icons: Dictionary = {}
@@ -286,6 +287,7 @@ func _ready() -> void:
 	hud.retry_pressed.connect(_on_retry)
 	hud.menu_pressed.connect(_on_menu)
 	hud.difficulty_changed.connect(_on_difficulty)
+	hud.scene_changed.connect(_on_scene)
 	hud.upgrade_pressed.connect(_on_upgrade)
 	hud.pause_pressed.connect(pause_game)
 	hud.resume_pressed.connect(resume_game)
@@ -325,6 +327,9 @@ func _load() -> void:
 				if not uniforms_owned.has(String(u)):
 					uniforms_owned.append(String(u))
 		uniform = String(cf.get_value("p", "uniform", "verde"))
+		scene_pick = String(cf.get_value("p", "scene", ""))
+		if not Scenery.THEMES.has(scene_pick):
+			scene_pick = ""
 		if not uniforms_owned.has(uniform):
 			uniform = "verde"
 		sound_on = bool(cf.get_value("s", "sound", true))
@@ -338,6 +343,7 @@ func _save() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("p", "level", level)
 	cf.set_value("p", "difficulty", difficulty)
+	cf.set_value("p", "scene", scene_pick)
 	cf.set_value("p", "coins", coins)
 	cf.set_value("p", "cuartel", upgrades["cuartel"])
 	cf.set_value("p", "taller", upgrades["taller"])
@@ -371,6 +377,8 @@ func upgrade_cost(key: String) -> int:
 
 func _refresh_menu() -> void:
 	hud.set_top(level, difficulty, coins)
+	var th: String = scene_pick if scene_pick != "" else Scenery.theme_for(level)
+	hud.set_scene(String(Scenery.NAMES.get(th, th)), scene_pick == "")
 	hud.set_upgrade("cuartel", "Cuartel +2", upgrades["cuartel"], upgrade_cost("cuartel"), coins >= upgrade_cost("cuartel"))
 	hud.set_upgrade("taller", "Taller +15%", upgrades["taller"], upgrade_cost("taller"), coins >= upgrade_cost("taller"))
 	if hud.is_shop_shown():
@@ -745,7 +753,7 @@ func setup_level() -> void:
 func _build_track() -> void:
 	var total: float = level_len + 140.0
 	# rincón de la casa de este nivel (ronda 10): cuarto, arenero, ciudad de bloques o selva
-	theme = Scenery.theme_for(level)
+	theme = scene_pick if scene_pick != "" else Scenery.theme_for(level)
 	var room: bool = theme == "cuarto"
 	_apply_theme_env(theme)
 	if not room:
@@ -1542,6 +1550,18 @@ func _on_back() -> void:
 func _on_difficulty(i: int) -> void:
 	sfx.play("click")
 	difficulty = i
+	_save()
+	setup_level()
+	_refresh_menu()
+
+
+func _on_scene(step: int) -> void:
+	# ronda 13: ◀ / ▶ recorre «cambia con cada nivel» y los cuatro rincones; el fondo del menú
+	# se monta otra vez para que se vea el escenario elegido. Solo cambia el decorado y el
+	# aspecto del gigante: el trazado del nivel sale del mismo dado en todos.
+	var opts: Array = [""] + Scenery.THEMES
+	var i: int = opts.find(scene_pick)
+	scene_pick = String(opts[posmod(i + step, opts.size())])
 	_save()
 	setup_level()
 	_refresh_menu()

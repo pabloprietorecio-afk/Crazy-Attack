@@ -15,6 +15,7 @@ signal next_pressed
 signal retry_pressed
 signal menu_pressed
 signal difficulty_changed(idx: int)
+signal scene_changed(step: int)   # ronda 13: ◀ / ▶ del selector de escenario del menú
 signal upgrade_pressed(key: String)
 signal pause_pressed
 signal resume_pressed
@@ -75,6 +76,7 @@ var count_lbl: Label
 var menu: Control
 var menu_box: VBoxContainer
 var menu_level: Label
+var menu_scene: Label
 var diff_buttons: Array = []
 var up_buttons: Dictionary = {}
 var pause_layer: Control
@@ -484,6 +486,23 @@ func _build_menu() -> void:
 	v.add_child(sp)
 	menu_level = lbl("Nivel 1", F_H1)
 	v.add_child(menu_level)
+	# selector de escenario (ronda 13): por nivel, o uno fijo de los cuatro rincones
+	var sh := HBoxContainer.new()
+	sh.add_theme_constant_override("separation", 12)
+	v.add_child(sh)
+	for step in [-1, 1]:
+		var b := btn("◀" if step < 0 else "▶", C_PINK, F_H2)
+		b.custom_minimum_size = Vector2(96, 84)
+		b.pressed.connect(func() -> void:
+			_click()
+			scene_changed.emit(step))
+		sh.add_child(b)
+		if step < 0:
+			menu_scene = lbl("", 30, Color.WHITE, 8)
+			menu_scene.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			menu_scene.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			menu_scene.custom_minimum_size = Vector2(0, 84)
+			sh.add_child(menu_scene)
 	var dh := HBoxContainer.new()
 	dh.add_theme_constant_override("separation", 12)
 	v.add_child(dh)
@@ -517,6 +536,10 @@ func _build_menu() -> void:
 func _on_diff(i: int) -> void:
 	set_difficulty(i)
 	difficulty_changed.emit(i)
+
+
+func set_scene(name: String, by_level: bool) -> void:
+	menu_scene.text = "%s\n%s" % [name, "(cambia con cada nivel)" if by_level else "(elegido por ti)"]
 
 
 func set_difficulty(i: int) -> void:
