@@ -898,11 +898,37 @@ static func _rig_from(m: Dictionary, hip_y: float, neck_y: float, sh: Vector3, l
 ## Tres troncos: "torso" corriendo con el fusil cruzado, "aim" apuntando al frente y "baz" con
 ## la bazuca. rank 1 = sargento (plástico caqui y boina roja), 2 = capitán (azul marino, gorra
 ## de plato y charreteras doradas): más grandes y de otro color para distinguirlos en el grupo.
-static func toon_soldier_rig(rank: int = 0) -> Dictionary:
+## Cuerpos de élite (4 dic; Pablo eligió «pelotón entero»): colores del plástico (claro, oscuro,
+## brillo) de cada cuerpo. El gorro y lo que llevan a la espalda van en _corps_gear: al pelotón se
+## le ve de espaldas y pequeño, así que se reconocen por la silueta de la cabeza y la espalda.
+## Sin escudos, banderas ni emblemas reales.
+const CORPS_PAL := {
+	"marina": ["#3557A0", "#1F3468", "#5274C0"],
+	"rangers": ["#6E7C3C", "#4B5628", "#8C9C54"],
+	"lanceros": ["#3F8A3E", "#285C28", "#5CAA56"],
+	"bersaglieri": ["#3E5272", "#27364E", "#5A7294"],
+	"blackwatch": ["#3A5E40", "#223D28", "#527E5A"],
+	"seal": ["#33373F", "#1A1C21", "#4A505A"],
+	"gurkhas": ["#7E7C48", "#57552E", "#9C9A62"],
+	"extranjera": ["#BFA470", "#8E7446", "#D6BE8A"],
+	"avispas": ["#2C2C33", "#16161A", "#44444E"],
+	"sas": ["#454A52", "#2A2D33", "#5E646E"],
+	"desembarco": ["#23347A", "#141F4C", "#3A50A8"],
+	"legion": ["#7D8C58", "#56623C", "#9CAC74"],
+}
+
+
+static func toon_soldier_rig(rank: int = 0, corps: String = "") -> Dictionary:
 	var key: String = ["soldado", "sargento", "capitan", "super"][clampi(rank, 0, 3)]
+	if corps != "" and CORPS_PAL.has(corps):
+		key = "elite_" + corps
+	else:
+		corps = ""
 	if not _toon_bear_cache.has(key):
 		var pal: Array = [["#4DAA36", "#2E7A22", "#6CC24C"], ["#C9A55C", "#8E7034", "#E0C27E"], ["#3D5FB8", "#233C80", "#5C7ED6"],
 			["#E8B53A", "#B07D1A", "#FFD45E"]][clampi(rank, 0, 3)]
+		if corps != "":
+			pal = CORPS_PAL[corps]
 		var g := Color(pal[0])
 		var gd := Color(pal[1])
 		var gl := Color(pal[2])
@@ -931,6 +957,9 @@ static func toon_soldier_rig(rank: int = 0) -> Dictionary:
 			# súper soldado: de oro, con capa roja corta (por detrás se le sigue viendo el oro)
 			tf.append(ellip(Vector3(0, 0.15, 0.155), Vector3(0.1, 0.13, 0.025), Color("#D32F2F"), Vector3(-10, 0, 0), T_CLOTH, 14))
 			tf.append(ellip(Vector3(0, 0.02, -0.09), Vector3(0.03, 0.025, 0.012), gold, Vector3.ZERO, T_HARD, 10))
+		var corps_head: Array = []
+		if corps != "":
+			corps_head = _corps_gear(corps, t, tf, g, gd, gl)
 		# corriendo: fusil cogido delante; el cañón asoma inclinado sobre el hombro izquierdo
 		var run: Array = t.duplicate()
 		run.append(limb(Vector3(0.12, 0.21, 0.0), Vector3(0.18, 0.11, -0.03), 0.036, g, T_CLOTH))
@@ -964,8 +993,10 @@ static func toon_soldier_rig(rank: int = 0) -> Dictionary:
 		baz_f.append(limb(Vector3(0.2, 0.26, -0.12), Vector3(0.2, 0.2, -0.13), 0.02, Color("#2E2E2E"), T_MATTE))
 		# cabeza grande y casco con ala (de dibujo animado); boina o gorra de plato según el rango
 		var h: Array = []
-		h.append(ellip(Vector3(0, 0.06, 0), Vector3(0.08, 0.08, 0.08), gl, Vector3.ZERO, T_CLOTH, 16))
-		if rank == 1:
+		h.append(ellip(Vector3(0, 0.06, 0), Vector3(0.08, 0.08, 0.08), Color("#1A1C20") if corps == "sas" else gl, Vector3.ZERO, T_CLOTH, 16))
+		if corps != "":
+			h.append_array(corps_head)
+		elif rank == 1:
 			h.append(ellip(Vector3(0.015, 0.115, 0.0), Vector3(0.105, 0.045, 0.105), Color("#C8302E"), Vector3(0, 0, -12), T_CLOTH, 18))
 			h.append(ellip(Vector3(-0.05, 0.13, -0.06), Vector3(0.022, 0.022, 0.012), gold, Vector3.ZERO, T_HARD, 8))
 		elif rank == 2:
@@ -1001,6 +1032,121 @@ static func toon_soldier_rig(rank: int = 0) -> Dictionary:
 	(rig["hip"] as Node3D).add_child(baz_mi)
 	rig["baz"] = baz_mi
 	return rig
+
+
+## Gorro y equipo de cada cuerpo de élite. Añade a t (tronco) y tf (detalles del tronco) lo que
+## llevan en la cintura y la espalda, y devuelve las piezas del gorro (cabeza: centro en y 0,06,
+## radio 0,08; la espalda mira a +Z).
+static func _corps_gear(corps: String, t: Array, tf: Array, g: Color, gd: Color, gl: Color) -> Array:
+	var h: Array = []
+	var red := Color("#D32F2F")
+	var black := Color("#1C1E24")
+	match corps:
+		"marina":
+			# casco azul marino y flotador naranja en la mochila
+			h.append(ellip(Vector3(0, 0.1, 0.005), Vector3(0.12, 0.085, 0.125), Color("#1F2C55"), Vector3.ZERO, T_HARD, 20))
+			h.append(ellip(Vector3(0, 0.08, 0.005), Vector3(0.14, 0.02, 0.145), Color("#14203F"), Vector3.ZERO, T_CLOTH, 20))
+			var ring := TorusMesh.new()
+			ring.inner_radius = 0.05
+			ring.outer_radius = 0.085
+			ring.rings = 14
+			ring.ring_segments = 8
+			tf.append(part(ring, Vector3(0, 0.15, 0.16), Color("#FF7A1A"), Vector3.ONE, Vector3(90, 0, 0), T_HARD))
+			for k in 4:
+				var a: float = TAU * float(k) / 4.0 + 0.4
+				tf.append(ellip(Vector3(cos(a) * 0.068, 0.15 + sin(a) * 0.068, 0.185), Vector3(0.014, 0.014, 0.01), Color.WHITE, Vector3.ZERO, T_HARD, 8))
+		"rangers":
+			# boina tostada y cuerda enrollada en la mochila
+			h.append(ellip(Vector3(0.015, 0.115, 0.0), Vector3(0.105, 0.045, 0.105), Color("#C8A974"), Vector3(0, 0, -12), T_CLOTH, 18))
+			tf.append(ellip(Vector3(0, 0.215, 0.13), Vector3(0.07, 0.028, 0.028), Color("#A8865A"), Vector3(0, 0, 90), T_CLOTH, 12))
+		"lanceros":
+			# pañuelo verde anudado atrás con dos puntas y machete cruzado a la espalda
+			var band := Color("#2E8B3A")
+			h.append(ellip(Vector3(0, 0.09, 0.005), Vector3(0.088, 0.062, 0.09), band, Vector3.ZERO, T_CLOTH, 18))
+			h.append(ellip(Vector3(0, 0.085, 0.088), Vector3(0.026, 0.022, 0.02), band.darkened(0.15), Vector3.ZERO, T_CLOTH, 10))
+			h.append(limb(Vector3(0, 0.08, 0.095), Vector3(0.035, -0.005, 0.13), 0.013, band, T_CLOTH))
+			h.append(limb(Vector3(0, 0.08, 0.095), Vector3(-0.025, -0.015, 0.125), 0.013, band, T_CLOTH))
+			tf.append(limb(Vector3(-0.09, 0.03, 0.15), Vector3(0.1, 0.28, 0.15), 0.016, Color("#C9CDD4"), T_HARD, Vector3(1.8, 1.0, 0.5)))
+			tf.append(limb(Vector3(-0.12, -0.01, 0.15), Vector3(-0.09, 0.03, 0.15), 0.017, Color("#3A2A1E"), T_HARD))
+		"bersaglieri":
+			# sombrero de ala ancha caído a la derecha con un penacho de plumas negras y verdes
+			var hat := Color("#1E2430")
+			h.append(ellip(Vector3(0.01, 0.105, 0.0), Vector3(0.165, 0.018, 0.155), hat, Vector3(0, 0, -10), T_CLOTH, 20))
+			h.append(ellip(Vector3(0.0, 0.135, 0.0), Vector3(0.085, 0.045, 0.085), hat, Vector3(0, 0, -10), T_CLOTH, 16))
+			# penacho grande cayendo hacia atrás por la derecha (de lejos tiene que verse la mata de plumas)
+			for k in 9:
+				var a: float = -0.5 + float(k) * 0.16
+				var base := Vector3(0.085, 0.155, 0.0)
+				var tip := base + Vector3(0.07 + 0.03 * sin(a * 3.0), -0.11 + 0.05 * cos(a * 2.0), 0.16 * sin(a) + 0.05)
+				h.append(limb(base, tip, 0.034, Color("#1A2A22") if k % 2 == 0 else Color("#2F5A40"), T_CLOTH, Vector3(1.0, 1.0, 0.6)))
+		"blackwatch":
+			# boina escocesa con borla y plumero rojo, y falda escocesa a cuadros
+			var bonnet := Color("#2B3628")
+			h.append(ellip(Vector3(0.01, 0.125, 0.0), Vector3(0.12, 0.04, 0.12), bonnet, Vector3(0, 0, 8), T_CLOTH, 18))
+			h.append(ellip(Vector3(0.02, 0.165, 0.0), Vector3(0.022, 0.02, 0.022), red, Vector3.ZERO, T_CLOTH, 8))
+			h.append(ellip(Vector3(-0.09, 0.15, -0.005), Vector3(0.032, 0.06, 0.03), red, Vector3(0, 0, 15), T_CLOTH, 10))
+			var tartan := Color("#1F3A34")
+			t.append(part(cylinder(0.135, 0.13, 18, 0.118), Vector3(0, -0.04, 0), tartan, Vector3.ONE, Vector3.ZERO, T_CLOTH))
+			tf.append(part(cylinder(0.1365, 0.016, 18, 0.1325), Vector3(0, -0.015, 0), Color("#2A3F7A"), Vector3.ONE, Vector3.ZERO, T_CLOTH))
+			tf.append(part(cylinder(0.131, 0.01, 18, 0.128), Vector3(0, -0.06, 0), red, Vector3.ONE, Vector3.ZERO, T_CLOTH))
+		"seal":
+			# capucha de neopreno con gafas de buceo y botella de aire amarilla a la espalda
+			h.append(ellip(Vector3(0, 0.075, 0.005), Vector3(0.09, 0.088, 0.09), black, Vector3.ZERO, T_CLOTH, 18))
+			h.append(part(cylinder(0.092, 0.022, 18, 0.092), Vector3(0, 0.1, 0.0), Color("#3A3A3A"), Vector3.ONE, Vector3(-8, 0, 0), T_HARD))
+			h.append(ellip(Vector3(0, 0.12, -0.08), Vector3(0.06, 0.03, 0.02), Color("#FFC21A"), Vector3.ZERO, T_HARD, 12))
+			tf.append(limb(Vector3(0, 0.03, 0.15), Vector3(0, 0.27, 0.15), 0.045, Color("#FFC21A"), T_HARD))
+			tf.append(limb(Vector3(0, 0.27, 0.15), Vector3(0, 0.31, 0.15), 0.014, Color("#9AA0A8"), T_HARD))
+		"gurkhas":
+			# sombrero de ala ancha levantada por un lado y el cuchillo curvo en el cinturón
+			var slouch := Color("#8A7A4A")
+			h.append(ellip(Vector3(0.02, 0.1, 0.0), Vector3(0.155, 0.016, 0.15), slouch, Vector3.ZERO, T_CLOTH, 20))
+			h.append(ellip(Vector3(-0.125, 0.15, 0.0), Vector3(0.022, 0.065, 0.12), slouch, Vector3(0, 0, -12), T_CLOTH, 14))
+			h.append(ellip(Vector3(0.0, 0.135, 0.0), Vector3(0.085, 0.05, 0.085), slouch, Vector3.ZERO, T_CLOTH, 16))
+			h.append(part(cylinder(0.087, 0.02, 16, 0.087), Vector3(0, 0.11, 0), Color("#3A2E1E"), Vector3.ONE, Vector3.ZERO, T_CLOTH))
+			tf.append(limb(Vector3(0.05, 0.03, 0.12), Vector3(0.12, -0.03, 0.115), 0.018, Color("#C9CDD4"), T_HARD, Vector3(1.6, 1.0, 0.5)))
+			tf.append(limb(Vector3(0.12, -0.03, 0.115), Vector3(0.16, -0.01, 0.11), 0.016, Color("#C9CDD4"), T_HARD, Vector3(1.4, 1.0, 0.5)))
+			tf.append(limb(Vector3(0.0, 0.045, 0.12), Vector3(0.05, 0.03, 0.12), 0.016, Color("#3A2A1E"), T_HARD))
+		"extranjera":
+			# quepis blanco con visera negra, charreteras verdes con flecos rojos y faja azul
+			h.append(part(cylinder(0.078, 0.1, 16, 0.07), Vector3(0, 0.13, 0.0), Color("#F4F4F0"), Vector3.ONE, Vector3(-6, 0, 0), T_HARD))
+			h.append(part(cylinder(0.08, 0.02, 16, 0.08), Vector3(0, 0.09, 0.0), black, Vector3.ONE, Vector3(-6, 0, 0), T_HARD))
+			h.append(ellip(Vector3(0, 0.085, -0.08), Vector3(0.06, 0.01, 0.04), black, Vector3(-12, 0, 0), T_HARD, 12))
+			for sx in [-1.0, 1.0]:
+				tf.append(ellip(Vector3(sx * 0.11, 0.245, 0.0), Vector3(0.05, 0.018, 0.045), Color("#2E7D32"), Vector3(0, 0, sx * -15), T_CLOTH, 12))
+				tf.append(ellip(Vector3(sx * 0.15, 0.228, 0.0), Vector3(0.022, 0.032, 0.042), red, Vector3(0, 0, sx * -15), T_CLOTH, 10))
+			t.append(ellip(Vector3(0, 0.02, 0), Vector3(0.123, 0.032, 0.097), Color("#1E40AF"), Vector3.ZERO, T_CLOTH, 16))
+		"avispas":
+			# casco negro con raya amarilla, rayas de avispa en la mochila y alitas
+			var yel := Color("#FFD21A")
+			h.append(ellip(Vector3(0, 0.1, 0.005), Vector3(0.12, 0.085, 0.125), black, Vector3.ZERO, T_HARD, 20))
+			h.append(ellip(Vector3(0, 0.12, 0.005), Vector3(0.025, 0.07, 0.13), yel, Vector3.ZERO, T_HARD, 14))
+			for k in 3:
+				tf.append(ellip(Vector3(0, 0.08 + k * 0.045, 0.142), Vector3(0.097, 0.012, 0.014), yel, Vector3(-8, 0, 0), T_HARD, 12))
+			for sx in [-1.0, 1.0]:
+				tf.append(ellip(Vector3(sx * 0.075, 0.22, 0.17), Vector3(0.075, 0.03, 0.008), Color("#D8ECFF"), Vector3(0, 0, sx * 28), T_HARD, 12))
+		"sas":
+			# pasamontañas negro (la cabeza) y boina color arena
+			h.append(ellip(Vector3(0.015, 0.115, 0.0), Vector3(0.105, 0.045, 0.105), Color("#D9C49A"), Vector3(0, 0, -12), T_CLOTH, 18))
+			h.append(ellip(Vector3(-0.05, 0.13, -0.06), Vector3(0.02, 0.02, 0.01), Color("#2A4A8A"), Vector3.ZERO, T_HARD, 8))
+		"desembarco":
+			# gorra blanca de plato con visera negra y cinturón blanco
+			h.append(ellip(Vector3(0, 0.135, 0.0), Vector3(0.11, 0.05, 0.11), Color("#F7F7F2"), Vector3.ZERO, T_HARD, 18))
+			h.append(ellip(Vector3(0, 0.105, 0.0), Vector3(0.095, 0.022, 0.095), black, Vector3.ZERO, T_HARD, 18))
+			h.append(ellip(Vector3(0, 0.1, -0.085), Vector3(0.07, 0.012, 0.045), black, Vector3(-10, 0, 0), T_HARD, 12))
+			t.append(ellip(Vector3(0, 0.015, 0), Vector3(0.121, 0.026, 0.095), Color("#F7F7F2"), Vector3.ZERO, T_CLOTH, 16))
+			for sx in [-1.0, 1.0]:
+				tf.append(limb(Vector3(sx * 0.115, 0.24, 0.0), Vector3(sx * 0.115, 0.2, 0.06), 0.012, red, T_CLOTH))
+		"legion":
+			# gorrillo de cuartel con borla roja colgando delante y cuello de la camisa abierto
+			# (la borla cuelga delante, pero se balancea hacia un lado para que se vea de espaldas)
+			var cap := Color("#6E7E48")
+			h.append(ellip(Vector3(0, 0.13, 0.0), Vector3(0.07, 0.058, 0.115), cap, Vector3(0, 0, 6), T_CLOTH, 14))
+			h.append(part(cylinder(0.074, 0.012, 14, 0.074), Vector3(0, 0.1, 0.0), red, Vector3(1.0, 1.0, 1.55), Vector3.ZERO, T_CLOTH))
+			h.append(limb(Vector3(0.0, 0.18, -0.1), Vector3(0.07, 0.12, -0.12), 0.01, red, T_CLOTH))
+			h.append(ellip(Vector3(0.085, 0.1, -0.12), Vector3(0.03, 0.04, 0.03), red, Vector3.ZERO, T_CLOTH, 10))
+			for sx in [-1.0, 1.0]:
+				tf.append(limb(Vector3(sx * 0.03, 0.255, -0.06), Vector3(sx * 0.07, 0.22, -0.08), 0.012, gl, T_CLOTH))
+	return h
 
 
 ## Muñeca de porcelana zombi (mira hacia +Z). Unos 1,8 de alto.

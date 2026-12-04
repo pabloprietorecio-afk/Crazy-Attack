@@ -20,6 +20,19 @@ const JOBS := [
 	["muneca", "muneca", [["walk", 12, 9.0], ["die", 10, 12.0]], 272, 384, 30.0, -0.16, 1.9, false],
 	["conejo", "conejo", [["walk", 10, 14.0], ["die", 10, 12.0]], 368, 384, 30.0, -0.2, 1.4, false],
 	["cascanueces", "cascanueces", [["walk", 12, 10.0], ["die", 10, 12.0]], 240, 384, 30.0, -0.15, 1.98, false],
+	# cuerpos de élite (4 dic): el soldadito con el gorro y el equipo de cada cuerpo (MeshKit.CORPS_PAL)
+	["elite_marina", "soldado", [["run", 12, 12.0], ["shoot", 12, 12.0], ["baz_run", 12, 12.0], ["baz_shoot", 12, 12.0]], 192, 288, 38.0, -0.07, 0.8, true],
+	["elite_rangers", "soldado", [["run", 12, 12.0], ["shoot", 12, 12.0], ["baz_run", 12, 12.0], ["baz_shoot", 12, 12.0]], 192, 288, 38.0, -0.07, 0.8, true],
+	["elite_lanceros", "soldado", [["run", 12, 12.0], ["shoot", 12, 12.0], ["baz_run", 12, 12.0], ["baz_shoot", 12, 12.0]], 192, 288, 38.0, -0.07, 0.8, true],
+	["elite_bersaglieri", "soldado", [["run", 12, 12.0], ["shoot", 12, 12.0], ["baz_run", 12, 12.0], ["baz_shoot", 12, 12.0]], 192, 288, 38.0, -0.07, 0.8, true],
+	["elite_blackwatch", "soldado", [["run", 12, 12.0], ["shoot", 12, 12.0], ["baz_run", 12, 12.0], ["baz_shoot", 12, 12.0]], 192, 288, 38.0, -0.07, 0.8, true],
+	["elite_seal", "soldado", [["run", 12, 12.0], ["shoot", 12, 12.0], ["baz_run", 12, 12.0], ["baz_shoot", 12, 12.0]], 192, 288, 38.0, -0.07, 0.8, true],
+	["elite_gurkhas", "soldado", [["run", 12, 12.0], ["shoot", 12, 12.0], ["baz_run", 12, 12.0], ["baz_shoot", 12, 12.0]], 192, 288, 38.0, -0.07, 0.8, true],
+	["elite_extranjera", "soldado", [["run", 12, 12.0], ["shoot", 12, 12.0], ["baz_run", 12, 12.0], ["baz_shoot", 12, 12.0]], 192, 288, 38.0, -0.07, 0.8, true],
+	["elite_avispas", "soldado", [["run", 12, 12.0], ["shoot", 12, 12.0], ["baz_run", 12, 12.0], ["baz_shoot", 12, 12.0]], 192, 288, 38.0, -0.07, 0.8, true],
+	["elite_sas", "soldado", [["run", 12, 12.0], ["shoot", 12, 12.0], ["baz_run", 12, 12.0], ["baz_shoot", 12, 12.0]], 192, 288, 38.0, -0.07, 0.8, true],
+	["elite_desembarco", "soldado", [["run", 12, 12.0], ["shoot", 12, 12.0], ["baz_run", 12, 12.0], ["baz_shoot", 12, 12.0]], 192, 288, 38.0, -0.07, 0.8, true],
+	["elite_legion", "soldado", [["run", 12, 12.0], ["shoot", 12, 12.0], ["baz_run", 12, 12.0], ["baz_shoot", 12, 12.0]], 192, 288, 38.0, -0.07, 0.8, true],
 ]
 
 var vp: SubViewport
@@ -51,6 +64,8 @@ func _initialize() -> void:
 
 
 func _make_rig(name: String) -> Dictionary:
+	if name.begins_with("elite_"):
+		return MeshKit.toon_soldier_rig(0, name.substr(6))
 	match name:
 		"soldado":
 			return MeshKit.toon_soldier_rig()
@@ -69,7 +84,7 @@ func _make_rig(name: String) -> Dictionary:
 
 func _next_job() -> void:
 	job += 1
-	while job < JOBS.size() and only != "" and JOBS[job][0] != only:
+	while job < JOBS.size() and only != "" and not String(JOBS[job][0]).begins_with(only):
 		job += 1
 	if job >= JOBS.size():
 		quit()

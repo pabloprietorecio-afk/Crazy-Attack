@@ -2,7 +2,8 @@ extends SceneTree
 ## Partidas simuladas con un bot que elige la mejor puerta.
 ## Uso: godot --headless --path . --fixed-fps 60 -s tests/balance.gd -- levels=1-8 diffs=0,1,2
 ## (seed=N cambia la semilla de las partidas: el bot con errores es una sola muestra por nivel;
-## especiales=M,T,S da al bot esos misiles, tanques y súper soldados y los gasta como un jugador)
+## especiales=M,T,S da al bot esos misiles, tanques y súper soldados y los gasta como un jugador;
+## cuerpo=K juega con ese cuerpo de élite puesto, p. ej. cuerpo=legion)
 
 var runs: Array = []
 var idx: int = -1
@@ -16,6 +17,7 @@ var bot_error: float = 0.0
 var wins: Dictionary = {}
 var seed_offset: int = 0
 var specials: Dictionary = {}   # especiales=M,T,S: el bot empieza con esos misiles, tanques y súper soldados
+var corps: String = ""   # cuerpo=K: cuerpo de élite puesto
 
 
 func _initialize() -> void:
@@ -34,6 +36,8 @@ func _initialize() -> void:
 		elif a.begins_with("especiales="):
 			var q: PackedStringArray = a.substr(11).split(",")
 			specials = {"misil": int(q[0]), "tanque": int(q[1]), "super": int(q[2])}
+		elif a.begins_with("cuerpo="):
+			corps = a.substr(7)
 		elif a.begins_with("diffs="):
 			diffs = []
 			for x in a.substr(6).split(","):
@@ -65,6 +69,9 @@ func _next() -> void:
 	if not specials.is_empty():
 		main.set("specials", specials.duplicate())
 		main.set("bot_specials", true)
+	if corps != "":
+		main.set("corps_owned", [corps])
+		main.set("corps", corps)
 	main.call("setup_level")
 	main.call("start_run")
 	main.connect("finished", _on_finished)

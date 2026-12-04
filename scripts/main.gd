@@ -111,6 +111,27 @@ const UNIFORMS := [
 	{"key": "morado", "name": "MORADO", "price": 800, "hsv": Vector3(0.48, 0.9, 1.0)},
 	{"key": "noche", "name": "NOCHE", "price": 1000, "hsv": Vector3(0.32, 0.35, 0.45)},
 ]
+## Cuerpos de élite (4 dic, 15:03; Pablo eligió «pelotón entero»): se compra uno una vez y se
+## lleva puesto como un uniforme; todo el pelotón cambia de gorro y equipo (MeshKit._corps_gear,
+## hojas en assets/toon/elite_<cuerpo>_run.png) y gana una ventaja pequeña. Solo uno a la vez.
+## Los de EE. UU. con marca registrada van con nombre genérico (los Marines registraron «Marines»;
+## la Armada, «Navy SEALs» y «SEAL Team»). Sin escudos, banderas ni emblemas.
+const CORPS := [
+	{"key": "marina", "name": "INFANTERÍA DE MARINA", "from": "España", "price": 800, "desc": "Casco azul y flotador. Empiezas cada misión con 3 soldados más."},
+	{"key": "rangers", "name": "RANGERS", "from": "EE. UU.", "price": 1000, "desc": "Boina tostada. Las puertas de arma se abren un 25 % antes."},
+	{"key": "lanceros", "name": "LANCEROS", "from": "Colombia", "price": 1000, "desc": "Pañuelo verde y machete. 20 % más de daño en la selva y el jardín."},
+	{"key": "bersaglieri", "name": "BERSAGLIERI", "from": "Italia", "price": 1200, "desc": "Sombrero con plumas. El pelotón se mueve de lado un 15 % más rápido."},
+	{"key": "blackwatch", "name": "BLACK WATCH", "from": "Escocia", "price": 1200, "desc": "Falda escocesa y plumero rojo. Los rugidos les quitan un 30 % menos."},
+	{"key": "seal", "name": "HOMBRES RANA", "from": "EE. UU.", "price": 1500, "desc": "Neopreno y botella de aire. 50 % más de granadas."},
+	{"key": "gurkhas", "name": "GURKHAS", "from": "Nepal", "price": 1500, "desc": "Sombrero de ala y cuchillo curvo. Los mordiscos de la horda se llevan un 25 % menos."},
+	{"key": "extranjera", "name": "LEGIÓN EXTRANJERA", "from": "Francia", "price": 1500, "desc": "Quepis blanco. Las puertas malas les quitan un 20 % menos."},
+	{"key": "avispas", "name": "AVISPAS NEGRAS", "from": "Cuba", "price": 1800, "desc": "Negro con rayas amarillas. 20 % más de daño a brutos, osos grandes y jefes."},
+	{"key": "sas", "name": "SAS", "from": "Reino Unido", "price": 2000, "desc": "Boina arena y pasamontañas. 10 % más de daño contra todo."},
+	{"key": "desembarco", "name": "DESEMBARCO AMERICANO", "from": "EE. UU.", "price": 2500, "desc": "Gorra blanca de gala. Lo que cae del cielo les quita un 30 % menos."},
+	{"key": "legion", "name": "LA LEGIÓN", "from": "España", "price": 2500, "desc": "Gorrillo con borla roja. Disparan un 12 % más rápido."},
+]
+var corps_owned: Array = []
+var corps: String = ""   # cuerpo que lleva el pelotón ("" = tropa normal)
 const TANK_TIME := 12.0
 const HERO_TIME := 15.0
 const HERO_SCALE := 5.5   # unas 3,4 veces un soldado
@@ -414,6 +435,15 @@ func _load() -> void:
 				if not uniforms_owned.has(String(u)):
 					uniforms_owned.append(String(u))
 		uniform = String(cf.get_value("p", "uniform", "verde"))
+		var co = cf.get_value("p", "corps_owned", [])
+		corps_owned = []
+		if co is Array:
+			for c in co:
+				if _corps_def(String(c)).size() > 0 and not corps_owned.has(String(c)):
+					corps_owned.append(String(c))
+		corps = String(cf.get_value("p", "corps", ""))
+		if not corps_owned.has(corps):
+			corps = ""
 		# ronda 15 (Pablo): el escenario lo decide la misión; se ignora el que se eligiera antes
 		scene_pick = ""
 		if not uniforms_owned.has(uniform):
@@ -445,6 +475,8 @@ func _save() -> void:
 	cf.set_value("p", "specials", specials)
 	cf.set_value("p", "uniforms", uniforms_owned)
 	cf.set_value("p", "uniform", uniform)
+	cf.set_value("p", "corps_owned", corps_owned)
+	cf.set_value("p", "corps", corps)
 	cf.set_value("s", "sound", sound_on)
 	cf.set_value("s", "vibration", vibration_on)
 	cf.set_value("s", "toon", toon_on)
@@ -574,6 +606,15 @@ func _apply_soldier_look() -> void:
 	var key: String = "soldado3d" if toon_on and _has_set("soldado3d", "run") else "soldado"
 	if not _has_set(key, "run"):
 		key = "soldado3d"
+	# cuerpo de élite: su hoja se carga solo cuando se lleva (cada una ocupa ~10 MB de vídeo)
+	var elite: bool = false
+	if corps != "" and key == "soldado3d":
+		var ek: String = "elite_" + corps
+		if not sprite_sets.has(ek):
+			_load_elite_set(corps)
+		if _has_set(ek, "run"):
+			key = ek
+			elite = true
 	var m: Dictionary = sprite_sets[key]["run"]
 	# soldados más pequeños (antes 1,75): los peluches parecen más grandes y el pelotón se lee mejor.
 	# La hoja 3D cubre 0,87 de alto (para que quepa la bazuca) en vez de 0,73: cuadro mayor, mismo soldado
@@ -583,8 +624,9 @@ func _apply_soldier_look() -> void:
 	soldier_mat.set_shader_parameter("atlas", m["tex"])
 	soldier_mat.set_shader_parameter("grid", Vector2(float(m["cols"]), float(m["rows"])))
 	soldier_mat.set_shader_parameter("frames", float(m["frames"]))
-	var uh: Vector3 = _uniform_hsv(uniform)
-	soldier_mat.set_shader_parameter("recolor", uniform != "verde")
+	# los cuerpos llevan sus propios colores: el uniforme de color solo tiñe a la tropa normal
+	var uh: Vector3 = _uniform_hsv("verde" if elite else uniform)
+	soldier_mat.set_shader_parameter("recolor", uniform != "verde" and not elite)
 	soldier_mat.set_shader_parameter("tint_hsv", uh)
 	soldier_rows = int(m["rows"])
 	soldier_frames = int(m["cols"]) if soldier_rows > 1 else int(m["frames"])
@@ -729,7 +771,7 @@ func setup_level() -> void:
 	var d: Dictionary = DIFF[_dl()]
 	level_len = min(260.0 + level * 22.0, 560.0)
 	z_stop = -level_len
-	start_count = 1 + 2 * int(upgrades["cuartel"])
+	start_count = 1 + 2 * int(upgrades["cuartel"]) + (3 if corps == "marina" else 0)
 	count = start_count
 	peak_count = count
 	_count_seen = count
@@ -1997,7 +2039,7 @@ func squad_radius() -> float:
 func _step_squad(delta: float) -> void:
 	var r: float = squad_radius()
 	var lim: float = max(TRACK_HALF - r * 0.85, 0.0)
-	squad_x = lerp(squad_x, clamp(target_x, -lim, lim), min(delta * 10.0, 1.0))
+	squad_x = lerp(squad_x, clamp(target_x, -lim, lim), min(delta * (11.5 if corps == "bersaglieri" else 10.0), 1.0))
 	if state == State.RUN:
 		# al chocar con el enemigo (horda u oso intermedio) el pelotón se para y pelea quieto
 		var halt: bool = squad_engaged or horde_contact
@@ -2034,7 +2076,7 @@ func _fit_weapon_gate(g: Dictionary) -> void:
 		var op: Dictionary = g["left"] if side == 0 else g["right"]
 		if op["op"] != "w" or op["open"] or op.get("hit", false):
 			continue
-		var hp: float = max(5.0, dps() * float(WGATE_T[_dl()]) * (1.0 + 0.02 * level))
+		var hp: float = max(5.0, dps() * float(WGATE_T[_dl()]) * (1.0 + 0.02 * level) * (0.75 if corps == "rangers" else 1.0))
 		op["hp"] = hp
 		op["max"] = hp
 		var v: int = int(ceil(hp))
@@ -2054,6 +2096,8 @@ func _step_gates() -> void:
 			var op: Dictionary = g["left"] if left else g["right"]
 			var before: int = count
 			count = max(apply_op(count, op), 0)
+			if corps == "extranjera" and count < before:
+				count = before - int(round(float(before - count) * 0.8))
 			var chosen: Node3D = g["nodes"][0 if left else 1]
 			var other: Node3D = g["nodes"][1 if left else 0]
 			var p: Vector3 = chosen.global_position + Vector3(0, 1.4, 0)
@@ -2203,7 +2247,7 @@ func _step_zombies(delta: float) -> void:
 			if boss_eat_timer <= 0.0:
 				boss_eat_timer = 0.3
 				var before: int = count
-				count = max(count - maxi(int(zb.get("bite_min", 2)), int(ceil(count * float(zb.get("bite_k", 0.03)) * float(DIFF[_dl()]["eat"])))), 0)
+				count = max(count - maxi(int(zb.get("bite_min", 2)), int(ceil(count * float(zb.get("bite_k", 0.03)) * float(DIFF[_dl()]["eat"]) * _bite_k()))), 0)
 				_soldier_deaths(min(before - count, 3))
 				shake = max(shake, 0.2)
 				sfx.play("fump", -3.0, 0.7)
@@ -2234,7 +2278,7 @@ func _step_zombies(delta: float) -> void:
 		if dist < reach:
 			# un peluche que llega entero se come más soldados: según la vida que le queda
 			var bite: int = zb["bite"]
-			bite = maxi(bite, int(ceil(float(zb["hp"]) * float(DIFF[_dl()]["eat"]) / 2.5)))
+			bite = maxi(bite, int(ceil(float(zb["hp"]) * float(DIFF[_dl()]["eat"]) * _bite_k() / 2.5)))
 			bite = mini(bite, maxi(int(ceil(count * 0.35)), int(zb["bite"])))
 			var before2: int = count
 			count = max(count - bite, 0)
@@ -2323,7 +2367,7 @@ func _step_boss(delta: float) -> void:
 			var before: int = count
 			# muerde la mitad que antes: la pelea dura mucho más (boss_t)
 			# ronda 10: pelea más larga (relevos) con mordisco algo menor para no hundir al pelotón
-			var bite: int = maxi(2, int(ceil(count * 0.014 * float(DIFF[_dl()]["eat"]))))
+			var bite: int = maxi(2, int(ceil(count * 0.014 * float(DIFF[_dl()]["eat"]) * _bite_k())))
 			# con furia, cada mordisco se lleva una parte fija del pelotón con el que empezó
 			if boss_rage > 0.0:
 				bite = maxi(bite, int(ceil(float(_rage_count0) * 0.035 * boss_rage)))
@@ -2519,6 +2563,8 @@ func _step_fire(delta: float) -> void:
 		return
 	var bps: float = min(float(count) * 2.0, 70.0) * (1.6 if super_timer > 0.0 else 1.0)
 	var dmg: float = dps() / bps
+	if corps == "legion":
+		bps *= 1.12   # La Legión: más balas, cada una con el mismo daño
 	var extra: float = float(ranks[0]) * (float(RANKS[0]["fire"]) - 1.0) + float(ranks[1]) * (float(RANKS[1]["fire"]) - 1.0)
 	var rank_share: float = (extra + float(ranks[0]) + float(ranks[1])) / max(float(count) + extra, 1.0)
 	fire_acc += delta * bps
@@ -3431,7 +3477,7 @@ func _step_waves(delta: float) -> void:
 func _wave_hit(power: float = 1.0) -> void:
 	if count <= 0:
 		return
-	var lost: int = mini(maxi(2, int(ceil(float(count) * float(DIFF[_dl()]["roar"]) * power))), count)
+	var lost: int = mini(maxi(2, int(ceil(float(count) * float(DIFF[_dl()]["roar"]) * power * (0.7 if corps == "blackwatch" else 1.0)))), count)
 	var before: int = count
 	count = max(count - lost, 0)
 	_soldier_deaths(min(before - count, 8))
@@ -4569,7 +4615,7 @@ func _ball_land(dr: Dictionary) -> void:
 	_vibrate(50)
 	var lost: int = 0
 	if state == State.RUN or state == State.BOSS:
-		lost = _crush_in_circle(c, float(dr["rad"]), float(DIFF[_dl()]["sky_hit"]))
+		lost = _crush_in_circle(c, float(dr["rad"]), float(DIFF[_dl()]["sky_hit"]) * (0.7 if corps == "desembarco" else 1.0))
 	if OS.has_environment("CA_DEBUG"):
 		print("  plaf t=", snappedf(t, 0.1), " perdidos=", lost, " quedan=", count, " x=", snappedf(float(dr["x"]), 0.1), " pelotón_x=", snappedf(squad_x, 0.1))
 	var sp: Vector2 = _screen(c + Vector3(0, 1.6, 0))
@@ -4661,7 +4707,7 @@ func _roller_hit(ro: Dictionary) -> void:
 		if inside > 0:
 			# arrolla una franja: con un pelotón grande que ocupa toda la pista no se puede
 			# esquivar del todo, así que cada oso quita menos que uno que cae encima
-			lost = int(ceil(float(count) * float(inside) / float(n) * float(DIFF[_dl()]["sky_hit"]) * 0.6))
+			lost = int(ceil(float(count) * float(inside) / float(n) * float(DIFF[_dl()]["sky_hit"]) * 0.6 * (0.7 if corps == "desembarco" else 1.0)))
 			var before: int = count
 			count = max(count - lost, 0)
 			lost = before - count
@@ -4916,6 +4962,8 @@ func _balloon_land(b: Dictionary) -> void:
 	var c: Vector3 = b["pos"]
 	var d: Dictionary = DIFF[_dl()]
 	var n: int = mini(2 + level / 4 + (1 if _dl() >= 2 else 0), 6)
+	if corps == "desembarco":
+		n = maxi(int(round(float(n) * 0.7)), 1)
 	var hp: float = max(1.2 * float(d["hp"]), dps() * 0.1)
 	for k in n:
 		var a: float = TAU * float(k) / float(n) + srng.randf_range(-0.3, 0.3)
@@ -5093,7 +5141,7 @@ func _grenade_blast(p: Vector3) -> void:
 
 ## Cuánto se aparta de lado un peluche que ve caer una granada cerca (m/s; 0 si no hay)
 func _add_grenades() -> void:
-	grenades += GRENADE_AMMO
+	grenades += GRENADE_AMMO * 3 / 2 if corps == "seal" else GRENADE_AMMO
 	grenades_max = max(grenades_max, grenades)
 	gren_cd = 0.4
 	hud.shout_text("¡GRANADAS!", Color("#B6FF3B"), 76)
@@ -5958,7 +6006,21 @@ func _refresh_shop() -> void:
 			"btn": "PUESTO" if on else ("PONER" if owned else "COMPRAR\n%d" % price2),
 			"color": Hud.C_OFF if on else (Hud.C_BLUE if owned else Hud.C_GREEN),
 			"enabled": not on and (owned or coins >= price2), "selected": on})
-	hud.set_shop({"especiales": esp, "insignias": ins, "uniformes": uni}, coins)
+	var cue: Array = [{"key": "co_", "title": "TROPA NORMAL", "desc": "Soldaditos verdes de siempre, sin ventaja. Llevan el color del uniforme.",
+		"icon": _icon("soldado"), "badge": "Puesto" if corps == "" else "",
+		"btn": "PUESTO" if corps == "" else "PONER", "color": Hud.C_OFF if corps == "" else Hud.C_BLUE,
+		"enabled": corps != "", "selected": corps == ""}]
+	for c in CORPS:
+		var ck: String = c["key"]
+		var have: bool = corps_owned.has(ck)
+		var worn: bool = corps == ck
+		var cp: int = c["price"]
+		cue.append({"key": "co_" + ck, "title": "%s (%s)" % [c["name"], c["from"]], "desc": c["desc"], "icon": _icon("elite_" + ck),
+			"badge": "Puesto" if worn else ("Ya es tuyo" if have else ""),
+			"btn": "PUESTO" if worn else ("PONER" if have else "COMPRAR\n%d" % cp),
+			"color": Hud.C_OFF if worn else (Hud.C_BLUE if have else Hud.C_GREEN),
+			"enabled": not worn and (have or coins >= cp), "selected": worn})
+	hud.set_shop({"especiales": esp, "insignias": ins, "uniformes": uni, "cuerpos": cue}, coins)
 
 
 func _on_shop_buy(key: String) -> void:
@@ -5978,6 +6040,19 @@ func _on_shop_buy(key: String) -> void:
 				coins -= c
 				upgrades[k] = int(upgrades.get(k, 0)) + 1
 				ok = true
+		"co_":
+			if corps == k:
+				return
+			if k == "" or corps_owned.has(k):
+				corps = k
+				ok = true
+			else:
+				var cd: Dictionary = _corps_def(k)
+				if not cd.is_empty() and coins >= int(cd["price"]):
+					coins -= int(cd["price"])
+					corps_owned.append(k)
+					corps = k
+					ok = true
 		"un_":
 			if uniform == k:
 				return
@@ -5998,6 +6073,8 @@ func _on_shop_buy(key: String) -> void:
 	_save()
 	if kind == "un_":
 		_apply_soldier_look()
+	elif kind == "co_":
+		setup_level()   # el pelotón del menú sale ya con su gorro (y la Infantería de Marina, con 3 más)
 	elif kind == "in_":
 		setup_level()   # el pelotón del menú ya sale con sus sargentos y capitanes
 	_refresh_menu()
@@ -6447,6 +6524,8 @@ func _explode(p: Vector3, dmg: float) -> void:
 func _damage(tg: Dictionary, dmg: float) -> void:
 	if tg["dead"]:
 		return
+	if corps != "":
+		dmg *= _corps_dmg(tg)
 	tg["hp"] = float(tg["hp"]) - dmg
 	tg["squash"] = 1.0
 	tg["flash"] = 1.0
@@ -6563,6 +6642,50 @@ func _load_bear_sprites() -> void:
 		if not anims.is_empty():
 			sprite_sets[set_name] = anims
 	bear_sprites = sprite_sets.get("oso", {})
+
+
+## Hoja del cuerpo de élite que se lleva (y se sueltan las de los demás)
+func _load_elite_set(key: String) -> void:
+	for k in sprite_sets.keys():
+		if String(k).begins_with("elite_") and k != "elite_" + key:
+			sprite_sets.erase(k)
+	for path in _sheet_cache.keys():
+		if String(path).contains("/elite_") and not String(path).contains("/elite_%s_" % key):
+			_sheet_cache.erase(path)
+	var base: String = "res://assets/toon/elite_%s_run" % key
+	if not ResourceLoader.exists(base + ".png") or not FileAccess.file_exists(base + ".json"):
+		return
+	var meta: Variant = JSON.parse_string(FileAccess.get_file_as_string(base + ".json"))
+	if typeof(meta) != TYPE_DICTIONARY:
+		return
+	var m: Dictionary = meta
+	m["tex"] = _sheet_tex(base + ".png")
+	sprite_sets["elite_" + key] = {"run": m}
+
+
+## Gurkhas: los mordiscos de las hordas se llevan un 25 % menos
+func _bite_k() -> float:
+	return 0.75 if corps == "gurkhas" else 1.0
+
+
+func _corps_def(key: String) -> Dictionary:
+	for c in CORPS:
+		if String(c["key"]) == key:
+			return c
+	return {}
+
+
+## Ventajas de los cuerpos: multiplicador del daño de cada impacto (no toca dps(), que sirve para
+## calcular la vida de hordas y jefes: si lo tocara, la ventaja se anularía)
+func _corps_dmg(tg: Dictionary) -> float:
+	match corps:
+		"sas":
+			return 1.1
+		"lanceros":
+			return 1.2 if theme == "selva" or theme == "jardin" else 1.0
+		"avispas":
+			return 1.2 if tg.get("big", false) or tg.get("brute", false) or is_same(tg, boss) or tg.has("giant") else 1.0
+	return 1.0
 
 
 ## Hojas de los juguetes horneados en 3D con mipmaps (ronda 11, más resolución): los fotogramas

@@ -16,6 +16,13 @@ var wait: int = 0
 
 
 func _initialize() -> void:
+	# cuerpos de élite de la tienda (4 dic); «-- only=elite_» hornea solo los que empiezan así
+	for c in MeshKit.CORPS_PAL:
+		jobs.append("elite_" + String(c))
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("only="):
+			var pre: String = a.substr(5)
+			jobs = jobs.filter(func(j) -> bool: return String(j).begins_with(pre))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://assets/ui"))
 	vp = SubViewport.new()
 	vp.own_world_3d = true
@@ -75,6 +82,13 @@ func _next() -> void:
 			holder.add_child(tu)
 			holder.rotation_degrees = Vector3(0, 145, 0)
 			cam.look_at_from_position(Vector3(0, 4.3, 8.6), Vector3(0, 0.6, 0), Vector3.UP)
+		var jn when String(jn).begins_with("elite_"):
+			# de tres cuartos por detrás: el gorro y lo que llevan a la espalda es lo que los distingue
+			var erig: Dictionary = MeshKit.toon_soldier_rig(0, String(jn).substr(6))
+			holder.add_child(erig["root"])
+			ToonPoses.pose(erig, "soldado", "shoot", 0.4)
+			holder.rotation_degrees = Vector3(0, 140, 0)
+			cam.look_at_from_position(Vector3(0, 0.66, 1.75), Vector3(0, 0.37, 0), Vector3.UP)
 		"super", "soldado", "sargento", "capitan":
 			var rank: int = ["soldado", "sargento", "capitan", "super"].find(String(jobs[job]))
 			var rig: Dictionary = MeshKit.toon_soldier_rig(rank)

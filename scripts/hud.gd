@@ -155,13 +155,15 @@ var _count_tw: Tween
 var _floats: Array = []
 var _prog_boss_on: bool = false
 # tienda: pestañas (especiales, insignias, uniformes) que rellena main con set_shop
-const SHOP_TABS := [["especiales", "ESPECIALES"], ["insignias", "INSIGNIAS"], ["uniformes", "UNIFORMES"]]
+const SHOP_TABS := [["especiales", "ESPECIALES"], ["insignias", "INSIGNIAS"], ["uniformes", "UNIFORMES"], ["cuerpos", "CUERPOS"]]
 var shop: Control
 var shop_box: VBoxContainer
 var shop_list: VBoxContainer
 var shop_coins: Label
 var shop_tab_btns: Array = []
 var _shop_tab: int = 0
+var _shop_tab_shown: int = -1
+var shop_scroll: ScrollContainer
 var _shop_data: Dictionary = {}
 var _recolor_shader: Shader
 # especiales en partida: columna de iconos a la derecha
@@ -1340,19 +1342,27 @@ func _build_shop() -> void:
 	tabs.add_theme_constant_override("separation", S1)
 	v.add_child(tabs)
 	for i in SHOP_TABS.size():
-		var tb := btn(String(SHOP_TABS[i][1]), C_BLUE, 26)
+		var tb := btn(String(SHOP_TABS[i][1]), C_BLUE, 21)
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.custom_minimum_size = Vector2(0, 84)
+		tb.clip_text = true   # con cuatro pestañas el texto no debe ensanchar la tienda más que la pantalla
 		tb.pressed.connect(func() -> void:
 			_click()
 			_shop_tab = i
 			_fill_shop())
 		tabs.add_child(tb)
 		shop_tab_btns.append(tb)
+	# la lista se desliza con el dedo (los cuerpos de élite no caben en una pantalla)
+	shop_scroll = ScrollContainer.new()
+	shop_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	shop_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	shop_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	v.add_child(shop_scroll)
 	shop_list = VBoxContainer.new()
+	shop_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	shop_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	shop_list.add_theme_constant_override("separation", S2)
-	v.add_child(shop_list)
+	shop_scroll.add_child(shop_list)
 	var back := btn("VOLVER", C_ORANGE, F_H2)
 	back.custom_minimum_size = Vector2(0, 110)
 	back.pressed.connect(func() -> void:
@@ -1363,6 +1373,8 @@ func _build_shop() -> void:
 
 func show_shop() -> void:
 	shop.visible = true
+	if shop_scroll:
+		shop_scroll.scroll_vertical = 0
 	shop.modulate.a = 0.0
 	var tw := create_tween()
 	tw.tween_property(shop, "modulate:a", 1.0, 0.15)
@@ -1389,13 +1401,18 @@ func _fill_shop() -> void:
 		c.queue_free()
 	var items: Array = _shop_data.get(String(SHOP_TABS[_shop_tab][0]), [])
 	var sub: String = ["De un solo uso: se lanzan en partida con su icono", "Soldados de rango con los que empiezas cada misión",
-		"El color de tus soldaditos de plástico"][_shop_tab]
+		"El color de tus soldaditos de plástico",
+		"Cuerpos de élite: se compran una vez y todo el pelotón lleva su gorro y su ventaja"][_shop_tab]
 	var sl := lbl(sub, F_SMALL, Color("#C9D6F2"), 6)
 	sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sl.custom_minimum_size = Vector2(1, 0)
 	shop_list.add_child(sl)
 	for it in items:
 		shop_list.add_child(_shop_row(it))
+	# al comprar se queda donde estaba; al cambiar de pestaña vuelve arriba
+	if shop_scroll and _shop_tab != _shop_tab_shown:
+		shop_scroll.scroll_vertical = 0
+	_shop_tab_shown = _shop_tab
 
 
 func _shop_row(it: Dictionary) -> Control:
@@ -1437,9 +1454,12 @@ func _shop_row(it: Dictionary) -> Control:
 	h.add_child(mid)
 	var t := lbl(String(it.get("title", "")), F_BODY, Color.WHITE, 8)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # nombres largos (cuerpos de élite) sin salirse
+	t.custom_minimum_size = Vector2(1, 0)
 	mid.add_child(t)
 	if String(it.get("desc", "")) != "":
-		var d := lbl(String(it["desc"]), 22, Color("#C9D6F2"), 5)
+		# espacio duro antes de «%» para que «15 %» no se parta entre dos líneas
+		var d := lbl(String(it["desc"]).replace(" %", "\u00a0%"), 22, Color("#C9D6F2"), 5)
 		d.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		d.custom_minimum_size = Vector2(1, 0)
@@ -1453,6 +1473,7 @@ func _shop_row(it: Dictionary) -> Control:
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var enabled: bool = bool(it.get("enabled", true))
 	b.modulate = Color.WHITE if enabled else Color(1, 1, 1, 0.5)
+	b.mouse_filter = Control.MOUSE_FILTER_PASS   # arrastrar encima del botón también desliza la lista
 	var key: String = String(it.get("key", ""))
 	b.pressed.connect(func() -> void:
 		_click()
