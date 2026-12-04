@@ -20,6 +20,7 @@ signal upgrade_pressed(key: String)
 signal pause_pressed
 signal resume_pressed
 signal settings_changed(sound: bool, vibration: bool, toon: bool)
+signal sounds_changed(eleven: bool)
 signal shop_opened
 signal shop_buy(key: String)
 signal special_pressed(key: String)
@@ -83,6 +84,7 @@ var pause_layer: Control
 var sound_btn: Button
 var vib_btn: Button
 var toon_btn: Button
+var eleven_btn: Button
 var result: Control
 var result_box: VBoxContainer
 var result_title: Label
@@ -94,6 +96,7 @@ var _result_won: bool = false
 var _sound_on: bool = true
 var _vib_on: bool = true
 var _toon_on: bool = true
+var _eleven_on: bool = true
 var _safe_top: float = 0.0
 var _safe_bottom: float = 0.0
 var _count_flash_col: Color = C_BLUE
@@ -631,6 +634,15 @@ func _build_pause() -> void:
 		_refresh_toggles()
 		settings_changed.emit(_sound_on, _vib_on, _toon_on)
 		_click())
+	# sonidos de ElevenLabs (retocados en plan dibujos) o los anteriores: cambia al momento
+	eleven_btn = btn("", C_BLUE, 30)
+	eleven_btn.custom_minimum_size = Vector2(0, 96)
+	v.add_child(eleven_btn)
+	eleven_btn.pressed.connect(func() -> void:
+		_eleven_on = not _eleven_on
+		_refresh_toggles()
+		sounds_changed.emit(_eleven_on)
+		_click())
 	_refresh_toggles()
 
 
@@ -639,6 +651,9 @@ func _refresh_toggles() -> void:
 	vib_btn.text = "VIBRACIÓN\n%s" % ("SÍ" if _vib_on else "NO")
 	toon_btn.text = "PERSONAJES: %s\n(al reiniciar)" % ("DIBUJO 3D" if _toon_on else "VÍDEO")
 	_style_btn(toon_btn, C_PINK if _toon_on else C_OFF)
+	if eleven_btn:
+		eleven_btn.text = "RUGIDOS Y GRITOS\n%s" % ("NUEVOS" if _eleven_on else "ANTERIORES")
+		_style_btn(eleven_btn, C_PINK if _eleven_on else C_OFF)
 	_style_btn(sound_btn, C_BLUE if _sound_on else C_OFF)
 	_style_btn(vib_btn, C_BLUE if _vib_on else C_OFF)
 
@@ -647,6 +662,11 @@ func set_settings(sound: bool, vibration: bool, toon: bool = true) -> void:
 	_sound_on = sound
 	_vib_on = vibration
 	_toon_on = toon
+	_refresh_toggles()
+
+
+func set_sounds(eleven: bool) -> void:
+	_eleven_on = eleven
 	_refresh_toggles()
 
 

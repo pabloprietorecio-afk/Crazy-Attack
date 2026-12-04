@@ -21,7 +21,8 @@ Genera en assets/audio/:
                y grito de la muñeca (python3 tools/gen_audio.py osos); ronda 13: más naturales,
                sin graves por debajo de 120 Hz y a una sonoridad fija, sin saturar.
                Ronda 13 (tarde): en el juego van los de ElevenLabs que trajo Pablo
-               (tools/audio/elevenlabs.py); la ejecución completa ya no los pisa
+               (tools/audio/elevenlabs.py); los de aquí van a assets/audio/antes/ (interruptor
+               «sonidos anteriores» de la pausa) y la ejecución completa ya no los rehace
 
 Solo los nuevos: python3 tools/gen_audio.py nuevos
 
@@ -761,7 +762,7 @@ def render_bears():
                                       (1.1, 92.0, (1.1, 0.95, 1.2, 0.7))]):
         g = growl_v2(dur, f0, c, BEAR_FORMANTS, breath=0.55, jitter=0.12, fry=0.7, open_k=(0.2, 0.8, 0.4))
         st = reverb(np.stack([g, np.roll(g, int(0.004 * SR))], axis=1), 0.6, 3500, 0.12)
-        write_ogg_lufs("grunido%d.ogg" % (i + 1), st, -17.0)
+        write_ogg_lufs("antes/grunido%d.ogg" % (i + 1), st, -17.0)
     dur = 3.2
     mix = np.zeros((int((dur + 1.0) * SR), 2))
     for k in range(9):
@@ -771,10 +772,10 @@ def render_bears():
         i = 0 if k == 0 else int(rng.uniform(0, dur - L) * SR)   # el primero, sin esperar
         mix[i:i + len(g)] += stereo(g, rng.uniform(-0.8, 0.8)) * rng.uniform(0.45, 0.9)
     mix = reverb(mix, 1.2, 3000, 0.22)
-    write_ogg_lufs("osos.ogg", mix, -16.0)
+    write_ogg_lufs("antes/osos.ogg", mix, -16.0)
 
     # rugido del oso grande: largo, abierto y con mucho aire, sin el zumbido de graves de antes
-    for name, dur, f0, lufs in [("rugido.ogg", 2.3, 98.0, -14.0), ("rugido_corto.ogg", 1.3, 112.0, -15.0)]:
+    for name, dur, f0, lufs in [("antes/rugido.ogg", 2.3, 98.0, -14.0), ("antes/rugido_corto.ogg", 1.3, 112.0, -15.0)]:
         g = growl_v2(dur, f0, (0.85, 1.2, 1.35, 1.1, 0.75), BEAR_FORMANTS, breath=0.95, jitter=0.14,
                      shimmer=0.35, fry=0.5, open_k=(0.1, 0.9, 1.0, 0.8, 0.3))
         n = len(g)
@@ -816,7 +817,7 @@ def render_doll_scream():
     mix = y + box
     st = np.stack([mix, np.roll(mix, int(0.011 * SR))], axis=1)
     st = reverb(np.concatenate([st, np.zeros((SR // 2, 2))]), 1.3, 5000, 0.28)
-    write_ogg_lufs("grito_muneca.ogg", st, -16.0)
+    write_ogg_lufs("antes/grito_muneca.ogg", st, -16.0)
 
 
 if __name__ == "__main__":

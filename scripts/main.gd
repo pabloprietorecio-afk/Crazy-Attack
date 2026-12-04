@@ -241,6 +241,7 @@ var _prog: float = 0.0  # 0 al principio del nivel, 1 al final (rampa de dificul
 # ajustes (se guardan) y fuente de los textos 3D
 var sound_on: bool = true
 var vibration_on: bool = true
+var eleven_on: bool = true   # sonidos de ElevenLabs retocados (false: los anteriores, sintetizados)
 var toon_on: bool = true   # osos de dibujos animados en 3D (false: los de vídeo de PixVerse)
 var ui_font: Font
 # marcador del pelotón: cambios que se muestran como +N / -N y estrellas del final
@@ -306,11 +307,17 @@ func _ready() -> void:
 	hud.pause_pressed.connect(pause_game)
 	hud.resume_pressed.connect(resume_game)
 	hud.settings_changed.connect(_on_settings)
+	hud.sounds_changed.connect(func(on: bool) -> void:
+		eleven_on = on
+		sfx.set_eleven(on)
+		_save())
 	hud.shop_opened.connect(_on_shop_open)
 	hud.shop_buy.connect(_on_shop_buy)
 	hud.special_pressed.connect(use_special)
 	hud.sfx = sfx
 	hud.set_settings(sound_on, vibration_on, toon_on)
+	hud.set_sounds(eleven_on)
+	sfx.set_eleven(eleven_on)
 	_apply_settings()
 	hud.set_difficulty(difficulty)
 	_refresh_menu()
@@ -349,6 +356,7 @@ func _load() -> void:
 		sound_on = bool(cf.get_value("s", "sound", true))
 		vibration_on = bool(cf.get_value("s", "vibration", true))
 		toon_on = bool(cf.get_value("s", "toon", true))
+		eleven_on = bool(cf.get_value("s", "eleven", true))
 
 
 func _save() -> void:
@@ -369,6 +377,7 @@ func _save() -> void:
 	cf.set_value("s", "sound", sound_on)
 	cf.set_value("s", "vibration", vibration_on)
 	cf.set_value("s", "toon", toon_on)
+	cf.set_value("s", "eleven", eleven_on)
 	cf.save(SAVE_PATH)
 
 
@@ -3143,7 +3152,10 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 
 ## Voz del conejo jefe (ElevenLabs, ronda 13): una de sus cuatro tomas.
 func _bunny_voice(vol_db: float = 0.0) -> void:
-	sfx.play("jc%d" % (1 + rng.randi() % 4), vol_db, rng.randf_range(0.96, 1.04))
+	if sfx.eleven:
+		sfx.play("jc%d" % (1 + rng.randi() % 4), vol_db, rng.randf_range(0.96, 1.04))
+	else:
+		sfx.play("conejos", vol_db, rng.randf_range(0.72, 0.8))
 
 
 ## Alarido de un jefe (furia o derrota): el conejo con su voz, los demás con el rugido corto.

@@ -98,6 +98,17 @@ const FILES := {
 	"jc1": "jefe_conejo_1", "jc2": "jefe_conejo_2", "jc3": "jefe_conejo_3", "jc4": "jefe_conejo_4",
 }
 const LOOPS := ["music", "boss_music", "tension"]
+## Interruptor de la pausa (ronda 13): Pablo teme que los de ElevenLabs suenen demasiado
+## realistas para un juego de dibujos animados. Con «anteriores» vuelven los sintetizados
+## (assets/audio/antes/), el conejo jefe chilla como su manada y la radio solo usa Kokoro.
+const OLD_FILES := {
+	"rugido": "antes/rugido", "roar": "antes/rugido_corto", "grito_muneca": "antes/grito_muneca",
+	"growl": "antes/grunido1", "growl2": "antes/grunido2", "gr1": "antes/grunido1",
+	"gr2": "antes/grunido2", "gr3": "antes/grunido3", "osos": "antes/osos", "v_dolor": "antes/voz_dolor",
+}
+var eleven: bool = true
+var _new_set: Dictionary = {}
+var _old_set: Dictionary = {}
 
 
 func _ready() -> void:
@@ -117,6 +128,11 @@ func _ready() -> void:
 		pl.max_polyphony = 2 if String(name).begins_with("v_") else 4
 		add_child(pl)
 		_players[name] = pl
+	for key in OLD_FILES:
+		var old_path: String = "res://assets/audio/%s.ogg" % OLD_FILES[key]
+		if _streams.has(key) and ResourceLoader.exists(old_path):
+			_new_set[key] = _streams[key]
+			_old_set[key] = load(old_path)
 	music = AudioStreamPlayer.new()
 	music.bus = "Juego"
 	music.stream = _streams["music"]
@@ -296,6 +312,17 @@ func _build_streams() -> void:
 	_streams["tension"] = _make_loop(4.0, _tension)
 
 
+## Sonidos nuevos (ElevenLabs, retocados en plan dibujos) o los anteriores (sintetizados).
+func set_eleven(on: bool) -> void:
+	eleven = on
+	var src: Dictionary = _new_set if on else _old_set
+	for key in src:
+		var pl: AudioStreamPlayer = _players.get(key)
+		if pl:
+			pl.stop()
+			pl.stream = src[key]
+
+
 func play(name: String, vol_db: float = 0.0, pitch: float = 1.0, min_gap: float = 0.0) -> void:
 	if muted or not _streams.has(name):
 		return
@@ -406,8 +433,14 @@ func say(ev: String, prio: int = 1, vol_db: float = 0.0) -> bool:
 	var i: int = randi() % lines.size()
 	if lines.size() > 1 and i == int(_say_last.get(ev, -1)):
 		i = (i + 1) % lines.size()
-	if _says_own.has(ev) and not _say_fresh.has(ev):
-		i = randi() % int(_says_own[ev])
+	var own: int = int(_says_own.get(ev, 0))
+	if own > 0 and not eleven and lines.size() > own:
+		# sonidos anteriores: solo las frases de Kokoro
+		i = own + randi() % (lines.size() - own)
+		if lines.size() - own > 1 and i == int(_say_last.get(ev, -1)):
+			i = own + (i - own + 1) % (lines.size() - own)
+	elif own > 0 and not _say_fresh.has(ev):
+		i = randi() % own
 	_say_fresh[ev] = true
 	_say_last[ev] = i
 	talk.stream = lines[i]
