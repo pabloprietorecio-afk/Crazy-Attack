@@ -176,6 +176,7 @@ var boss_eat_timer: float = 0.0
 var growl_t: float = 1.0           # cuándo gruñe el próximo oso que se acerca
 var waves: Array = []              # ondas expansivas de los rugidos
 var cones: Array = []              # ronda 13: gritos de la muñeca en cono (aviso y onda)
+var last_scream_lost: int = -1     # para las pruebas (tests/doll_dodge.gd)
 var _cone_id: int = 0
 var cone_warn_mat: StandardMaterial3D
 ## Ronda 13 (Pablo: «la lucha contra la muñeca en el modo difícil se ha hecho interminable… no
@@ -5444,7 +5445,16 @@ func _step_bench(delta: float) -> void:
 ## hacia donde está el pelotón (SCREAM_WARN s); luego grita y la onda sale solo por esa cuña. Los
 ## soldados que siguen dentro caen; si el pelotón se aparta a tiempo, se libra (con un pelotón
 ## muy grande siempre se lleva a los de delante).
-const SCREAM_WARN := 0.95
+const SCREAM_WARN := 1.2
+## Ronda 16 (Pablo: «prácticamente hace el mismo daño si te quitas del medio que si no»): la cuña
+## era de ±2,3 m a la altura del pelotón y el daño iba por los soldados que pisaba; un pelotón
+## grande ocupa casi toda la pista y solo se puede apartar 1 m, así que siempre quedaba dentro.
+## Ahora la cuña mide ±1,2 m, el aviso dura más y el daño depende de lo lejos que quede el centro
+## del pelotón del eje de la cuña: centrado, como antes; apartado 0,9 m o más, solo caen un par
+## de los de delante, sea cual sea el tamaño del pelotón.
+const SCREAM_HALF_W := 1.2
+const SCREAM_K := 0.7
+const SCREAM_SAFE := 0.9
 
 
 func _doll_scream() -> void:
@@ -5452,7 +5462,7 @@ func _doll_scream() -> void:
 	var d := Vector3(squad_x - from.x, 0.0, squad_z - from.z)
 	var dist: float = maxf(d.length(), 0.1)
 	var dir: Vector3 = d / dist
-	var half: float = clamp(atan(2.3 / maxf(dist, 4.0)), deg_to_rad(14.0), deg_to_rad(32.0))
+	var half: float = clamp(atan(SCREAM_HALF_W / maxf(dist, 4.0)), deg_to_rad(7.0), deg_to_rad(20.0))
 	var yaw: float = atan2(dir.x, dir.z)
 	if cone_warn_mat == null:
 		cone_warn_mat = StandardMaterial3D.new()
@@ -5603,12 +5613,18 @@ func _cone_hit(c: Dictionary) -> void:
 		var pz: float = squad_z + o.z - from.z
 		if absf(wrapf(atan2(px, pz) - yaw, -PI, PI)) < half:
 			inside += 1
+	# lo lejos que va el centro del pelotón del eje de la cuña
+	var cx: float = squad_x - from.x
+	var cz: float = squad_z - from.z
+	var off: float = absf(cx * cos(yaw) - cz * sin(yaw))
+	var power: float = 1.0 - smoothstep(0.2, SCREAM_SAFE, off)
 	var sp: Vector2 = _screen(Vector3(squad_x, 1.5, squad_z))
 	if inside == 0 or n == 0:
 		if sp.x >= 0.0:
 			hud.float_text("¡ESQUIVADO!", sp + Vector2(0, -40), Hud.C_CYAN, Hud.F_BODY, 70.0)
 		return
-	var lost: int = mini(maxi(2, int(ceil(float(count) * float(inside) / float(n) * float(DIFF[difficulty]["roar"]) * 0.75))), count)
+	var lost: int = mini(maxi(2, int(ceil(float(count) * power * float(DIFF[difficulty]["roar"]) * SCREAM_K))), count)
+	last_scream_lost = lost
 	var before: int = count
 	count = max(count - lost, 0)
 	_soldier_deaths(min(before - count, 8))
@@ -6668,18 +6684,18 @@ func _bot() -> void:
 			var near: float = float(pb["r"]) + r * 0.5 + 0.3
 			if absf(float(cands[k]) - float(pb["x"])) < near:
 				scores[k] -= 80.0
-	# grito de la muñeca: fuera de la cuña roja
+	# grito de la muñeca: el centro del pelotón lejos del eje de la cuña roja (ronda 16)
 	for cn in cones:
 		if cn["hit"] or _bot_ignores("c" + str(cn["id"])):
 			continue
 		var cf: Vector3 = cn["from"]
+		var cyaw: float = float(cn["yaw"])
 		for k in cands.size():
 			var px: float = float(cands[k]) - cf.x
 			var pz: float = squad_z - cf.z
-			var ang: float = absf(wrapf(atan2(px, pz) - float(cn["yaw"]), -PI, PI))
-			var marg: float = atan(r * 0.8 / maxf(Vector2(px, pz).length(), 1.0))
-			if ang < float(cn["half"]) + marg:
-				scores[k] -= 80.0
+			var off: float = absf(px * cos(cyaw) - pz * sin(cyaw))
+			if off < SCREAM_SAFE + 0.2:
+				scores[k] -= 80.0 * (1.0 - off / (SCREAM_SAFE + 0.2)) + 20.0
 	# gigante de un lado a punto de golpear: a la otra mitad de la pista
 	for gg in giants:
 		if int(gg["state"]) != 1 or _bot_ignores("g" + str(gg["z"])):
