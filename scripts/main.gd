@@ -123,7 +123,7 @@ const BRUTES := {
 var nut_shout: bool = false   # el aviso de los cascanueces sale una vez por nivel
 var xrng := RandomNumberGenerator.new()   # dado propio de brutos y gigantes
 var giants: Array = []
-var room_toys: Array = []   # ronda 13: peluches y muñecas poseídos sentados junto a la pasarela del cuarto
+var room_toys: Array = []   # ronda 13: peluches sentados contra las paredes del cuarto (Plush)
 var _toy_beat: float = 0.0
 var giant_mat: StandardMaterial3D
 var env_res: Environment
@@ -164,6 +164,18 @@ var bosses: Array = []             # jefes del nivel (relevos); el que pelea es 
 var boss_eat_timer: float = 0.0
 var growl_t: float = 1.0           # cuándo gruñe el próximo oso que se acerca
 var waves: Array = []              # ondas expansivas de los rugidos
+var cones: Array = []              # ronda 13: gritos de la muñeca en cono (aviso y onda)
+var _cone_id: int = 0
+var cone_warn_mat: StandardMaterial3D
+## Ronda 13 (Pablo: «la lucha contra la muñeca en el modo difícil se ha hecho interminable… no
+## se puede alargar tanto una pelea que no se va a ganar»). Si con el fuego que queda el pelotón
+## no puede acabar con los jefes que quedan en un tiempo razonable, entran en furia: van a por
+## el pelotón y lo despachan en pocos segundos. Una pelea que se va ganando no cambia.
+var boss_fight_t: float = 0.0
+var boss_rage: float = 0.0
+var _rage_on: bool = false
+var _rage_count0: int = 0
+var _rage_check: float = 0.0
 var wave_mats: Array = []         # [anillo del suelo, pared de aire]
 
 # balas
@@ -608,6 +620,15 @@ func setup_level() -> void:
 	tiles.clear()
 	pballs.clear()
 	waves.clear()
+	for c in cones:
+		for k in ["warn", "ring", "wall"]:
+			if c[k] != null and is_instance_valid(c[k]):
+				(c[k] as Node).queue_free()
+	cones.clear()
+	boss_fight_t = 0.0
+	boss_rage = 0.0
+	_rage_on = false
+	_rage_check = 0.0
 	growl_t = 1.0
 	debris.clear()
 	rockets.clear()
@@ -759,12 +780,11 @@ func _build_track() -> void:
 	room_toys.clear()
 	var room: bool = theme == "cuarto"
 	_apply_theme_env(theme)
-	var slots: Array = _toy_slots(total)
+	# los muñecos gigantes sentados son solo del cuarto infantil (Pablo, 4 dic): cada rincón
+	# tiene sus propios adornos
+	var slots: Array = _toy_slots(total) if room else []
 	if not room:
-		var scn := Scenery.new(level_root, total, level * 7717 + difficulty * 131 + seed_offset * 7)
-		for sl in slots:
-			scn.keep_out.append(Vector2(float(sl["x"]), float(sl["z"])))
-		scn.build(theme)
+		Scenery.new(level_root, total, level * 7717 + difficulty * 131 + seed_offset * 7).build(theme)
 	_build_room_toys(slots)
 	# la pista es una pasarela elevada (una regla gigante sobre el cuarto); el suelo y los
 	# juguetes del decorado quedan abajo, para dar profundidad como un puente
@@ -892,47 +912,38 @@ func _build_room_walls(total: float) -> void:
 
 
 ## Ronda 13 (Pablo: «si es una habitación infantil, hay que poner grandes peluches y juguetes
-## apoyados en las paredes, muñecas grandes… que muevan las cabezas al ritmo del pelotón para
-## que se vea que están poseídos»). Peluches, muñecas, conejos y cascanueces gigantes sentados
-## en el suelo del cuarto a los dos lados de la pasarela, con la espalda contra los juguetes y
-## las piernas estiradas. No se levantan, pero giran la cabeza siguiendo al pelotón y la
-## sacuden todos a la vez al ritmo de la marcha (_step_room_toys). Usan su propio dado: el
-## trazado del nivel no cambia.
-const ROOM_TOY_X := 10.5
-const ROOM_TOY_H := 9.5   # alto sentado (m): la cabeza asoma un par de metros sobre la pasarela
+## apoyados en las paredes… que muevan las cabezas al ritmo del pelotón»; y luego: «peluches de
+## verdad, no zombies, con textura de verdad, apoyados sobre la pared del fondo, no tan pegados
+## al camino»). Peluches grandes (Plush: ositos, conejos, perritos y elefantes) sentados con la
+## espalda contra las paredes del cuarto y un par contra la pared del final. No se levantan, pero
+## giran la cabeza siguiendo al pelotón y la mecen al ritmo de la marcha (_step_room_toys). Usan
+## su propio dado: el trazado del nivel no cambia.
+const ROOM_WALL_X := 33.0   # cara de dentro del rodapié (_build_room_walls)
 
 
-## Sitios de los muñecos poseídos (con su propio dado). El decorado de cada rincón deja libre
-## el hueco (Scenery.keep_out) y el suelo del cuarto no dibuja nada encima.
-const TOY_KINDS := {
-	"cuarto": ["oso", "muneca", "conejo", "oso_pardo", "cascanueces", "muneca"],
-	"arenero": ["oso", "conejo", "oso_pardo", "oso"],
-	"ciudad": ["cascanueces", "muneca", "oso", "conejo"],
-	"selva": ["oso_pardo", "conejo", "oso", "muneca"],
-}
-
-
+## Sitios de los peluches (con su propio dado), solo en el cuarto infantil.
 func _toy_slots(total: float) -> Array:
 	var tr := RandomNumberGenerator.new()
 	tr.seed = level * 911 + difficulty * 37 + 77
-	var kinds: Array = TOY_KINDS.get(theme, TOY_KINDS["cuarto"])
-	# en los otros rincones el decorado ya es denso y pesa más: menos muñecos
-	var room: bool = theme == "cuarto"
-	var gap: Vector2 = Vector2(9.0, 13.0) if room else Vector2(15.0, 21.0)
 	var out: Array = []
-	var z: float = -6.0 if room else -14.0
-	var side: float = -1.0 if tr.randf() < 0.5 else 1.0
 	var last: String = ""
-	while z > -total + 70.0:
-		var kind: String = kinds[tr.randi() % kinds.size()]
-		if kind == last:
-			kind = kinds[(kinds.find(kind) + 1) % kinds.size()]
-		last = kind
-		out.append({"z": z, "side": side, "kind": kind, "x": side * (ROOM_TOY_X + tr.randf_range(-0.6, 1.4)),
-			"sc": tr.randf_range(0.88, 1.08), "turn": tr.randf_range(0.3, 0.6), "arm": tr.randf_range(0.25, 0.55),
-			"wob": tr.randf_range(0.8, 1.2), "lag": tr.randf_range(0.0, 0.12)})
-		side = -side
-		z -= tr.randf_range(gap.x, gap.y)
+	for side in [-1.0, 1.0]:
+		var z: float = -4.0 - tr.randf_range(0.0, 9.0)
+		while z > -total + 10.0:
+			var kind: String = Plush.KINDS[tr.randi() % Plush.KINDS.size()]
+			if kind == last:
+				kind = Plush.KINDS[(Plush.KINDS.find(kind) + 1) % Plush.KINDS.size()]
+			last = kind
+			var sc: float = tr.randf_range(8.5, 11.5)
+			out.append({"z": z, "side": side, "kind": kind, "var": tr.randi_range(0, 5), "sc": sc,
+				"x": side * (ROOM_WALL_X - 0.4 * sc), "yaw": -side * (PI * 0.5 - tr.randf_range(0.25, 0.55)),
+				"wob": tr.randf_range(0.8, 1.2), "lag": tr.randf_range(0.0, 0.12)})
+			z -= tr.randf_range(13.0, 20.0)
+	# dos grandes contra la pared del final, mirando al pelotón
+	for sd in [-1.0, 1.0]:
+		var sc2: float = tr.randf_range(12.0, 14.0)
+		out.append({"z": -total - 29.0 + 0.4 * sc2, "side": sd, "kind": "oso" if sd < 0 else "conejo", "var": tr.randi_range(0, 5),
+			"sc": sc2, "x": sd * tr.randf_range(13.0, 17.0), "yaw": -sd * 0.2, "wob": 1.0, "lag": tr.randf_range(0.0, 0.12)})
 	return out
 
 
@@ -944,97 +955,20 @@ func _near_slot(slots: Array, x: float, z: float, r: float) -> bool:
 
 
 func _build_room_toys(slots: Array) -> void:
-	# en el arenero salen enterrados hasta el pecho, como si escarbaran para salir
-	var buried: bool = theme == "arenero"
 	for sl in slots:
-		var kind: String = sl["kind"]
-		var side: float = sl["side"]
-		var rig: Dictionary
-		var seat_h: float = 1.25   # alto del muñeco sentado antes de escalar
-		match kind:
-			"muneca":
-				rig = MeshKit.toon_doll_rig()
-				seat_h = 1.4
-			"conejo":
-				rig = MeshKit.toon_bunny_rig()
-				seat_h = 1.2
-			"cascanueces":
-				rig = MeshKit.toon_nutcracker_rig()
-				seat_h = 1.35
-			"oso_pardo":
-				rig = MeshKit.toon_bear_rig(1)
-			_:
-				rig = MeshKit.toon_bear_rig(0)
+		var rig: Dictionary = Plush.make(String(sl["kind"]), int(sl["var"]))
 		var node: Node3D = rig["root"]
-		var sc: float = ROOM_TOY_H / seat_h * float(sl["sc"])
-		var yaw: float = -side * (PI * 0.5 - float(sl["turn"]))
+		var yaw: float = sl["yaw"]
 		node.rotation.y = yaw
-		var hip: Node3D = rig["hip"]
-		var arms: Array = rig["arms"]
-		var legs: Array = rig["legs"]
-		if buried:
-			# de pie bajo la arena: asoman el pecho, la cabeza y los brazos estirados hacia la pista
-			sc *= 1.05
-			node.position = Vector3(float(sl["x"]), -BRIDGE_H - hip.position.y * sc - 0.25 * sc, float(sl["z"]))
-			hip.rotation.x = 0.18
-			for i in arms.size():
-				var ar: Node3D = arms[i]
-				var sd: float = -1.0 if i == 0 else 1.0
-				ar.rotation = Vector3(-1.25 + 0.25 * sd, 0.0, sd * 0.25)
-			var mound := MeshInstance3D.new()
-			mound.mesh = MeshKit.sphere(1.0, 16, 8)
-			mound.material_override = Scenery.tex("arena", 1.0 / 7.0, 0.95)
-			mound.scale = Vector3(0.55, 0.12, 0.5) * sc
-			mound.position = Vector3(float(sl["x"]), -BRIDGE_H, float(sl["z"]))
-			mound.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mound.visibility_range_end = 80.0
-			level_root.add_child(mound)
-		else:
-			# sentado: cadera en el suelo, espalda echada atrás, piernas estiradas y abiertas
-			node.position = Vector3(float(sl["x"]), -BRIDGE_H, float(sl["z"]))
-			hip.position.y = 0.09
-			hip.rotation.x = -0.24
-			for i in legs.size():
-				var lg: Node3D = legs[i]
-				lg.rotation = Vector3(-PI * 0.5 + 0.24, 0.0, (-0.16 if i == 0 else 0.16))
-			for i in arms.size():
-				var ar: Node3D = arms[i]
-				var sd: float = -1.0 if i == 0 else 1.0
-				ar.rotation = Vector3(-0.35, 0.0, sd * float(sl["arm"]))
-		node.scale = Vector3.ONE * sc
+		node.position = Vector3(float(sl["x"]), -BRIDGE_H, float(sl["z"]))
+		node.scale = Vector3.ONE * float(sl["sc"])
 		level_root.add_child(node)
 		for mi in rig["meshes"]:
 			var gi: GeometryInstance3D = mi
 			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			gi.visibility_range_end = 80.0
-		var toy := {"node": node, "rig": rig, "side": side, "yaw": yaw, "z": float(sl["z"]),
-			"wob": sl["wob"], "lag": sl["lag"], "buried": buried, "near": true}
-		_toy_lod(toy, false)
-		room_toys.append(toy)
-
-
-## De lejos, los muñecos sin el trazo negro del contorno (la mitad de triángulos); de cerca, con él.
-var _no_outline_mats: Dictionary = {}
-
-
-func _toy_lod(toy: Dictionary, near: bool) -> void:
-	if bool(toy["near"]) == near:
-		return
-	toy["near"] = near
-	for mi in toy["rig"]["meshes"]:
-		var m: MeshInstance3D = mi
-		for si in m.mesh.get_surface_count():
-			if near:
-				m.set_surface_override_material(si, null)
-				continue
-			var mat: Material = m.mesh.surface_get_material(si)
-			if mat == null or mat.next_pass == null:
-				continue
-			if not _no_outline_mats.has(mat):
-				var d: Material = mat.duplicate()
-				d.next_pass = null
-				_no_outline_mats[mat] = d
-			m.set_surface_override_material(si, _no_outline_mats[mat])
+			gi.visibility_range_end = 150.0
+		room_toys.append({"node": node, "rig": rig, "side": sl["side"], "yaw": yaw, "z": float(sl["z"]),
+			"wob": sl["wob"], "lag": sl["lag"]})
 
 
 func _step_room_toys(delta: float) -> void:
@@ -1051,35 +985,17 @@ func _step_room_toys(delta: float) -> void:
 		var node: Node3D = toy["node"]
 		if not is_instance_valid(node):
 			continue
-		_toy_lod(toy, squad_z - tz < 38.0)
-		# un gigante que sale por ese lado tapa al muñeco: se esconde mientras está fuera
-		var hide: bool = false
-		for g in giants:
-			var st: int = g["state"]
-			if (st == 1 or st == 2) and float(g["side"]) == float(toy["side"]) and absf(float(g["z"]) - tz) < 9.0:
-				hide = true
-				break
-		node.visible = not hide
-		if hide:
-			continue
 		var rig: Dictionary = toy["rig"]
 		var neck: Node3D = rig["neck"]
 		var d: Vector3 = target - node.position
 		var rel: float = wrapf(atan2(d.x, d.z) - float(toy["yaw"]), -PI, PI)
 		rel = clamp(rel, -1.25, 1.25)
-		# sacudida seca al ritmo de la marcha: la cabeza se ladea de golpe a un lado y al otro
+		# la cabeza se ladea a un lado y al otro al ritmo de la marcha, todos a la vez
 		var ph: float = (_toy_beat - float(toy["lag"])) * PI
-		var tick: float = clamp(sin(ph) * 3.5, -1.0, 1.0)
-		neck.rotation.y = lerp_angle(neck.rotation.y, rel + 0.12 * tick, k)
-		neck.rotation.z = lerp(neck.rotation.z, 0.3 * float(toy["wob"]) * tick, min(delta * 14.0, 1.0))
-		neck.rotation.x = 0.1 * absf(sin(ph * 2.0)) - 0.05
-		var jaw: Node3D = rig["jaw"]
-		jaw.rotation.x = 0.18 * maxf(sin(ph * 0.5), 0.0)
-		if toy["buried"]:
-			var arms: Array = rig["arms"]
-			for i in arms.size():
-				var ar: Node3D = arms[i]
-				ar.rotation.x = -1.25 + 0.25 * (-1.0 if i == 0 else 1.0) + 0.3 * sin(ph + float(i) * PI)
+		var tick: float = clamp(sin(ph) * 2.2, -1.0, 1.0)
+		neck.rotation.y = lerp_angle(neck.rotation.y, rel + 0.1 * tick, k)
+		neck.rotation.z = lerp(neck.rotation.z, 0.22 * float(toy["wob"]) * tick, min(delta * 10.0, 1.0))
+		neck.rotation.x = 0.08 * absf(sin(ph * 2.0)) - 0.04
 
 
 ## Cuerpo de la pasarela (canto de la regla con marcas) y barandillas con postes.
@@ -1678,6 +1594,8 @@ func start_run() -> void:
 	_refresh_specials_hud()
 	hud.set_top(level, difficulty, coins)
 	sfx.start_music()
+	# tras los tambores suena un cántico grabado: la primera arenga espera a que acabe
+	_chant_cd = 14.0
 	sfx.voice("huh", -1.0, 0.0)
 	# nombre del rincón de la casa donde pasa el nivel
 	hud.shout_text(String(Scenery.NAMES.get(theme, "")), Color("#FFE23B"), 56)
@@ -1806,9 +1724,15 @@ func _end(won: bool) -> void:
 		level += 1
 		sfx.play("win")
 		get_tree().create_timer(0.5, true, false, true).timeout.connect(func() -> void: sfx.voice("victoria", 0.0, 0.0))
+		get_tree().create_timer(2.4, true, false, true).timeout.connect(func() -> void: sfx.say("victoria", 3))
 	else:
 		gain = int(kills * 0.5 * float(d["reward"]))
 		sfx.play("lose")
+		get_tree().create_timer(0.7, true, false, true).timeout.connect(func() -> void: sfx.say("derrota", 3))
+	# entre misiones, un cántico del pelotón cuando han callado la fanfarria y el sargento
+	get_tree().create_timer(5.0, true, false, true).timeout.connect(func() -> void:
+		if state == State.END or state == State.MENU:
+			sfx.coro_between())
 	coins += gain
 	last_stats = {"kills": kills, "alive": count, "gain": gain, "stars": stars, "peak": peak_count, "total": total_enemies,
 		"lost": lost_total, "gained": gained_total,
@@ -1851,6 +1775,7 @@ func _process(delta: float) -> void:
 		_step_boss(delta)
 		_step_pballs(delta)
 		_step_waves(delta)
+		_step_cones(delta)
 		_step_barrels(delta)
 		_step_crates(delta)
 		_step_hazards(delta)
@@ -1934,6 +1859,7 @@ func _step_squad(delta: float) -> void:
 			sfx.play("boss", 0.0)
 			sfx.start_boss_music()
 			sfx.voice("grito", 0.0, 0.0)
+			sfx.say("jefe", 3)
 			hud.shout_text(String(boss["name"]), Color("#B6FF3B"), 56)
 			hud.set_boss(String(boss["name"]), 1.0)
 			shake = 0.6
@@ -2055,6 +1981,7 @@ func _step_zombies(delta: float) -> void:
 						sfx.play("gr" + str(1 + rng.randi() % 3), 0.0, 0.6)
 					else:
 						_toughen(zb, float(DIFF[difficulty]["mini_t"]) * 8.0 / RUN_SPEED)
+						sfx.say("oso_grande", 2)
 					sfx.play("roar", 0.0, 1.25)
 					hud.shout_text(String(zb.get("name", "")), Color("#FF9A1F"), 60)
 				elif gi >= 0 and not groups[gi]["woke"]:
@@ -2189,8 +2116,9 @@ func _step_boss(delta: float) -> void:
 		return
 	var look: String = boss.get("look", "oso")
 	var head_h: float = float(boss.get("head_h", 2.9 if boss["parts"].has("toon") else 4.6))
-	# relevo: a punto de caer, si hay un compañero descansado entra él
-	if float(boss["hp"]) < float(boss["max"]) * 0.2 and int(boss.get("tags", 0)) < _max_tags() and not _partner_ready().is_empty():
+	_step_rage(delta)
+	# relevo: a punto de caer, si hay un compañero descansado entra él (con furia, ya no)
+	if not _rage_on and float(boss["hp"]) < float(boss["max"]) * 0.2 and int(boss.get("tags", 0)) < _max_tags() and not _partner_ready().is_empty():
 		_tag_out()
 		return
 	if _step_bunny_leap(delta):
@@ -2211,7 +2139,7 @@ func _step_boss(delta: float) -> void:
 		pass
 	elif dist > reach:
 		var lurch: float = 0.3 + 1.4 * pow(abs(sin(t * 1.8)), 4.0)
-		pos.z += float(boss["speed"]) * lurch * delta
+		pos.z += float(boss["speed"]) * lurch * delta * (1.0 + 3.0 * boss_rage)
 		pos.x = lerp(pos.x, squad_x, delta * 0.4)
 		boss["pos"] = pos
 		node.position = pos
@@ -2221,11 +2149,15 @@ func _step_boss(delta: float) -> void:
 		boss["eat"] = 1.0
 		boss_eat_timer -= delta
 		if boss_eat_timer <= 0.0:
-			boss_eat_timer = 0.35
+			boss_eat_timer = 0.35 / (1.0 + boss_rage)
 			var before: int = count
 			# muerde la mitad que antes: la pelea dura mucho más (boss_t)
 			# ronda 10: pelea más larga (relevos) con mordisco algo menor para no hundir al pelotón
-			count = max(count - maxi(2, int(ceil(count * 0.014 * float(DIFF[difficulty]["eat"])))), 0)
+			var bite: int = maxi(2, int(ceil(count * 0.014 * float(DIFF[difficulty]["eat"]))))
+			# con furia, cada mordisco se lleva una parte fija del pelotón con el que empezó
+			if boss_rage > 0.0:
+				bite = maxi(bite, int(ceil(float(_rage_count0) * 0.035 * boss_rage)))
+			count = max(count - bite, 0)
 			_soldier_deaths(min(before - count, 3))
 			Fx.confetti(level_root, pos + Vector3(0, 1.0, 1.5), Color("#3FBF3F"), 8)
 			shake = max(shake, 0.3)
@@ -3214,7 +3146,7 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 func _roar(zb: Dictionary) -> void:
 	zb["roared"] = true
 	zb["roar"] = 1.6
-	sfx.play("rugido", 8.0, rng.randf_range(0.95, 1.03))
+	sfx.play("rugido", 2.0, rng.randf_range(0.95, 1.03))
 	sfx.duck(1.5)
 	shake = max(shake, 0.7)
 	fov_kick = 5.0
@@ -3685,17 +3617,19 @@ func _giant_rise(g: Dictionary) -> void:
 	if g.get("prey", false):
 		g["hp"] = float(g["hp"]) * 2.2
 	g["max"] = g["hp"]
-	# cada gigante con su voz: el robot chirría y retumba, el gorila ruge más grave
+	# cada gigante con su voz: el robot chirría y retumba, el gorila ruge más grave (ronda 13:
+	# sin bajar de 0,7 de tono, que en el móvil los graves hacían vibrar el altavoz)
 	match String(g["look"]):
 		"robot":
-			sfx.play("rugido", -3.0, 0.5)
+			sfx.play("rugido", -3.0, 0.7)
 			sfx.play("clac", 3.0, 0.55)
 		"gorila":
-			sfx.play("rugido", 0.0, 0.6)
+			sfx.play("rugido", 0.0, 0.75)
 		"cangrejo":
 			sfx.play("rugido", 0.0, 1.05)
 		_:
 			sfx.play("rugido", 0.0, 0.72)
+	sfx.say("gigante", 2)
 	Fx.smoke(level_root, Vector3(side * (TRACK_HALF + 1.5), 0.5, gz), 14)
 	shake = max(shake, 0.35)
 	_vibrate(60)
@@ -3984,7 +3918,7 @@ func _step_chant(delta: float) -> void:
 		return
 	_chant_cd -= delta
 	if _calm_t > 0.7 and _chant_cd <= 0.0 and sfx.chant_start():
-		_chant_cd = 9.0   # ronda 13: arengas del sargento, no versos seguidos; si no, cansan
+		_chant_cd = 7.0   # ronda 13: arenga o cántico, con respiro entre medias; si no, cansan
 		if OS.has_environment("CA_DEBUG"):
 			print("  canto t=", snappedf(t, 0.1), " z=", int(squad_z))
 
@@ -4170,7 +4104,7 @@ func _launch_plane() -> void:
 	planes.append(pl)
 	_plane_row(pl)
 	hud.shout_text("¡AVIÓN ENEMIGO!", Color("#FF5A4E"), 64)
-	sfx.voice("aviso_avion", 5.0, 8.0)
+	sfx.say("avion", 2)
 
 
 ## Una pasada: dos osos bola en dos de los tres carriles; el hueco nunca es el carril donde
@@ -4335,6 +4269,7 @@ func _start_roller(dr: Dictionary) -> void:
 	if not _roll_shout:
 		_roll_shout = true
 		hud.shout_text("¡OSOS RODANDO!", Color("#FF5A4E"), 64)
+		sfx.say("rodando", 1)
 
 
 func _step_rollers(delta: float) -> void:
@@ -4469,7 +4404,7 @@ func _launch_dive() -> void:
 	dives.append({"node": pn["node"], "prop": pn["prop"], "pilot": pn["pilot"], "shadow": sh, "lane": lane,
 		"z": squad_z - DIVE_FROM, "row": row, "whoosh": false, "last": Vector3.ZERO})
 	hud.shout_text("¡AVIÓN EN PICADO!", Color("#FF5A4E"), 64)
-	sfx.voice("aviso_aire", 5.0, 8.0)
+	sfx.say("picado", 2)
 	sfx.play("avion", -2.0, 0.85)
 
 
@@ -4555,7 +4490,7 @@ func _launch_balloon() -> void:
 		"pos": Vector3(x, 0.0, squad_z - 23.0), "hp": hp, "max": hp, "r": 2.3, "dead": false, "big": false,
 		"balloon": true, "state": 0, "squash": 0.0, "flash": 0.0, "color": Color("#FDD835"), "vy": 0.0})
 	hud.shout_text("¡GLOBO A LA VISTA!", Color("#FFD23F"), 60)
-	sfx.voice("aviso_aire", 5.0, 8.0)
+	sfx.say("globo", 2)
 
 
 func _step_balloons(delta: float) -> void:
@@ -5239,20 +5174,220 @@ func _step_bench(delta: float) -> void:
 			_animate_bear(b, delta, 0.1)
 
 
-## Muñeca: chillido de caja de música rota con onda expansiva que tumba soldados
+## Muñeca: chillido de caja de música rota. Ronda 13 (Pablo: «la onda expansiva del grito de la
+## muñeca debería estar dirigida, que no sea 360 grados, sino que vaya hacia el frente y que los
+## soldados tengan una mínima opción de esquivarlo»): primero se ve en el suelo una cuña roja
+## hacia donde está el pelotón (SCREAM_WARN s); luego grita y la onda sale solo por esa cuña. Los
+## soldados que siguen dentro caen; si el pelotón se aparta a tiempo, se libra (con un pelotón
+## muy grande siempre se lleva a los de delante).
+const SCREAM_WARN := 0.95
+
+
 func _doll_scream() -> void:
-	boss["roar"] = 1.4
-	boss["squash"] = 0.8
-	sfx.play("grito_muneca", 8.0, rng.randf_range(0.95, 1.05))
+	var from: Vector3 = boss["pos"]
+	var d := Vector3(squad_x - from.x, 0.0, squad_z - from.z)
+	var dist: float = maxf(d.length(), 0.1)
+	var dir: Vector3 = d / dist
+	var half: float = clamp(atan(2.3 / maxf(dist, 4.0)), deg_to_rad(14.0), deg_to_rad(32.0))
+	var yaw: float = atan2(dir.x, dir.z)
+	if cone_warn_mat == null:
+		cone_warn_mat = StandardMaterial3D.new()
+		cone_warn_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		cone_warn_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		cone_warn_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		cone_warn_mat.no_depth_test = true
+		cone_warn_mat.render_priority = 6
+		cone_warn_mat.albedo_color = Color(1.0, 0.12, 0.1, 0.35)
+	var warn := MeshInstance3D.new()
+	warn.mesh = _sector_mesh(half, false)
+	warn.material_override = cone_warn_mat
+	warn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(warn)
+	warn.position = Vector3(from.x, 0.08, from.z)
+	warn.rotation.y = yaw
+	warn.scale = Vector3.ONE * (dist + 7.0)
+	_cone_id += 1
+	cones.append({"id": _cone_id, "owner": boss, "t": 0.0, "from": from, "yaw": yaw, "half": half, "warn": warn,
+		"ring": null, "wall": null, "rad": float(boss["r"]) * 0.6, "fired": false, "hit": false, "life": 0.0})
+	# se queda quieta tomando aire mientras se ve el aviso
+	boss["roar"] = SCREAM_WARN + 0.7
+	boss["squash"] = 0.5
+	sfx.play("muneca", -3.0, 1.35)
+
+
+## Cuña de radio 1 que se abre hacia +Z (half: medio ángulo). wall: la pared baja de aire que
+## avanza por su borde (UV como la del cilindro de _spawn_wave, para el mismo shader).
+func _sector_mesh(half: float, wall: bool) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n: int = 24
+	for i in n:
+		var a0: float = -half + 2.0 * half * float(i) / float(n)
+		var a1: float = -half + 2.0 * half * float(i + 1) / float(n)
+		var p0 := Vector3(sin(a0), 0.0, cos(a0))
+		var p1 := Vector3(sin(a1), 0.0, cos(a1))
+		if wall:
+			var u0: float = (a0 + PI) / TAU
+			var u1: float = (a1 + PI) / TAU
+			for v in [[p0, u0, 1.0], [p1, u1, 1.0], [p1 + Vector3.UP, u1, 0.0], [p0, u0, 1.0], [p1 + Vector3.UP, u1, 0.0], [p0 + Vector3.UP, u0, 0.0]]:
+				st.set_normal(Vector3.UP)
+				st.set_uv(Vector2(float(v[1]), float(v[2])))
+				st.add_vertex(v[0])
+		else:
+			for v2 in [Vector3.ZERO, p0, p1]:
+				var q: Vector3 = v2
+				st.set_normal(Vector3.UP)
+				st.set_uv(Vector2(q.x * 0.5 + 0.5, q.z * 0.5 + 0.5))
+				st.add_vertex(q)
+	return st.commit()
+
+
+func _step_cones(delta: float) -> void:
+	var i: int = cones.size() - 1
+	while i >= 0:
+		var c: Dictionary = cones[i]
+		c["t"] = float(c["t"]) + delta
+		var from: Vector3 = c["from"]
+		if not c["fired"]:
+			var owner: Dictionary = c["owner"]
+			var warn: MeshInstance3D = c["warn"]
+			if owner.is_empty() or owner["dead"] or not is_same(owner, boss) or not (state == State.BOSS or state == State.RUN):
+				warn.queue_free()
+				cones.remove_at(i)
+				i -= 1
+				continue
+			cone_warn_mat.albedo_color.a = 0.25 + 0.25 * absf(sin(float(c["t"]) * 14.0))
+			if float(c["t"]) >= SCREAM_WARN:
+				warn.queue_free()
+				c["warn"] = null
+				c["fired"] = true
+				_cone_fire(c)
+			i -= 1
+			continue
+		var rad: float = float(c["rad"]) + 15.0 * delta
+		c["rad"] = rad
+		c["life"] = float(c["life"]) + delta
+		var dist: float = Vector2(squad_x - from.x, squad_z - from.z).length()
+		var fade: float = clamp(1.0 - (rad - dist) / 9.0, 0.0, 1.0) if c["hit"] else 1.0
+		var ring: MeshInstance3D = c["ring"]
+		var wall: MeshInstance3D = c["wall"]
+		ring.scale = Vector3(rad, 1.0, rad)
+		wall.scale = Vector3(rad, 1.0 + rad * 0.06, rad)
+		ring.set_instance_shader_parameter("fade", fade)
+		wall.set_instance_shader_parameter("fade", fade)
+		if not c["hit"] and rad >= dist - squad_radius() * 0.6:
+			c["hit"] = true
+			_cone_hit(c)
+		if fade <= 0.0 or float(c["life"]) > 3.0:
+			ring.queue_free()
+			wall.queue_free()
+			cones.remove_at(i)
+		i -= 1
+
+
+var scream_mats: Array = []
+
+
+func _cone_fire(c: Dictionary) -> void:
+	if scream_mats.is_empty():
+		for w in [false, true]:
+			var m := ShaderMaterial.new()
+			m.shader = load("res://shaders/scream_wave.gdshader")
+			m.set_shader_parameter("wall", w)
+			scream_mats.append(m)
+	var from: Vector3 = c["from"]
+	var half: float = c["half"]
+	var ring := MeshInstance3D.new()
+	ring.mesh = _sector_mesh(half, false)
+	ring.material_override = scream_mats[0]
+	var wall := MeshInstance3D.new()
+	wall.mesh = _sector_mesh(half, true)
+	wall.material_override = scream_mats[1]
+	for mi in [ring, wall]:
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		level_root.add_child(mi)
+		(mi as Node3D).rotation.y = float(c["yaw"])
+	ring.position = Vector3(from.x, 0.06, from.z)
+	wall.position = Vector3(from.x, 0.0, from.z)
+	c["ring"] = ring
+	c["wall"] = wall
+	if not boss.is_empty():
+		boss["squash"] = 0.8
+	sfx.play("grito_muneca", 2.0, rng.randf_range(0.95, 1.05))
 	sfx.duck(1.4)
 	shake = max(shake, 0.5)
 	_vibrate(90)
-	_spawn_wave(boss["pos"], float(boss["r"]) * 0.6, false, 0.6)
-	var sp: Vector2 = _head_screen(boss, float(boss.get("head_h", 2.2)))
+	var sp: Vector2 = _head_screen(boss, float(boss.get("head_h", 2.2))) if not boss.is_empty() else Vector2(-1, -1)
 	if sp.x >= 0.0:
 		# a un lado de la cabeza: encima tapaba la vida de la muñeca
 		var sx: float = 170.0 if sp.x < get_viewport().get_visible_rect().size.x * 0.5 else -170.0
 		hud.float_text("¡IIIIH!", sp + Vector2(sx, 70), Hud.C_LOSS, Hud.F_H2)
+
+
+## La onda llega al pelotón: caen los soldados que siguen dentro de la cuña
+func _cone_hit(c: Dictionary) -> void:
+	if count <= 0:
+		return
+	var from: Vector3 = c["from"]
+	var yaw: float = c["yaw"]
+	var half: float = c["half"]
+	var n: int = mini(count, offs.size())
+	var inside: int = 0
+	for k in n:
+		var o: Vector3 = offs[k]
+		var px: float = squad_x + o.x - from.x
+		var pz: float = squad_z + o.z - from.z
+		if absf(wrapf(atan2(px, pz) - yaw, -PI, PI)) < half:
+			inside += 1
+	var sp: Vector2 = _screen(Vector3(squad_x, 1.5, squad_z))
+	if inside == 0 or n == 0:
+		if sp.x >= 0.0:
+			hud.float_text("¡ESQUIVADO!", sp + Vector2(0, -40), Hud.C_CYAN, Hud.F_BODY, 70.0)
+		return
+	var lost: int = mini(maxi(2, int(ceil(float(count) * float(inside) / float(n) * float(DIFF[difficulty]["roar"]) * 0.75))), count)
+	var before: int = count
+	count = max(count - lost, 0)
+	_soldier_deaths(min(before - count, 8))
+	if sp.x >= 0.0:
+		hud.float_text("-%d" % (before - count), sp + Vector2(0, -60), Hud.C_LOSS, 96)
+	sfx.play("thud", 0.0, 0.7)
+	sfx.voice("dolor", 4.0, 0.3)
+	sfx.voice("grito", 0.0, 0.3)
+	shake = max(shake, 0.5)
+	_vibrate(80)
+
+
+## Cada medio segundo: ¿puede el pelotón acabar con los jefes que quedan? Vida que les queda
+## (los que aún no han peleado, como la tendrán al entrar) entre el fuego de ahora. Si pasa de lo
+## que debería durar la pelea (unos 75 s en total), furia.
+func _step_rage(delta: float) -> void:
+	boss_fight_t += delta
+	if _rage_on:
+		boss_rage = minf(boss_rage + delta * 0.5, 1.0)
+		return
+	_rage_check -= delta
+	if _rage_check > 0.0:
+		return
+	_rage_check = 0.5
+	var dps_now: float = maxf(_fight_dps(), 1.0)
+	var team_hp: float = 0.0
+	for b in bosses:
+		if b["dead"]:
+			continue
+		var hp: float = float(b["hp"])
+		if b.get("fresh", false):
+			hp = maxf(hp, dps_now * float(DIFF[difficulty]["boss_t"]) * 0.35)
+		team_hp += hp
+	var ttk: float = team_hp / dps_now
+	var allowed: float = maxf(75.0 - boss_fight_t, 12.0)
+	if ttk > allowed * 1.15 or boss_fight_t > 120.0:
+		_rage_on = true
+		_rage_count0 = count
+		hud.shout_text("¡FURIA!", Color("#FF3B3B"), 72)
+		sfx.play("roar", 0.0, 0.8)
+		shake = max(shake, 0.6)
+		if OS.has_environment("CA_DEBUG"):
+			print("  furia t=%.1f vida=%.0f dps=%.0f soldados=%d" % [boss_fight_t, team_hp, dps_now, count])
 
 
 ## Conejo: salta sobre el pelotón; un círculo rojo avisa de dónde va a caer
@@ -5540,6 +5675,7 @@ func use_special(key: String) -> void:
 			_launch_tank()
 		"super":
 			_launch_hero()
+	sfx.say(key, 2)
 	_vibrate(40)
 	_refresh_specials_hud()
 
@@ -6267,6 +6403,18 @@ func _bot() -> void:
 		for k in cands.size():
 			var near: float = float(pb["r"]) + r * 0.5 + 0.3
 			if absf(float(cands[k]) - float(pb["x"])) < near:
+				scores[k] -= 80.0
+	# grito de la muñeca: fuera de la cuña roja
+	for cn in cones:
+		if cn["hit"] or _bot_ignores("c" + str(cn["id"])):
+			continue
+		var cf: Vector3 = cn["from"]
+		for k in cands.size():
+			var px: float = float(cands[k]) - cf.x
+			var pz: float = squad_z - cf.z
+			var ang: float = absf(wrapf(atan2(px, pz) - float(cn["yaw"]), -PI, PI))
+			var marg: float = atan(r * 0.8 / maxf(Vector2(px, pz).length(), 1.0))
+			if ang < float(cn["half"]) + marg:
 				scores[k] -= 80.0
 	# gigante de un lado a punto de golpear: a la otra mitad de la pista
 	for gg in giants:

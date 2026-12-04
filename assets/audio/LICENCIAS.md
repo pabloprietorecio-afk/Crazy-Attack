@@ -40,14 +40,27 @@ son coros sintetizados por formantes en `tools/gen_audio.py` (ronda 13: se recup
 antes de la 0.1.34, que se habían cambiado por voces de SVOX Pico). Ninguno usa grabaciones.
 `tools/audio/tarareo.py` hace un tarareo de marcha sin palabras (ahora sin usar).
 
-## Arengas del sargento (Kokoro TTS, Apache 2.0)
+## Voces del sargento y de la radio (Kokoro TTS, Apache 2.0)
 
-`canto_01.ogg` y `canto_02.ogg` son la frase «¡Todos conmigo!» del clip `follow_on.ogg` de
-A Tank Story II (del mismo autor; Kokoro TTS, voz «em_alex», con efecto de radio) seguida del
-«¡hurra!» del pelotón. Se montan con `tools/audio/arenga.py`.
+`canto_01.ogg` a `canto_06.ogg` (arengas del sargento seguidas del «¡hurra!» del pelotón) y
+`voces/<situación>_<n>.ogg` (avisos y frases de cada situación) son frases propias de este juego
+dichas con Kokoro-82M v1.0 (modelo con licencia Apache 2.0, versión ONNX de
+huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX), voces «em_alex» (sargento) y «em_santa»
+(radio del cuartel), con efecto de sala o de walkie-talkie. Se generan con
+`tools/audio/voces_kokoro.py`. Son voces sintéticas generadas por IA. Ronda 13: ya no se usa
+ningún clip de A Tank Story II.
 
-## Avisos de ataque aéreo (Kokoro TTS, Apache 2.0)
+## Tambores del principio (aportado por Pablo)
 
-`voz_aviso_avion.ogg` y `voz_aviso_aire.ogg` son los avisos de radio `raid_1.ogg` y `raid_2.ogg`
-de A Tank Story II (del mismo autor): Kokoro TTS (licencia Apache 2.0), voz «em_santa», con
-efecto de radio. Son voces sintéticas generadas por IA.
+`intro_tambores.ogg` son los primeros 5,75 s (solo tambores, con un fundido) de «March Through
+Shadows», de StockTune, que trajo Pablo y que según él se puede usar gratis. No hemos podido
+leer los términos de StockTune desde aquí; una fuente secundaria dice que su música es de
+dominio público y sin atribución. Conviene confirmarlo en stocktune.com antes de publicar.
+
+## Cánticos del pelotón (aportados por Pablo)
+
+`marcha_1.ogg` y `marcha_2.ogg` (de «marching-soldiers-chant»), `coro_1.ogg` a `coro_6.ogg`
+(«Group of soldiers…» y «Distant guttural…») y `cadencia_1.ogg` a `cadencia_4.ogg`
+(«Traditional American…») son grabaciones que trajo Pablo, recortadas y niveladas a la misma
+sonoridad. Los nombres de los últimos apuntan a sonidos generados con ElevenLabs por él; su
+licencia depende de su cuenta. No sabemos de dónde sale «marching-soldiers-chant».

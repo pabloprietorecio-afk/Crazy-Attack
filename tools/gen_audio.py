@@ -17,6 +17,9 @@ Genera en assets/audio/:
                tools/gen_audio.py cascanueces)
   derrumbe.ogg crujido, golpe grave y cascotes: la pista se rompe bajo un gigante (python3
                tools/gen_audio.py derrumbe)
+  grunido1-3.ogg, osos.ogg, rugido.ogg, rugido_corto.ogg, grito_muneca.ogg  gruñidos, rugidos
+               y grito de la muñeca (python3 tools/gen_audio.py osos); ronda 13: más naturales,
+               sin graves por debajo de 120 Hz y a una sonoridad fija, sin saturar
 
 Solo los nuevos: python3 tools/gen_audio.py nuevos
 
@@ -659,36 +662,159 @@ def growl(dur, f0, contour=(1.0, 1.15, 0.85), rattle=31.0, rasp=0.6, drive=2.5):
     return y / (np.max(np.abs(y)) + 1e-9)
 
 
+def write_ogg_lufs(name, x, lufs, quality=5):
+    """Como write_ogg, pero deja el sonido a una sonoridad fija (LUFS integrados) con un
+    limitador suave: ronda 13, los rugidos salían a -3,5 LUFS y saturaban el móvil."""
+    write_ogg(name, x, quality)
+    dst = os.path.join(OUT, name)
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", dst, "-af", "ebur128", "-f", "null", "-"],
+                       capture_output=True, text=True)
+    cur = None
+    for line in r.stderr.splitlines()[::-1]:
+        if line.strip().startswith("I:"):
+            cur = float(line.split()[1])
+            break
+    if cur is None:
+        return
+    tmp = dst + ".tmp.ogg"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", dst, "-af",
+                    "volume=%.2fdB,alimiter=limit=0.7:level=disabled" % (lufs - cur),
+                    "-c:a", "libvorbis", "-q:a", str(quality), tmp], check=True)
+    os.replace(tmp, dst)
+    print("   %s: %.1f -> %.1f LUFS" % (name, cur, lufs))
+
+
+def resonator(x, f, bw):
+    """Formante: filtro de pico de segundo orden en f con ancho de banda bw (Hz)."""
+    from scipy.signal import iirpeak
+    b, a = iirpeak(f, f / bw, fs=SR)
+    return lfilter(b, a, x)
+
+
+def glottal(f_curve, jitter, shimmer, fry=0.0):
+    """Tren de pulsos de garganta irregular (como una voz de verdad, no un diente de sierra
+    perfecto): cada pulso llega con algo de adelanto o retraso (jitter), con fuerza distinta
+    (shimmer) y, con fry, a veces se salta o se dobla (la «fritura» de un gruñido)."""
+    n = len(f_curve)
+    out = np.zeros(n)
+    k = int(0.004 * SR)
+    kern = np.sin(np.pi * np.arange(k) / k) ** 2
+    kern = np.diff(np.concatenate([[0.0], kern]))   # derivada: pulso con cierre brusco
+    pos = 0.0
+    while pos < n - k:
+        i = int(pos)
+        amp = max(0.2, 1.0 + shimmer * rng.standard_normal())
+        if fry > 0.0 and rng.random() < fry * 0.3:
+            amp *= 0.35
+        out[i:i + k] += kern * amp
+        per = SR / max(f_curve[i], 20.0) * (1.0 + jitter * rng.standard_normal())
+        if fry > 0.0 and rng.random() < fry * 0.15:
+            per *= 2.0
+        pos += max(per, SR / 400.0)
+    return out
+
+
+def growl_v2(dur, f0, contour, formants, breath=0.5, jitter=0.1, shimmer=0.3, fry=0.6, open_k=None):
+    """Gruñido más natural (ronda 13, a Pablo los de antes le sonaban artificiales y hacían
+    vibrar los altavoces): pulsos irregulares de garganta y aire por unos formantes de boca
+    grande, sin graves por debajo de ~120 Hz ni saturación fuerte."""
+    n = int(dur * SR)
+    tt = np.arange(n) / SR
+    k = np.interp(tt / dur, np.linspace(0, 1, len(contour)), contour)
+    drift = lowpass(rng.standard_normal(n), 6.0)
+    drift /= np.max(np.abs(drift)) + 1e-9
+    f = f0 * k * (1.0 + 0.06 * drift)
+    src = glottal(f, jitter, shimmer, fry)
+    src /= np.max(np.abs(src)) + 1e-9
+    env_p = lowpass(np.abs(src), 40.0)
+    env_p /= np.max(env_p) + 1e-9
+    air = bandpass(rng.standard_normal(n), 400, 5000) * (0.35 + 0.65 * env_p) * breath
+    x = src + air
+    ok = np.ones(n) if open_k is None else np.interp(tt / dur, np.linspace(0, 1, len(open_k)), open_k)
+    y = np.zeros(n)
+    # formantes que se abren con la boca (open_k sube F1 y F2)
+    seg = int(0.05 * SR)
+    for s0 in range(0, n, seg):
+        s1 = min(n, s0 + seg + int(0.01 * SR))
+        o = float(np.mean(ok[s0:s1]))
+        part = np.zeros(s1 - s0)
+        for (ff, bw, g) in formants:
+            part += resonator(x[s0:s1], ff * (0.85 + 0.3 * o), bw) * g
+        w = np.ones(s1 - s0)
+        y[s0:s1] += part * w
+    y = highpass(y, 120.0, 4)
+    y = lowpass(y, 4200.0)
+    env = np.minimum(1.0, tt / 0.07) * np.minimum(1.0, (dur - tt) / 0.22)
+    env *= 0.75 + 0.25 * np.sin(np.pi * tt / dur)
+    y = np.tanh(y / (np.max(np.abs(y)) + 1e-9) * 1.2) * np.clip(env, 0.0, 1.0)
+    return y / (np.max(np.abs(y)) + 1e-9)
+
+
+BEAR_FORMANTS = [(380.0, 140.0, 1.0), (820.0, 180.0, 0.8), (1350.0, 240.0, 0.45), (2500.0, 380.0, 0.18)]
+
+
 def render_bears():
     # gruñidos sueltos (osos que se acercan) y coro de gruñidos (llega una tanda de osos)
-    for i, (dur, f0, c) in enumerate([(0.9, 92.0, (1.0, 1.2, 0.8)), (0.7, 118.0, (0.9, 1.15, 1.0, 0.75)),
-                                      (1.1, 78.0, (1.1, 0.95, 1.2, 0.7))]):
-        g = growl(dur, f0, c, rattle=rng.uniform(27, 36))
-        st = reverb(np.stack([g, np.roll(g, int(0.004 * SR))], axis=1), 0.9, 3500, 0.18)
-        write_ogg("grunido%d.ogg" % (i + 1), master(st, drive=1.3))
+    for i, (dur, f0, c) in enumerate([(0.9, 105.0, (1.0, 1.2, 0.8)), (0.7, 128.0, (0.9, 1.15, 1.0, 0.75)),
+                                      (1.1, 92.0, (1.1, 0.95, 1.2, 0.7))]):
+        g = growl_v2(dur, f0, c, BEAR_FORMANTS, breath=0.55, jitter=0.12, fry=0.7, open_k=(0.2, 0.8, 0.4))
+        st = reverb(np.stack([g, np.roll(g, int(0.004 * SR))], axis=1), 0.6, 3500, 0.12)
+        write_ogg_lufs("grunido%d.ogg" % (i + 1), st, -17.0)
     dur = 3.2
     mix = np.zeros((int((dur + 1.0) * SR), 2))
     for k in range(9):
         L = rng.uniform(0.6, 1.4)
-        g = growl(L, rng.uniform(70, 135), (rng.uniform(0.9, 1.1), rng.uniform(1.05, 1.25), rng.uniform(0.7, 0.9)),
-                  rattle=rng.uniform(26, 38))
+        g = growl_v2(L, rng.uniform(90, 150), (rng.uniform(0.9, 1.1), rng.uniform(1.05, 1.25), rng.uniform(0.7, 0.9)),
+                     BEAR_FORMANTS, breath=0.5, jitter=0.12, fry=0.7, open_k=(0.2, 0.7, 0.3))
         i = 0 if k == 0 else int(rng.uniform(0, dur - L) * SR)   # el primero, sin esperar
         mix[i:i + len(g)] += stereo(g, rng.uniform(-0.8, 0.8)) * rng.uniform(0.45, 0.9)
-    mix = reverb(mix, 1.6, 3000, 0.3)
-    write_ogg("osos.ogg", master(mix, drive=1.4))
+    mix = reverb(mix, 1.2, 3000, 0.22)
+    write_ogg_lufs("osos.ogg", mix, -16.0)
 
-    # rugido del oso grande: largo, muy grave, con un golpe de aire y cola de reverberación
-    dur = 2.4
-    g = growl(dur, 72.0, (0.85, 1.25, 1.35, 1.1, 0.7), rattle=24.0, rasp=0.9, drive=3.5)
-    n = len(g)
+    # rugido del oso grande: largo, abierto y con mucho aire, sin el zumbido de graves de antes
+    for name, dur, f0, lufs in [("rugido.ogg", 2.3, 98.0, -14.0), ("rugido_corto.ogg", 1.3, 112.0, -15.0)]:
+        g = growl_v2(dur, f0, (0.85, 1.2, 1.35, 1.1, 0.75), BEAR_FORMANTS, breath=0.95, jitter=0.14,
+                     shimmer=0.35, fry=0.5, open_k=(0.1, 0.9, 1.0, 0.8, 0.3))
+        n = len(g)
+        tt = np.arange(n) / SR
+        hit = highpass(lowpass(rng.standard_normal(n), 1500), 150) * np.exp(-tt * 10.0) * 0.5
+        x = g + hit
+        st = np.stack([x, np.roll(x, int(0.007 * SR))], axis=1)
+        st = reverb(np.concatenate([st, np.zeros((SR // 2, 2))]), 1.4, 2800, 0.22)
+        write_ogg_lufs(name, st, lufs)
+
+
+def render_doll_scream():
+    """Grito de la muñeca (ronda 13): antes era una onda casi cuadrada saturada a 800-1200 Hz
+    que a Pablo le resultaba desagradable. Ahora es un lamento de niña muñeca, «iiiih», con
+    voz aireada, vibrato y una caja de música desafinada que se apaga detrás."""
+    dur = 1.7
+    n = int(dur * SR)
     tt = np.arange(n) / SR
-    sub = np.sin(2 * np.pi * np.cumsum(38.0 * (1.0 + 0.2 * np.sin(np.pi * tt / dur))) / SR)
-    sub *= np.minimum(1.0, tt / 0.15) * np.minimum(1.0, (dur - tt) / 0.5)
-    hit = lowpass(rng.standard_normal(n), 900) * np.exp(-tt * 9.0) * 1.2
-    x = g * 0.9 + sub * 0.55 + hit
-    st = np.stack([x, np.roll(x, int(0.009 * SR))], axis=1)
-    st = reverb(np.concatenate([st, np.zeros((SR, 2))]), 2.2, 2500, 0.35)
-    write_ogg("rugido.ogg", master(st, peak=0.95, drive=1.6))
+    u = tt / dur
+    f0 = 560.0 * np.interp(u, [0, 0.2, 0.55, 1.0], [0.9, 1.18, 1.08, 0.78]) * (1.0 + 0.025 * np.sin(2 * np.pi * 6.2 * tt))
+    src = glottal(f0, 0.02, 0.12, 0.0)
+    src /= np.max(np.abs(src)) + 1e-9
+    air = bandpass(rng.standard_normal(n), 1500, 6000) * 0.5
+    x = src + air
+    y = (resonator(x, 420.0, 120.0) * 0.7 + resonator(x, 2250.0, 260.0) * 0.9 + resonator(x, 3000.0, 350.0) * 0.35)
+    y = highpass(y, 250.0, 2)
+    y = lowpass(y, 5200.0, 4)
+    env = np.minimum(1.0, tt / 0.12) * np.minimum(1.0, (dur - tt) / 0.5)
+    y = y / (np.max(np.abs(y)) + 1e-9) * env
+    # caja de música desafinada detrás
+    box = np.zeros(n)
+    for k, nt in enumerate(["E6", "C6", "G#5", "D#6", "B5"]):
+        t0 = 0.08 + k * 0.27
+        i0 = int(t0 * SR)
+        m = n - i0
+        tb = np.arange(m) / SR
+        fr = note(nt) * (1.0 + rng.uniform(-0.02, 0.02))
+        box[i0:] += np.sin(2 * np.pi * fr * tb) * np.exp(-tb * 5.0) * 0.18
+    mix = y + box
+    st = np.stack([mix, np.roll(mix, int(0.011 * SR))], axis=1)
+    st = reverb(np.concatenate([st, np.zeros((SR // 2, 2))]), 1.3, 5000, 0.28)
+    write_ogg_lufs("grito_muneca.ogg", st, -16.0)
 
 
 if __name__ == "__main__":
@@ -698,6 +824,7 @@ if __name__ == "__main__":
         raise SystemExit
     if len(sys.argv) > 1 and sys.argv[1] == "osos":
         render_bears()
+        render_doll_scream()
         raise SystemExit
     if len(sys.argv) > 1 and sys.argv[1] == "cascanueces":
         render_nutcrackers()
@@ -714,5 +841,6 @@ if __name__ == "__main__":
     render_voices()
     render_creatures()
     render_bears()
+    render_doll_scream()
     render_nutcrackers()
     render_derrumbe()

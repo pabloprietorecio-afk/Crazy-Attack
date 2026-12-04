@@ -30,8 +30,10 @@ var _duck_tw: Tween
 ## cortaban al primer peluche y en el móvil casi no se oían.
 ## Ronda 13: Pablo no quiere palabras ni las voces de Pico (solo hay voces de mujer): ahora es
 ## un tarareo de coro de hombres («na-ra-ra, ta-ta-ta», tools/audio/tarareo.py), 8 versos.
-## Ronda 13 (después): de momento, mientras Pablo busca una grabación, son arengas: el sargento
-## habla con la voz de A Tank Story II y el pelotón contesta «¡hurra!» (tools/audio/arenga.py).
+## Ronda 13 (final): en los tramos tranquilos se alternan las arengas del sargento con el
+## «¡hurra!» del pelotón (canto_NN, Kokoro, tools/audio/voces_kokoro.py) y el cántico de soldados
+## marchando que trajo Pablo (marcha_N). Al empezar cada misión suenan los tambores del principio
+## de «March Through Shadows» (StockTune) y luego entra la marcha.
 const MUSIC_DB := -11.0
 const CHANT_DB := 1.0   # cánticos por encima de todo (ronda 12: antes no se oían)
 var chant: AudioStreamPlayer
@@ -40,6 +42,27 @@ var _chant_i: int = 0
 var _chant_tw: Tween
 var _chant_fading: bool = false
 var _music_tw: Tween
+## Cánticos grabados del pelotón que trajo Pablo: suenan al empezar la misión justo después de
+## los tambores, entre misiones y en los tramos tranquilos. Van por turno barajado (no se repite
+## ninguno hasta que han sonado todos) y el turno se guarda de una misión a otra. Las cadencias
+## (cadencia_N.ogg) le gustan más: salen dos veces por turno; los coros (coro_N.ogg), una.
+var _coros: Array = []
+const CAD_WEIGHT := 2
+static var _coro_order: Array = []
+static var _coro_last: int = -1
+var _coro_weights: Array = []
+var camp: AudioStreamPlayer
+var _camp_tw: Tween
+## Frases habladas por situación (ronda 13, Kokoro: tools/audio/voces_kokoro.py): el sargento en
+## el pelotón y la radio del cuartel para los avisos. Una sola voz a la vez.
+const SAY_EVENTS := ["gigante", "rodando", "oso_grande", "avion", "picado", "globo", "jefe", "misil",
+	"tanque", "super", "victoria", "derrota"]
+const TALK_DB := 2.0
+var talk: AudioStreamPlayer
+var _says: Dictionary = {}
+var _say_last: Dictionary = {}
+var _talk_prio: int = 0
+var intro: AudioStreamPlayer
 
 ## Música, remates y voces grabadas a fichero por tools/gen_audio.py (sustituyen a la
 ## síntesis en tiempo real cuando existen). Las voces son de un grupo de soldados.
@@ -49,9 +72,6 @@ const FILES := {
 	"v_hurra": "voz_hurra", "v_yeah": "voz_yeah", "v_grito": "voz_grito",
 	"v_huh": "voz_huh", "v_dolor": "voz_dolor", "v_victoria": "voz_victoria",
 	"v_oh": "voz_oh",
-	# avisos de ataque aéreo por radio (ronda 13): los mismos de A Tank Story (Kokoro, voz
-	# «em_santa» con efecto de radio); a Pablo le gusta esa voz para avisar de aviones y globos
-	"v_aviso_avion": "voz_aviso_avion", "v_aviso_aire": "voz_aviso_aire",
 	# explosión y salida de la bazuca grabadas (Freedoom, BSD; ver assets/audio/LICENCIAS.md)
 	"boom": "explosion", "rocket": "bazuca",
 	# llegada de cada tanda: caja de música de la muñeca, gemido en masa de los peluches
@@ -63,6 +83,10 @@ const FILES := {
 	"derrumbe": "derrumbe",
 	# osos: coro de gruñidos al llegar, gruñidos sueltos al acercarse y rugido del oso grande
 	"osos": "osos", "gr1": "grunido1", "gr2": "grunido2", "gr3": "grunido3", "rugido": "rugido",
+	# ronda 13 (Pablo: rugido y grito de la muñeca muy altos y desagradables, gruñidos artificiales
+	# que hacen vibrar los altavoces): los sintetizados aquí (diente de sierra a 48 Hz saturado,
+	# onda casi cuadrada) se cambian por los de tools/gen_audio.py osos, sin graves bajo 120 Hz
+	"growl": "grunido1", "growl2": "grunido2", "roar": "rugido_corto", "grito_muneca": "grito_muneca",
 }
 const LOOPS := ["music", "boss_music", "tension"]
 
@@ -103,12 +127,73 @@ func _ready() -> void:
 	chant.bus = "Juego"
 	add_child(chant)
 	chant.finished.connect(func() -> void: _fade_music(MUSIC_DB, 1.2))
-	# versos sueltos del canto (ronda 11): suenan en orden, uno por tramo tranquilo
+	# lo que suena en los tramos tranquilos, en orden: arenga del sargento, cántico del pelotón
+	# (grabado o de marcha), arenga… «coro» es el siguiente cántico grabado del turno
+	var arengas: Array = []
+	var marchas: Array = []
 	for k in range(1, 41):
 		var path: String = "res://assets/audio/canto_%02d.ogg" % k
 		if not ResourceLoader.exists(path):
 			break
-		_chants.append(load(path))
+		arengas.append(load(path))
+	for k in range(1, 10):
+		var path2: String = "res://assets/audio/marcha_%d.ogg" % k
+		if not ResourceLoader.exists(path2):
+			break
+		marchas.append(load(path2))
+	var n_cad: int = 0
+	for k in range(1, 20):
+		var path5: String = "res://assets/audio/cadencia_%d.ogg" % k
+		if not ResourceLoader.exists(path5):
+			break
+		_coros.append(load(path5))
+		n_cad += 1
+	for k in range(1, 20):
+		var path4: String = "res://assets/audio/coro_%d.ogg" % k
+		if not ResourceLoader.exists(path4):
+			break
+		_coros.append(load(path4))
+	_coro_weights.clear()
+	for i in _coros.size():
+		_coro_weights.append(CAD_WEIGHT if i < n_cad else 1)
+	# tras cada arenga, un cántico grabado del turno; el de marcha de antes, de vez en cuando
+	var group: Array = []
+	for i in max(marchas.size(), 1):
+		if not _coros.is_empty():
+			group.append_array(["coro", "coro"])
+		if i < marchas.size():
+			group.append(marchas[i])
+	for i in max(arengas.size(), group.size()):
+		if not arengas.is_empty():
+			_chants.append(arengas[i % arengas.size()])
+		if not group.is_empty():
+			_chants.append(group[i % group.size()])
+	camp = AudioStreamPlayer.new()
+	camp.bus = "Master"
+	camp.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(camp)
+	talk = AudioStreamPlayer.new()
+	talk.bus = "Juego"
+	add_child(talk)
+	talk.finished.connect(func() -> void:
+		_talk_prio = 0
+		if not chant_playing():
+			_fade_music(MUSIC_DB, 0.8))
+	for ev in SAY_EVENTS:
+		var lines: Array = []
+		for k in range(1, 10):
+			var path3: String = "res://assets/audio/voces/%s_%d.ogg" % [ev, k]
+			if not ResourceLoader.exists(path3):
+				break
+			lines.append(load(path3))
+		if not lines.is_empty():
+			_says[ev] = lines
+	intro = AudioStreamPlayer.new()
+	intro.bus = "Juego"
+	if ResourceLoader.exists("res://assets/audio/intro_tambores.ogg"):
+		intro.stream = load("res://assets/audio/intro_tambores.ogg")
+	intro.volume_db = 0.0
+	add_child(intro)
 
 
 func _load_files() -> void:
@@ -224,6 +309,98 @@ func start_music() -> void:
 	if not muted and not music.playing:
 		music.play()
 		tension.play()
+		_camp_stop()
+		# ronda 13: la misión empieza con los tambores solos, sigue con un cántico del pelotón
+		# y luego entra la marcha (si el cántico no está, la marcha entra al acabar los tambores)
+		if intro.stream:
+			intro.play()
+			if _music_tw:
+				_music_tw.kill()
+			music.volume_db = -40.0
+			_music_tw = create_tween()
+			_music_tw.tween_interval(maxf(intro.stream.get_length() - 0.4, 0.0))
+			_music_tw.tween_callback(_after_intro)
+
+
+func _after_intro() -> void:
+	if muted or _boss_on or _coros.is_empty() or chant.playing:
+		_fade_music(MUSIC_DB, 1.2)
+		return
+	_chant_play(next_coro())
+
+
+## El siguiente cántico grabado del turno barajado
+func next_coro() -> AudioStream:
+	if _coros.is_empty():
+		return null
+	if _coro_order.is_empty():
+		for i in _coros.size():
+			for w in int(_coro_weights[i]) if i < _coro_weights.size() else 1:
+				_coro_order.append(i)
+		# barajado sin el mismo dos veces seguidas (ni con el último del turno anterior)
+		for attempt in 20:
+			_coro_order.shuffle()
+			var ok: bool = _coros.size() < 2 or int(_coro_order[0]) != _coro_last
+			for j in range(1, _coro_order.size()):
+				if _coro_order[j] == _coro_order[j - 1]:
+					ok = false
+					break
+			if ok:
+				break
+	_coro_last = int(_coro_order.pop_front()) % _coros.size()
+	return _coros[_coro_last]
+
+
+## Entre misiones (pantalla del resultado y menú): un cántico entero que no corta nada del juego
+func coro_between() -> void:
+	if muted or _coros.is_empty() or camp.playing:
+		return
+	if _camp_tw:
+		_camp_tw.kill()
+	camp.stream = next_coro()
+	camp.volume_db = CHANT_DB - 2.0
+	camp.play()
+
+
+func _camp_stop() -> void:
+	if camp == null or not camp.playing:
+		return
+	if _camp_tw:
+		_camp_tw.kill()
+	_camp_tw = create_tween()
+	_camp_tw.tween_property(camp, "volume_db", -40.0, 0.6)
+	_camp_tw.tween_callback(camp.stop)
+
+
+func intro_playing() -> bool:
+	return intro != null and intro.playing
+
+
+## Dice una frase de la situación (variante al azar, sin repetir la última). Una sola voz a la
+## vez: si ya habla alguien, solo la pisa un aviso más importante. El canto se calla.
+func say(ev: String, prio: int = 1, vol_db: float = 0.0) -> bool:
+	if muted or not _says.has(ev):
+		return false
+	if talk.playing and prio <= _talk_prio:
+		return false
+	if chant_playing():
+		chant_stop()
+	var lines: Array = _says[ev]
+	var i: int = randi() % lines.size()
+	if lines.size() > 1 and i == int(_say_last.get(ev, -1)):
+		i = (i + 1) % lines.size()
+	_say_last[ev] = i
+	talk.stream = lines[i]
+	talk.volume_db = TALK_DB + vol_db
+	talk.play()
+	_talk_prio = prio
+	if not intro_playing():
+		_fade_music(MUSIC_DB - 7.0, 0.25)
+	return true
+
+
+func talk_playing() -> bool:
+	return talk != null and talk.playing
 
 
 ## Llega el jefe: cambia la marcha por la música de la pelea.
@@ -239,6 +416,8 @@ func stop_music() -> void:
 	_boss_on = false
 	music.stop()
 	boss_music.stop()
+	if intro:
+		intro.stop()
 	tension.stop()
 	if chant and chant.playing:
 		chant.stop()
@@ -247,17 +426,22 @@ func stop_music() -> void:
 
 ## Empieza el siguiente verso del canto (en orden). Devuelve false si no hay o ya suena.
 func chant_start() -> bool:
-	if muted or _chants.is_empty() or chant.playing or _boss_on:
+	if muted or _chants.is_empty() or chant.playing or _boss_on or talk_playing() or intro_playing():
 		return false
+	var st = _chants[_chant_i % _chants.size()]
+	_chant_i += 1
+	_chant_play(next_coro() if st is String else st)
+	return true
+
+
+func _chant_play(st: AudioStream) -> void:
 	if _chant_tw:
 		_chant_tw.kill()
 	_chant_fading = false
-	chant.stream = _chants[_chant_i % _chants.size()]
-	_chant_i += 1
+	chant.stream = st
 	chant.volume_db = CHANT_DB
 	chant.play()
 	_fade_music(-24.0, 0.5)
-	return true
 
 
 ## Horda acercándose (0 = lejos, 1 = casi encima): el verso sigue, pero más bajo

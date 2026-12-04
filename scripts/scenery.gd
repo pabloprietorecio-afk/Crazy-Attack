@@ -55,6 +55,7 @@ func build(theme: String) -> void:
 			_city()
 		"selva":
 			_jungle()
+	_extras(theme)
 	_finish()
 
 
@@ -143,15 +144,7 @@ func _type(name: String, mesh: Mesh, mat: Material = null, shadow: bool = false,
 		_items[name] = []
 
 
-## Huecos de los muñecos poseídos de main.gd (ronda 13): lo que caería ahí no se pone.
-var keep_out: Array = []   # Vector2(x, z)
-
-
 func _put(name: String, t: Transform3D) -> void:
-	for k in keep_out:
-		var ko: Vector2 = k
-		if absf(t.origin.x - ko.x) < 5.0 and absf(t.origin.z - ko.y) < 5.0 and t.origin.y < LOW + 9.0:
-			return
 	_items[name].append(t)
 
 
@@ -949,4 +942,496 @@ static func _watering_can_mesh() -> ArrayMesh:
 		var mid: Vector3 = (p0 + p1) * 0.5
 		var ang: float = atan2(p1.y - p0.y, p1.x - p0.x) - PI * 0.5
 		p.append(P(MeshKit.cylinder(0.07, (p1 - p0).length() + 0.05, 6), mid, c, Vector3.ONE, Vector3(0, 0, rad_to_deg(ang))))
+	return toy(p)
+
+
+# ============================================================ ADORNOS PROPIOS DE CADA RINCÓN
+# Ronda 13 (Pablo, 4 dic: «cada escenario tiene que tener sus propios adornos»). Los muñecos
+# gigantes sentados son solo del cuarto; aquí cada rincón suma piezas grandes de su tema junto a
+# la pasarela, donde se ven bien: sombrillas, pelotas, chanclas y rastrillos en el arenero;
+# autobuses, bomberos, bocas de incendio, bancos y señales en la ciudad; mariquitas, caracoles,
+# ranas, flores con mariposa y dinosaurios de plástico en la selva. Van con su propio dado para no
+# mover nada de lo que ya estaba, y no se ponen encima de otra cosa.
+
+var o := RandomNumberGenerator.new()
+var _occ: Dictionary = {}
+const OCC_CELL := 2.0
+
+
+func _extras(theme: String) -> void:
+	o.seed = r.seed * 31 + 7
+	_occ.clear()
+	for name in _items:
+		for t in _items[name]:
+			var at: Vector3 = (t as Transform3D).origin
+			if absf(at.x) > 5.5 and absf(at.x) < 24.0 and at.y < LOW + 6.0:
+				_occ[_cell(at.x, at.z)] = true
+	match theme:
+		"arenero":
+			_extras_sandbox()
+		"ciudad":
+			_extras_city()
+		"selva":
+			_extras_jungle()
+
+
+func _cell(x: float, z: float) -> Vector2i:
+	return Vector2i(floori(x / OCC_CELL), floori(z / OCC_CELL))
+
+
+## ¿Hay sitio para algo de este radio? Si lo hay, lo reserva.
+func _claim(x: float, z: float, rad: float) -> bool:
+	var c0: Vector2i = _cell(x - rad, z - rad)
+	var c1: Vector2i = _cell(x + rad, z + rad)
+	for i in range(c0.x, c1.x + 1):
+		for j in range(c0.y, c1.y + 1):
+			if _occ.has(Vector2i(i, j)):
+				return false
+	for i in range(c0.x, c1.x + 1):
+		for j in range(c0.y, c1.y + 1):
+			_occ[Vector2i(i, j)] = true
+	return true
+
+
+## Recorre los dos lados: cb(signo, z) cada pocos metros, alternando el lado que empieza
+func _extras_walk(z_from: float, step_min: float, step_max: float, cb: Callable) -> void:
+	var z: float = z_from
+	while z > -total + 10.0:
+		for s in [-1.0, 1.0]:
+			cb.call(s, z + o.randf_range(-3.0, 3.0))
+		z -= o.randf_range(step_min, step_max)
+
+
+## Malla de triángulos con un color por triángulo (material de juguete). tris: [a, b, c, color]
+static func tri_mesh(tris: Array, kind: int = MeshKit.PLASTIC) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	for t in tris:
+		var a: Vector3 = t[0]
+		var b: Vector3 = t[1]
+		var c: Vector3 = t[2]
+		var col: Color = t[3]
+		col.a = kind / 10.0
+		var n: Vector3 = (b - a).cross(c - a).normalized()
+		for v in [a, b, c]:
+			verts.append(v)
+			norms.append(n)
+			cols.append(col)
+	var arr: Array = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_COLOR] = cols
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	am.surface_set_material(0, MeshKit.toy_mat())
+	return am
+
+
+# ------------------------------------------------------------ arenero
+
+## Alto de la loma de arena bajo la pasarela a esta distancia del centro
+static func _dune_y(x: float) -> float:
+	var ax: float = absf(x)
+	if ax >= 15.0:
+		return LOW
+	return -0.03 - maxf(ax - 4.7, 0.0) / 10.3 * 7.6
+
+
+func _extras_sandbox() -> void:
+	var cols := [[Color("#FF4F5E"), Color("#FFFFFF")], [Color("#2FA8FF"), Color("#FFF4C2")], [Color("#FFC21A"), Color("#FF7A1A")], [Color("#3FBF3F"), Color("#FFFFFF")]]
+	for i in cols.size():
+		var c: Array = cols[i]
+		_type("sombrilla%d" % i, cached("sombrilla%d" % i, func() -> Mesh: return _parasol_mesh(c[0], c[1])), null, true, MID)
+		_type("chancla%d" % i, cached("chancla%d" % i, func() -> Mesh: return _flipflop_mesh(c[0])), null, false, NEAR)
+		_type("rastrillo%d" % i, cached("rastrillo%d" % i, func() -> Mesh: return _rake_mesh(c[0])), null, false, NEAR)
+		_type("criba%d" % i, cached("criba%d" % i, func() -> Mesh: return _sieve_mesh(c[0])), null, false, NEAR)
+	_type("balon", MeshKit.beach_ball(), null, true, NEAR)
+	var slope: float = atan(7.6 / 10.3)
+	var f := func(s: float, zq: float) -> void:
+		var pick: float = o.randf()
+		var ci: int = o.randi_range(0, 3)
+		if pick < 0.3:
+			# sombrilla clavada en la loma, algo inclinada hacia fuera
+			var x: float = s * o.randf_range(8.0, 12.0)
+			if _claim(x, zq, 2.5):
+				_put("sombrilla%d" % ci, xf(Vector3(x, _dune_y(x) - 0.6, zq), o.randf_range(0, TAU), Vector3.ONE * o.randf_range(1.5, 1.9), 0.0, s * -o.randf_range(0.08, 0.2)))
+		elif pick < 0.52:
+			# pelota de playa gigante, medio hundida en la arena
+			var x2: float = s * o.randf_range(8.5, 13.5)
+			var sc: float = o.randf_range(1.6, 2.3)
+			if _claim(x2, zq, sc):
+				_put("balon", xf(Vector3(x2, _dune_y(x2) + sc * 0.55, zq), o.randf_range(0, TAU), Vector3.ONE * sc, o.randf_range(-0.6, 0.6), o.randf_range(-0.6, 0.6)))
+		elif pick < 0.72:
+			# chancla perdida, tumbada sobre la loma
+			var x3: float = s * o.randf_range(7.5, 12.0)
+			if _claim(x3, zq, 3.0):
+				_put("chancla%d" % ci, xf(Vector3(x3, _dune_y(x3) + 0.1, zq), o.randf_range(-0.6, 0.6) + (PI if o.randf() < 0.5 else 0.0), Vector3.ONE * o.randf_range(2.2, 2.7), 0.0, -s * slope))
+		elif pick < 0.86:
+			var x4: float = s * o.randf_range(8.0, 12.5)
+			if _claim(x4, zq, 3.0):
+				_put("rastrillo%d" % ci, xf(Vector3(x4, _dune_y(x4) + 0.15, zq), o.randf_range(-0.5, 0.5) + PI * 0.5, Vector3.ONE * o.randf_range(2.0, 2.4), 0.0, -s * slope))
+		else:
+			var x5: float = s * o.randf_range(9.0, 13.0)
+			if _claim(x5, zq, 2.5):
+				_put("criba%d" % ci, xf(Vector3(x5, _dune_y(x5) + 0.2, zq), o.randf_range(0, TAU), Vector3.ONE * o.randf_range(1.9, 2.3), 0.0, -s * slope * 0.9))
+	_extras_walk(-4.0, 9.0, 14.0, f)
+
+
+static func _parasol_mesh(a: Color, b: Color) -> ArrayMesh:
+	# sombrilla de playa: palo blanco y lona de gajos de dos colores con flecos
+	var tris: Array = []
+	var n: int = 12
+	var apex := Vector3(0, 7.6, 0)
+	for i in n:
+		var t0: float = TAU * float(i) / float(n)
+		var t1: float = TAU * float(i + 1) / float(n)
+		var m0 := Vector3(cos(t0) * 1.7, 7.05, sin(t0) * 1.7)
+		var m1 := Vector3(cos(t1) * 1.7, 7.05, sin(t1) * 1.7)
+		var r0 := Vector3(cos(t0) * 3.4, 6.2, sin(t0) * 3.4)
+		var r1 := Vector3(cos(t1) * 3.4, 6.2, sin(t1) * 3.4)
+		var c: Color = a if i % 2 == 0 else b
+		for tri in [[apex, m1, m0], [m0, m1, r1], [m0, r1, r0]]:
+			tris.append([tri[0], tri[1], tri[2], c])
+			tris.append([tri[0], tri[2], tri[1], c.darkened(0.15)])
+		# fleco: festón colgando del borde
+		var mid: Vector3 = (r0 + r1) * 0.5 + Vector3(0, -0.35, 0)
+		tris.append([r0, r1, mid, c])
+		tris.append([r0, mid, r1, c.darkened(0.15)])
+	var am := tri_mesh(tris)
+	var pole: Array = [P(MeshKit.cylinder(0.11, 7.6, 8), Vector3(0, 3.8, 0), Color("#F4F4F4")),
+		P(MeshKit.sphere(0.22, 8, 5), Vector3(0, 7.7, 0), a),
+		P(MeshKit.cylinder(0.16, 0.5, 8), Vector3(0, 4.2, 0), Color("#C9C9C9"))]
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, MeshKit._arrays_for(pole, MeshKit.PLASTIC))
+	am.surface_set_material(1, MeshKit.toy_mat())
+	return am
+
+
+static func _flipflop_mesh(c: Color) -> ArrayMesh:
+	# chancla tumbada (la punta hacia -Z): suela gorda, plantilla clara y tira en V
+	var p: Array = []
+	p.append(MeshKit.ellip(Vector3(0, 0.16, 0.25), Vector3(0.62, 0.16, 1.05), c.darkened(0.15), Vector3.ZERO, MeshKit.PLASTIC, 12))
+	p.append(MeshKit.ellip(Vector3(0, 0.16, -0.75), Vector3(0.7, 0.16, 0.85), c.darkened(0.15), Vector3.ZERO, MeshKit.PLASTIC, 12))
+	p.append(MeshKit.ellip(Vector3(0, 0.25, 0.25), Vector3(0.56, 0.1, 0.98), c.lightened(0.35), Vector3.ZERO, MeshKit.PLASTIC, 12))
+	p.append(MeshKit.ellip(Vector3(0, 0.25, -0.75), Vector3(0.64, 0.1, 0.78), c.lightened(0.35), Vector3.ZERO, MeshKit.PLASTIC, 12))
+	var post := Vector3(0, 0.55, -1.05)
+	p.append(P(MeshKit.cylinder(0.07, 0.4, 6), Vector3(0, 0.4, -1.05), Color("#FFFFFF")))
+	for sd in [-1.0, 1.0]:
+		var foot := Vector3(sd * 0.6, 0.3, -0.25)
+		var mid: Vector3 = (post + foot) * 0.5 + Vector3(0, 0.12, 0)
+		var d: Vector3 = foot - post
+		p.append(P(MeshKit.box(Vector3(0.16, 0.12, d.length() + 0.1)), mid, Color("#FFFFFF"), Vector3.ONE, Vector3(-10, rad_to_deg(atan2(d.x, d.z)), 0)))
+	return toy(p)
+
+
+static func _rake_mesh(c: Color) -> ArrayMesh:
+	# rastrillo de playa tumbado a lo largo de X
+	var p: Array = []
+	p.append(P(MeshKit.cylinder(0.09, 2.6, 8), Vector3(-1.3, 0.12, 0), c, Vector3.ONE, Vector3(0, 0, 90)))
+	p.append(P(MeshKit.box(Vector3(0.25, 0.2, 1.5)), Vector3(0.05, 0.14, 0), c))
+	for i in 7:
+		p.append(P(MeshKit.box(Vector3(0.45, 0.1, 0.1)), Vector3(0.35, 0.08, -0.66 + float(i) * 0.22), c.lightened(0.1)))
+	p.append(P(MeshKit.sphere(0.16, 8, 5), Vector3(-2.62, 0.12, 0), c.lightened(0.3)))
+	return toy(p)
+
+
+static func _sieve_mesh(c: Color) -> ArrayMesh:
+	# criba redonda: aro, rejilla y asa
+	var p: Array = []
+	var ring := TorusMesh.new()
+	ring.inner_radius = 1.0
+	ring.outer_radius = 1.22
+	ring.rings = 18
+	ring.ring_segments = 6
+	p.append(P(ring, Vector3(0, 0.18, 0), c, Vector3(1.0, 1.6, 1.0)))
+	p.append(P(MeshKit.cylinder(1.02, 0.04, 18), Vector3(0, 0.08, 0), c.lightened(0.45)))
+	for i in 7:
+		var off: float = -0.75 + float(i) * 0.25
+		var half: float = sqrt(maxf(1.0 - off * off, 0.0))
+		p.append(P(MeshKit.box(Vector3(0.05, 0.05, 2.0 * half)), Vector3(off, 0.13, 0), c))
+		p.append(P(MeshKit.box(Vector3(2.0 * half, 0.05, 0.05)), Vector3(0, 0.13, off), c))
+	p.append(P(MeshKit.box(Vector3(1.0, 0.16, 0.34)), Vector3(1.6, 0.2, 0), c))
+	return toy(p)
+
+
+# ------------------------------------------------------------ ciudad
+
+func _extras_city() -> void:
+	_type("autobus0", cached("autobus0", func() -> Mesh: return _bus_mesh(Color("#FFC21A"))), null, true)
+	_type("autobus1", cached("autobus1", func() -> Mesh: return _bus_mesh(Color("#E8344E"))), null, true)
+	_type("bomberos", cached("bomberos", func() -> Mesh: return _fire_truck_mesh()), null, true)
+	_type("hidrante", cached("hidrante", func() -> Mesh: return _hydrant_mesh()), null, false, NEAR)
+	_type("banco", cached("banco", func() -> Mesh: return _bench_mesh()), null, true, NEAR)
+	_type("stop", cached("stop", func() -> Mesh: return _sign_mesh(true)), null, false, NEAR)
+	_type("senal", cached("senal", func() -> Mesh: return _sign_mesh(false)), null, false, NEAR)
+	_type("papelera", cached("papelera", func() -> Mesh: return toy([
+		P(MeshKit.cylinder(0.42, 1.1, 10, 0.48), Vector3(0, 0.55, 0), Color("#3FBF3F")),
+		P(MeshKit.cylinder(0.5, 0.12, 10), Vector3(0, 1.12, 0), Color("#2A8F30")),
+		P(MeshKit.cylinder(0.24, 0.12, 8), Vector3(0, 1.22, 0), Color("#2A8F30"))])), null, false, NEAR)
+	var f := func(s: float, zq: float) -> void:
+		# por la calle: autobús o camión de bomberos, en el carril que mira hacia la pista
+		if o.randf() < 0.45:
+			var lane: float = s * (12.5 - 1.4)
+			var long: float = 4.2
+			if _claim(lane, zq, long * 0.5) and _claim(lane, zq - long, long * 0.5):
+				var yaw: float = PI * 0.5 + (0.0 if o.randf() < 0.5 else PI)
+				_put("bomberos" if o.randf() < 0.35 else "autobus%d" % o.randi_range(0, 1), xf(Vector3(lane, LOW + 0.1, zq - long * 0.5), yaw, Vector3.ONE * 1.25))
+		# por la acera de dentro (x 8 a 9,5): bocas de incendio, bancos, señales y papeleras
+		for q in o.randi_range(1, 2):
+			var zz: float = zq + o.randf_range(-5.0, 5.0)
+			var x: float = s * o.randf_range(8.4, 9.3)
+			var pick: float = o.randf()
+			if not _claim(x, zz, 0.9):
+				continue
+			var face: float = 0.0 if s < 0 else PI
+			if pick < 0.3:
+				_put("hidrante", xf(Vector3(x, LOW + 0.34, zz), o.randf_range(0, TAU), Vector3.ONE * 1.3))
+			elif pick < 0.55:
+				_put("banco", xf(Vector3(x, LOW + 0.34, zz), face + PI * 0.5 * s, Vector3.ONE * 1.3))
+			elif pick < 0.8:
+				_put("stop" if o.randf() < 0.5 else "senal", xf(Vector3(x, LOW + 0.34, zz), PI * 0.5 * -s, Vector3.ONE * 1.3))
+			else:
+				_put("papelera", xf(Vector3(x, LOW + 0.34, zz), o.randf_range(0, TAU), Vector3.ONE * 1.3))
+	_extras_walk(10.0, 10.0, 15.0, f)
+
+
+static func _bus_mesh(c: Color) -> ArrayMesh:
+	# autobús de bloques (mira hacia +X): caja larga, franja de ventanas, tetones en el techo
+	var p: Array = []
+	p.append(P(MeshKit.box(Vector3(5.6, 1.7, 1.9)), Vector3(0, 1.35, 0), c))
+	p.append(P(MeshKit.box(Vector3(5.62, 0.62, 1.92)), Vector3(0, 1.75, 0), Color("#9FE3FF")))
+	p.append(P(MeshKit.box(Vector3(5.64, 0.2, 1.94)), Vector3(0, 1.0, 0), Color("#F4F4F4")))
+	p.append(P(MeshKit.box(Vector3(0.06, 0.9, 1.5)), Vector3(2.82, 1.7, 0), Color("#9FE3FF")))
+	for i in 4:
+		for j in 2:
+			p.append(P(MeshKit.cylinder(0.24, 0.14, 10), Vector3(-2.1 + float(i) * 1.4, 2.27, -0.5 + float(j)), c))
+	for sx in [-1.8, 1.7]:
+		for sz in [-0.95, 0.95]:
+			p.append(P(MeshKit.cylinder(0.42, 0.3, 10), Vector3(sx, 0.45, sz), Color("#262626"), Vector3.ONE, Vector3(90, 0, 0), MeshKit.MATTE))
+			p.append(P(MeshKit.cylinder(0.2, 0.32, 8), Vector3(sx, 0.45, sz), Color("#E0E0E0"), Vector3.ONE, Vector3(90, 0, 0)))
+	for sz2 in [-0.6, 0.6]:
+		p.append(P(MeshKit.sphere(0.15, 8, 5), Vector3(2.82, 0.85, sz2), Color("#FFF4B0"), Vector3.ONE, Vector3.ZERO, MeshKit.GLOW))
+	return toy(p)
+
+
+static func _fire_truck_mesh() -> ArrayMesh:
+	# camión de bomberos (mira hacia +X): cabina, caja con persianas, escalera y luces azules
+	var red := Color("#E8243A")
+	var p: Array = []
+	p.append(P(MeshKit.box(Vector3(5.6, 0.35, 1.8)), Vector3(0, 0.75, 0), Color("#3A3F48")))
+	p.append(P(MeshKit.box(Vector3(1.5, 1.5, 1.9)), Vector3(2.0, 1.6, 0), red))
+	p.append(P(MeshKit.box(Vector3(0.06, 0.6, 1.6)), Vector3(2.77, 1.95, 0), Color("#9FE3FF")))
+	p.append(P(MeshKit.box(Vector3(3.9, 1.5, 1.9)), Vector3(-0.75, 1.6, 0), red))
+	for i in 3:
+		p.append(P(MeshKit.box(Vector3(0.9, 1.0, 1.94)), Vector3(-2.15 + float(i) * 1.1, 1.55, 0), Color("#D8DCE2")))
+	p.append(P(MeshKit.box(Vector3(5.64, 0.14, 1.94)), Vector3(0, 1.0, 0), Color("#F4F4F4")))
+	# escalera
+	for sz in [-0.4, 0.4]:
+		p.append(P(MeshKit.box(Vector3(4.6, 0.12, 0.1)), Vector3(-0.4, 2.55, sz), Color("#E0E0E0")))
+	for i in 9:
+		p.append(P(MeshKit.cylinder(0.04, 0.8, 6), Vector3(-2.5 + float(i) * 0.52, 2.55, 0), Color("#E0E0E0"), Vector3.ONE, Vector3(90, 0, 0)))
+	p.append(P(MeshKit.box(Vector3(0.5, 0.35, 0.5)), Vector3(1.6, 2.45, 0), Color("#C9C9C9")))
+	for sz2 in [-0.55, 0.55]:
+		p.append(P(MeshKit.sphere(0.17, 8, 5), Vector3(2.3, 2.45, sz2), Color("#3FA9FF"), Vector3.ONE, Vector3.ZERO, MeshKit.GLOW))
+		p.append(P(MeshKit.sphere(0.14, 8, 5), Vector3(2.77, 0.95, sz2), Color("#FFF4B0"), Vector3.ONE, Vector3.ZERO, MeshKit.GLOW))
+	for sx in [-1.9, -0.9, 1.9]:
+		for sz3 in [-0.95, 0.95]:
+			p.append(P(MeshKit.cylinder(0.45, 0.3, 10), Vector3(sx, 0.45, sz3), Color("#262626"), Vector3.ONE, Vector3(90, 0, 0), MeshKit.MATTE))
+			p.append(P(MeshKit.cylinder(0.2, 0.32, 8), Vector3(sx, 0.45, sz3), Color("#E0E0E0"), Vector3.ONE, Vector3(90, 0, 0)))
+	return toy(p)
+
+
+static func _hydrant_mesh() -> ArrayMesh:
+	var red := Color("#E8243A")
+	var p: Array = [P(MeshKit.cylinder(0.32, 0.14, 10), Vector3(0, 0.07, 0), red.darkened(0.2)),
+		P(MeshKit.cylinder(0.24, 0.9, 10), Vector3(0, 0.55, 0), red),
+		P(MeshKit.cylinder(0.3, 0.1, 10), Vector3(0, 1.0, 0), red.darkened(0.2)),
+		MeshKit.ellip(Vector3(0, 1.08, 0), Vector3(0.24, 0.2, 0.24), red, Vector3.ZERO, MeshKit.PLASTIC, 10),
+		P(MeshKit.cylinder(0.06, 0.12, 6), Vector3(0, 1.3, 0), Color("#FFD23F"))]
+	for a in [0.0, PI]:
+		p.append(P(MeshKit.cylinder(0.1, 0.24, 8), Vector3(cos(a) * 0.3, 0.68, sin(a) * 0.3), Color("#FFD23F"), Vector3.ONE, Vector3(0, 0, 90)))
+	p.append(P(MeshKit.cylinder(0.13, 0.2, 8), Vector3(0, 0.6, 0.3), Color("#FFD23F"), Vector3.ONE, Vector3(90, 0, 0)))
+	return toy(p)
+
+
+static func _bench_mesh() -> ArrayMesh:
+	# banco de parque a lo largo de Z: listones de madera y patas verdes
+	var wood := Color("#C98A4B")
+	var iron := Color("#2A8F30")
+	var p: Array = []
+	for i in 3:
+		p.append(P(MeshKit.box(Vector3(0.18, 0.08, 2.2)), Vector3(-0.22 + float(i) * 0.22, 0.5, 0), wood))
+	for i in 2:
+		p.append(P(MeshKit.box(Vector3(0.06, 0.16, 2.2)), Vector3(-0.38, 0.75 + float(i) * 0.22, 0), wood, Vector3.ONE, Vector3(0, 0, -10)))
+	for sz in [-0.9, 0.9]:
+		p.append(P(MeshKit.box(Vector3(0.7, 0.08, 0.1)), Vector3(0, 0.45, sz), iron))
+		p.append(P(MeshKit.box(Vector3(0.08, 0.45, 0.1)), Vector3(0.28, 0.22, sz), iron))
+		p.append(P(MeshKit.box(Vector3(0.08, 0.95, 0.1)), Vector3(-0.32, 0.48, sz), iron, Vector3.ONE, Vector3(0, 0, -8)))
+	return toy(p)
+
+
+static func _sign_mesh(stop: bool) -> ArrayMesh:
+	# señal de tráfico (la cara mira hacia +Z): stop octogonal o redonda de prohibido
+	var p: Array = [P(MeshKit.cylinder(0.07, 2.6, 8), Vector3(0, 1.3, 0), Color("#8C939E"))]
+	if stop:
+		p.append(P(MeshKit.cylinder(0.62, 0.08, 8), Vector3(0, 2.75, 0.06), Color("#E8243A"), Vector3.ONE, Vector3(90, 22.5, 0)))
+		p.append(P(MeshKit.cylinder(0.5, 0.09, 8), Vector3(0, 2.75, 0.06), Color("#FFFFFF"), Vector3(1, 1, 1), Vector3(90, 22.5, 0)))
+		p.append(P(MeshKit.cylinder(0.44, 0.1, 8), Vector3(0, 2.75, 0.06), Color("#E8243A"), Vector3.ONE, Vector3(90, 22.5, 0)))
+	else:
+		p.append(P(MeshKit.cylinder(0.6, 0.08, 16), Vector3(0, 2.75, 0.06), Color("#E8243A"), Vector3.ONE, Vector3(90, 0, 0)))
+		p.append(P(MeshKit.cylinder(0.46, 0.09, 16), Vector3(0, 2.75, 0.06), Color("#FFFFFF"), Vector3.ONE, Vector3(90, 0, 0)))
+		p.append(P(MeshKit.box(Vector3(0.62, 0.16, 0.1)), Vector3(0, 2.75, 0.07), Color("#E8243A")))
+	return toy(p)
+
+
+# ------------------------------------------------------------ selva
+
+func _extras_jungle() -> void:
+	_type("mariquita", cached("mariquita", func() -> Mesh: return _ladybug_mesh()), null, true, NEAR)
+	_type("caracol", cached("caracol", func() -> Mesh: return _snail_mesh()), null, true, NEAR)
+	_type("rana", cached("rana", func() -> Mesh: return _frog_mesh()), null, true, NEAR)
+	var flower_cols := [Color("#FF4F7A"), Color("#FFC21A"), Color("#B36BFF"), Color("#FF7A1A")]
+	for i in flower_cols.size():
+		var fc: Color = flower_cols[i]
+		_type("flor%d" % i, cached("flor_selva%d" % i, func() -> Mesh: return _bud_mesh(fc)), null, false, NEAR)
+	_type("mariposa0", cached("mariposa0", func() -> Mesh: return _butterfly_mesh(Color("#2FA8FF"), Color("#1B2A4A"))), null, false, NEAR)
+	_type("mariposa1", cached("mariposa1", func() -> Mesh: return _butterfly_mesh(Color("#FF9A1F"), Color("#2A1A10"))), null, false, NEAR)
+	_type("dino0", cached("dino0", func() -> Mesh: return _dino_mesh(Color("#4FBF7A"), Color("#2E8F55"))), null, true)
+	_type("dino1", cached("dino1", func() -> Mesh: return _dino_mesh(Color("#FF9A3C"), Color("#D0602A"))), null, true)
+	var next_dino: float = -o.randf_range(30.0, 50.0)
+	var f := func(s: float, zq: float) -> void:
+		var pick: float = o.randf()
+		var x: float = s * o.randf_range(7.5, 12.5)
+		var face: float = -s * PI * 0.5 + o.randf_range(-0.7, 0.7)
+		if pick < 0.24:
+			if _claim(x, zq, 2.2):
+				_put("mariquita", xf(Vector3(x, LOW, zq), o.randf_range(0, TAU), Vector3.ONE * o.randf_range(1.8, 2.4)))
+		elif pick < 0.44:
+			if _claim(x, zq, 2.4):
+				_put("caracol", xf(Vector3(x, LOW, zq), face, Vector3.ONE * o.randf_range(1.8, 2.3)))
+		elif pick < 0.62:
+			if _claim(x, zq, 2.0):
+				_put("rana", xf(Vector3(x, LOW, zq), face, Vector3.ONE * o.randf_range(1.8, 2.3)))
+		else:
+			# matita de tulipanes y, a veces, una mariposa posada en uno
+			if _claim(x, zq, 2.0):
+				var top := Vector3.ZERO
+				for q in o.randi_range(3, 5):
+					var h: float = o.randf_range(1.7, 2.6)
+					var at := Vector3(x + o.randf_range(-1.4, 1.4), LOW, zq + o.randf_range(-1.4, 1.4))
+					_put("flor%d" % o.randi_range(0, flower_cols.size() - 1), xf(at, o.randf_range(0, TAU), Vector3(h, h, h), o.randf_range(-0.12, 0.12), o.randf_range(-0.12, 0.12)))
+					top = at + Vector3(0, 3.3 * h, 0)
+				if o.randf() < 0.6:
+					_put("mariposa%d" % o.randi_range(0, 1), xf(top, o.randf_range(0, TAU), Vector3.ONE * o.randf_range(1.6, 2.1), 0.0, o.randf_range(-0.2, 0.2)))
+	var dino := func(s: float, zq: float) -> void:
+		var x: float = s * o.randf_range(14.0, 18.0)
+		if zq < next_dino and _claim(x, zq, 4.5):
+			_put("dino%d" % o.randi_range(0, 1), xf(Vector3(x, LOW, zq), o.randf_range(-0.5, 0.5) + (PI if o.randf() < 0.5 else 0.0), Vector3.ONE * o.randf_range(1.9, 2.3)))
+			next_dino = zq - o.randf_range(45.0, 70.0)
+	_extras_walk(-4.0, 9.0, 14.0, func(s: float, zq: float) -> void:
+		f.call(s, zq)
+		dino.call(s, zq - 6.0))
+
+
+static func _ladybug_mesh() -> ArrayMesh:
+	# mariquita (mira hacia +Z): caparazón rojo con raya y lunares, cabeza negra y antenas
+	var red := Color("#E8243A")
+	var blk := Color("#1A1A1A")
+	var p: Array = [MeshKit.ellip(Vector3(0, 0.45, 0), Vector3(0.95, 0.62, 1.15), red, Vector3.ZERO, MeshKit.PLASTIC, 14),
+		P(MeshKit.box(Vector3(0.06, 0.08, 2.0)), Vector3(0, 1.06, -0.05), blk, Vector3.ONE, Vector3(0, 0, 0)),
+		MeshKit.ellip(Vector3(0, 0.45, 1.05), Vector3(0.5, 0.38, 0.42), blk, Vector3.ZERO, MeshKit.PLASTIC, 10)]
+	for spot in [Vector3(0.45, 0.88, 0.35), Vector3(-0.45, 0.88, 0.35), Vector3(0.55, 0.78, -0.45), Vector3(-0.55, 0.78, -0.45), Vector3(0.3, 0.98, -0.1), Vector3(-0.3, 0.98, -0.1)]:
+		p.append(MeshKit.ellip(spot, Vector3(0.2, 0.08, 0.2), blk, Vector3.ZERO, MeshKit.PLASTIC, 8))
+	for sd in [-1.0, 1.0]:
+		p.append(MeshKit.ellip(Vector3(sd * 0.2, 0.6, 1.38), Vector3(0.1, 0.1, 0.06), Color("#FFFFFF"), Vector3.ZERO, MeshKit.PLASTIC, 6))
+		p.append(P(MeshKit.cylinder(0.03, 0.6, 5), Vector3(sd * 0.18, 0.95, 1.3), blk, Vector3.ONE, Vector3(40, 0, -sd * 25)))
+		p.append(P(MeshKit.sphere(0.07, 6, 4), Vector3(sd * 0.3, 1.18, 1.5), blk))
+		for k in 3:
+			p.append(P(MeshKit.cylinder(0.04, 0.5, 5), Vector3(sd * 0.85, 0.15, 0.5 - float(k) * 0.5), blk, Vector3.ONE, Vector3(0, 0, sd * 60)))
+	return toy(p)
+
+
+static func _snail_mesh() -> ArrayMesh:
+	# caracol (mira hacia +Z): cuerpo blando y concha en espiral de tres vueltas
+	var body := Color("#C9D98A")
+	var shell := Color("#D9813A")
+	var p: Array = [MeshKit.ellip(Vector3(0, 0.25, 0.3), Vector3(0.45, 0.3, 1.5), body, Vector3.ZERO, MeshKit.PLASTIC, 12),
+		MeshKit.ellip(Vector3(0, 0.55, 1.45), Vector3(0.32, 0.4, 0.32), body, Vector3(-20, 0, 0), MeshKit.PLASTIC, 10)]
+	for sd in [-1.0, 1.0]:
+		p.append(P(MeshKit.cylinder(0.05, 0.6, 5), Vector3(sd * 0.14, 1.1, 1.55), body, Vector3.ONE, Vector3(15, 0, -sd * 15)))
+		p.append(P(MeshKit.sphere(0.1, 6, 4), Vector3(sd * 0.22, 1.4, 1.6), Color("#1A1A1A")))
+	for k in 3:
+		var rr: float = 0.95 * pow(0.62, float(k))
+		var off: float = 0.0 if k == 0 else 0.95 - rr - 0.08 * float(k)
+		p.append(MeshKit.ellip(Vector3(0, 1.15 + off * 0.35, -0.25 + off * 0.2), Vector3(0.52 - 0.08 * float(k), rr, rr), shell.lightened(0.12 * float(k)), Vector3.ZERO, MeshKit.PLASTIC, 12))
+	return toy(p)
+
+
+static func _frog_mesh() -> ArrayMesh:
+	# rana de plástico sentada (mira hacia +Z)
+	var g := Color("#5FCB3A")
+	var gd := Color("#3E9B2A")
+	var p: Array = [MeshKit.ellip(Vector3(0, 0.6, -0.1), Vector3(0.8, 0.6, 0.9), g, Vector3(-20, 0, 0), MeshKit.PLASTIC, 12),
+		MeshKit.ellip(Vector3(0, 0.55, 0.45), Vector3(0.6, 0.35, 0.55), Color("#E8F0A0"), Vector3(-25, 0, 0), MeshKit.PLASTIC, 10),
+		MeshKit.ellip(Vector3(0, 1.05, 0.55), Vector3(0.72, 0.42, 0.55), g, Vector3.ZERO, MeshKit.PLASTIC, 12),
+		P(MeshKit.box(Vector3(0.9, 0.05, 0.05)), Vector3(0, 0.95, 1.06), Color("#2A5A1A"))]
+	for sd in [-1.0, 1.0]:
+		p.append(MeshKit.ellip(Vector3(sd * 0.36, 1.4, 0.65), Vector3(0.24, 0.24, 0.24), g, Vector3.ZERO, MeshKit.PLASTIC, 10))
+		p.append(MeshKit.ellip(Vector3(sd * 0.38, 1.45, 0.82), Vector3(0.16, 0.17, 0.1), Color("#FFFFFF"), Vector3.ZERO, MeshKit.PLASTIC, 8))
+		p.append(MeshKit.ellip(Vector3(sd * 0.38, 1.45, 0.9), Vector3(0.08, 0.11, 0.05), Color("#111111"), Vector3.ZERO, MeshKit.PLASTIC, 6))
+		p.append(MeshKit.ellip(Vector3(sd * 0.75, 0.3, -0.3), Vector3(0.35, 0.3, 0.7), gd, Vector3.ZERO, MeshKit.PLASTIC, 10))
+		p.append(MeshKit.ellip(Vector3(sd * 0.95, 0.06, 0.3), Vector3(0.3, 0.06, 0.4), gd, Vector3.ZERO, MeshKit.PLASTIC, 8))
+		p.append(P(MeshKit.cylinder(0.1, 0.6, 6), Vector3(sd * 0.5, 0.3, 0.7), g, Vector3.ONE, Vector3(15, 0, sd * 10)))
+		p.append(MeshKit.ellip(Vector3(sd * 0.55, 0.04, 0.9), Vector3(0.18, 0.04, 0.2), gd, Vector3.ZERO, MeshKit.PLASTIC, 6))
+	return toy(p)
+
+
+static func _bud_mesh(c: Color) -> ArrayMesh:
+	# flor de copa (3,4 de alto antes de escalar): tallo, dos hojas y tres pétalos
+	var p: Array = [P(MeshKit.cylinder(0.04, 3.0, 6), Vector3(0, 1.5, 0), Color("#3E9B3A"))]
+	p.append(MeshKit.ellip(Vector3(0.12, 0.7, 0), Vector3(0.1, 0.75, 0.04), Color("#4FB04A"), Vector3(0, 0, -18), MeshKit.PLASTIC, 6))
+	p.append(MeshKit.ellip(Vector3(-0.1, 0.9, 0.05), Vector3(0.08, 0.7, 0.04), Color("#4FB04A"), Vector3(0, 40, 16), MeshKit.PLASTIC, 6))
+	for i in 3:
+		var a: float = TAU * float(i) / 3.0
+		p.append(MeshKit.ellip(Vector3(cos(a) * 0.1, 3.15, sin(a) * 0.1), Vector3(0.16, 0.3, 0.1), c, Vector3(0, -rad_to_deg(a) + 90, -10), MeshKit.PLASTIC, 8))
+	p.append(MeshKit.ellip(Vector3(0, 3.1, 0), Vector3(0.17, 0.26, 0.17), c.darkened(0.1), Vector3.ZERO, MeshKit.PLASTIC, 8))
+	return toy(p)
+
+
+static func _butterfly_mesh(c: Color, edge: Color) -> ArrayMesh:
+	# mariposa posada con las alas abiertas en V
+	var p: Array = [MeshKit.ellip(Vector3(0, 0.1, 0), Vector3(0.06, 0.06, 0.32), Color("#1A1A1A"), Vector3.ZERO, MeshKit.PLASTIC, 6)]
+	for sd in [-1.0, 1.0]:
+		p.append(MeshKit.ellip(Vector3(sd * 0.3, 0.22, 0.12), Vector3(0.34, 0.025, 0.26), c, Vector3(0, sd * 20, sd * 28), MeshKit.PLASTIC, 10))
+		p.append(MeshKit.ellip(Vector3(sd * 0.24, 0.18, -0.18), Vector3(0.24, 0.024, 0.18), c.lightened(0.2), Vector3(0, -sd * 25, sd * 28), MeshKit.PLASTIC, 8))
+		p.append(MeshKit.ellip(Vector3(sd * 0.42, 0.29, 0.17), Vector3(0.1, 0.03, 0.08), edge, Vector3(0, sd * 20, sd * 28), MeshKit.PLASTIC, 6))
+		p.append(P(MeshKit.cylinder(0.012, 0.3, 4), Vector3(sd * 0.05, 0.2, 0.42), Color("#1A1A1A"), Vector3.ONE, Vector3(60, 0, -sd * 20)))
+	return toy(p)
+
+
+static func _dino_mesh(c: Color, dark: Color) -> ArrayMesh:
+	# dinosaurio de plástico de cuello largo (mira hacia +Z), unos 4,5 de alto antes de escalar
+	var p: Array = [MeshKit.ellip(Vector3(0, 1.9, -0.2), Vector3(1.0, 0.95, 1.7), c, Vector3.ZERO, MeshKit.PLASTIC, 14),
+		MeshKit.ellip(Vector3(0, 1.55, -0.2), Vector3(0.8, 0.7, 1.4), c.lightened(0.25), Vector3.ZERO, MeshKit.PLASTIC, 12)]
+	# cuello en tres tramos curvado hacia arriba y cabeza
+	var pts: Array = [Vector3(0, 2.3, 1.1), Vector3(0, 3.0, 1.75), Vector3(0, 3.8, 2.1), Vector3(0, 4.45, 2.2)]
+	for i in 3:
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[i + 1]
+		var d: Vector3 = b - a
+		var ang: float = rad_to_deg(atan2(d.z, d.y))
+		p.append(P(MeshKit.cylinder(0.42 - 0.07 * float(i), d.length() + 0.35, 10, 0.36 - 0.07 * float(i)), (a + b) * 0.5, c, Vector3.ONE, Vector3(ang, 0, 0)))
+	p.append(MeshKit.ellip(Vector3(0, 4.6, 2.4), Vector3(0.32, 0.28, 0.52), c, Vector3(10, 0, 0), MeshKit.PLASTIC, 10))
+	for sd in [-1.0, 1.0]:
+		p.append(MeshKit.ellip(Vector3(sd * 0.2, 4.72, 2.62), Vector3(0.09, 0.1, 0.08), Color("#FFFFFF"), Vector3.ZERO, MeshKit.PLASTIC, 6))
+		p.append(MeshKit.ellip(Vector3(sd * 0.23, 4.73, 2.68), Vector3(0.05, 0.06, 0.04), Color("#111111"), Vector3.ZERO, MeshKit.PLASTIC, 6))
+		for fz in [0.75, -1.15]:
+			p.append(P(MeshKit.cylinder(0.34, 1.5, 10, 0.3), Vector3(sd * 0.6, 0.75, fz), c))
+			p.append(P(MeshKit.cylinder(0.38, 0.12, 10), Vector3(sd * 0.6, 0.06, fz), dark))
+	# cola que baja hasta el suelo
+	p.append(P(MeshKit.cylinder(0.5, 2.2, 10, 0.1), Vector3(0, 1.2, -2.6), c, Vector3.ONE, Vector3(-60, 0, 0)))
+	# placas del lomo
+	for i in 5:
+		p.append(P(MeshKit.cylinder(0.22, 0.32, 4, 0.0), Vector3(0, 2.85 - absf(float(i) - 2.0) * 0.12, 0.6 - float(i) * 0.45), dark, Vector3(0.6, 1.0, 1.0), Vector3(0, 45, 0)))
 	return toy(p)
