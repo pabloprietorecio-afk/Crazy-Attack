@@ -4907,7 +4907,7 @@ func _grenade_blast(p: Vector3) -> void:
 			continue
 		var tp: Vector3 = tg["pos"]
 		if Vector2(tp.x - p.x, tp.z - p.z).length() < GRENADE_R + float(tg["r"]) * 0.3:
-			_damage(tg, dmg * (3.0 if tg["big"] else 1.0))
+			_damage(tg, dmg * (3.0 if bool(tg.get("big", false)) else 1.0))
 
 
 ## Cuánto se aparta de lado un peluche que ve caer una granada cerca (m/s; 0 si no hay)
