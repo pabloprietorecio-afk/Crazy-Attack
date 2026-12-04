@@ -5,9 +5,9 @@ Casi todo el audio del juego se genera por código (`scripts/sfx.gd`, `tools/gen
 
 ## Freedoom (BSD de 3 cláusulas)
 
-`explosion.ogg`, `bazuca.ogg` y los gritos de dolor de `voz_dolor.ogg` parten de sonidos de
-Freedoom (https://freedoom.github.io/), procesados con `tools/audio/explosion.py` y
-`tools/audio/voces.py`.
+`explosion.ogg` y `bazuca.ogg` parten de sonidos de Freedoom (https://freedoom.github.io/),
+procesados con `tools/audio/explosion.py`. (Hasta la ronda 13, también los gritos de dolor de
+`voz_dolor.ogg`, hechos con `tools/audio/voces.py`; ahora son de ElevenLabs, ver abajo).
 
 Copyright: 2001-2024 Contributors to the Freedoom project. All rights reserved.
 
@@ -64,3 +64,14 @@ dominio público y sin atribución. Conviene confirmarlo en stocktune.com antes 
 («Traditional American…») son grabaciones que trajo Pablo, recortadas y niveladas a la misma
 sonoridad. Los nombres de los últimos apuntan a sonidos generados con ElevenLabs por él; su
 licencia depende de su cuenta. No sabemos de dónde sale «marching-soldiers-chant».
+
+## Sonidos de ElevenLabs (aportados por Pablo, ronda 13)
+
+`rugido.ogg` y `rugido_corto.ogg` (oso jefe), `grito_muneca.ogg` (muñeca poseída),
+`grunido1.ogg` a `grunido3.ogg` y `osos.ogg` (un mismo gruñido de oso pequeño en tres tonos y
+superpuesto), `jefe_conejo_1.ogg` a `jefe_conejo_4.ogg` (conejo jefe), `voz_dolor.ogg`
+(soldados con dolor) y `voces/pablo_avion_1.ogg` (aviso de radio «¡Cuidado, avión enemigo!»)
+salen de sonidos que Pablo generó con ElevenLabs a partir de descripciones escritas para este
+juego. Se procesan con `tools/audio/elevenlabs.py` (recorte, sin graves por debajo de 110 Hz,
+sonoridad fija y limitador). Las condiciones de uso dependen de su cuenta y su plan de
+ElevenLabs: conviene comprobarlas antes de publicar.

@@ -2503,7 +2503,7 @@ func _kill_boss() -> void:
 	var node: Node3D = boss["node"]
 	var p: Vector3 = node.global_position + Vector3(0, 2.5, 0)
 	hud.hide_boss()
-	sfx.play("roar", 0.0, 0.8)
+	_boss_cry(boss)
 	sfx.play("boom", 2.0)
 	shake = 1.0
 	_vibrate(300)
@@ -3141,6 +3141,19 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 	zb["squash"] = max(sq - delta * 6.0, 0.0)
 
 
+## Voz del conejo jefe (ElevenLabs, ronda 13): una de sus cuatro tomas.
+func _bunny_voice(vol_db: float = 0.0) -> void:
+	sfx.play("jc%d" % (1 + rng.randi() % 4), vol_db, rng.randf_range(0.96, 1.04))
+
+
+## Alarido de un jefe (furia o derrota): el conejo con su voz, los demás con el rugido corto.
+func _boss_cry(b: Dictionary) -> void:
+	if String(b.get("look", "")) == "conejo":
+		_bunny_voice()
+	else:
+		sfx.play("roar", 0.0, 0.8)
+
+
 ## El oso grande ruge al acercarse: se para a rugir, sale una onda expansiva por el suelo y
 ## tumba una parte del pelotón cuando llega hasta él.
 func _roar(zb: Dictionary) -> void:
@@ -3235,8 +3248,8 @@ func _wave_hit(power: float = 1.0) -> void:
 		hud.float_text("-%d" % (before - count), sp + Vector2(0, -60), Hud.C_LOSS, 96)
 	sfx.play("thud", 0.0, 0.7)
 	# la onda les alcanza: el pelotón grita de dolor (por encima del rugido, que ya se apaga)
-	sfx.voice("dolor", 4.0, 0.3)
-	sfx.voice("grito", 0.0, 0.3)
+	sfx.voice("dolor", 2.0, 0.3)
+	sfx.voice("grito", -4.0, 0.3)
 	shake = max(shake, 0.5)
 	_vibrate(80)
 
@@ -5114,11 +5127,12 @@ func _tag_in(inn: Dictionary) -> void:
 	var lx: float = clamp(squad_x * 0.5, -1.5, 1.5)
 	inn["leap_to"] = Vector3(lx, 0.0, squad_z - squad_radius() - float(inn["r"]) - 6.0)
 	hud.shout_text(String(BOSS_LOOKS.get(inn["look"], {}).get("enter", "¡VUELVE EL OSO!")), Color("#FF9A1F"), 64)
-	sfx.play("roar", 0.0, 0.9 if inn["look"] == "oso" else 1.3)
+	if inn["look"] == "conejo":
+		_bunny_voice()
+	else:
+		sfx.play("roar", 0.0, 0.9 if inn["look"] == "oso" else 1.3)
 	if inn["look"] == "muneca":
 		sfx.play("muneca", 0.0, 0.85)
-	elif inn["look"] == "conejo":
-		sfx.play("conejos", 0.0, 0.8)
 
 
 ## Salto del compañero al ring; al caer, onda (sin daño) y empieza su pelea
@@ -5351,8 +5365,8 @@ func _cone_hit(c: Dictionary) -> void:
 	if sp.x >= 0.0:
 		hud.float_text("-%d" % (before - count), sp + Vector2(0, -60), Hud.C_LOSS, 96)
 	sfx.play("thud", 0.0, 0.7)
-	sfx.voice("dolor", 4.0, 0.3)
-	sfx.voice("grito", 0.0, 0.3)
+	sfx.voice("dolor", 2.0, 0.3)
+	sfx.voice("grito", -4.0, 0.3)
 	shake = max(shake, 0.5)
 	_vibrate(80)
 
@@ -5384,7 +5398,7 @@ func _step_rage(delta: float) -> void:
 		_rage_on = true
 		_rage_count0 = count
 		hud.shout_text("¡FURIA!", Color("#FF3B3B"), 72)
-		sfx.play("roar", 0.0, 0.8)
+		_boss_cry(boss)
 		shake = max(shake, 0.6)
 		if OS.has_environment("CA_DEBUG"):
 			print("  furia t=%.1f vida=%.0f dps=%.0f soldados=%d" % [boss_fight_t, team_hp, dps_now, count])
@@ -5431,7 +5445,7 @@ func _bunny_leap_start() -> void:
 	boss["leap"] = {"t": 0.0, "from": boss["pos"], "c": c, "rad": rad, "ring": ring,
 		"to": Vector3(sx, 0.0, squad_z - squad_radius() - float(boss["r"]) * 0.7)}
 	boss["squash"] = 1.0
-	sfx.play("conejos", 0.0, 0.7)
+	_bunny_voice()
 
 
 func _step_bunny_leap(delta: float) -> bool:
@@ -5492,7 +5506,7 @@ func _boss_ko() -> void:
 	kills += 1
 	var node: Node3D = b["node"]
 	var p: Vector3 = node.global_position + Vector3(0, 2.5, 0)
-	sfx.play("roar", 0.0, 0.8)
+	_boss_cry(b)
 	sfx.play("boom", 2.0)
 	shake = 0.9
 	_vibrate(200)

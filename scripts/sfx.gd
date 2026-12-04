@@ -61,6 +61,11 @@ const TALK_DB := 2.0
 var talk: AudioStreamPlayer
 var _says: Dictionary = {}
 var _say_last: Dictionary = {}
+## Frases que grabó Pablo (voces/pablo_<situación>_N.ogg, ElevenLabs): van delante de las de
+## Kokoro y la primera vez que pasa la situación en cada misión suena una de ellas, para que
+## pueda juzgarlas. Si no le convencen, basta con borrar el archivo.
+var _says_own: Dictionary = {}
+var _say_fresh: Dictionary = {}
 var _talk_prio: int = 0
 var intro: AudioStreamPlayer
 
@@ -87,6 +92,10 @@ const FILES := {
 	# que hacen vibrar los altavoces): los sintetizados aquí (diente de sierra a 48 Hz saturado,
 	# onda casi cuadrada) se cambian por los de tools/gen_audio.py osos, sin graves bajo 120 Hz
 	"growl": "grunido1", "growl2": "grunido2", "roar": "rugido_corto", "grito_muneca": "grito_muneca",
+	# ronda 13 (tarde): Pablo trajo sonidos de ElevenLabs (tools/audio/elevenlabs.py): rugido del
+	# oso, grito de la muñeca, gruñido de oso pequeño, dolor de los soldados y las cuatro tomas
+	# del conejo jefe (jc1..jc4)
+	"jc1": "jefe_conejo_1", "jc2": "jefe_conejo_2", "jc3": "jefe_conejo_3", "jc4": "jefe_conejo_4",
 }
 const LOOPS := ["music", "boss_music", "tension"]
 
@@ -181,6 +190,13 @@ func _ready() -> void:
 			_fade_music(MUSIC_DB, 0.8))
 	for ev in SAY_EVENTS:
 		var lines: Array = []
+		for k in range(1, 10):
+			var own: String = "res://assets/audio/voces/pablo_%s_%d.ogg" % [ev, k]
+			if not ResourceLoader.exists(own):
+				break
+			lines.append(load(own))
+		if not lines.is_empty():
+			_says_own[ev] = lines.size()
 		for k in range(1, 10):
 			var path3: String = "res://assets/audio/voces/%s_%d.ogg" % [ev, k]
 			if not ResourceLoader.exists(path3):
@@ -304,6 +320,7 @@ func keep_when_paused(names: Array) -> void:
 
 
 func start_music() -> void:
+	_say_fresh.clear()
 	_boss_on = false
 	boss_music.stop()
 	if not muted and not music.playing:
@@ -389,6 +406,9 @@ func say(ev: String, prio: int = 1, vol_db: float = 0.0) -> bool:
 	var i: int = randi() % lines.size()
 	if lines.size() > 1 and i == int(_say_last.get(ev, -1)):
 		i = (i + 1) % lines.size()
+	if _says_own.has(ev) and not _say_fresh.has(ev):
+		i = randi() % int(_says_own[ev])
+	_say_fresh[ev] = true
 	_say_last[ev] = i
 	talk.stream = lines[i]
 	talk.volume_db = TALK_DB + vol_db

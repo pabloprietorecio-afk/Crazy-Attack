@@ -19,7 +19,9 @@ Genera en assets/audio/:
                tools/gen_audio.py derrumbe)
   grunido1-3.ogg, osos.ogg, rugido.ogg, rugido_corto.ogg, grito_muneca.ogg  gruñidos, rugidos
                y grito de la muñeca (python3 tools/gen_audio.py osos); ronda 13: más naturales,
-               sin graves por debajo de 120 Hz y a una sonoridad fija, sin saturar
+               sin graves por debajo de 120 Hz y a una sonoridad fija, sin saturar.
+               Ronda 13 (tarde): en el juego van los de ElevenLabs que trajo Pablo
+               (tools/audio/elevenlabs.py); la ejecución completa ya no los pisa
 
 Solo los nuevos: python3 tools/gen_audio.py nuevos
 
@@ -840,7 +842,7 @@ if __name__ == "__main__":
     write_ogg("impacto.ogg", render_impact())
     render_voices()
     render_creatures()
-    render_bears()
-    render_doll_scream()
+    # rugidos, gruñidos y grito de la muñeca: los de ElevenLabs de Pablo (tools/audio/elevenlabs.py)
+    # tienen prioridad; los de aquí solo se rehacen a mano con «python3 tools/gen_audio.py osos»
     render_nutcrackers()
     render_derrumbe()
