@@ -143,7 +143,15 @@ func _type(name: String, mesh: Mesh, mat: Material = null, shadow: bool = false,
 		_items[name] = []
 
 
+## Huecos de los muñecos poseídos de main.gd (ronda 13): lo que caería ahí no se pone.
+var keep_out: Array = []   # Vector2(x, z)
+
+
 func _put(name: String, t: Transform3D) -> void:
+	for k in keep_out:
+		var ko: Vector2 = k
+		if absf(t.origin.x - ko.x) < 5.0 and absf(t.origin.z - ko.y) < 5.0 and t.origin.y < LOW + 9.0:
+			return
 	_items[name].append(t)
 
 

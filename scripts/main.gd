@@ -123,6 +123,8 @@ const BRUTES := {
 var nut_shout: bool = false   # el aviso de los cascanueces sale una vez por nivel
 var xrng := RandomNumberGenerator.new()   # dado propio de brutos y gigantes
 var giants: Array = []
+var room_toys: Array = []   # ronda 13: peluches y muñecas poseídos sentados junto a la pasarela del cuarto
+var _toy_beat: float = 0.0
 var giant_mat: StandardMaterial3D
 var env_res: Environment
 var sun_light: DirectionalLight3D
@@ -754,10 +756,16 @@ func _build_track() -> void:
 	var total: float = level_len + 140.0
 	# rincón de la casa de este nivel (ronda 10): cuarto, arenero, ciudad de bloques o selva
 	theme = scene_pick if scene_pick != "" else Scenery.theme_for(level)
+	room_toys.clear()
 	var room: bool = theme == "cuarto"
 	_apply_theme_env(theme)
+	var slots: Array = _toy_slots(total)
 	if not room:
-		Scenery.new(level_root, total, level * 7717 + difficulty * 131 + seed_offset * 7).build(theme)
+		var scn := Scenery.new(level_root, total, level * 7717 + difficulty * 131 + seed_offset * 7)
+		for sl in slots:
+			scn.keep_out.append(Vector2(float(sl["x"]), float(sl["z"])))
+		scn.build(theme)
+	_build_room_toys(slots)
 	# la pista es una pasarela elevada (una regla gigante sobre el cuarto); el suelo y los
 	# juguetes del decorado quedan abajo, para dar profundidad como un puente
 	var low := Node3D.new()
@@ -767,19 +775,20 @@ func _build_track() -> void:
 		var floor_m := PlaneMesh.new()
 		floor_m.size = Vector2(120, total + 120)
 		_mesh_inst(floor_m, _tex_mat("madera", 1.0 / 9.0, 0.55), Vector3(0, -0.02, -total * 0.5 + 40), low, false)
-		# alfombra-carretera
+		# ronda 13: alfombra de puzle de goma de colores (tools/gen_cuarto.py) con su borde
+		# blanco; antes era una moqueta azul con rayas amarillas y Pablo la veía como carretera
 		var carpet := BoxMesh.new()
 		carpet.size = Vector3(TRACK_HALF * 2 + 1.0, 0.06, total)
-		_mesh_inst(carpet, _tex_mat("moqueta", 1.0 / 2.5, 0.95), Vector3(0, 0.0, -total * 0.5 + 30), level_root, false)
+		_mesh_inst(carpet, _tex_mat("puzle", 1.0 / 4.5, 0.95), Vector3(0, 0.0, -total * 0.5 + 30), level_root, false)
 		for s in [-1, 1]:
 			var edge := BoxMesh.new()
 			edge.size = Vector3(0.45, 0.1, total)
-			_mesh_inst(edge, _mat(Color("#E8344E"), 0.4), Vector3(s * (TRACK_HALF + 0.3), 0.02, -total * 0.5 + 30), level_root, false)
+			_mesh_inst(edge, _mat(Color("#F4F1EA"), 0.9), Vector3(s * (TRACK_HALF + 0.3), 0.02, -total * 0.5 + 30), level_root, false)
 		_build_bridge(total)
 	var dash := BoxMesh.new()
 	dash.size = Vector3(0.22, 0.08, 1.6)
 	var zz: float = 20.0
-	while zz > -total + 30 and (room or theme == "ciudad"):
+	while zz > -total + 30 and theme == "ciudad":
 		_mesh_inst(dash, _mat(Color("#FFE23B"), 0.6), Vector3(0, 0.01, zz), level_root, false)
 		zz -= 4.0
 	# decorado: bloques, pelotas, ceras, libros (escala gigante: somos soldaditos). En los otros
@@ -793,10 +802,12 @@ func _build_track() -> void:
 			var c: Color = cols[rng.randi() % cols.size()]
 			var k: int = rng.randi() % 5
 			var pos := Vector3(x, 0, zz + rng.randf_range(-3, 3))
+			# sitio de un muñeco sentado (ronda 13): se tiran los mismos dados, pero no se dibuja
+			var draw: bool = room and not _near_slot(slots, x, pos.z, 4.5)
 			if k == 0 or k == 1:
 				var sz: float = rng.randf_range(1.4, 3.0)
 				var yaw: float = rng.randf_range(0, 1.2)
-				if room:
+				if draw:
 					var b := BoxMesh.new()
 					b.size = Vector3(sz, sz, sz)
 					var mi := _mesh_inst(b, _mat(c), pos + Vector3(0, sz * 0.5, 0), low)
@@ -808,12 +819,12 @@ func _build_track() -> void:
 						_mesh_inst(stud, _mat(c), Vector3(sx, sz * 0.5 + sz * 0.06, sz2), mi)
 			elif k == 2:
 				var r: float = rng.randf_range(0.9, 1.8)
-				if room:
+				if draw:
 					var sp := MeshKit.sphere(r, 20, 12)
 					_mesh_inst(sp, _mat(c, 0.25), pos + Vector3(0, r, 0), low)
 			elif k == 3:
 				var rot := Vector3(0, rng.randf_range(0, PI), PI * 0.5)
-				if room:
+				if draw:
 					var cr := Node3D.new()
 					low.add_child(cr)
 					cr.position = pos + Vector3(0, 0.45, 0)
@@ -832,7 +843,7 @@ func _build_track() -> void:
 					var bsz := Vector3(rng.randf_range(3.0, 4.0), bh, rng.randf_range(2.2, 2.8))
 					var bc: Color = cols[rng.randi() % cols.size()]
 					var byaw: float = rng.randf_range(-0.3, 0.3)
-					if room:
+					if draw:
 						var bk := BoxMesh.new()
 						bk.size = bsz
 						var bm := _mesh_inst(bk, _mat(bc, 0.7), pos + Vector3(0, hh + bh * 0.5, 0), low)
@@ -878,6 +889,197 @@ func _build_room_walls(total: float) -> void:
 		var base := BoxMesh.new()
 		base.size = Vector3(1.2, 1.6, total + 160)
 		_mesh_inst(base, _mat(Color("#FFFFFF"), 0.5), Vector3(sd * 33.6, 0.8 - BRIDGE_H, zc), level_root, false)
+
+
+## Ronda 13 (Pablo: «si es una habitación infantil, hay que poner grandes peluches y juguetes
+## apoyados en las paredes, muñecas grandes… que muevan las cabezas al ritmo del pelotón para
+## que se vea que están poseídos»). Peluches, muñecas, conejos y cascanueces gigantes sentados
+## en el suelo del cuarto a los dos lados de la pasarela, con la espalda contra los juguetes y
+## las piernas estiradas. No se levantan, pero giran la cabeza siguiendo al pelotón y la
+## sacuden todos a la vez al ritmo de la marcha (_step_room_toys). Usan su propio dado: el
+## trazado del nivel no cambia.
+const ROOM_TOY_X := 10.5
+const ROOM_TOY_H := 9.5   # alto sentado (m): la cabeza asoma un par de metros sobre la pasarela
+
+
+## Sitios de los muñecos poseídos (con su propio dado). El decorado de cada rincón deja libre
+## el hueco (Scenery.keep_out) y el suelo del cuarto no dibuja nada encima.
+const TOY_KINDS := {
+	"cuarto": ["oso", "muneca", "conejo", "oso_pardo", "cascanueces", "muneca"],
+	"arenero": ["oso", "conejo", "oso_pardo", "oso"],
+	"ciudad": ["cascanueces", "muneca", "oso", "conejo"],
+	"selva": ["oso_pardo", "conejo", "oso", "muneca"],
+}
+
+
+func _toy_slots(total: float) -> Array:
+	var tr := RandomNumberGenerator.new()
+	tr.seed = level * 911 + difficulty * 37 + 77
+	var kinds: Array = TOY_KINDS.get(theme, TOY_KINDS["cuarto"])
+	# en los otros rincones el decorado ya es denso y pesa más: menos muñecos
+	var room: bool = theme == "cuarto"
+	var gap: Vector2 = Vector2(9.0, 13.0) if room else Vector2(15.0, 21.0)
+	var out: Array = []
+	var z: float = -6.0 if room else -14.0
+	var side: float = -1.0 if tr.randf() < 0.5 else 1.0
+	var last: String = ""
+	while z > -total + 70.0:
+		var kind: String = kinds[tr.randi() % kinds.size()]
+		if kind == last:
+			kind = kinds[(kinds.find(kind) + 1) % kinds.size()]
+		last = kind
+		out.append({"z": z, "side": side, "kind": kind, "x": side * (ROOM_TOY_X + tr.randf_range(-0.6, 1.4)),
+			"sc": tr.randf_range(0.88, 1.08), "turn": tr.randf_range(0.3, 0.6), "arm": tr.randf_range(0.25, 0.55),
+			"wob": tr.randf_range(0.8, 1.2), "lag": tr.randf_range(0.0, 0.12)})
+		side = -side
+		z -= tr.randf_range(gap.x, gap.y)
+	return out
+
+
+func _near_slot(slots: Array, x: float, z: float, r: float) -> bool:
+	for sl in slots:
+		if absf(float(sl["x"]) - x) < r and absf(float(sl["z"]) - z) < r:
+			return true
+	return false
+
+
+func _build_room_toys(slots: Array) -> void:
+	# en el arenero salen enterrados hasta el pecho, como si escarbaran para salir
+	var buried: bool = theme == "arenero"
+	for sl in slots:
+		var kind: String = sl["kind"]
+		var side: float = sl["side"]
+		var rig: Dictionary
+		var seat_h: float = 1.25   # alto del muñeco sentado antes de escalar
+		match kind:
+			"muneca":
+				rig = MeshKit.toon_doll_rig()
+				seat_h = 1.4
+			"conejo":
+				rig = MeshKit.toon_bunny_rig()
+				seat_h = 1.2
+			"cascanueces":
+				rig = MeshKit.toon_nutcracker_rig()
+				seat_h = 1.35
+			"oso_pardo":
+				rig = MeshKit.toon_bear_rig(1)
+			_:
+				rig = MeshKit.toon_bear_rig(0)
+		var node: Node3D = rig["root"]
+		var sc: float = ROOM_TOY_H / seat_h * float(sl["sc"])
+		var yaw: float = -side * (PI * 0.5 - float(sl["turn"]))
+		node.rotation.y = yaw
+		var hip: Node3D = rig["hip"]
+		var arms: Array = rig["arms"]
+		var legs: Array = rig["legs"]
+		if buried:
+			# de pie bajo la arena: asoman el pecho, la cabeza y los brazos estirados hacia la pista
+			sc *= 1.05
+			node.position = Vector3(float(sl["x"]), -BRIDGE_H - hip.position.y * sc - 0.25 * sc, float(sl["z"]))
+			hip.rotation.x = 0.18
+			for i in arms.size():
+				var ar: Node3D = arms[i]
+				var sd: float = -1.0 if i == 0 else 1.0
+				ar.rotation = Vector3(-1.25 + 0.25 * sd, 0.0, sd * 0.25)
+			var mound := MeshInstance3D.new()
+			mound.mesh = MeshKit.sphere(1.0, 16, 8)
+			mound.material_override = Scenery.tex("arena", 1.0 / 7.0, 0.95)
+			mound.scale = Vector3(0.55, 0.12, 0.5) * sc
+			mound.position = Vector3(float(sl["x"]), -BRIDGE_H, float(sl["z"]))
+			mound.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mound.visibility_range_end = 80.0
+			level_root.add_child(mound)
+		else:
+			# sentado: cadera en el suelo, espalda echada atrás, piernas estiradas y abiertas
+			node.position = Vector3(float(sl["x"]), -BRIDGE_H, float(sl["z"]))
+			hip.position.y = 0.09
+			hip.rotation.x = -0.24
+			for i in legs.size():
+				var lg: Node3D = legs[i]
+				lg.rotation = Vector3(-PI * 0.5 + 0.24, 0.0, (-0.16 if i == 0 else 0.16))
+			for i in arms.size():
+				var ar: Node3D = arms[i]
+				var sd: float = -1.0 if i == 0 else 1.0
+				ar.rotation = Vector3(-0.35, 0.0, sd * float(sl["arm"]))
+		node.scale = Vector3.ONE * sc
+		level_root.add_child(node)
+		for mi in rig["meshes"]:
+			var gi: GeometryInstance3D = mi
+			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			gi.visibility_range_end = 80.0
+		var toy := {"node": node, "rig": rig, "side": side, "yaw": yaw, "z": float(sl["z"]),
+			"wob": sl["wob"], "lag": sl["lag"], "buried": buried, "near": true}
+		_toy_lod(toy, false)
+		room_toys.append(toy)
+
+
+## De lejos, los muñecos sin el trazo negro del contorno (la mitad de triángulos); de cerca, con él.
+var _no_outline_mats: Dictionary = {}
+
+
+func _toy_lod(toy: Dictionary, near: bool) -> void:
+	if bool(toy["near"]) == near:
+		return
+	toy["near"] = near
+	for mi in toy["rig"]["meshes"]:
+		var m: MeshInstance3D = mi
+		for si in m.mesh.get_surface_count():
+			if near:
+				m.set_surface_override_material(si, null)
+				continue
+			var mat: Material = m.mesh.surface_get_material(si)
+			if mat == null or mat.next_pass == null:
+				continue
+			if not _no_outline_mats.has(mat):
+				var d: Material = mat.duplicate()
+				d.next_pass = null
+				_no_outline_mats[mat] = d
+			m.set_surface_override_material(si, _no_outline_mats[mat])
+
+
+func _step_room_toys(delta: float) -> void:
+	if room_toys.is_empty():
+		return
+	# un golpe por paso de la marcha (más lento con el pelotón parado), igual para todos
+	_toy_beat += delta * (0.9 + 1.1 * march)
+	var target := Vector3(squad_x, -1.0, squad_z)
+	var k: float = min(delta * 6.0, 1.0)
+	for toy in room_toys:
+		var tz: float = toy["z"]
+		if tz > squad_z + 30.0 or tz < squad_z - 120.0:
+			continue
+		var node: Node3D = toy["node"]
+		if not is_instance_valid(node):
+			continue
+		_toy_lod(toy, squad_z - tz < 38.0)
+		# un gigante que sale por ese lado tapa al muñeco: se esconde mientras está fuera
+		var hide: bool = false
+		for g in giants:
+			var st: int = g["state"]
+			if (st == 1 or st == 2) and float(g["side"]) == float(toy["side"]) and absf(float(g["z"]) - tz) < 9.0:
+				hide = true
+				break
+		node.visible = not hide
+		if hide:
+			continue
+		var rig: Dictionary = toy["rig"]
+		var neck: Node3D = rig["neck"]
+		var d: Vector3 = target - node.position
+		var rel: float = wrapf(atan2(d.x, d.z) - float(toy["yaw"]), -PI, PI)
+		rel = clamp(rel, -1.25, 1.25)
+		# sacudida seca al ritmo de la marcha: la cabeza se ladea de golpe a un lado y al otro
+		var ph: float = (_toy_beat - float(toy["lag"])) * PI
+		var tick: float = clamp(sin(ph) * 3.5, -1.0, 1.0)
+		neck.rotation.y = lerp_angle(neck.rotation.y, rel + 0.12 * tick, k)
+		neck.rotation.z = lerp(neck.rotation.z, 0.3 * float(toy["wob"]) * tick, min(delta * 14.0, 1.0))
+		neck.rotation.x = 0.1 * absf(sin(ph * 2.0)) - 0.05
+		var jaw: Node3D = rig["jaw"]
+		jaw.rotation.x = 0.18 * maxf(sin(ph * 0.5), 0.0)
+		if toy["buried"]:
+			var arms: Array = rig["arms"]
+			for i in arms.size():
+				var ar: Node3D = arms[i]
+				ar.rotation.x = -1.25 + 0.25 * (-1.0 if i == 0 else 1.0) + 0.3 * sin(ph + float(i) * PI)
 
 
 ## Cuerpo de la pasarela (canto de la regla con marcas) y barandillas con postes.
@@ -1639,6 +1841,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+	_step_room_toys(delta)
 	if state == State.RUN or state == State.BOSS:
 		if autoplay:
 			_bot()
@@ -3592,7 +3795,7 @@ func _road_look() -> Dictionary:
 			return {"top": Scenery.flat_mat(Color("#E9C68E"), 0.9), "under": Scenery.flat_mat(Color("#3A2616"), 1.0),
 				"edge": Scenery.flat_mat(Color("#B9CC4E"), 0.6), "tint": Color(0.55, 0.4, 0.25),
 				"dust": [Color("#E9C68E"), Color("#C9A46E"), Color("#8A6A3E")]}
-	return {"top": _tex_mat("moqueta", 1.0 / 2.5, 0.95), "under": _tex_mat("regla", 1.0 / 3.0, 0.35),
+	return {"top": _tex_mat("puzle", 1.0 / 4.5, 0.95), "under": _tex_mat("regla", 1.0 / 3.0, 0.35),
 		"edge": _mat(Color("#E8344E"), 0.4), "tint": Color(0.5, 0.55, 0.85), "dust": [Color("#C9CCE0"), Color("#9AA0C8"), Color("#F0E6D2")]}
 
 
