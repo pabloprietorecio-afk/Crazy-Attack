@@ -24,6 +24,7 @@ signal sounds_changed(eleven: bool)
 signal mission_chosen(level: int)   # ronda 15: selector de misiones
 signal tip_play(level: int)         # recomendación tras varios fracasos: jugar una anterior
 signal tip_shop
+signal volumes_changed(music: float, fx: float)   # ronda 15: opciones (0..1)
 signal shop_opened
 signal shop_buy(key: String)
 signal special_pressed(key: String)
@@ -125,6 +126,14 @@ const MIS_COLS := 4
 const MIS_PAGE := 16
 const THEME_COLS := {"cuarto": Color("#2FA8FF"), "arenero": Color("#F2A93B"), "ciudad": Color("#E8344E"), "selva": Color("#3FBF3F")}
 const THEME_SHORT := {"cuarto": "Cuarto", "arenero": "Arenero", "ciudad": "Ciudad", "selva": "Selva"}
+# opciones (ronda 15): misión y volúmenes de música y de efectos (también en la pausa)
+var options: Control
+var opt_box: VBoxContainer
+var opt_mission: Button
+var _vol_music: float = 1.0
+var _vol_fx: float = 1.0
+var _vol_sliders: Array = []   # [HSlider, "music" | "fx", Label]
+var _grab_tex: ImageTexture
 # consejo del resultado tras varios fracasos seguidos
 var result_tip: Control
 var tip_text: Label
@@ -187,6 +196,7 @@ func _ready() -> void:
 	_build_result()
 	_build_promo()
 	_build_shop()
+	_build_options()
 	_build_missions()
 	_apply_safe_area()
 	get_viewport().size_changed.connect(_apply_safe_area)
@@ -285,6 +295,8 @@ func _apply_safe_area() -> void:
 	menu_box.offset_top = _safe_top + 150
 	mis_box.offset_top = _safe_top + S4
 	mis_box.offset_bottom = -S4 - _safe_bottom
+	opt_box.offset_top = _safe_top + S4
+	opt_box.offset_bottom = -S4 - _safe_bottom
 	if rank_card:
 		rank_card.position = Vector2(S3, _safe_top + S2)
 	menu_box.offset_bottom = -S4 * 2 - _safe_bottom
@@ -570,23 +582,9 @@ func _build_menu() -> void:
 		st.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ms.add_child(st)
 		menu_mission_stars.append(st)
-	# selector de escenario (ronda 13): por nivel, o uno fijo de los cuatro rincones
-	var sh := HBoxContainer.new()
-	sh.add_theme_constant_override("separation", 12)
-	v.add_child(sh)
-	for step in [-1, 1]:
-		var b := btn("◀" if step < 0 else "▶", C_PINK, F_H2)
-		b.custom_minimum_size = Vector2(96, 84)
-		b.pressed.connect(func() -> void:
-			_click()
-			scene_changed.emit(step))
-		sh.add_child(b)
-		if step < 0:
-			menu_scene = lbl("", 30, Color.WHITE, 8)
-			menu_scene.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			menu_scene.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			menu_scene.custom_minimum_size = Vector2(0, 84)
-			sh.add_child(menu_scene)
+	# ronda 15 (Pablo): el escenario ya no se elige, lo pone la misión; aquí solo se dice cuál es
+	menu_scene = lbl("", 30, Color.WHITE, 8)
+	v.add_child(menu_scene)
 	var dh := HBoxContainer.new()
 	dh.add_theme_constant_override("separation", 12)
 	v.add_child(dh)
@@ -605,12 +603,24 @@ func _build_menu() -> void:
 		b.pressed.connect(func() -> void: upgrade_pressed.emit(key))
 		uh.add_child(b)
 		up_buttons[key] = b
+	var oh := HBoxContainer.new()
+	oh.add_theme_constant_override("separation", 12)
+	v.add_child(oh)
 	var shop_open := btn("TIENDA", C_PINK, F_H2)
 	shop_open.custom_minimum_size = Vector2(0, 100)
+	shop_open.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shop_open.size_flags_stretch_ratio = 1.4
 	shop_open.pressed.connect(func() -> void:
 		_click()
 		shop_opened.emit())
-	v.add_child(shop_open)
+	oh.add_child(shop_open)
+	var opt_open := btn("OPCIONES", C_BLUE, F_BODY + 2)
+	opt_open.custom_minimum_size = Vector2(0, 100)
+	opt_open.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opt_open.pressed.connect(func() -> void:
+		_click()
+		show_options())
+	oh.add_child(opt_open)
 	var play := btn("¡A LA CARGA!", C_GREEN, F_H1)
 	play.custom_minimum_size = Vector2(0, 140)
 	play.pressed.connect(func() -> void: play_pressed.emit())
@@ -816,7 +826,7 @@ func is_promotion_shown() -> bool:
 
 
 func set_scene(name: String, by_level: bool) -> void:
-	menu_scene.text = "%s\n%s" % [name, "(cambia con cada misión)" if by_level else "(elegido por ti)"]
+	menu_scene.text = name
 
 
 func set_difficulty(i: int) -> void:
@@ -854,8 +864,8 @@ func _build_pause() -> void:
 	card.set_anchors_preset(Control.PRESET_CENTER)
 	card.offset_left = -290
 	card.offset_right = 290
-	card.offset_top = -400
-	card.offset_bottom = 400
+	card.offset_top = -500
+	card.offset_bottom = 500
 	pause_layer.add_child(card)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", S3)
@@ -889,6 +899,8 @@ func _build_pause() -> void:
 		bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bb.custom_minimum_size = Vector2(0, 96)
 		th.add_child(bb)
+	v.add_child(_vol_row("Música", "music"))
+	v.add_child(_vol_row("Efectos", "fx"))
 	sound_btn.pressed.connect(func() -> void:
 		_sound_on = not _sound_on
 		_refresh_toggles()
@@ -1071,6 +1083,7 @@ func _on_result_main() -> void:
 func show_menu(level: int) -> void:
 	promo.visible = false
 	missions.visible = false
+	options.visible = false
 	menu_mission.text = "MISIÓN %d" % level
 	menu.visible = true
 	shop.visible = false
@@ -1088,6 +1101,7 @@ func show_menu(level: int) -> void:
 func show_play() -> void:
 	promo.visible = false
 	missions.visible = false
+	options.visible = false
 	menu.visible = false
 	shop.visible = false
 	result.visible = false
@@ -1799,3 +1813,143 @@ class Padlock extends Control:
 		draw_rect(body.grow(-3.0), Color("#FFD23F"))
 		draw_circle(Vector2(w * 0.5, h * 0.64), w * 0.09, navy)
 		draw_rect(Rect2(w * 0.46, h * 0.66, w * 0.08, h * 0.18), navy)
+
+
+# ------------------------------------------------------------ opciones (ronda 15)
+# Pablo (4 dic): «menú de opciones con la parte de elegir la misión y además volumen de sonido y
+# volumen de música». Los dos volúmenes también están en la pausa, para tocarlos jugando.
+
+func _build_options() -> void:
+	options = Control.new()
+	options.set_anchors_preset(Control.PRESET_FULL_RECT)
+	options.visible = false
+	root.add_child(options)
+	var shade := ColorRect.new()
+	shade.color = Color(0.06, 0.08, 0.2, 0.96)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	options.add_child(shade)
+	opt_box = VBoxContainer.new()
+	var v := opt_box
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = S4
+	v.offset_right = -S4
+	v.offset_top = S4
+	v.offset_bottom = -S4
+	v.add_theme_constant_override("separation", S4)
+	options.add_child(v)
+	v.add_child(lbl("OPCIONES", F_TITLE, C_YELLOW, 18))
+	opt_mission = btn("ELEGIR MISIÓN", C_GREEN, F_H2)
+	opt_mission.custom_minimum_size = Vector2(0, 130)
+	opt_mission.pressed.connect(func() -> void:
+		_click()
+		show_missions())
+	v.add_child(opt_mission)
+	var card := PanelContainer.new()
+	var cs := flat(C_CARD, 36, Color.WHITE, 6)
+	cs.content_margin_left = S3
+	cs.content_margin_right = S3
+	cs.content_margin_top = S3
+	cs.content_margin_bottom = S3
+	card.add_theme_stylebox_override("panel", cs)
+	v.add_child(card)
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", S3)
+	card.add_child(cv)
+	cv.add_child(lbl("VOLUMEN", F_H2, Color.WHITE, 10))
+	cv.add_child(_vol_row("Música", "music"))
+	cv.add_child(_vol_row("Efectos y voces", "fx"))
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(sp)
+	var back := btn("VOLVER", C_ORANGE, F_H2)
+	back.custom_minimum_size = Vector2(0, 110)
+	back.pressed.connect(func() -> void:
+		_click()
+		options.visible = false)
+	v.add_child(back)
+
+
+## Fila con nombre, barra deslizante grande (para el dedo) y el valor en %.
+func _vol_row(title: String, key: String) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", S2)
+	var l := lbl(title, F_BODY - 4, Color("#C9D6F2"), 8)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.custom_minimum_size = Vector2(150, 0)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	h.add_child(l)
+	var sl := HSlider.new()
+	sl.min_value = 0
+	sl.max_value = 100
+	sl.step = 5
+	sl.value = 100
+	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sl.custom_minimum_size = Vector2(0, 64)
+	sl.focus_mode = Control.FOCUS_NONE
+	if _grab_tex == null:
+		var img := Image.create(56, 56, false, Image.FORMAT_RGBA8)
+		for y in 56:
+			for x in 56:
+				var d: float = Vector2(x - 27.5, y - 27.5).length()
+				var c := Color(0, 0, 0, 0)
+				if d < 27.5:
+					c = NAVY
+				if d < 21.5:
+					c = C_YELLOW
+				img.set_pixel(x, y, c)
+		_grab_tex = ImageTexture.create_from_image(img)
+	sl.add_theme_icon_override("grabber", _grab_tex)
+	sl.add_theme_icon_override("grabber_highlight", _grab_tex)
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color("#0F1A33")
+	track.set_corner_radius_all(12)
+	track.border_color = NAVY
+	track.set_border_width_all(3)
+	track.content_margin_top = 10
+	track.content_margin_bottom = 10
+	sl.add_theme_stylebox_override("slider", track)
+	var fill := track.duplicate()
+	fill.bg_color = C_LIME
+	sl.add_theme_stylebox_override("grabber_area", fill)
+	sl.add_theme_stylebox_override("grabber_area_highlight", fill)
+	h.add_child(sl)
+	var val := lbl("100", F_BODY - 4, C_YELLOW, 8)
+	val.custom_minimum_size = Vector2(70, 0)
+	h.add_child(val)
+	_vol_sliders.append([sl, key, val])
+	sl.value_changed.connect(func(x: float) -> void:
+		if key == "music":
+			_vol_music = x / 100.0
+		else:
+			_vol_fx = x / 100.0
+		_sync_volumes()
+		volumes_changed.emit(_vol_music, _vol_fx))
+	return h
+
+
+func _sync_volumes() -> void:
+	for e in _vol_sliders:
+		var sl: HSlider = e[0]
+		var x: float = (_vol_music if String(e[1]) == "music" else _vol_fx) * 100.0
+		sl.set_value_no_signal(x)
+		(e[2] as Label).text = str(int(round(x)))
+
+
+func set_volumes(music_v: float, fx_v: float) -> void:
+	_vol_music = music_v
+	_vol_fx = fx_v
+	_sync_volumes()
+
+
+func show_options() -> void:
+	opt_mission.text = "ELEGIR MISIÓN\n(ahora la %d)" % _mis_level
+	options.visible = true
+	options.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(options, "modulate:a", 1.0, 0.15)
+
+
+func is_options_shown() -> bool:
+	return options.visible

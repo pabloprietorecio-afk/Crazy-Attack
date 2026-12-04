@@ -820,6 +820,70 @@ def render_doll_scream():
     write_ogg_lufs("antes/grito_muneca.ogg", st, -16.0)
 
 
+def render_ataques():
+    """Ronda 15 (Pablo: el ataque de los jefes y del oso intermedio es simple; zarpazo lateral con
+    las dos garras y rayos láser por los ojos del conejo). Sonidos de dibujos animados:
+    zarpazo.ogg: silbido que barre de grave a agudo y tres rasgones de garra al final.
+    laser_carga.ogg: zumbido que sube mientras se cargan los ojos.
+    laser.ogg: disparo con «piu» inicial, zumbido eléctrico y chisporroteo que se apaga."""
+    # zarpazo
+    dur = 0.62
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    mix = np.zeros((n + SR // 2, 2))
+    noise = rng.standard_normal(n)
+    # silbido: ruido por una banda que sube y baja (el brazo que pasa)
+    sweep = np.zeros(n)
+    hop = 256
+    for i in range(0, n - hop, hop):
+        u = i / n
+        fc = 380 + 2600 * np.sin(np.pi * min(u / 0.55, 1.0)) ** 2
+        seg = noise[i:i + hop * 2]
+        sweep[i:i + len(seg)] += bandpass(seg, fc * 0.7, fc * 1.4) * np.hanning(len(seg))
+    env = np.clip(t / 0.22, 0, 1) ** 1.5 * np.exp(-np.clip(t - 0.26, 0, None) * 14)
+    place(mix, np.stack([sweep * env * 1.3 * np.linspace(1.2, 0.5, n), sweep * env * 1.3 * np.linspace(0.5, 1.2, n)], axis=1), 0.0)
+    # tres rasgones secos (garras)
+    for k in range(3):
+        m = int(0.07 * SR)
+        e = np.exp(-np.arange(m) / SR * 55)
+        rip = bandpass(rng.standard_normal(m), 1800 + 500 * k, 7500) * e
+        rip += np.sin(2 * np.pi * (900 - 200 * k) * np.arange(m) / SR) * e * 0.25
+        place(mix, stereo(rip * 0.9, -0.5 + 0.5 * k), 0.25 + 0.035 * k)
+    # golpe sordo al final
+    m = int(0.25 * SR)
+    tt = np.arange(m) / SR
+    th = np.sin(2 * np.pi * np.cumsum(140 * np.exp(-tt * 9) + 60) / SR) * np.exp(-tt * 16)
+    place(mix, stereo(th * 0.8, 0.0), 0.27)
+    mix = reverb(mix, 0.8, 5000, 0.15)
+    write_ogg_lufs("zarpazo.ogg", master(mix, peak=0.9, drive=1.2), -16)
+    # carga de los ojos
+    dur = 1.0
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    f = 260 * (5.5 ** (t / dur))
+    vib = 1 + 0.03 * np.sin(2 * np.pi * (6 + 20 * t) * t)
+    ph = 2 * np.pi * np.cumsum(f * vib) / SR
+    whine = np.sin(ph) * 0.6 + np.sin(ph * 2.01) * 0.25 + np.sign(np.sin(ph * 0.5)) * 0.08
+    trem = 0.75 + 0.25 * np.sin(2 * np.pi * (8 + 30 * t) * t)
+    sparkle = highpass(rng.standard_normal(n), 5000) * (rng.random(n) < 0.004) * 3.0
+    x = (whine * trem + sparkle * t) * np.clip(t / 0.08, 0, 1) * np.clip((dur - t) / 0.03, 0, 1) * (0.4 + 0.6 * t / dur)
+    write_ogg_lufs("laser_carga.ogg", master(stereo(x, 0.0), peak=0.85, drive=1.3), -19)
+    # disparo
+    dur = 0.95
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    pew_f = 2600 * np.exp(-t * 18) + 500
+    pew = np.sin(2 * np.pi * np.cumsum(pew_f) / SR) * np.exp(-t * 10)
+    buzz_f = 160 + 25 * np.sin(2 * np.pi * 31 * t)
+    bph = 2 * np.pi * np.cumsum(buzz_f) / SR
+    buzz = (2 * ((bph / (2 * np.pi)) % 1.0) - 1) * 0.5 + np.sin(bph * 3) * 0.3
+    buzz = lowpass(buzz, 2400)
+    hiss = bandpass(rng.standard_normal(n), 3000, 9000) * (0.5 + 0.5 * np.sin(2 * np.pi * 47 * t)) * 0.35
+    env = np.clip(t / 0.01, 0, 1) * np.clip((dur - t) / 0.25, 0, 1)
+    x = (pew * 0.8 + buzz * 0.75 + hiss) * env
+    write_ogg_lufs("laser.ogg", master(reverb(stereo(x, 0.0), 0.6, 6000, 0.12), peak=0.9, drive=1.6), -16)
+
+
 if __name__ == "__main__":
     import sys
     if len(sys.argv) > 1 and sys.argv[1] == "nuevos":
@@ -835,6 +899,9 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "derrumbe":
         render_derrumbe()
         raise SystemExit
+    if len(sys.argv) > 1 and sys.argv[1] == "ataques":
+        render_ataques()
+        raise SystemExit
     write_ogg("marcha.ogg", render_march())
     write_ogg("jefe.ogg", render_boss())
     write_ogg("tension.ogg", render_tension())
@@ -847,3 +914,4 @@ if __name__ == "__main__":
     # tienen prioridad; los de aquí solo se rehacen a mano con «python3 tools/gen_audio.py osos»
     render_nutcrackers()
     render_derrumbe()
+    render_ataques()

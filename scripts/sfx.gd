@@ -96,6 +96,9 @@ const FILES := {
 	# oso, grito de la muñeca, gruñido de oso pequeño, dolor de los soldados y las cuatro tomas
 	# del conejo jefe (jc1..jc4)
 	"jc1": "jefe_conejo_1", "jc2": "jefe_conejo_2", "jc3": "jefe_conejo_3", "jc4": "jefe_conejo_4",
+	# ronda 15: zarpazo lateral de los jefes y del oso grande, y láser de los ojos del conejo jefe
+	# (tools/gen_audio.py ataques)
+	"zarpazo": "zarpazo", "laser_carga": "laser_carga", "laser": "laser",
 }
 const LOOPS := ["music", "boss_music", "tension"]
 ## Interruptor de la pausa (ronda 13): Pablo teme que los de ElevenLabs suenen demasiado
@@ -124,7 +127,7 @@ func _ready() -> void:
 			continue
 		var pl := AudioStreamPlayer.new()
 		pl.stream = _streams[name]
-		pl.bus = "Master" if name in LOUD else "Juego"
+		pl.bus = "Fuertes" if name in LOUD else "Efectos"
 		pl.max_polyphony = 2 if String(name).begins_with("v_") else 4
 		add_child(pl)
 		_players[name] = pl
@@ -134,22 +137,22 @@ func _ready() -> void:
 			_new_set[key] = _streams[key]
 			_old_set[key] = load(old_path)
 	music = AudioStreamPlayer.new()
-	music.bus = "Juego"
+	music.bus = "Musica"
 	music.stream = _streams["music"]
 	music.volume_db = MUSIC_DB
 	add_child(music)
 	boss_music = AudioStreamPlayer.new()
-	boss_music.bus = "Juego"
+	boss_music.bus = "Musica"
 	boss_music.stream = _streams.get("boss_music", _streams["music"])
 	boss_music.volume_db = -10.0
 	add_child(boss_music)
 	tension = AudioStreamPlayer.new()
-	tension.bus = "Juego"
+	tension.bus = "Musica"
 	tension.stream = _streams["tension"]
 	tension.volume_db = -80.0
 	add_child(tension)
 	chant = AudioStreamPlayer.new()
-	chant.bus = "Juego"
+	chant.bus = "Efectos"
 	add_child(chant)
 	chant.finished.connect(func() -> void: _fade_music(MUSIC_DB, 1.2))
 	# lo que suena en los tramos tranquilos, en orden: arenga del sargento, cántico del pelotón
@@ -194,11 +197,11 @@ func _ready() -> void:
 		if not group.is_empty():
 			_chants.append(group[i % group.size()])
 	camp = AudioStreamPlayer.new()
-	camp.bus = "Master"
+	camp.bus = "Fuertes"
 	camp.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(camp)
 	talk = AudioStreamPlayer.new()
-	talk.bus = "Juego"
+	talk.bus = "Efectos"
 	add_child(talk)
 	talk.finished.connect(func() -> void:
 		_talk_prio = 0
@@ -221,7 +224,7 @@ func _ready() -> void:
 		if not lines.is_empty():
 			_says[ev] = lines
 	intro = AudioStreamPlayer.new()
-	intro.bus = "Juego"
+	intro.bus = "Musica"
 	if ResourceLoader.exists("res://assets/audio/intro_tambores.ogg"):
 		intro.stream = load("res://assets/audio/intro_tambores.ogg")
 	intro.volume_db = 0.0
@@ -251,6 +254,26 @@ func _make_bus() -> void:
 		AudioServer.add_bus_effect(_bus, _lp)
 	else:
 		_lp = AudioServer.get_bus_effect(_bus, 0) as AudioEffectLowPassFilter
+	# ronda 15 (Pablo: volumen de música y de sonido por separado en las opciones): la música y los
+	# efectos van a su propio bus. Los dos pasan por «Juego» (el rugido los ahoga a la vez); los
+	# muy fuertes (rugidos, gritos, cánticos entre misiones) van por «Fuertes», directo al Master.
+	for pair in [["Musica", "Juego"], ["Efectos", "Juego"], ["Fuertes", "Master"]]:
+		if AudioServer.get_bus_index(pair[0]) < 0:
+			AudioServer.add_bus()
+			var bi: int = AudioServer.bus_count - 1
+			AudioServer.set_bus_name(bi, pair[0])
+			AudioServer.set_bus_send(bi, pair[1])
+
+
+## Volumen de la música y de los efectos y voces (0..1), de las opciones.
+func set_volumes(music_v: float, fx_v: float) -> void:
+	for pair in [["Musica", music_v], ["Efectos", fx_v], ["Fuertes", fx_v]]:
+		var bi: int = AudioServer.get_bus_index(pair[0])
+		if bi < 0:
+			continue
+		var v: float = clamp(float(pair[1]), 0.0, 1.0)
+		AudioServer.set_bus_mute(bi, v <= 0.001)
+		AudioServer.set_bus_volume_db(bi, linear_to_db(maxf(v, 0.001)))
 
 
 ## Rugido ensordecedor: el resto del juego baja y se ahoga durante `hold` segundos

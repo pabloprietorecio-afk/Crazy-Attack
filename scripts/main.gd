@@ -66,6 +66,8 @@ var merits: int = 0   # ronda 14: méritos del jugador para su graduación (Grad
 var level_top: int = 1
 var best_stars: Dictionary = {}
 var fail_level: int = 0
+var vol_music: float = 1.0   # ronda 15: volúmenes de las opciones (0..1)
+var vol_fx: float = 1.0
 var fail_n: int = 0
 const FAILS_TIP := 3
 var upgrades: Dictionary = {"cuartel": 0, "taller": 0, "sarg": 0, "cap": 0}
@@ -314,6 +316,11 @@ func _ready() -> void:
 	hud.scene_changed.connect(_on_scene)
 	hud.mission_chosen.connect(_on_mission)
 	hud.tip_play.connect(_on_tip_play)
+	hud.volumes_changed.connect(func(m: float, fx: float) -> void:
+		vol_music = m
+		vol_fx = fx
+		sfx.set_volumes(m, fx)
+		_save())
 	hud.tip_shop.connect(func() -> void:
 		_on_menu()
 		_on_shop_open())
@@ -332,6 +339,8 @@ func _ready() -> void:
 	hud.set_settings(sound_on, vibration_on, toon_on)
 	hud.set_sounds(eleven_on)
 	sfx.set_eleven(eleven_on)
+	hud.set_volumes(vol_music, vol_fx)
+	sfx.set_volumes(vol_music, vol_fx)
 	_apply_settings()
 	hud.set_difficulty(difficulty)
 	_refresh_menu()
@@ -374,15 +383,16 @@ func _load() -> void:
 				if not uniforms_owned.has(String(u)):
 					uniforms_owned.append(String(u))
 		uniform = String(cf.get_value("p", "uniform", "verde"))
-		scene_pick = String(cf.get_value("p", "scene", ""))
-		if not Scenery.THEMES.has(scene_pick):
-			scene_pick = ""
+		# ronda 15 (Pablo): el escenario lo decide la misión; se ignora el que se eligiera antes
+		scene_pick = ""
 		if not uniforms_owned.has(uniform):
 			uniform = "verde"
 		sound_on = bool(cf.get_value("s", "sound", true))
 		vibration_on = bool(cf.get_value("s", "vibration", true))
 		toon_on = bool(cf.get_value("s", "toon", true))
 		eleven_on = bool(cf.get_value("s", "eleven", true))
+		vol_music = clamp(float(cf.get_value("s", "vol_music", 1.0)), 0.0, 1.0)
+		vol_fx = clamp(float(cf.get_value("s", "vol_fx", 1.0)), 0.0, 1.0)
 
 
 func _save() -> void:
@@ -408,6 +418,8 @@ func _save() -> void:
 	cf.set_value("s", "vibration", vibration_on)
 	cf.set_value("s", "toon", toon_on)
 	cf.set_value("s", "eleven", eleven_on)
+	cf.set_value("s", "vol_music", vol_music)
+	cf.set_value("s", "vol_fx", vol_fx)
 	cf.save(SAVE_PATH)
 
 
@@ -1689,6 +1701,8 @@ func _on_back() -> void:
 		_on_menu()
 	elif hud.is_missions_shown():
 		hud.hide_missions()
+	elif hud.is_options_shown():
+		hud.options.visible = false
 	elif hud.is_shop_shown():
 		hud.shop.visible = false
 	elif state == State.MENU:
@@ -1754,6 +1768,7 @@ func _end(won: bool) -> void:
 		return
 	state = State.END
 	result_won = won
+	_laser_clear()
 	hud.pause_btn.visible = false
 	hud.set_weapons("")
 	hud.set_ammo(0, 0)
@@ -2117,7 +2132,12 @@ func _step_zombies(delta: float) -> void:
 			_roar(zb)
 		if not zb["big"] and squad_z - pos.z < 18.0 and int(zb["group"]) >= 0 and String(groups[int(zb["group"])]["look"]) == "oso":
 			bear_near = true
-		if zb["big"] and dist < reach + 0.3:
+		var swiping: bool = zb["big"] and not zb.get("brute", false) and _step_swipe(zb, delta, dist < reach + 0.3)
+		if swiping:
+			# zarpazo (ronda 15): el oso se planta y el pelotón sigue parado aunque se aparte
+			squad_engaged = true
+			zb["eat"] = 1.0
+		elif zb["big"] and dist < reach + 0.3:
 			# choque: el oso se planta, el pelotón se detiene y pelean hasta que uno caiga
 			squad_engaged = true
 			pos.x = lerp(pos.x, squad_x, delta * 1.5)
@@ -2206,6 +2226,10 @@ func _step_boss(delta: float) -> void:
 	if _step_bunny_leap(delta):
 		hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, head_h))
 		return
+	if _step_laser(delta):
+		_animate_bear(boss, delta, 0.0)
+		hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, head_h))
+		return
 	var pos: Vector3 = boss["pos"]
 	var dist: float = squad_z - pos.z
 	var reach: float = float(boss["r"]) + squad_radius() * 0.8
@@ -2219,6 +2243,9 @@ func _step_boss(delta: float) -> void:
 		_roar(boss)
 	if float(boss.get("roar", 0.0)) > 0.3:
 		pass
+	elif _step_swipe(boss, delta, dist <= reach):
+		# zarpazo (ronda 15): se planta mientras carga y barre; los mordiscos esperan
+		boss["eat"] = 1.0
 	elif dist > reach:
 		var lurch: float = 0.3 + 1.4 * pow(abs(sin(t * 1.8)), 4.0)
 		pos.z += float(boss["speed"]) * lurch * delta * (1.0 + 3.0 * boss_rage)
@@ -2254,7 +2281,12 @@ func _step_boss(delta: float) -> void:
 				_doll_scream()
 			"conejo":
 				boss["throw_cd"] = cd * 2.0 * rng.randf_range(0.85, 1.15)
-				_bunny_leap_start()
+				# ronda 15 (Pablo): rayos láser por los ojos, por turnos con el salto
+				if bool(boss.get("lz_next", true)):
+					_laser_start()
+				else:
+					_bunny_leap_start()
+				boss["lz_next"] = not bool(boss.get("lz_next", true))
 			_:
 				boss["throw_cd"] = cd * rng.randf_range(0.8, 1.2)
 				_boss_throw()
@@ -3153,19 +3185,23 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 		la.rotation.x = sin(walk) * 0.75 * amp
 		lb.rotation.x = -sin(walk) * 0.75 * amp
 		hip.position.y = 0.3 + abs(sin(walk)) * 0.07 * amp
+		hip.rotation.y = 0.0
 		hip.rotation.z = sin(walk) * 0.1 * amp + sin(t * 13.0 + ph0) * 0.03
 		hip.rotation.x = (1.0 if rabid else 0.14) - sq * 0.45
 	var eat: float = zb["eat"]
 	var lunge: float = zb["lunge"]
+	if eat > 0.0 and not rabid:
+		# ronda 15: zarpazos alternos en vez de subir y bajar los brazos
+		_pose_rake(arms, hip, ph0, 1.35)
 	for i in 2:
 		var a: Node3D = arms[i]
 		var side: float = -1.0 if i == 0 else 1.0
+		if eat > 0.0 and not rabid:
+			continue
+		a.rotation.y = 0.0
 		if rabid:
 			a.rotation.x = -0.7 + sin(walk + PI * i) * 0.8 * amp
 			a.rotation.z = side * 0.1
-		elif eat > 0.0:
-			a.rotation.x = -1.6 + sin(t * 15.0 + i * PI) * 0.7
-			a.rotation.z = side * 0.35
 		elif heavy:
 			# brazos alternos que intentan agarrar, a destiempo de las piernas
 			a.rotation.x = -1.7 - lunge * 0.6 + sin(walk + PI * i) * 0.3 * amp + sin(t * 9.0 + ph0 + i * 2.0) * 0.05
@@ -3213,6 +3249,8 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 	else:
 		neck.rotation.z = float(zb["tilt"]) + sin(t * 11.0 + ph0) * 0.07
 		neck.rotation.x = (-0.9 if rabid else 0.0) + sin(t * 7.0 + ph0 * 2.0) * 0.08 + (0.35 if eat > 0.0 else 0.0) * sin(t * 15.0)
+	# zarpazo lateral (ronda 15): pisa la postura de brazos, cadera y cuello
+	_pose_swipe(zb, arms, hip, neck, p.get("jaw"))
 	# destello al recibir disparos
 	var fl: float = max(float(zb["flash"]) - delta * 8.0, 0.0)
 	if fl != float(zb["flash"]) or fl > 0.0:
@@ -3551,6 +3589,20 @@ func _animate_brute(zb: Dictionary, delta: float, move: float) -> void:
 	var u: float = fmod(float(zb["walk"]) + delta * spd, 1.0)
 	zb["walk"] = u
 	ToonPoses.pose(p, kind, "attack" if eat > 0.0 and kind == "oso" else "walk", u)
+	# ronda 15: los jefes muñeca y conejo dan zarpazos alternos al morder, el zarpazo lateral
+	# y el conejo levanta las garras y baja la cabeza mientras dispara el láser por los ojos
+	if eat > 0.0 and kind != "oso" and float(zb.get("sw_t", -1.0)) < 0.0:
+		_pose_rake(p["arms"], p["hip"], float(zb.get("ph", 0.0)), 1.35)
+	_pose_swipe(zb, p["arms"], p["hip"], p["neck"], p.get("jaw"))
+	if float(zb.get("lz_t", -1.0)) >= 0.0:
+		var lk: float = clamp(float(zb["lz_t"]) / 0.3, 0.0, 1.0)
+		var nk2: Node3D = p["neck"]
+		nk2.rotation.x = lerp(nk2.rotation.x, 0.3 + sin(t * 30.0) * 0.03, lk)
+		nk2.rotation.y = 0.0
+		for i in 2:
+			var la2: Node3D = (p["arms"] as Array)[i]
+			var sd: float = -1.0 if i == 0 else 1.0
+			la2.rotation = la2.rotation.lerp(Vector3(-2.4, sd * 0.35, sd * 0.7), lk)
 	var fl: float = max(float(zb["flash"]) - delta * 8.0, 0.0)
 	if fl != float(zb["flash"]) or fl > 0.0:
 		for mi in p["meshes"]:
@@ -5202,6 +5254,9 @@ func _tag_out() -> void:
 	out["tstate"] = "leave"
 	out["tags"] = int(out.get("tags", 0)) + 1
 	out["eat"] = 0.0
+	out["sw_t"] = -1.0
+	out["lz_t"] = -1.0
+	_laser_clear()
 	if not out.has("bench"):
 		out["bench"] = Vector3(0.0, 0.0, z_stop - 27.0)
 	sfx.play("growl2", 0.0, 0.5)
@@ -6530,6 +6585,25 @@ func _bot() -> void:
 				scores[k] -= 90.0
 			elif c > -0.1:
 				scores[k] -= 35.0
+	# zarpazo cargando (ronda 15): a la otra mitad respecto al oso; láser: fuera de su carril
+	var swipers: Array = []
+	if not boss.is_empty() and not boss["dead"] and float(boss.get("sw_t", -1.0)) >= 0.0 and not bool(boss.get("sw_hit", true)):
+		swipers.append(boss)
+	for zb2 in zombies:
+		if zb2["big"] and not zb2["dead"] and float(zb2.get("sw_t", -1.0)) >= 0.0 and not bool(zb2.get("sw_hit", true)):
+			swipers.append(zb2)
+	for sw in swipers:
+		if _bot_ignores("w" + str(sw.get("sw_id", 0))):
+			continue
+		for k in cands.size():
+			var cw: float = (float(cands[k]) - float(sw["sw_x"])) * float(sw["sw_side"])
+			if cw > -0.3 - r * 0.8:
+				scores[k] -= 90.0
+	if not _lz.is_empty() and not boss.is_empty() and float(boss.get("lz_t", -1.0)) >= 0.0 and not bool(boss.get("lz_hit", true)) \
+			and not _bot_ignores("l" + str(boss.get("lz_id", 0))):
+		for k in cands.size():
+			if absf(float(cands[k]) - float(boss["lz_x"])) < LASER_HALF + r * 0.8:
+				scores[k] -= 90.0
 	# ataques del cielo: fuera de los círculos rojos y debajo del globo para reventarlo
 	for dr in sky_drops:
 		var dzs: float = squad_z - float(dr["z"])
@@ -6610,3 +6684,452 @@ func _bot() -> void:
 	target_x = cands[best]
 
 
+
+
+# ------------------------------------------------------------ zarpazo lateral y láser (ronda 15)
+# Pablo (4 dic): «el ataque de los jefes es un poco simple y el del oso intermedio también; se
+# limita a mover los bracitos arriba y abajo. Podríamos incluir un movimiento de zarpazo lateral
+# con ambas garras» y «al conejo le podemos meter un ataque extra que es el de rayos láser por los
+# ojos». El aviso del zarpazo es el propio oso cargando las dos garras hacia un lado (sin zona
+# roja: la quitó de los gigantes); el del láser, los ojos que se encienden y una mira roja en el
+# suelo. Los dos se esquivan llevando el pelotón a otro sitio.
+
+const SWIPE_WIND := [1.0, 0.85, 0.75]   # carga por dificultad (s)
+const SWIPE_HIT := 0.16
+const SWIPE_REC := 0.5
+const SWIPE_K := 0.07                   # parte del pelotón que se lleva de lleno (× eat)
+const LASER_CHARGE := [1.1, 0.95, 0.85]
+const LASER_FIRE := 0.8
+const LASER_HALF := 0.8                 # medio ancho de la franja que quema
+const LASER_K := 0.12
+const EYE_POS := [Vector3(-0.09, 0.24, 0.215), Vector3(0.09, 0.24, 0.215)]
+var _lz: Dictionary = {}
+var _atk_n: int = 0   # número de zarpazo o láser (para los fallos del bot)
+var _lz_mat: StandardMaterial3D
+var _lz_core: StandardMaterial3D
+
+
+## Avanza el zarpazo de un oso grande o de un jefe; si no hay ninguno en marcha y está pegado
+## al pelotón, cuenta hasta el siguiente. Devuelve true mientras dura.
+func _step_swipe(a: Dictionary, delta: float, contact: bool) -> bool:
+	var st: float = float(a.get("sw_t", -1.0))
+	var boss_k: float = (1.0 + boss_rage) if is_same(a, boss) else 1.0
+	if st < 0.0:
+		if not contact:
+			return false
+		a["sw_cd"] = float(a.get("sw_cd", 1.6)) - delta * boss_k
+		if float(a["sw_cd"]) > 0.0:
+			return false
+		_swipe_start(a)
+		return true
+	st += delta
+	a["sw_t"] = st
+	var wind: float = float(a["sw_wind"])
+	if not bool(a["sw_hit"]) and st >= wind + SWIPE_HIT * 0.6:
+		a["sw_hit"] = true
+		a["lunge"] = 0.35
+		a["squash"] = 0.6
+		_swipe_hit(a)
+	if st >= wind + SWIPE_HIT + SWIPE_REC:
+		a["sw_t"] = -1.0
+		a["sw_cd"] = rng.randf_range(3.0, 4.2)
+	return true
+
+
+func _swipe_start(a: Dictionary) -> void:
+	var p: Vector3 = a["pos"]
+	var dx: float = squad_x - p.x
+	var s: float = signf(dx) if absf(dx) > 0.35 else (-1.0 if rng.randf() < 0.5 else 1.0)
+	_atk_n += 1
+	a["sw_id"] = _atk_n
+	a["sw_t"] = 0.0
+	a["sw_side"] = s
+	a["sw_x"] = p.x
+	a["sw_hit"] = false
+	var rage_k: float = (1.0 + boss_rage * 0.4) if is_same(a, boss) else 1.0
+	a["sw_wind"] = float(SWIPE_WIND[difficulty]) / rage_k
+	match String(a.get("look", "oso")):
+		"conejo":
+			_bunny_voice(-5.0)
+		"muneca":
+			sfx.play("growl2", -4.0, 1.25, 0.2)
+		_:
+			sfx.play("growl", -2.0, rng.randf_range(0.66, 0.74), 0.2)
+	# brillo en las garras al cargar
+	var node: Node3D = a["node"]
+	Fx.sparks(level_root, p + Vector3(s * node.scale.x * 0.35, node.scale.y * 0.75, 1.0), Color("#FFFFFF"), 14)
+
+
+## El golpe: barre la mitad de la pista del lado de las garras (desde el centro del oso hacia
+## fuera). Se lleva a los soldados del pelotón que estén en esa mitad.
+func _swipe_hit(a: Dictionary) -> void:
+	if a["dead"]:
+		return
+	var s: float = a["sw_side"]
+	var bx: float = a["sw_x"]
+	var r: float = squad_radius()
+	var lo: float = squad_x - r * 0.8
+	var hi: float = squad_x + r * 0.8
+	var z0: float = minf(bx - s * 0.3, bx + s * 9.0)
+	var z1: float = maxf(bx - s * 0.3, bx + s * 9.0)
+	var f: float = clamp((minf(hi, z1) - maxf(lo, z0)) / maxf(hi - lo, 0.01), 0.0, 1.0)
+	_swipe_fx(a)
+	sfx.play("zarpazo", 0.0, rng.randf_range(0.92, 1.05))
+	shake = max(shake, 0.45)
+	if f <= 0.05 or count <= 0:
+		return
+	var before: int = count
+	var kill: int = maxi(2 if f > 0.3 else 1, int(ceil(float(count) * SWIPE_K * f * float(DIFF[difficulty]["eat"]))))
+	count = max(count - kill, 0)
+	_soldier_deaths(mini(before - count, 6))
+	Fx.confetti(level_root, Vector3(squad_x + s * r * 0.4, 1.0, squad_z), Color("#3FBF3F"), 16)
+	shake = max(shake, 0.8)
+	fov_kick = max(fov_kick, 3.0)
+	_vibrate(80)
+	sfx.play("v_dolor", -3.0, rng.randf_range(0.95, 1.1), 0.3)
+
+
+## Estela de las tres garras (cintas blancas que se apagan) y tres zarpazos marcados en el suelo.
+func _swipe_fx(a: Dictionary) -> void:
+	var s: float = a["sw_side"]
+	var bx: float = a["sw_x"]
+	var node: Node3D = a["node"]
+	var r: float = squad_radius()
+	# por delante del cuerpo del oso, donde pasan las garras
+	var zc: float = minf((a["pos"] as Vector3).z + float(a["r"]) * 1.15, squad_z - r * 0.4)
+	var top: float = clamp(node.scale.y * 0.62, 3.0, 7.0)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs: int = 18
+	for k in 3:
+		var dy: float = float(k) * 0.42
+		var dz: float = float(k) * 0.3
+		for i in segs:
+			var u0: float = float(i) / float(segs)
+			var u1: float = float(i + 1) / float(segs)
+			var pts: Array = []
+			for u in [u0, u1]:
+				var x: float = bx + s * lerp(6.0, -1.2, u)
+				var y: float = lerp(top, 0.7, pow(u, 0.8)) + dy
+				var z: float = zc + sin(PI * u) * 1.2 + dz
+				pts.append(Vector3(x, y, z))
+			var w0: float = 0.05 + 0.4 * u0
+			var w1: float = 0.05 + 0.4 * u1
+			var c0 := Color(1.0, 0.97, 0.97, clampf(u0 * 1.6, 0.0, 1.0))
+			var c1 := Color(1.0, 0.97, 0.97, clampf(u1 * 1.6, 0.0, 1.0))
+			var p0: Vector3 = pts[0]
+			var p1: Vector3 = pts[1]
+			var quad: Array = [p0 + Vector3(0, w0, 0), p1 + Vector3(0, w1, 0), p1 - Vector3(0, w1, 0), p0 - Vector3(0, w0, 0)]
+			var cols: Array = [c0, c1, c1, c0]
+			for idx in [0, 1, 2, 0, 2, 3]:
+				st.set_color(cols[idx])
+				st.add_vertex(quad[idx])
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	# estela blanca opaca (con mezcla aditiva no se veía sobre fondos claros)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.disable_fog = true
+	m.no_depth_test = true   # por delante del oso y del pelotón: si no, el cuerpo la tapaba
+	m.render_priority = 2
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(mi)
+	var tw := create_tween()
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.34).set_delay(0.08)
+	tw.tween_callback(mi.queue_free)
+	# zarpazos en el suelo: tres rayas paralelas a lo ancho de esa mitad
+	var tint: Color = _road_look()["tint"]
+	for k in 3:
+		var gz: float = squad_z - r - 0.8 + float(k) * 0.55
+		_road_decal("grieta_larga", 1, tint, Vector2(0.7, 5.5), Vector3(bx + s * 2.6, 0.045 + 0.002 * k, gz), -s * PI * 0.5, 0.12)
+
+
+## Postura del zarpazo: las dos garras arriba hacia un lado (carga, temblando al final), barrido
+## en diagonal hacia el centro (golpe) y vuelta. Va después de la postura normal y la pisa.
+func _pose_swipe(a: Dictionary, arms: Array, hip: Node3D, neck: Node3D, jaw: Variant) -> void:
+	var st: float = float(a.get("sw_t", -1.0))
+	if st < 0.0:
+		return
+	var s: float = a["sw_side"]
+	var wind: float = a["sw_wind"]
+	var pitch: float
+	var yaw: float
+	var hy: float
+	var lean: float
+	var nk: float
+	if st < wind:
+		var k: float = ease(clamp(st / (wind * 0.7), 0.0, 1.0), 0.4)
+		var tremble: float = sin(t * 38.0) * 0.05 * clamp((st - wind * 0.55) / (wind * 0.45), 0.0, 1.0)
+		pitch = lerp(-1.7, -2.65, k) + tremble
+		yaw = s * 0.85 * k
+		hy = s * 0.5 * k
+		lean = -0.14 * k
+		nk = k
+	elif st < wind + SWIPE_HIT:
+		var k2: float = (st - wind) / SWIPE_HIT
+		var e: float = 1.0 - (1.0 - k2) * (1.0 - k2)
+		pitch = lerp(-2.65, -1.0, e)
+		yaw = s * lerp(0.85, -0.3, e)
+		hy = s * lerp(0.5, -0.28, e)
+		lean = lerp(-0.14, 0.42, e)
+		nk = 1.0 - e
+	else:
+		var k3: float = clamp((st - wind - SWIPE_HIT) / SWIPE_REC, 0.0, 1.0)
+		var e3: float = k3 * k3 * (3.0 - 2.0 * k3)
+		pitch = lerp(-1.0, -1.7, e3)
+		yaw = s * lerp(-0.3, 0.0, e3)
+		hy = s * lerp(-0.28, 0.0, e3)
+		lean = lerp(0.42, 0.0, e3)
+		nk = 0.0
+	for i in 2:
+		var arm: Node3D = arms[i]
+		var side: float = -1.0 if i == 0 else 1.0
+		arm.rotation = Vector3(pitch, yaw + side * 0.12, side * 0.1)
+	hip.rotation.y = hy
+	hip.rotation.x += lean
+	neck.rotation.y = s * 0.35 * nk
+	if jaw is Node3D:
+		(jaw as Node3D).rotation.x = maxf((jaw as Node3D).rotation.x, 0.25 + 0.6 * nk)
+
+
+## Zarpazos alternos mientras muerde: cada garra sube por fuera, barre hacia dentro y baja, a
+## destiempo de la otra (antes solo subían y bajaban los brazos).
+func _pose_rake(arms: Array, hip: Node3D, ph0: float, rate: float) -> void:
+	for i in 2:
+		var a: Node3D = arms[i]
+		var side: float = -1.0 if i == 0 else 1.0
+		var ph: float = fmod(t * rate + ph0 + float(i) * 0.5, 1.0)
+		var pitch: float
+		var yaw: float
+		if ph < 0.4:
+			var k: float = ph / 0.4
+			k = k * k * (3.0 - 2.0 * k)
+			pitch = lerp(-1.6, -2.45, k)
+			yaw = side * lerp(0.2, 0.75, k)
+		elif ph < 0.52:
+			var k2: float = (ph - 0.4) / 0.12
+			pitch = lerp(-2.45, -1.05, k2)
+			yaw = side * lerp(0.75, -0.45, k2)
+		else:
+			var k3: float = (ph - 0.52) / 0.48
+			k3 = k3 * k3 * (3.0 - 2.0 * k3)
+			pitch = lerp(-1.05, -1.6, k3)
+			yaw = side * lerp(-0.45, 0.2, k3)
+		a.rotation = Vector3(pitch, yaw, side * 0.18)
+	# el cuerpo gira hacia la garra que golpea
+	hip.rotation.y += sin(TAU * (t * rate + ph0) - 2.9) * 0.16
+
+
+func _laser_start() -> void:
+	_laser_clear()
+	_atk_n += 1
+	boss["lz_id"] = _atk_n
+	boss["lz_t"] = 0.0
+	boss["lz_x"] = clamp(squad_x, -TRACK_HALF + LASER_HALF, TRACK_HALF - LASER_HALF)
+	boss["lz_charge"] = float(LASER_CHARGE[difficulty])
+	boss["lz_hit"] = false
+	boss["lz_fx"] = 0.0
+	_bunny_voice(-3.0)
+	sfx.play("laser_carga", 0.0, 1.0)
+	if _lz_mat == null:
+		_lz_mat = StandardMaterial3D.new()
+		_lz_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_lz_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_lz_mat.albedo_color = Color(1.0, 0.12, 0.1)
+		_lz_mat.disable_fog = true
+		_lz_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_lz_core = _lz_mat.duplicate()
+		_lz_core.albedo_color = Color(1.0, 0.85, 0.8)
+	var parts: Dictionary = boss["parts"]
+	var neck: Node3D = parts["neck"]
+	var glows: Array = []
+	var beams: Array = []
+	var cores: Array = []
+	for e in EYE_POS:
+		var g := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.06
+		sm.height = 0.12
+		sm.radial_segments = 12
+		sm.rings = 6
+		g.mesh = sm
+		g.material_override = _lz_mat
+		g.position = e
+		g.scale = Vector3.ONE * 0.2
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		neck.add_child(g)
+		glows.append(g)
+		for kind in [0, 1]:
+			var b := MeshInstance3D.new()
+			b.mesh = MeshKit.cylinder(1.0, 1.0, 10)
+			b.material_override = _lz_mat if kind == 0 else _lz_core
+			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			b.visible = false
+			level_root.add_child(b)
+			(beams if kind == 0 else cores).append(b)
+	# mira en el suelo: franja roja tenue con una raya brillante en el centro, por encima de todo
+	var strip := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(LASER_HALF * 2.0, 1.0)
+	strip.mesh = pm
+	var sm2 := StandardMaterial3D.new()
+	sm2.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm2.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm2.albedo_color = Color(1.0, 0.1, 0.08, 0.0)
+	sm2.no_depth_test = true
+	sm2.disable_fog = true
+	strip.material_override = sm2
+	strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(strip)
+	var line := MeshInstance3D.new()
+	var pm2 := PlaneMesh.new()
+	pm2.size = Vector2(0.12, 1.0)
+	line.mesh = pm2
+	var lm := sm2.duplicate()
+	lm.albedo_color = Color(1.0, 0.2, 0.15, 0.0)
+	line.material_override = lm
+	line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(line)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.15, 0.1)
+	light.omni_range = 14.0
+	light.light_energy = 0.0
+	light.position = Vector3(0, 0.24, 0.3)
+	neck.add_child(light)
+	_lz = {"owner": boss, "glows": glows, "beams": beams, "cores": cores, "strip": strip, "line": line,
+		"strip_m": sm2, "line_m": lm, "light": light}
+
+
+func _laser_clear() -> void:
+	if _lz.is_empty():
+		return
+	for key in ["glows", "beams", "cores"]:
+		for n in _lz[key]:
+			if is_instance_valid(n):
+				(n as Node).queue_free()
+	for key2 in ["strip", "line", "light"]:
+		var n2: Variant = _lz[key2]
+		if is_instance_valid(n2):
+			(n2 as Node).queue_free()
+	_lz = {}
+
+
+## Láser del conejo jefe: carga (ojos que se encienden y mira roja a lo largo de un carril),
+## disparo (dos rayos que caen delante del conejo y recorren el carril hasta pasar el pelotón,
+## quemando el suelo) y apagado. Devuelve true mientras dura (el conejo se queda quieto).
+func _step_laser(delta: float) -> bool:
+	if _lz.is_empty() or not is_same(_lz["owner"], boss) or boss["dead"]:
+		if not _lz.is_empty():
+			_laser_clear()
+		return false
+	var lt: float = float(boss.get("lz_t", -1.0))
+	if lt < 0.0:
+		_laser_clear()
+		return false
+	lt += delta
+	boss["lz_t"] = lt
+	var charge: float = boss["lz_charge"]
+	var lx: float = boss["lz_x"]
+	var bpos: Vector3 = boss["pos"]
+	var r: float = squad_radius()
+	var za: float = bpos.z + float(boss["r"]) * 0.8
+	var zb: float = squad_z + r + 2.5
+	var len_z: float = maxf(zb - za, 1.0)
+	var strip: MeshInstance3D = _lz["strip"]
+	var line: MeshInstance3D = _lz["line"]
+	strip.position = Vector3(lx, 0.12, (za + zb) * 0.5)
+	strip.scale = Vector3(1.0, 1.0, len_z)
+	line.position = Vector3(lx, 0.13, (za + zb) * 0.5)
+	line.scale = Vector3(1.0, 1.0, len_z)
+	var light: OmniLight3D = _lz["light"]
+	var glows: Array = _lz["glows"]
+	var beams: Array = _lz["beams"]
+	var cores: Array = _lz["cores"]
+	var fire_end: float = charge + LASER_FIRE
+	if lt < charge:
+		var k: float = lt / charge
+		var flick: float = 0.75 + 0.25 * sin(t * (20.0 + 40.0 * k))
+		(_lz["strip_m"] as StandardMaterial3D).albedo_color.a = (0.08 + 0.17 * k) * flick
+		(_lz["line_m"] as StandardMaterial3D).albedo_color.a = (0.35 + 0.6 * k) * flick
+		for g in glows:
+			(g as Node3D).scale = Vector3.ONE * lerp(0.3, 1.6, k) * flick
+		light.light_energy = 2.5 * k * flick
+		return true
+	var hit_p := Vector3(lx, 0.1, za)
+	if lt < fire_end:
+		var u: float = (lt - charge) / LASER_FIRE
+		var e: float = u * u * (3.0 - 2.0 * u)
+		hit_p.z = lerp(za, zb, e)
+		(_lz["strip_m"] as StandardMaterial3D).albedo_color.a = 0.12
+		(_lz["line_m"] as StandardMaterial3D).albedo_color.a = 0.5
+		light.light_energy = 3.5 + sin(t * 50.0) * 0.8
+		for g in glows:
+			(g as Node3D).scale = Vector3.ONE * (1.7 + sin(t * 60.0) * 0.2)
+		for i in 2:
+			var eye: Vector3 = (glows[i] as Node3D).global_position
+			var tgt: Vector3 = hit_p + Vector3((float(i) - 0.5) * 0.35, 0.0, 0.0)
+			_beam_place(beams[i], eye, tgt, 0.3 + sin(t * 70.0 + float(i)) * 0.04)
+			_beam_place(cores[i], eye, tgt, 0.1)
+		if float(boss.get("lz_fx", 0.0)) <= 0.0:
+			boss["lz_fx"] = 0.05
+			Fx.sparks(level_root, hit_p + Vector3(0, 0.3, 0), Color("#FF5A3A"), 10)
+			_road_decal("socavon", 2, Color(0.15, 0.08, 0.06), Vector2(1.4, 1.4), Vector3(lx + rng.randf_range(-0.2, 0.2), 0.05, hit_p.z), rng.randf() * TAU, 0.05)
+		else:
+			boss["lz_fx"] = float(boss["lz_fx"]) - delta
+		if lt - delta < charge:
+			sfx.play("laser", 0.0, 1.0)
+			shake = max(shake, 0.35)
+		if not bool(boss["lz_hit"]) and hit_p.z >= squad_z - r * 0.6:
+			boss["lz_hit"] = true
+			_laser_hit(lx)
+		return true
+	# apagado
+	var off: float = clamp((lt - fire_end) / 0.3, 0.0, 1.0)
+	for b in beams + cores:
+		(b as Node3D).visible = false
+	for g in glows:
+		(g as Node3D).scale = Vector3.ONE * lerp(1.6, 0.01, off)
+	light.light_energy = 3.0 * (1.0 - off)
+	(_lz["strip_m"] as StandardMaterial3D).albedo_color.a = 0.12 * (1.0 - off)
+	(_lz["line_m"] as StandardMaterial3D).albedo_color.a = 0.5 * (1.0 - off)
+	if off >= 1.0:
+		boss["lz_t"] = -1.0
+		_laser_clear()
+		return false
+	return true
+
+
+## Coloca un rayo (cilindro de altura 1) entre el ojo y el punto del suelo.
+func _beam_place(b: MeshInstance3D, from: Vector3, to: Vector3, rad: float) -> void:
+	var d: Vector3 = to - from
+	var ln: float = d.length()
+	if ln < 0.01:
+		return
+	var y: Vector3 = d / ln
+	var ref := Vector3.UP if absf(y.y) < 0.95 else Vector3.RIGHT
+	var x: Vector3 = y.cross(ref).normalized()
+	var z: Vector3 = x.cross(y).normalized()
+	b.global_transform = Transform3D(Basis(x * rad, y * ln, z * rad), (from + to) * 0.5)
+	b.visible = true
+
+
+func _laser_hit(lx: float) -> void:
+	var r: float = squad_radius()
+	var lo: float = squad_x - r * 0.8
+	var hi: float = squad_x + r * 0.8
+	var f: float = clamp((minf(hi, lx + LASER_HALF) - maxf(lo, lx - LASER_HALF)) / maxf(hi - lo, 0.01), 0.0, 1.0)
+	if f <= 0.05 or count <= 0:
+		return
+	var before: int = count
+	var kill: int = maxi(2 if f > 0.3 else 1, int(ceil(float(count) * LASER_K * f * float(DIFF[difficulty]["eat"]))))
+	count = max(count - kill, 0)
+	_soldier_deaths(mini(before - count, 6))
+	Fx.sparks(level_root, Vector3(lx, 0.6, squad_z), Color("#FFB03A"), 24)
+	Fx.smoke(level_root, Vector3(lx, 0.4, squad_z), 8)
+	shake = max(shake, 0.6)
+	_vibrate(70)
+	sfx.play("v_grito", -5.0, rng.randf_range(0.95, 1.1), 0.3)
