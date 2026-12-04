@@ -21,6 +21,9 @@ signal pause_pressed
 signal resume_pressed
 signal settings_changed(sound: bool, vibration: bool, toon: bool)
 signal sounds_changed(eleven: bool)
+signal mission_chosen(level: int)   # ronda 15: selector de misiones
+signal tip_play(level: int)         # recomendación tras varios fracasos: jugar una anterior
+signal tip_shop
 signal shop_opened
 signal shop_buy(key: String)
 signal special_pressed(key: String)
@@ -76,7 +79,8 @@ var count_box: PanelContainer
 var count_lbl: Label
 var menu: Control
 var menu_box: VBoxContainer
-var menu_level: Label
+var menu_mission: Button
+var menu_mission_stars: Array = []
 var menu_scene: Label
 var diff_buttons: Array = []
 var up_buttons: Dictionary = {}
@@ -105,6 +109,27 @@ var promo_coins: Label
 var promo_rays: Control
 var promo_confetti: CPUParticles2D
 var _promo_tw: Tween
+# selector de misiones (ronda 15)
+var missions: Control
+var mis_box: VBoxContainer
+var mis_grid: GridContainer
+var mis_total: Label
+var mis_page_lbl: Label
+var mis_prev: Button
+var mis_next: Button
+var _mis_page: int = 0
+var _mis_level: int = 1
+var _mis_top: int = 1
+var _mis_stars: Dictionary = {}
+const MIS_COLS := 4
+const MIS_PAGE := 16
+const THEME_COLS := {"cuarto": Color("#2FA8FF"), "arenero": Color("#F2A93B"), "ciudad": Color("#E8344E"), "selva": Color("#3FBF3F")}
+const THEME_SHORT := {"cuarto": "Cuarto", "arenero": "Arenero", "ciudad": "Ciudad", "selva": "Selva"}
+# consejo del resultado tras varios fracasos seguidos
+var result_tip: Control
+var tip_text: Label
+var tip_btn: Button
+var _tip_level: int = 0
 var _shout_tw: Tween
 var _result_won: bool = false
 var _sound_on: bool = true
@@ -162,6 +187,7 @@ func _ready() -> void:
 	_build_result()
 	_build_promo()
 	_build_shop()
+	_build_missions()
 	_apply_safe_area()
 	get_viewport().size_changed.connect(_apply_safe_area)
 
@@ -257,6 +283,8 @@ func _apply_safe_area() -> void:
 	weapons.offset_top = -100 - _safe_bottom
 	weapons.offset_bottom = -50 - _safe_bottom
 	menu_box.offset_top = _safe_top + 150
+	mis_box.offset_top = _safe_top + S4
+	mis_box.offset_bottom = -S4 - _safe_bottom
 	if rank_card:
 		rank_card.position = Vector2(S3, _safe_top + S2)
 	menu_box.offset_bottom = -S4 * 2 - _safe_bottom
@@ -299,7 +327,7 @@ func _build_top() -> void:
 	prog_box.add_theme_constant_override("separation", 2)
 	prog_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(prog_box)
-	prog_label = lbl("NIVEL 1 · Recreo", F_SMALL)
+	prog_label = lbl("MISIÓN 1 · Recreo", F_SMALL)
 	prog_box.add_child(prog_label)
 	var ph := HBoxContainer.new()
 	ph.add_theme_constant_override("separation", S1)
@@ -351,7 +379,7 @@ func _coin_icon(s: int) -> Control:
 
 
 func set_top(level: int, diff: int, coins: int) -> void:
-	prog_label.text = "NIVEL %d · %s" % [level, DIFF_NAMES[diff]]
+	prog_label.text = "MISIÓN %d · %s" % [level, DIFF_NAMES[diff]]
 	top_coins.text = str(coins)
 
 
@@ -508,8 +536,40 @@ func _build_menu() -> void:
 	# de la columna empujaba «¡A la carga!» fuera de las pantallas 16:9)
 	rank_card = _build_rank_card()
 	menu.add_child(rank_card)
-	menu_level = lbl("Nivel 1", F_H1)
-	v.add_child(menu_level)
+	# selector de misiones (ronda 15): la misión elegida con sus mejores estrellas; al pulsar se
+	# abre la lista para repetir cualquiera de las ya superadas
+	var mh := HBoxContainer.new()
+	mh.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(mh)
+	menu_mission = btn("MISIÓN 1", C_CARD, F_H2)
+	_style_btn(menu_mission, C_CARD, Color.WHITE, 6)
+	menu_mission.add_theme_color_override("font_color", C_YELLOW)
+	menu_mission.add_theme_color_override("font_hover_color", C_YELLOW)
+	menu_mission.add_theme_color_override("font_pressed_color", C_YELLOW)
+	menu_mission.add_theme_color_override("font_hover_pressed_color", C_YELLOW)
+	menu_mission.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	menu_mission.custom_minimum_size = Vector2(470, 0)
+	menu_mission.pressed.connect(func() -> void:
+		_click()
+		show_missions())
+	mh.add_child(menu_mission)
+	var ms := HBoxContainer.new()
+	ms.add_theme_constant_override("separation", 4)
+	ms.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ms.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	ms.offset_left = -170
+	ms.offset_right = -S3
+	ms.offset_top = 0
+	ms.offset_bottom = -8
+	ms.alignment = BoxContainer.ALIGNMENT_END
+	menu_mission.add_child(ms)
+	for i in 3:
+		var st := Star.new()
+		st.custom_minimum_size = Vector2(44, 44)
+		st.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ms.add_child(st)
+		menu_mission_stars.append(st)
 	# selector de escenario (ronda 13): por nivel, o uno fijo de los cuatro rincones
 	var sh := HBoxContainer.new()
 	sh.add_theme_constant_override("separation", 12)
@@ -756,7 +816,7 @@ func is_promotion_shown() -> bool:
 
 
 func set_scene(name: String, by_level: bool) -> void:
-	menu_scene.text = "%s\n%s" % [name, "(cambia con cada nivel)" if by_level else "(elegido por ti)"]
+	menu_scene.text = "%s\n%s" % [name, "(cambia con cada misión)" if by_level else "(elegido por ti)"]
 
 
 func set_difficulty(i: int) -> void:
@@ -911,12 +971,14 @@ class Star extends Control:
 		var outer := PackedVector2Array()
 		var inner := PackedVector2Array()
 		var shine := PackedVector2Array()
+		# canto oscuro: 7 px en las grandes del resultado, más fino en las pequeñas del selector
+		var bw: float = min(7.0, r1 * 0.16)
 		for i in 10:
 			var a: float = -PI / 2.0 + float(i) * PI / 5.0
 			var r: float = r1 if i % 2 == 0 else r1 * 0.5
 			var dir := Vector2(cos(a), sin(a))
 			outer.append(c + dir * r)
-			inner.append(c + dir * (r - 7.0) + Vector2(0, 1))
+			inner.append(c + dir * (r - bw) + Vector2(0, 1))
 			shine.append(c + Vector2(-r1 * 0.12, -r1 * 0.14) + dir * r * 0.42)
 		draw_colored_polygon(outer, Color("#1B2A4A"))
 		draw_colored_polygon(inner, Color("#FFE23B") if lit else Color("#3A4566"))
@@ -969,6 +1031,7 @@ func _build_result() -> void:
 	result_rows.add_theme_constant_override("separation", S2)
 	result_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(result_rows)
+	_build_tip(v)
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1007,7 +1070,8 @@ func _on_result_main() -> void:
 
 func show_menu(level: int) -> void:
 	promo.visible = false
-	menu_level.text = "Nivel %d" % level
+	missions.visible = false
+	menu_mission.text = "MISIÓN %d" % level
 	menu.visible = true
 	shop.visible = false
 	spec_box.visible = false
@@ -1023,6 +1087,7 @@ func show_menu(level: int) -> void:
 
 func show_play() -> void:
 	promo.visible = false
+	missions.visible = false
 	menu.visible = false
 	shop.visible = false
 	result.visible = false
@@ -1055,7 +1120,8 @@ func show_result(won: bool, stats: Dictionary) -> void:
 	else:
 		_row("Recorrido", "%d%%" % int(stats.get("progress", 0)), C_LOSS)
 	var coin_lbl := _row("Botones", "+0", C_YELLOW)
-	var merit_lbl := _row("Méritos", "+0", C_LIME)
+	# una misión ya superada da la mitad de méritos: que se vea por qué salen menos
+	var merit_lbl := _row("Méritos (repetida)" if bool(stats.get("replay", false)) else "Méritos", "+0", C_LIME)
 	var m_gain: int = int(stats.get("merits", 0))
 	var m_before: int = int(stats.get("m_before", 0))
 	var m_after: int = int(stats.get("m_after", m_before))
@@ -1082,6 +1148,14 @@ func show_result(won: bool, stats: Dictionary) -> void:
 	var pr0: Array = Grados.progress(m_before)
 	rb.value = 0.0 if int(pr0[1]) <= 0 else float(pr0[0]) / float(pr0[1])
 	rv.add_child(rb)
+	# tras varios fracasos seguidos, consejo con la misión anterior y la tienda (en el sitio de
+	# las estrellas, que al perder están apagadas)
+	_tip_level = int(stats.get("tip", 0)) if not won else 0
+	result_tip.visible = _tip_level > 0
+	(result_stars[0] as Control).get_parent().visible = not result_tip.visible
+	if result_tip.visible:
+		tip_text.text = "Esta misión se resiste. Gana botones en la misión %d y compra refuerzos en la tienda." % _tip_level
+		tip_btn.text = "JUGAR\nMISIÓN %d" % _tip_level
 	var stars: int = int(stats.get("stars", 0))
 	for i in 3:
 		var s: Star = result_stars[i]
@@ -1132,6 +1206,36 @@ func show_result(won: bool, stats: Dictionary) -> void:
 			rn.text = Grados.rank_name(r_after).to_upper()
 			rb.value = 0.0 if int(pr1[1]) <= 0 else float(pr1[0]) / float(pr1[1])
 			show_promotion(r_after, promo_c))
+
+
+func _build_tip(v: VBoxContainer) -> void:
+	var card := PanelContainer.new()
+	var cs := flat(Color("#3A2350"), 32, C_PINK, 5)
+	cs.content_margin_left = S3
+	cs.content_margin_right = S3
+	cs.content_margin_top = S2
+	cs.content_margin_bottom = S2
+	card.add_theme_stylebox_override("panel", cs)
+	card.visible = false
+	v.add_child(card)
+	result_tip = card
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", S2)
+	card.add_child(tv)
+	tip_text = lbl("", F_SMALL + 2, Color.WHITE, 8)
+	tip_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tv.add_child(tip_text)
+	var th := HBoxContainer.new()
+	th.add_theme_constant_override("separation", S2)
+	tv.add_child(th)
+	tip_btn = btn("JUGAR\nMISIÓN 1", C_BLUE, 30)
+	tip_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tip_btn.pressed.connect(func() -> void: tip_play.emit(_tip_level))
+	th.add_child(tip_btn)
+	var ts := btn("TIENDA", C_PINK, F_BODY)
+	ts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ts.pressed.connect(func() -> void: tip_shop.emit())
+	th.add_child(ts)
 
 
 func is_result_shown() -> bool:
@@ -1268,7 +1372,7 @@ func _fill_shop() -> void:
 		shop_list.remove_child(c)
 		c.queue_free()
 	var items: Array = _shop_data.get(String(SHOP_TABS[_shop_tab][0]), [])
-	var sub: String = ["De un solo uso: se lanzan en partida con su icono", "Soldados de rango con los que empiezas cada nivel",
+	var sub: String = ["De un solo uso: se lanzan en partida con su icono", "Soldados de rango con los que empiezas cada misión",
 		"El color de tus soldaditos de plástico"][_shop_tab]
 	var sl := lbl(sub, F_SMALL, Color("#C9D6F2"), 6)
 	sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1496,3 +1600,202 @@ func set_ammo(n: int, mx: int) -> void:
 	ammo_bar.max_value = max(mx, 1)
 	ammo_bar.value = n
 	ammo_lbl.text = str(n)
+
+
+# ------------------------------------------------------------ selector de misiones (ronda 15)
+# Pablo (4 dic): «hay que poner un selector de misiones para que pueda repetir desde la misión 1;
+# en el selector, ver con cuántas estrellas acabó la misión». Páginas de 16 (sin desplazar con el
+# dedo, que en móvil se confunde con pulsar una casilla); cada casilla lleva el color del rincón de
+# la casa en el que se juega, sus mejores estrellas, y un candado si aún no se ha llegado.
+
+func _build_missions() -> void:
+	missions = Control.new()
+	missions.set_anchors_preset(Control.PRESET_FULL_RECT)
+	missions.visible = false
+	root.add_child(missions)
+	var shade := ColorRect.new()
+	shade.color = Color(0.06, 0.08, 0.2, 0.97)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	missions.add_child(shade)
+	mis_box = VBoxContainer.new()
+	var v := mis_box
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = S4
+	v.offset_right = -S4
+	v.offset_top = S4
+	v.offset_bottom = -S4
+	v.add_theme_constant_override("separation", S3)
+	missions.add_child(v)
+	v.add_child(lbl("MISIONES", F_TITLE, C_YELLOW, 18))
+	var th := HBoxContainer.new()
+	th.alignment = BoxContainer.ALIGNMENT_CENTER
+	th.add_theme_constant_override("separation", S1)
+	th.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(th)
+	var ts := Star.new()
+	ts.lit = true
+	ts.custom_minimum_size = Vector2(52, 52)
+	ts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	th.add_child(ts)
+	mis_total = lbl("", F_BODY, Color.WHITE, 8)
+	th.add_child(mis_total)
+	mis_grid = GridContainer.new()
+	mis_grid.columns = MIS_COLS
+	mis_grid.add_theme_constant_override("h_separation", S2)
+	mis_grid.add_theme_constant_override("v_separation", S2)
+	v.add_child(mis_grid)
+	var ph := HBoxContainer.new()
+	ph.add_theme_constant_override("separation", 12)
+	v.add_child(ph)
+	mis_prev = btn("◀", C_PINK, F_H2)
+	mis_prev.custom_minimum_size = Vector2(96, 84)
+	mis_prev.pressed.connect(func() -> void:
+		_click()
+		_mis_page -= 1
+		_fill_missions())
+	ph.add_child(mis_prev)
+	mis_page_lbl = lbl("", 30, Color.WHITE, 8)
+	mis_page_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ph.add_child(mis_page_lbl)
+	mis_next = btn("▶", C_PINK, F_H2)
+	mis_next.custom_minimum_size = Vector2(96, 84)
+	mis_next.pressed.connect(func() -> void:
+		_click()
+		_mis_page += 1
+		_fill_missions())
+	ph.add_child(mis_next)
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(sp)
+	var back := btn("VOLVER", C_ORANGE, F_H2)
+	back.custom_minimum_size = Vector2(0, 110)
+	back.pressed.connect(func() -> void:
+		_click()
+		hide_missions())
+	v.add_child(back)
+
+
+## level: misión elegida; top: la más alta a la que se ha llegado; stars: {misión: 1..3}
+func set_missions(level: int, top: int, stars: Dictionary) -> void:
+	_mis_level = level
+	_mis_top = maxi(top, 1)
+	_mis_stars = stars
+	menu_mission.text = "MISIÓN %d" % level
+	var n: int = int(stars.get(level, 0))
+	for i in 3:
+		var st: Star = menu_mission_stars[i]
+		st.lit = i < n
+		st.queue_redraw()
+	if missions.visible:
+		_fill_missions()
+
+
+func show_missions() -> void:
+	_mis_page = (_mis_level - 1) / MIS_PAGE
+	_fill_missions()
+	missions.visible = true
+	missions.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(missions, "modulate:a", 1.0, 0.15)
+
+
+func hide_missions() -> void:
+	missions.visible = false
+
+
+func is_missions_shown() -> bool:
+	return missions.visible
+
+
+func _fill_missions() -> void:
+	for c in mis_grid.get_children():
+		mis_grid.remove_child(c)
+		c.queue_free()
+	var pages: int = maxi(1, ceili(float(_mis_top) / float(MIS_PAGE)))
+	_mis_page = clampi(_mis_page, 0, pages - 1)
+	var first: int = _mis_page * MIS_PAGE + 1
+	for lv in range(first, first + MIS_PAGE):
+		mis_grid.add_child(_mission_tile(lv))
+	mis_page_lbl.text = "Misiones %d a %d" % [first, first + MIS_PAGE - 1]
+	for b in [mis_prev, mis_next]:
+		var on: bool = (_mis_page > 0) if b == mis_prev else (_mis_page < pages - 1)
+		var bt: Button = b
+		bt.disabled = not on
+		bt.modulate.a = 1.0 if on else 0.3
+	var got: int = 0
+	for k in _mis_stars:
+		if int(k) < _mis_top:
+			got += int(_mis_stars[k])
+	mis_total.text = "%d de %d estrellas" % [got, (_mis_top - 1) * 3]
+
+
+func _mission_tile(lv: int) -> Control:
+	var locked: bool = lv > _mis_top
+	var th: String = Scenery.theme_for(lv)
+	var col: Color = C_OFF if locked else Color(THEME_COLS.get(th, C_BLUE))
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 150)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var chosen: bool = lv == _mis_level
+	_style_btn(b, col, Color.WHITE if chosen else NAVY, 8 if chosen else 6)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_top = 6
+	v.offset_bottom = -16
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	v.add_child(lbl(str(lv), F_H2 + 4, Color.WHITE if not locked else Color("#C9D6F2"), 10))
+	if locked:
+		var lk := Padlock.new()
+		lk.custom_minimum_size = Vector2(40, 46)
+		lk.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		lk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(lk)
+		b.pressed.connect(func() -> void:
+			if sfx:
+				sfx.call("play", "gate_bad", -10.0, 1.3)
+			var tw := create_tween()
+			b.pivot_offset = b.size * 0.5
+			tw.tween_property(b, "rotation", 0.08, 0.05)
+			tw.tween_property(b, "rotation", -0.08, 0.08)
+			tw.tween_property(b, "rotation", 0.0, 0.05))
+		return b
+	var sh := HBoxContainer.new()
+	sh.alignment = BoxContainer.ALIGNMENT_CENTER
+	sh.add_theme_constant_override("separation", 0)
+	sh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(sh)
+	var n: int = int(_mis_stars.get(lv, 0))
+	for i in 3:
+		var st := Star.new()
+		st.lit = i < n
+		st.custom_minimum_size = Vector2(36, 36)
+		st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sh.add_child(st)
+	var tag := lbl("¡NUEVA!" if lv == _mis_top else String(THEME_SHORT.get(th, "")), 20, C_YELLOW if lv == _mis_top else Color.WHITE, 6)
+	v.add_child(tag)
+	b.pressed.connect(func() -> void:
+		missions.visible = false
+		mission_chosen.emit(lv))
+	return b
+
+
+## Candado dibujado para las misiones a las que aún no se ha llegado.
+class Padlock extends Control:
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		var navy := Color("#1B2A4A")
+		var metal := Color("#C9D6F2")
+		var c := Vector2(w * 0.5, h * 0.46)
+		draw_arc(c, w * 0.27, PI, TAU, 18, navy, w * 0.2, true)
+		draw_arc(c, w * 0.27, PI, TAU, 18, metal, w * 0.1, true)
+		var body := Rect2(w * 0.1, h * 0.42, w * 0.8, h * 0.56)
+		draw_rect(body, navy)
+		draw_rect(body.grow(-3.0), Color("#FFD23F"))
+		draw_circle(Vector2(w * 0.5, h * 0.64), w * 0.09, navy)
+		draw_rect(Rect2(w * 0.46, h * 0.66, w * 0.08, h * 0.18), navy)

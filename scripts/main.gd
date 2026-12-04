@@ -60,6 +60,14 @@ var level: int = 1
 var difficulty: int = 1
 var coins: int = 0
 var merits: int = 0   # ronda 14: méritos del jugador para su graduación (Grados)
+# selector de misiones (ronda 15): level es la misión elegida; level_top, la más alta a la que se
+# ha llegado. Se guardan las mejores estrellas de cada misión ganada y los fracasos seguidos en una
+# misión, para recomendar una anterior con la que ganar botones.
+var level_top: int = 1
+var best_stars: Dictionary = {}
+var fail_level: int = 0
+var fail_n: int = 0
+const FAILS_TIP := 3
 var upgrades: Dictionary = {"cuartel": 0, "taller": 0, "sarg": 0, "cap": 0}
 # tienda: especiales de un solo uso (se lanzan en partida con su icono), insignias (soldados de
 # rango con los que se empieza cada nivel) y uniformes (color de los soldaditos)
@@ -69,8 +77,8 @@ const SPECIALS := {
 	"super": {"name": "SÚPER SOLDADO", "price": 350, "desc": "Un soldado dorado gigante pelea delante 15 s."},
 }
 const INSIGNIAS := {
-	"sarg": {"name": "SARGENTO DE SALIDA", "rank": 0, "price": 600, "desc": "Empiezas cada nivel con un sargento más (dispara por 4)."},
-	"cap": {"name": "CAPITÁN DE SALIDA", "rank": 1, "price": 1500, "desc": "Empiezas cada nivel con un capitán más (dispara por 10)."},
+	"sarg": {"name": "SARGENTO DE SALIDA", "rank": 0, "price": 600, "desc": "Empiezas cada misión con un sargento más (dispara por 4)."},
+	"cap": {"name": "CAPITÁN DE SALIDA", "rank": 1, "price": 1500, "desc": "Empiezas cada misión con un capitán más (dispara por 10)."},
 }
 const UNIFORMS := [
 	{"key": "verde", "name": "VERDE", "price": 0, "hsv": Vector3(0.0, 1.0, 1.0)},
@@ -304,6 +312,11 @@ func _ready() -> void:
 	hud.menu_pressed.connect(_on_menu)
 	hud.difficulty_changed.connect(_on_difficulty)
 	hud.scene_changed.connect(_on_scene)
+	hud.mission_chosen.connect(_on_mission)
+	hud.tip_play.connect(_on_tip_play)
+	hud.tip_shop.connect(func() -> void:
+		_on_menu()
+		_on_shop_open())
 	hud.upgrade_pressed.connect(_on_upgrade)
 	hud.pause_pressed.connect(pause_game)
 	hud.resume_pressed.connect(resume_game)
@@ -331,11 +344,21 @@ func _ready() -> void:
 func _load() -> void:
 	var cf := ConfigFile.new()
 	if cf.load(SAVE_PATH) == OK:
-		level = int(cf.get_value("p", "level", 1))
+		level = maxi(int(cf.get_value("p", "level", 1)), 1)
+		# partidas de antes del selector: «level» era la misión más alta a la que se había llegado
+		level_top = maxi(int(cf.get_value("p", "level_top", level)), level)
+		var bs = cf.get_value("p", "stars", {})
+		if bs is Dictionary:
+			for k in bs:
+				best_stars[int(k)] = clampi(int(bs[k]), 0, 3)
+		var fl = cf.get_value("p", "fails", [0, 0])
+		if fl is Array and fl.size() == 2:
+			fail_level = int(fl[0])
+			fail_n = int(fl[1])
 		difficulty = int(cf.get_value("p", "difficulty", 1))
 		coins = int(cf.get_value("p", "coins", 0))
 		# partidas de antes de la graduación: méritos aproximados por el nivel alcanzado
-		merits = int(cf.get_value("p", "merits", Grados.merits_from_level(level)))
+		merits = int(cf.get_value("p", "merits", Grados.merits_from_level(level_top)))
 		upgrades["cuartel"] = int(cf.get_value("p", "cuartel", 0))
 		upgrades["taller"] = int(cf.get_value("p", "taller", 0))
 		upgrades["sarg"] = int(cf.get_value("p", "sarg", 0))
@@ -367,6 +390,9 @@ func _save() -> void:
 		return
 	var cf := ConfigFile.new()
 	cf.set_value("p", "level", level)
+	cf.set_value("p", "level_top", level_top)
+	cf.set_value("p", "stars", best_stars)
+	cf.set_value("p", "fails", [fail_level, fail_n])
 	cf.set_value("p", "difficulty", difficulty)
 	cf.set_value("p", "scene", scene_pick)
 	cf.set_value("p", "coins", coins)
@@ -405,6 +431,7 @@ func upgrade_cost(key: String) -> int:
 func _refresh_menu() -> void:
 	hud.set_top(level, difficulty, coins)
 	hud.set_rank(Grados.index_for(merits), merits)
+	hud.set_missions(level, level_top, best_stars)
 	var th: String = scene_pick if scene_pick != "" else Scenery.theme_for(level)
 	hud.set_scene(String(Scenery.NAMES.get(th, th)), scene_pick == "")
 	hud.set_upgrade("cuartel", "Cuartel +2", upgrades["cuartel"], upgrade_cost("cuartel"), coins >= upgrade_cost("cuartel"))
@@ -1660,6 +1687,10 @@ func _on_back() -> void:
 		pause_game()
 	elif hud.is_result_shown():
 		_on_menu()
+	elif hud.is_missions_shown():
+		hud.hide_missions()
+	elif hud.is_shop_shown():
+		hud.shop.visible = false
 	elif state == State.MENU:
 		get_tree().quit()
 
@@ -1670,6 +1701,27 @@ func _on_difficulty(i: int) -> void:
 	_save()
 	setup_level()
 	_refresh_menu()
+
+
+## Selector de misiones (ronda 15): se elige una ya superada (o la que toca) y el fondo del
+## menú se monta con su nivel.
+func _on_mission(lv: int) -> void:
+	sfx.play("click")
+	level = clampi(lv, 1, level_top)
+	_save()
+	setup_level()
+	_refresh_menu()
+	hud.show_menu(level)
+
+
+## Recomendación tras varios fracasos: jugar ya la misión anterior.
+func _on_tip_play(lv: int) -> void:
+	_unpause()
+	sfx.play("click")
+	level = clampi(lv, 1, level_top)
+	_save()
+	setup_level()
+	start_run()
 
 
 func _on_scene(step: int) -> void:
@@ -1713,18 +1765,34 @@ func _end(won: bool) -> void:
 	var gain: int = 0
 	var stars: int = 0
 	var lvl_played: int = level
+	var replay: bool = lvl_played < level_top
+	var best_before: int = int(best_stars.get(lvl_played, 0))
+	var tip: int = 0
 	if won:
 		gain = int((kills + count / 2 + level * 10) * float(d["reward"]))
 		# estrellas: ganar es una; las otras dos premian perder pocos soldados por el
 		# camino (puertas malas, mordiscos, obstáculos) frente a los que se ganaron
 		var ratio: float = float(lost_total) / float(max(gained_total, 1))
 		stars = 1 + (1 if ratio <= 0.4 else 0) + (1 if ratio <= 0.15 else 0)
+		if stars > best_before:
+			best_stars[lvl_played] = stars
 		level += 1
+		level_top = maxi(level_top, level)
+		fail_n = 0
 		sfx.play("win")
 		get_tree().create_timer(0.5, true, false, true).timeout.connect(func() -> void: sfx.voice("victoria", 0.0, 0.0))
 		get_tree().create_timer(2.4, true, false, true).timeout.connect(func() -> void: sfx.say("victoria", 3))
 	else:
 		gain = int(kills * 0.5 * float(d["reward"]))
+		# Pablo (4 dic): tras varios fracasos seguidos en la misma misión, se le recomienda una
+		# anterior para ganar botones y comprar refuerzos en la tienda
+		if fail_level == lvl_played:
+			fail_n += 1
+		else:
+			fail_level = lvl_played
+			fail_n = 1
+		if fail_n >= FAILS_TIP and lvl_played > 1:
+			tip = lvl_played - 1
 		sfx.play("lose")
 		get_tree().create_timer(0.7, true, false, true).timeout.connect(func() -> void: sfx.say("derrota", 3))
 	# entre misiones, un cántico del pelotón cuando han callado la fanfarria y el sargento
@@ -1735,6 +1803,10 @@ func _end(won: bool) -> void:
 	var progress: int = int(clamp(-squad_z / level_len, 0.0, 1.0) * 100.0)
 	# graduación (ronda 14): méritos de la misión y, si toca, ascenso con su paga
 	var m_gain: int = Grados.merits_for(won, stars, lvl_played, progress, difficulty)
+	if replay:
+		# repetir una misión ya superada da la mitad de méritos (los botones, enteros): así no
+		# se sube de empleo repitiendo la misión 1, pero sí sirve para ganar botones
+		m_gain = int(ceil(m_gain * 0.5))
 	var m_before: int = merits
 	var r_before: int = Grados.index_for(merits)
 	merits += m_gain
@@ -1745,7 +1817,8 @@ func _end(won: bool) -> void:
 	coins += promo
 	last_stats = {"kills": kills, "alive": count, "gain": gain, "stars": stars, "peak": peak_count, "total": total_enemies,
 		"lost": lost_total, "gained": gained_total, "progress": progress,
-		"merits": m_gain, "m_before": m_before, "m_after": merits, "r_before": r_before, "r_after": r_after, "promo": promo}
+		"merits": m_gain, "m_before": m_before, "m_after": merits, "r_before": r_before, "r_after": r_after, "promo": promo,
+		"level": lvl_played, "best_before": best_before, "replay": replay, "tip": tip}
 	_save()
 	hud.set_top(level, difficulty, coins)
 	finished.emit(won)
@@ -4962,8 +5035,9 @@ func _heavy_flamer(delta: float, firing: bool) -> void:
 
 # ------------------------------------------------------------ jefes por relevos
 # Como en la lucha libre: pelea un jefe y, cuando está a punto de caer, entra otro de un
-# salto y el primero se va a su rincón a recuperar vida. Del nivel 4 en adelante son dos
-# (oso y muñeca o conejo) y desde el 7 los tres. Cada uno con su ataque.
+# salto y el primero se va a su rincón a recuperar vida. Pablo (4 dic): uno solo en las
+# misiones 1 a 4, dos de la 5 a la 9 (oso y muñeca o conejo) y los tres desde la 10. Cada uno
+# con su ataque.
 
 const BOSS_LOOKS := {
 	"muneca": {"name": "MUÑECA DE TRAPO", "scale": 8.2, "head": 2.2, "enter": "¡ENTRA LA MUÑECA!"},
@@ -5048,9 +5122,9 @@ func _build_ring() -> void:
 
 
 func _boss_roster() -> Array:
-	if level <= 3:
+	if level <= 4:
 		return []
-	if level <= 6:
+	if level <= 9:
 		return ["muneca" if level % 2 == 0 else "conejo"]
 	return ["muneca", "conejo"]
 
@@ -5092,6 +5166,10 @@ func _fight_dps() -> float:
 func _boss_toughen(b: Dictionary) -> void:
 	var n: int = bosses.size()
 	var share: float = 1.0
+	# (ronda 15, jefes en las misiones 1-4 / 5-9 / 10+: dejar el oso solo en la 4 con la vida de
+	# los dos de antes, 1,2, hacía perder al bot 4 de cada 6 veces, porque un oso que no descansa
+	# no deja de morder; con 1,1, 3 de 6. Con 1,0 gana como antes. De la 7 a la 9, con dos jefes
+	# y un 15 % más de vida, ganaba 4 de 9 en Recreo frente a 6 de 9 con los tres: tampoco se sube)
 	if n == 2:
 		share = 0.7 if b["look"] == "oso" else 0.5
 	elif n >= 3:
