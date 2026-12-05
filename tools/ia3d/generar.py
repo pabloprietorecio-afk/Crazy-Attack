@@ -26,6 +26,7 @@ def _path(x):
 
 def trellis2():
     c = Client("microsoft/TRELLIS.2", token=token, verbose=False)
+    c.predict(api_name="/start_session")
     img = _path(c.predict(handle_file(src), api_name="/preprocess_image"))
     shutil.copy(img, dst.replace(".glb", "_sin_fondo.png"))
     return _path(c.predict(handle_file(img), seed, "1024", 7.5, 0.7, 12, 5.0, 7.5, 0.5, 12, 3.0,
@@ -34,6 +35,10 @@ def trellis2():
 
 def trellis1():
     c = Client("trellis-community/TRELLIS", token=token, verbose=False)
+    try:
+        c.predict(api_name="/start_session")  # crea la carpeta de la sesión (la web lo hace al cargar)
+    except Exception as e:  # noqa: BLE001
+        print("start_session:", repr(e)[:200], flush=True)
     img = _path(c.predict(handle_file(src), api_name="/preprocess_image"))
     shutil.copy(img, dst.replace(".glb", "_sin_fondo.png"))
     r = c.predict(image=handle_file(img), multiimages=[], seed=seed, ss_guidance_strength=7.5,
