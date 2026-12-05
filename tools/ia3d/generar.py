@@ -70,6 +70,9 @@ for nombre, fn in orden:
             print("fallo:", repr(e)[:600], flush=True)
             if "GPU duration" in repr(e):
                 break
+            if "quota" in repr(e).lower():
+                print("cuota de GPU agotada por hoy", flush=True)
+                sys.exit(1)
             time.sleep(20)
 print("sin modelo:", repr(last))
 sys.exit(1)
