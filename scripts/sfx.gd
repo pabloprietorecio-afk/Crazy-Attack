@@ -202,6 +202,9 @@ func _ready() -> void:
 	camp.bus = "Fuertes"
 	camp.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(camp)
+	camp.finished.connect(func() -> void:
+		if _hq_on:
+			get_tree().create_timer(1.3, true, false, true).timeout.connect(_hq_next))
 	talk = AudioStreamPlayer.new()
 	talk.bus = "Efectos"
 	add_child(talk)
@@ -328,6 +331,17 @@ func _build_streams() -> void:
 	_streams["whisper"] = _buf_to_wav(_whisper_buf(1.1))
 	_streams["rocket"] = _make(0.35, _rocket)
 	_streams["flame"] = _make(0.3, _flame)
+	_streams["agua"] = _make(0.32, _water)
+	_streams["bola"] = _make(1.3, _bowl_roll)
+	_pins_t = []
+	var pr := RandomNumberGenerator.new()
+	pr.seed = 77
+	for k in 14:
+		_pins_t.append([0.02 + pow(pr.randf(), 1.6) * 0.75, pr.randf_range(620.0, 1500.0), pr.randf_range(0.5, 1.0)])
+	_streams["pleno"] = _make(1.0, _pins)
+	_streams["fw_pop"] = _make(0.8, _fw_pop)
+	_streams["mortero"] = _make(0.55, _mortar)
+	_streams["chof"] = _make(0.28, _splash)
 	_streams["grito_muneca"] = _make(1.7, _scream)
 	_streams["pickup"] = _make(0.6, _pickup)
 	_streams["squelch"] = _make(0.18, _squelch)
@@ -424,6 +438,32 @@ func next_coro() -> AudioStream:
 ## Entre misiones (pantalla del resultado y menú): un cántico entero que no corta nada del juego
 func coro_between() -> void:
 	if muted or _coros.is_empty() or camp.playing:
+		return
+	if _camp_tw:
+		_camp_tw.kill()
+	camp.stream = next_coro()
+	camp.volume_db = CHANT_DB - 2.0
+	camp.play()
+
+
+## Cuartel (5 dic, Pablo: «añadimos los cantos de marcha que ya tenemos»): mientras se ve el
+## cuartel, con la columna marchando por el patio, suenan seguidos los cánticos grabados del
+## pelotón (cadencias y coros, con el mismo turno barajado) y una pausa corta entre uno y otro.
+## Al salir del cuartel se apagan. Si ya sonaba el de entre misiones, se deja acabar.
+var _hq_on: bool = false
+
+
+func cuartel_chants(on: bool) -> void:
+	_hq_on = on
+	if not on:
+		_camp_stop()
+		return
+	if camp and not camp.playing:
+		get_tree().create_timer(0.5, true, false, true).timeout.connect(_hq_next)
+
+
+func _hq_next() -> void:
+	if not _hq_on or muted or _coros.is_empty() or camp.playing:
 		return
 	if _camp_tw:
 		_camp_tw.kill()
@@ -874,6 +914,73 @@ func _flame(t: float, d: float) -> float:
 	_fl_lp = lerp(_fl_lp, randf_range(-1, 1), 0.18)
 	var env: float = min(t / 0.04, 1.0) * (1.0 - t / d)
 	return 0.9 * _fl_lp * env + 0.08 * randf_range(-1, 1) * env
+
+
+## Chorro de la pistola de agua: siseo de agua a presión (ruido sin graves) con borboteo, y un
+## rumor grave por debajo. Se encadena cada 0,12 s como la llama.
+var _wa_lp: float = 0.0
+var _wa_lp2: float = 0.0
+func _water(t: float, d: float) -> float:
+	var n: float = randf_range(-1, 1)
+	_wa_lp = lerp(_wa_lp, n, 0.45)
+	_wa_lp2 = lerp(_wa_lp2, n, 0.05)
+	var gurgle: float = 0.7 + 0.3 * sin(TAU * 19.0 * t + 2.0 * sin(TAU * 6.0 * t))
+	var env: float = min(t / 0.03, 1.0) * (1.0 - t / d)
+	return (0.6 * (n - _wa_lp) * gurgle + 0.7 * _wa_lp2) * env
+
+
+## Bola de bolos rodando: rumor grave que late con cada vuelta
+var _bo_lp: float = 0.0
+func _bowl_roll(t: float, d: float) -> float:
+	_bo_lp = lerp(_bo_lp, randf_range(-1, 1), 0.04)
+	var beat: float = 0.65 + 0.35 * sin(TAU * 6.5 * t)
+	var env: float = min(t / 0.08, 1.0) * min((d - t) / 0.3, 1.0)
+	return (1.6 * _bo_lp * beat + 0.3 * sin(TAU * 52.0 * t) * beat) * env
+
+
+## Pleno: los bolos de madera chocando y cayendo (golpes cortos de madera en desorden)
+var _pins_t: Array = []
+func _pins(t: float, _d: float) -> float:
+	var s: float = 0.0
+	for c in _pins_t:
+		var dt: float = t - float(c[0])
+		if dt < 0.0 or dt > 0.12:
+			continue
+		var e: float = exp(-dt * 45.0) * float(c[2])
+		s += 0.32 * e * (sin(TAU * float(c[1]) * dt) + 0.5 * sin(TAU * float(c[1]) * 2.7 * dt)) + 0.25 * e * randf_range(-1, 1)
+	return s
+
+
+## Fuegos artificiales: el estallido y el chisporroteo que le sigue
+func _fw_pop(t: float, d: float) -> float:
+	var pop: float = 0.85 * randf_range(-1, 1) * exp(-t * 28.0) + 0.4 * sin(TAU * 70.0 * t) * exp(-t * 18.0)
+	var crackle: float = 0.0
+	if t > 0.08 and randf() < 0.012 * (1.0 - t / d):
+		crackle = randf_range(0.4, 0.9) * (1.0 if randf() < 0.5 else -1.0)
+	return pop + crackle
+
+
+## Mortero: «tonc» hueco del tubo al salir la bomba (tono que cae de 165 a 55 Hz), un golpe
+## metálico corto y el soplido de los gases
+var _mo_lp: float = 0.0
+func _mortar(t: float, _d: float) -> float:
+	var ph: float = TAU * (55.0 * t + 110.0 * (1.0 - exp(-t * 12.0)) / 12.0)
+	var s: float = 0.95 * sin(ph) * exp(-t * 8.0) * min(t / 0.004, 1.0)
+	s += 0.3 * sin(TAU * 430.0 * t) * exp(-t * 32.0)
+	_mo_lp = lerp(_mo_lp, randf_range(-1, 1), 0.12)
+	s += 0.9 * _mo_lp * exp(-t * 12.0)
+	return s
+
+
+## Salpicón del agua al dar en un peluche: chapoteo de ruido y un «bloop» de gota
+var _sp_lp: float = 0.0
+func _splash(t: float, _d: float) -> float:
+	_sp_lp = lerp(_sp_lp, randf_range(-1, 1), 0.3)
+	var s: float = 0.75 * _sp_lp * exp(-t * 16.0)
+	var f: float = 320.0 + 900.0 * min(t / 0.06, 1.0)
+	s += 0.35 * sin(TAU * f * t) * _env(t, 0.004, 0.05)
+	s += 0.2 * sin(TAU * (500.0 + 1300.0 * min((t - 0.09) / 0.05, 1.0)) * t) * (_env(t - 0.09, 0.004, 0.04) if t > 0.09 else 0.0)
+	return s
 
 
 func _pickup(t: float, _d: float) -> float:

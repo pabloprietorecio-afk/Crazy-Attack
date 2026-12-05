@@ -186,7 +186,7 @@ def baseplate():
 
 def bricks():
     """Pared de piezas de construcción: juntas horizontales cada pieza y verticales al tresbolillo."""
-    n = 256
+    n = 256 * S
     x, y = grid(n)
     bh = n / 8   # 8 hiladas por baldosa
     bw = n / 2
@@ -194,19 +194,20 @@ def bricks():
     off = (row % 2) * bw * 0.5
     jx = ((x + off) % bw)
     jy = (y % bh)
-    seam = np.maximum(np.clip(1 - jx / 2.0, 0, 1) + np.clip(1 - (bw - jx) / 2.0, 0, 1),
-                      np.clip(1 - jy / 2.0, 0, 1) + np.clip(1 - (bh - jy) / 2.0, 0, 1))
+    sw = 2.0 * S
+    seam = np.maximum(np.clip(1 - jx / sw, 0, 1) + np.clip(1 - (bw - jx) / sw, 0, 1),
+                      np.clip(1 - jy / sw, 0, 1) + np.clip(1 - (bh - jy) / sw, 0, 1))
     seam = np.clip(seam, 0, 1)
     # cada pieza con un tono un poco distinto y brillo de plástico en el canto de arriba
     pid = row * 7 + ((x + off) // bw).astype(int)
     tone = (np.sin(pid * 12.9898) * 43758.5453) % 1.0
-    edge = np.clip(1 - jy / 5.0, 0, 1) * (1 - seam)
+    edge = np.clip(1 - jy / (5.0 * S), 0, 1) * (1 - seam)
     plast = noise(n, n, 1.0)
     t = 0.82 + (tone - 0.5) * 0.08 + edge * 0.12 + (plast - 0.5) * 0.05
     t = t * (1 - seam * 0.45)
     col = np.stack([t, t, t], -1)
     save(np.clip(col, 0, 1), 'ladrillo')
-    normals(1 - seam, 4.0, 'ladrillo')
+    normals(1 - seam, 4.0 * S, 'ladrillo')
 
 
 def window():
@@ -273,7 +274,7 @@ def moss():
 
 
 def terracotta():
-    n = 256
+    n = 256 * S
     x, y = grid(n)
     rings = 0.5 + 0.5 * np.sin(2 * np.pi * y / n * 24 + noise(n, n, 2.0) * 2.0)
     clay = noise(n, n, 1.0)
@@ -281,10 +282,10 @@ def terracotta():
     t = 0.5 + (clay - 0.5) * 0.35 + (rings - 0.5) * 0.08
     col = ramp(t, [(0.0, (150, 64, 34)), (0.5, (196, 98, 56)), (1.0, (226, 136, 88))])
     col = col * (1 - salt[..., None] * 0.2) + salt[..., None] * np.array([0.85, 0.8, 0.72]) * 0.2
-    sp = R.uniform(size=(n, n))
+    sp = R.uniform(size=(n // S, n // S)).repeat(S, 0).repeat(S, 1)
     col = np.where((sp < 0.01)[..., None], col * 0.75, col)
     save(col, 'terracota')
-    normals(clay * 0.4 + rings * 0.2, 5.0, 'terracota')
+    normals(clay * 0.4 + rings * 0.2, 5.0 * S, 'terracota')
 
 
 def leaf(name, n_w, n_h, lobes, holes):
@@ -348,7 +349,9 @@ def _main_hd(funcs):
         return False
     names = sys.argv[sys.argv.index('--hd') + 1].split(',')
     for name in names:
-        S = 2
+        # nombre:factor para otro factor que 2 (ladrillo:4)
+        name, _, k = name.partition(':')
+        S = int(k) if k else 2
         funcs[name]()
     S = 1
     print('hd', names)
@@ -356,7 +359,8 @@ def _main_hd(funcs):
 
 
 if __name__ == '__main__':
-    if _main_hd({'arena': sand, 'cesped': grass, 'asfalto': asphalt, 'placa': baseplate, 'tierra': soil, 'musgo': moss}):
+    if _main_hd({'arena': sand, 'cesped': grass, 'asfalto': asphalt, 'placa': baseplate, 'tierra': soil, 'musgo': moss,
+                 'ladrillo': bricks, 'terracota': terracotta}):
         raise SystemExit
     sand(); sand_trail(); grass()
     asphalt(); baseplate(); bricks(); window()

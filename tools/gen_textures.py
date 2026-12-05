@@ -73,10 +73,10 @@ def carpet():
 
 def wallpaper():
     # papel pintado rosa con rayas anchas y textura de papel
-    n = 256
+    n = 256 * S
     x = np.arange(n)[None, :].repeat(n, 0)
-    stripe = ((x % 64) < 26).astype(float)
-    pin = ((x % 64) == 32).astype(float)
+    stripe = ((x % (64 * S)) < 26 * S).astype(float)
+    pin = (np.abs(x % (64 * S) - 32 * S) < S).astype(float)
     paper = noise(n, n, 1.5)
     base = np.array([255, 170, 205]) / 255.0
     light = np.array([255, 214, 232]) / 255.0
@@ -121,7 +121,7 @@ def _main_hd(funcs):
 
 
 if __name__ == '__main__':
-    if _main_hd({'madera': wood}):
+    if _main_hd({'madera': wood, 'papel_pared': wallpaper}):
         raise SystemExit
     wood(); carpet(); wallpaper(); ruler(); fx_noise()
     print('ok')

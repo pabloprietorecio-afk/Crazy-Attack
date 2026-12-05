@@ -1,7 +1,7 @@
 extends SceneTree
 ## Capturas rápidas de los personajes grandes (oso intermedio con su rugido y jefe), saltando el
 ## resto del nivel. El pelotón lleva bazuca para ver los soldados con bazuca y sus cohetes.
-## Uso: godot --path . --resolution 720x1280 -s tests/shots_quick.gd -- out=carpeta
+## Uso: godot --path . --resolution 720x1280 -s tests/shots_quick.gd -- out=carpeta [nivel=13]
 
 var main: Node
 var frame: int = 0
@@ -11,12 +11,15 @@ var mark: int = -1
 var shot_n: int = 0
 var roar_shot: bool = false
 var wave_shot: bool = false
+var lv: int = 5
 
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("out="):
 			out_dir = a.substr(4)
+		if a.begins_with("nivel="):
+			lv = int(a.substr(6))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir) if out_dir.begins_with("res://") else out_dir)
 	_setup.call_deferred()
 
@@ -25,7 +28,7 @@ func _setup() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	main.set("skip_save", true)
 	root.add_child(main)
-	main.set("level", 5)
+	main.set("level", lv)
 	main.set("difficulty", 1)
 	main.call("setup_level")
 

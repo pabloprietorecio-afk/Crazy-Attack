@@ -108,6 +108,24 @@ func emit(p: Vector3, k: int, colors: Array, amount: int, v_min: float, v_max: f
 		drag.append(dr)
 
 
+## Como emit, pero con dirección: velocidad v más un desvío al azar de hasta spread (chorro de agua)
+func emit_dir(p: Vector3, k: int, colors: Array, amount: int, v: Vector3, spread: float, lt: float, g: float, sz: float, dr: float = 0.5) -> void:
+	for i in amount:
+		if pos.size() >= MAX_P:
+			return
+		pos.append(p)
+		vel.append(v + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * spread)
+		var l: float = lt * randf_range(0.7, 1.2)
+		life.append(l)
+		max_life.append(l)
+		size.append(sz * randf_range(0.6, 1.4))
+		spin.append(randf_range(-14.0, 14.0))
+		kind.append(k)
+		col.append(colors[randi() % colors.size()])
+		grav.append(g)
+		drag.append(dr)
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	var i: int = pos.size() - 1

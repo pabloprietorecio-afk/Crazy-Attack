@@ -181,8 +181,8 @@ var shop_scroll: ScrollContainer
 var _shop_data: Dictionary = {}
 var _recolor_shader: Shader
 # especiales en partida: columna de iconos a la derecha
-const SPECIAL_KEYS := ["misil", "tanque", "super"]
-var spec_box: VBoxContainer
+const SPECIAL_KEYS := ["misil", "tanque", "super", "bombardero", "bolos", "fuegos"]
+var spec_box: GridContainer
 var spec_buttons: Dictionary = {}
 # munición de las armas nuevas (granadas): barra vertical a la derecha, debajo de los especiales
 var ammo_row: HBoxContainer
@@ -517,6 +517,8 @@ func _build_shout() -> void:
 	shout.offset_bottom = -260
 	shout.pivot_offset = Vector2(360, 60)
 	shout.modulate.a = 0.0
+	shout.z_index = 5   # por encima de los botones de los especiales (5 dic: ya pueden ser dos columnas)
+	shout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(shout)
 	hint = lbl("Desliza para mover el pelotón", F_BODY)
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -1542,6 +1544,9 @@ func _layout_cq() -> void:
 func _on_cq_visibility() -> void:
 	var on: bool = shop.visible
 	cuartel.set_active(on)
+	# los cánticos de marcha del pelotón mientras se ve el cuartel
+	if sfx:
+		sfx.call("cuartel_chants", on)
 	# con el cuartel delante no hace falta dibujar el escenario de detrás
 	get_viewport().disable_3d = on
 
@@ -1593,7 +1598,7 @@ func _fill_shop() -> void:
 		shop_list.remove_child(c)
 		c.queue_free()
 	var items: Array = _shop_data.get(String(SHOP_TABS[_shop_tab][0]), [])
-	var sub: String = ["Especiales de un solo uso: se lanzan en partida con su icono",
+	var sub: String = ["Todo es de un solo uso: los especiales se lanzan en partida con su icono y el arma elegida sale con el pelotón",
 		"Soldados de rango con los que empiezas y cuerpos de élite para todo el pelotón",
 		"El color de tus soldaditos de plástico",
 		"Mejoras para siempre. Cada nivel del cuartel deja subir 3 niveles más"][_shop_tab]
@@ -1694,14 +1699,18 @@ func _shop_row(it: Dictionary) -> Control:
 # ------------------------------------------------------------ especiales en partida
 
 func _build_specials() -> void:
-	spec_box = VBoxContainer.new()
+	# rejilla: una columna con hasta 3 especiales y dos cuando se llevan más (5 dic: hay 6)
+	spec_box = GridContainer.new()
+	spec_box.columns = 1
 	spec_box.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	spec_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	# arriba a la derecha: ahí la pista ya se ha estrechado y no tapa puertas ni peluches
 	spec_box.offset_left = -S2 - 112
 	spec_box.offset_right = -S2
 	spec_box.offset_top = -400
 	spec_box.offset_bottom = -20
-	spec_box.add_theme_constant_override("separation", S2)
+	spec_box.add_theme_constant_override("h_separation", S1)
+	spec_box.add_theme_constant_override("v_separation", S2)
 	spec_box.visible = false
 	spec_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(spec_box)
@@ -1757,6 +1766,14 @@ func set_specials(counts: Dictionary, active: Dictionary, show: bool) -> void:
 		(e["timer"] as Label).text = ("%d" % int(ceil(left))) if left > 0.0 else ""
 		b.modulate = Color(1, 1, 1, 0.55) if left > 0.0 else Color.WHITE
 		b.disabled = left > 0.0
+	var nvis: int = 0
+	for key in SPECIAL_KEYS:
+		if (spec_buttons[key]["btn"] as Button).visible:
+			nvis += 1
+	var cols: int = 2 if nvis > 3 else 1
+	if spec_box.columns != cols:
+		spec_box.columns = cols
+		spec_box.offset_left = -S2 - 112 * cols - S1 * (cols - 1)
 	spec_box.visible = show and any
 
 
@@ -1820,7 +1837,8 @@ func _ammo_col(icon: String, c: Color) -> Dictionary:
 	return {"box": box, "bar": bar, "lbl": lb, "icon": ic}
 
 
-## Munición del arma pesada (ametralladora: balas; lanzallamas: combustible en %)
+## Munición del arma pesada (ametralladora: balas; mortero: bombas; lanzacohetes: ráfagas;
+## lanzallamas y pistola de agua: depósito en %)
 func set_heavy(kind: String, n: int, mx: int) -> void:
 	heavy_box.visible = kind != "" and n > 0 and not menu.visible
 	if not heavy_box.visible:
@@ -1830,12 +1848,13 @@ func set_heavy(kind: String, n: int, mx: int) -> void:
 		var path: String = "res://assets/ui/icon_%s.png" % kind
 		if ResourceLoader.exists(path):
 			heavy_icon.texture = load(path)
-		var c: Color = Color("#FFB03B") if kind == "ametralladora" else Color("#FF6A2B")
+		var c: Color = {"ametralladora": Color("#FFB03B"), "agua": Color("#3FC8FF"), "mortero": Color("#D9C24A"),
+			"lanzacohetes": Color("#B57BFF")}.get(kind, Color("#FF6A2B"))
 		(heavy_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = c
 		heavy_lbl.add_theme_color_override("font_color", c)
 	heavy_bar.max_value = max(mx, 1)
 	heavy_bar.value = n
-	heavy_lbl.text = str(n) if kind == "ametralladora" else "%d%%" % int(round(100.0 * n / max(mx, 1)))
+	heavy_lbl.text = str(n) if kind in ["ametralladora", "mortero", "lanzacohetes"] else "%d%%" % int(round(100.0 * n / max(mx, 1)))
 
 
 ## Granadas que quedan (la barra se vacía de arriba abajo); sin munición no se ve
