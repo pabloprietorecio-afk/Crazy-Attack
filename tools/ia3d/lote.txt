@@ -1,0 +1,17 @@
+# Personajes para pasar a 3D (un .png en tools/ia3d por línea). Se salta los que ya tienen
+# modelo en modelos_ia/. Orden = prioridad (se para al acabarse la cuota de GPU del día).
+conejo_jefe_pie
+oso_jefe
+muneca
+cascanueces
+payaso
+robot
+oso_pardo
+conejo_gris
+ventrilocuo
+mono_platillos
+pato
+cascanueces_engranajes
+payaso_caja
+bailarina
+marioneta

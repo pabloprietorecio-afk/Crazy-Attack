@@ -15,12 +15,11 @@ signal finished
 ## (diccionario con root/hip/neck/jaw/arms/legs como los de MeshKit), su risa
 ## (assets/audio/risa_<risa>.ogg) y su altura en pantalla.
 const VILLANOS := [
-	{"rig": "muneca", "risa": "muneca", "alto": 1.2, "nombre": "LA MUÑECA"},
-	{"rig": "conejo", "risa": "conejo", "alto": 1.3, "nombre": "EL CONEJO"},
+	{"rig": "ia:muneca", "risa": "muneca", "alto": 1.35, "nombre": "LA MUÑECA"},
 	{"rig": "cascanueces", "risa": "cascanueces", "alto": 1.45, "nombre": "EL CASCANUECES"},
 	{"rig": "cangrejo", "risa": "cangrejo", "alto": 1.0, "nombre": "EL CANGREJO"},
 	{"rig": "robot", "risa": "robot", "alto": 1.7, "nombre": "EL ROBOT"},
-	{"rig": "oso", "risa": "oso", "alto": 1.85, "nombre": "EL OSO"},
+	{"rig": "ia:oso", "risa": "oso", "alto": 1.9, "nombre": "EL OSO"},
 	{"rig": "gorila", "risa": "gorila", "alto": 2.0, "nombre": "EL GORILA"},
 ]
 
@@ -185,7 +184,13 @@ func _build_room() -> void:
 		_world.add_child(b)
 
 
+## "ia:<clave>" = modelo 3D hecho con IA (MeshKit.ia_rig); si aún no está, el de dibujos animados
 static func make_rig(kind: String) -> Dictionary:
+	if kind.begins_with("ia:"):
+		var key: String = kind.substr(3)
+		if MeshKit.ia_has(key):
+			return MeshKit.ia_rig(key)
+		kind = key
 	match kind:
 		"muneca":
 			return MeshKit.toon_doll_rig()
@@ -240,7 +245,7 @@ func _build_cast() -> void:
 			front.append(v)
 		else:
 			back.append(v)
-	for row in [[back, -1.4, 1.55], [front, 0.0, 1.1]]:
+	for row in [[back, -1.4, 1.75], [front, 0.0, 1.25]]:
 		var vs: Array = row[0]
 		var n: int = vs.size()
 		for i in n:
@@ -259,7 +264,7 @@ func _build_cast() -> void:
 
 
 func _build_boss() -> void:
-	var rig: Dictionary = MeshKit.toon_bunny_rig()
+	var rig: Dictionary = make_rig("ia:conejo")
 	var root: Node3D = rig["root"]
 	_world.add_child(root)
 	var sc: float = 9.5 / _rig_height(rig)
@@ -444,6 +449,9 @@ func _animate(c: Dictionary, delta: float) -> void:
 	c["ph"] = float(c["ph"]) + delta * (11.0 if on > 0.0 else 2.0)
 	var ph: float = c["ph"]
 	var s: float = sin(ph)
+	if rig.has("skel"):
+		_animate_ia(rig, rest, on, ph)
+		return
 	var hip: Node3D = rig.get("hip")
 	if hip and rest.has("hip"):
 		var tf: Transform3D = rest["hip"]
@@ -466,6 +474,24 @@ func _animate(c: Dictionary, delta: float) -> void:
 		var side: float = -1.0 if i == 0 else 1.0
 		a.rotate_object_local(Vector3.RIGHT, (-1.1 + sin(ph + float(i)) * 0.18) * on)
 		a.rotate_object_local(Vector3.FORWARD, side * 0.25 * on)
+
+
+## Modelos IA (huesos de MeshKit.IA_BONES): la boca no pasa de 0,22 rad ni los brazos de 0,75,
+## o se rasga la piel
+func _animate_ia(rig: Dictionary, rest: Dictionary, on: float, ph: float) -> void:
+	var sk: Skeleton3D = rig["skel"]
+	var hip: Node3D = rig["hip"]
+	if rest.has("hip"):
+		hip.transform = rest["hip"]
+	hip.position.y += absf(sin(ph)) * 0.025 * on
+	hip.rotation = Vector3(float(rig.get("lean", 0.0)) - 0.05 * on + sin(ph) * 0.03 * on, 0.0, sin(ph * 0.5) * 0.05 * on)
+	sk.set_bone_pose_rotation(1, Quaternion.from_euler(Vector3((-0.16 + 0.08 * sin(ph * 2.0)) * on, sin(ph * 0.3) * 0.1, sin(ph * 0.5) * 0.1 * on)))
+	sk.set_bone_pose_rotation(2, Quaternion.from_euler(Vector3(minf((0.12 + 0.1 * sin(ph * 2.0)) * on + 0.03, 0.22), 0, 0)))
+	for i in 2:
+		var sd: float = -1.0 if i == 0 else 1.0
+		sk.set_bone_pose_rotation(5 + i, Quaternion.from_euler(Vector3((-0.55 + sin(ph + float(i)) * 0.12) * on, 0.0, sd * 0.15 * on)))
+		if rig.get("ears", false):
+			sk.set_bone_pose_rotation(3 + i, Quaternion.from_euler(Vector3(0.0, 0.0, -sd * sin(ph * 1.3 + float(i)) * 0.15 * on)))
 
 
 func _unhandled_input(event: InputEvent) -> void:

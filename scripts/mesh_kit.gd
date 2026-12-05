@@ -2081,3 +2081,203 @@ static func squashed_soldier(c: Color) -> ArrayMesh:
 		for k in [-1.0, 1.0]:
 			p.append(part(box(Vector3(0.05, 0.01, 0.012)), Vector3(s2 * 0.05, 0.096, -0.36), NAVY, Vector3.ONE, Vector3(0, 45 * k, 0), MATTE))
 	return merge([[p, PLASTIC, toy_mat()]])
+
+# ------------------------------------------------------------ personajes hechos con IA (5 dic)
+## Modelos de TRELLIS (imagen a 3D, licencia MIT) a partir de las referencias de Pablo, con
+## huesos puestos por código: el peso de cada vértice sale de zonas con transiciones suaves, así
+## la piel se dobla sin costuras (cada modelo es una sola pieza). Coordenadas del .glb: mira a +Z,
+## de -0,5 a 0,5 de alto. Huesos: cuerpo, cabeza, boca, orejas (o coletas), brazos y piernas.
+const IA_BONES := ["cuerpo", "cabeza", "boca", "oreja_i", "oreja_d", "brazo_i", "brazo_d", "pierna_i", "pierna_d"]
+const IA_PARENT := [-1, 0, 1, 1, 1, 0, 0, 0, 0]
+## Por personaje: alto en el juego (unidades del muñeco, luego se escala como el jefe), pivotes
+## y zonas. cuello [y0, y1]; boca [z0, z1, y0, y1, ancho]; orejas [y0, y1, x0, x1] o vacío;
+## brazos [x0, y0, y1, z0]; piernas: y de la cadera; ojos: de donde sale el láser.
+## sat/brillo/propia: el color en el juego (shaders/ia_peluche.gdshader).
+const IA_SPECS := {
+	"conejo": {"glb": "res://modelos_ia/conejo_jefe_pie.glb", "alto": 1.05,
+		"cadera": Vector3(0, -0.26, 0), "cuello_p": Vector3(0, -0.02, 0.0), "cuello": [-0.07, 0.02],
+		"boca_p": Vector3(0, 0.07, 0.06), "boca": [0.08, 0.14, 0.0, 0.06, 0.12],
+		"orejas_p": [Vector3(-0.15, 0.3, 0.0), Vector3(0.12, 0.32, 0.0)], "orejas": [0.26, 0.34, 0.03, 0.1],
+		"brazos_p": [Vector3(-0.2, -0.04, 0.0), Vector3(0.2, -0.04, 0.0)], "brazos": [0.19, -0.25, 0.0, -1.0],
+		"piernas_p": [Vector3(-0.17, -0.27, 0.0), Vector3(0.17, -0.27, 0.0)], "piernas": -0.27,
+		"ojos": [Vector3(-0.12, 0.13, 0.16), Vector3(0.1, 0.13, 0.16)], "sat": 1.12, "brillo": 1.15, "propia": 0.3},
+	"oso": {"glb": "res://modelos_ia/oso_jefe.glb", "alto": 1.1,
+		"cadera": Vector3(0, -0.28, 0), "cuello_p": Vector3(0, 0.07, 0.02), "cuello": [0.03, 0.11],
+		"boca_p": Vector3(0, 0.17, 0.1), "boca": [0.12, 0.19, 0.08, 0.15, 0.13],
+		"orejas_p": [], "orejas": [],
+		"brazos_p": [Vector3(-0.2, 0.05, 0.0), Vector3(0.2, 0.05, 0.0)], "brazos": [0.2, -0.22, 0.14, -1.0],
+		"piernas_p": [Vector3(-0.15, -0.28, 0.0), Vector3(0.15, -0.28, 0.0)], "piernas": -0.28,
+		"ojos": [Vector3(-0.1, 0.29, 0.2), Vector3(0.11, 0.29, 0.19)], "sat": 1.15, "brillo": 1.2, "propia": 0.32,
+		# un palo suelto que la IA pegó a la pata derecha (del poste del aro de la referencia)
+		"cortar": [AABB(Vector3(0.27, 0.02, -1.0), Vector3(1.0, 1.0, 2.0))]},
+	"muneca": {"glb": "res://modelos_ia/muneca.glb", "alto": 1.0,
+		"cadera": Vector3(0, -0.26, 0), "cuello_p": Vector3(0, 0.06, 0.0), "cuello": [0.02, 0.1],
+		"boca_p": Vector3(0, 0.14, 0.08), "boca": [0.14, 0.2, 0.08, 0.13, 0.1],
+		"orejas_p": [Vector3(-0.22, 0.33, 0.0), Vector3(0.22, 0.33, 0.0)], "orejas": [0.05, 0.12, 0.2, 0.26],
+		"brazos_p": [Vector3(-0.12, 0.0, 0.03), Vector3(0.12, 0.0, 0.03)], "brazos": [0.07, -0.12, 0.04, 0.06],
+		"piernas_p": [Vector3(-0.13, -0.26, 0.0), Vector3(0.13, -0.26, 0.0)], "piernas": -0.26,
+		"ojos": [Vector3(-0.1, 0.22, 0.22), Vector3(0.1, 0.22, 0.22)], "lean": -0.24, "sat": 1.1, "brillo": 1.12, "propia": 0.3},
+}
+const IA_HIP_Y := 0.3
+
+static func ia_has(key: String) -> bool:
+	return IA_SPECS.has(key) and ResourceLoader.exists(String(IA_SPECS[key]["glb"]))
+
+static func _ss(a: float, b: float, x: float) -> float:
+	return smoothstep(a, b, x)
+
+static func _ia_pivots(sp: Dictionary) -> Array:
+	var ears: Array = sp["orejas_p"]
+	return [sp["cadera"], sp["cuello_p"], sp["boca_p"],
+		ears[0] if not ears.is_empty() else sp["cuello_p"], ears[1] if not ears.is_empty() else sp["cuello_p"],
+		sp["brazos_p"][0], sp["brazos_p"][1], sp["piernas_p"][0], sp["piernas_p"][1]]
+
+static func _ia_skin(mesh: Mesh, sp: Dictionary) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	var cn: Array = sp["cuello"]
+	var bo: Array = sp["boca"]
+	var ore: Array = sp["orejas"]
+	var br: Array = sp["brazos"]
+	var ly: float = sp["piernas"]
+	var cuts: Array = sp.get("cortar", [])
+	for si in mesh.get_surface_count():
+		var arr: Array = mesh.surface_get_arrays(si)
+		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var bones := PackedInt32Array()
+		var wts := PackedFloat32Array()
+		bones.resize(vs.size() * 4)
+		wts.resize(vs.size() * 4)
+		for i in vs.size():
+			var v: Vector3 = vs[i]
+			var ax: float = absf(v.x)
+			var e: float = 0.0
+			if not ore.is_empty():
+				e = _ss(ore[0], ore[1], v.y) * _ss(ore[2], ore[3], ax)
+			var j: float = _ss(bo[0], bo[1], v.z) * _ss(bo[2] - 0.02, bo[2] + 0.02, v.y) * (1.0 - _ss(bo[3] - 0.02, bo[3] + 0.02, v.y)) * (1.0 - _ss(bo[4] - 0.04, bo[4] + 0.04, ax))
+			var h: float = _ss(cn[0], cn[1], v.y)
+			var a: float = _ss(br[0], br[0] + 0.06, ax) * _ss(br[1] - 0.03, br[1] + 0.03, v.y) * (1.0 - _ss(br[2] - 0.03, br[2] + 0.03, v.y))
+			if br[3] > -0.5:
+				a *= _ss(br[3] - 0.04, br[3] + 0.04, v.z)
+			var l: float = (1.0 - _ss(ly - 0.06, ly + 0.03, v.y)) * _ss(0.0, 0.05, ax)
+			var w := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+			var rem: float = 1.0
+			w[3 if v.x < 0.0 else 4] = rem * e
+			rem -= rem * e
+			w[2] = rem * j
+			rem -= rem * j
+			w[1] = rem * h
+			rem -= rem * h
+			w[5 if v.x < 0.0 else 6] = rem * a
+			rem -= rem * a
+			w[7 if v.x < 0.0 else 8] = rem * l
+			rem -= rem * l
+			w[0] = rem
+			var idx := [0, 1, 2, 3, 4, 5, 6, 7, 8]
+			idx.sort_custom(func(p, q): return w[p] > w[q])
+			var tot: float = 0.0
+			for k in 4:
+				tot += w[idx[k]]
+			for k in 4:
+				bones[i * 4 + k] = idx[k]
+				wts[i * 4 + k] = w[idx[k]] / max(tot, 0.0001)
+		arr[Mesh.ARRAY_BONES] = bones
+		arr[Mesh.ARRAY_WEIGHTS] = wts
+		# triángulos sueltos que sobran (restos del fondo de la referencia)
+		if not cuts.is_empty() and arr[Mesh.ARRAY_INDEX] != null:
+			var ids: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+			var keep := PackedInt32Array()
+			for t in range(0, ids.size(), 3):
+				var cen: Vector3 = (vs[ids[t]] + vs[ids[t + 1]] + vs[ids[t + 2]]) / 3.0
+				var drop := false
+				for c in cuts:
+					if (c as AABB).has_point(cen):
+						drop = true
+				if not drop:
+					keep.append(ids[t])
+					keep.append(ids[t + 1])
+					keep.append(ids[t + 2])
+			arr[Mesh.ARRAY_INDEX] = keep
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		out.surface_set_material(si, mesh.surface_get_material(si))
+	return out
+
+static func ia_rig(key: String) -> Dictionary:
+	var sp: Dictionary = IA_SPECS[key]
+	var ck: String = "ia_" + key
+	var height: float = sp["alto"]
+	if not _toon_bear_cache.has(ck):
+		var sc: Node = (load(String(sp["glb"])) as PackedScene).instantiate()
+		var src: MeshInstance3D = null
+		var stack: Array = [sc]
+		while not stack.is_empty() and src == null:
+			var n: Node = stack.pop_back()
+			if n is MeshInstance3D:
+				src = n
+			stack.append_array(n.get_children())
+		var mesh: Mesh = src.mesh
+		var ab: AABB = mesh.get_aabb()
+		var k: float = height / max(ab.size.y, 0.001)
+		var off := Vector3(-(ab.position.x + ab.size.x * 0.5), -ab.position.y, -(ab.position.z + ab.size.z * 0.5)) * k
+		# material propio: más color y algo de luz propia (el glTF sin metalicidad cuenta como
+		# metal y salía casi negro); textura limpia si la hay (tools/ia3d/limpiar_textura.py)
+		var sm0: BaseMaterial3D = mesh.surface_get_material(0)
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://shaders/ia_peluche.gdshader")
+		var tpath: String = String(sp["glb"]).replace(".glb", "_textura.png")
+		var tex: Texture2D = load(tpath) if ResourceLoader.exists(tpath) else sm0.albedo_texture
+		mat.set_shader_parameter("albedo_tex", tex)
+		mat.set_shader_parameter("saturacion", float(sp["sat"]))
+		mat.set_shader_parameter("brillo", float(sp["brillo"]))
+		mat.set_shader_parameter("propia", float(sp["propia"]))
+		mesh = mesh.duplicate()
+		for si in mesh.get_surface_count():
+			mesh.surface_set_material(si, mat)
+		mesh = _ia_skin(mesh, sp)
+		_toon_bear_cache[ck] = {"mesh": mesh, "k": k, "off": off}
+		sc.free()
+	var m: Dictionary = _toon_bear_cache[ck]
+	var root := Node3D.new()
+	var hip := Node3D.new()
+	hip.position = Vector3(0, IA_HIP_Y, 0)
+	root.add_child(hip)
+	var torso := Node3D.new()
+	torso.scale = Vector3.ONE * float(m["k"])
+	# un paso más atrás que su círculo de juego: pelea pegado al pelotón y así no lo tapa
+	torso.position = Vector3(m["off"]) - Vector3(0, IA_HIP_Y, 0.12)
+	hip.add_child(torso)
+	var skel := Skeleton3D.new()
+	torso.add_child(skel)
+	var piv: Array = _ia_pivots(sp)
+	for bi in IA_BONES.size():
+		skel.add_bone(IA_BONES[bi])
+	for bi in IA_BONES.size():
+		var par: int = IA_PARENT[bi]
+		skel.set_bone_parent(bi, par)
+		var rel: Vector3 = piv[bi] - (piv[par] if par >= 0 else Vector3.ZERO)
+		skel.set_bone_rest(bi, Transform3D(Basis(), rel))
+	skel.reset_bone_poses()
+	var head_at := BoneAttachment3D.new()
+	head_at.bone_idx = 1
+	skel.add_child(head_at)
+	var body := MeshInstance3D.new()
+	body.mesh = m["mesh"]
+	skel.add_child(body)
+	body.skeleton = NodePath("..")
+	# nodos vacíos con los nombres de siempre: las poses de los jefes no fallan
+	var neck := Node3D.new()
+	neck.position = Vector3(0, height * 0.6, 0)
+	hip.add_child(neck)
+	var jaw := Node3D.new()
+	neck.add_child(jaw)
+	var arms: Array = []
+	var legs: Array = []
+	for s in [-1, 1]:
+		var a := Node3D.new()
+		hip.add_child(a)
+		arms.append(a)
+		var l := Node3D.new()
+		hip.add_child(l)
+		legs.append(l)
+	return {"root": root, "hip": hip, "neck": neck, "jaw": jaw, "arms": arms, "legs": legs, "meshes": [body],
+		"torso": torso, "toon": true, "ia": key, "lean": float(sp.get("lean", 0.0)), "skel": skel, "head_at": head_at,
+		"eyes": (sp["ojos"] as Array).map(func(e): return e - piv[1]), "ears": not (sp["orejas_p"] as Array).is_empty()}

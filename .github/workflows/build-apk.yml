@@ -2,6 +2,7 @@ name: Build Android APK (Godot 4)
 
 on:
   push:
+    paths-ignore: ["tools/ia3d/**", ".github/workflows/ia3d.yml", "modelos_ia/**"]
   workflow_dispatch:
 
 env:
@@ -133,3 +134,18 @@ jobs:
           body: "APK de prueba de la intro (no es la versión normal). Commit ${{ github.sha }}."
           files: build/android/CrazyAttack-debug.apk
           overwrite_files: true
+
+      - name: APK de prueba del conejo por IA (rama del experimento)
+        if: github.ref == 'refs/heads/claude/project-thread-3kbb51'
+        uses: softprops/action-gh-release@v2
+        with:
+          # una versión nueva por compilación: Actions no puede retocar la de antes
+          tag_name: prueba-conejo-ia-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: "Crazy Attack · PRUEBA conejo jefe con IA (${{ github.run_number }})"
+          prerelease: true
+          make_latest: false
+          body: "APK de prueba (experimento, no es la versión normal). Commit ${{ github.sha }}."
+          files: build/android/CrazyAttack-debug.apk
+          overwrite_files: true
+

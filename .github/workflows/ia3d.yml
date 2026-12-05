@@ -1,0 +1,32 @@
+name: Modelo 3D por IA (experimento)
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["tools/ia3d/lote.txt", "tools/ia3d/generar.py", "tools/ia3d/generar_lote.py"]
+
+jobs:
+  generar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install gradio_client
+      - name: Imagen a 3D con TRELLIS
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          mkdir -p modelos_ia
+          python tools/ia3d/generar_lote.py 7
+          ls -lh modelos_ia
+      - name: Guardar el modelo en la rama
+        run: |
+          git add modelos_ia
+          git diff --cached --quiet && exit 0
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Modelos 3D de personajes (IA)"
+          git pull -q --rebase origin ${{ github.ref_name }}
+          git push origin HEAD:${{ github.ref_name }}
