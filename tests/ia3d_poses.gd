@@ -5,13 +5,16 @@ var rig: Dictionary
 var piv: Node3D
 const POSES := [
 	["reposo", {}],
-	["boca", {2: Vector3(0.28, 0, 0)}],
+	["boca", {2: Vector3(0.22, 0, 0)}],
 	["orejas", {3: Vector3(-0.3, 0, 0.45), 4: Vector3(-0.3, 0, -0.45)}],
-	["patas_arriba", {5: Vector3(-0.75, 0, 0.2), 6: Vector3(-0.75, 0, -0.2)}],
-	["cabeza", {1: Vector3(0.25, 0.35, 0.1), 2: Vector3(0.3, 0, 0)}],
-	["zarpazo", {5: Vector3(-0.75, -0.2, -0.3), 6: Vector3(-0.75, -0.2, -0.3), 1: Vector3(-0.15, 0, -0.1)}],
+	["brazos", {5: Vector3(-1.1, 0, 0.2), 6: Vector3(-0.2, 0, -0.2)}],
+	["paso", {7: Vector3(0.45, 0, 0), 8: Vector3(-0.45, 0, 0), 1: Vector3(0.15, 0.35, 0.1)}],
+	["zarpazo", {5: Vector3(-1.0, -0.2, -0.3), 6: Vector3(-1.0, -0.2, -0.3), 1: Vector3(-0.15, 0, -0.1)}],
 ]
+var key := "conejo"
 func _initialize() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("key="): key = a.substr(4)
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
@@ -24,14 +27,14 @@ func _initialize() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-45, 25, 0)
 	root.add_child(sun)
-	rig = MeshKit.ia_bunny_rig()
+	rig = MeshKit.ia_rig(key)
 	piv = rig["root"]
 	root.add_child(piv)
 	var cam := Camera3D.new()
-	cam.position = Vector3(0, 0.5, 2.0)
+	cam.position = Vector3(0, 0.6, 2.6)
 	cam.fov = 35
 	root.add_child(cam)
-	cam.look_at.call_deferred(Vector3(0, 0.4, 0))
+	cam.look_at.call_deferred(Vector3(0, 0.55, 0))
 
 func _process(_d: float) -> bool:
 	f += 1
@@ -44,6 +47,6 @@ func _process(_d: float) -> bool:
 			sk.set_bone_pose_rotation(bi, Quaternion.from_euler(pz[bi]))
 		piv.rotation_degrees.y = 0.0 if k % 2 == 0 else 40.0
 		if f % 8 == 7:
-			root.get_texture().get_image().save_png("/tmp/poses/%02d_%s_%d.png" % [k, POSES[k / 2][0], k % 2])
+			root.get_texture().get_image().save_png("/tmp/poses/%s_%02d_%s_%d.png" % [key, k, POSES[k / 2][0], k % 2])
 		return false
 	return true

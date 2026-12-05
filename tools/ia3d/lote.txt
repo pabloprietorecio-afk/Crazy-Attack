@@ -8,3 +8,10 @@ payaso
 robot
 oso_pardo
 conejo_gris
+ventrilocuo
+mono_platillos
+pato
+cascanueces_engranajes
+payaso_caja
+bailarina
+marioneta
