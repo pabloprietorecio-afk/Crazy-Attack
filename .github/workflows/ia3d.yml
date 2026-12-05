@@ -3,7 +3,7 @@ name: Modelo 3D por IA (experimento)
 on:
   push:
     branches: ["claude/**"]
-    paths: ["tools/ia3d/**", ".github/workflows/ia3d.yml"]
+    paths: ["tools/ia3d/*.png", "tools/ia3d/generar.py"]
 
 jobs:
   generar:
