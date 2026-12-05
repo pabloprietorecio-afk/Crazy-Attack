@@ -120,3 +120,17 @@ jobs:
           body: "APK de depuración (versión 0.1.${{ github.run_number }}, commit ${{ github.sha }})."
           files: build/android/CrazyAttack-debug.apk
           overwrite_files: true
+
+      - name: APK de prueba del conejo por IA (rama del experimento)
+        if: github.ref == 'refs/heads/claude/project-thread-3kbb51'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: prueba-conejo-ia
+          target_commitish: ${{ github.sha }}
+          name: "Crazy Attack · PRUEBA conejo jefe con modelo 3D por IA"
+          prerelease: true
+          make_latest: false
+          body: "APK de prueba (experimento, no es la versión normal). Commit ${{ github.sha }}."
+          files: build/android/CrazyAttack-debug.apk
+          overwrite_files: true
+

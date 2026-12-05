@@ -3833,6 +3833,8 @@ func _animate_brute(zb: Dictionary, delta: float, move: float) -> void:
 			var la2: Node3D = (p["arms"] as Array)[i]
 			var sd: float = -1.0 if i == 0 else 1.0
 			la2.rotation = la2.rotation.lerp(Vector3(-2.4, sd * 0.35, sd * 0.7), lk)
+	if p.has("ia"):
+		_pose_ia(zb, p, u, eat)
 	var fl: float = max(float(zb["flash"]) - delta * 8.0, 0.0)
 	if fl != float(zb["flash"]) or fl > 0.0:
 		for mi in p["meshes"]:
@@ -3842,6 +3844,30 @@ func _animate_brute(zb: Dictionary, delta: float, move: float) -> void:
 	var sq: float = zb["squash"]
 	(zb["node"] as Node3D).scale = Vector3(base * (1.0 + sq * 0.05), base * (1.0 - sq * 0.07), base * (1.0 + sq * 0.05))
 	zb["squash"] = max(sq - delta * 6.0, 0.0)
+
+
+## Experimento modelo por IA (5 dic): una sola malla ya agachada, así que en vez de las poses
+## de los muñecos de piezas se mueve entera: brinca y se balancea al andar, se lanza hacia
+## delante al morder o dar el zarpazo y agacha la cabeza con el láser.
+func _pose_ia(zb: Dictionary, p: Dictionary, u: float, eat: float) -> void:
+	var hip: Node3D = p["hip"]
+	var a: float = u * TAU
+	var twist: float = clamp(hip.rotation.y, -0.6, 0.6)
+	var lunge: float = 0.0
+	if eat > 0.0:
+		lunge = 0.5 + 0.5 * sin(t * 9.0)
+	if float(zb.get("sw_t", -1.0)) >= 0.0:
+		lunge = max(lunge, 0.8)
+	if float(zb.get("lz_t", -1.0)) >= 0.0:
+		lunge = max(lunge, 0.4)
+	hip.position = Vector3(sin(a) * 0.025, MeshKit.IA_HIP_Y + absf(sin(a * 2.0)) * 0.07, lunge * 0.12)
+	# echado un poco hacia atrás: la cámara va alta y así se le ve la cara y no la coronilla
+	hip.rotation = Vector3(-0.28 + 0.05 * sin(a * 2.0) + lunge * 0.12, twist * 0.7, 0.07 * sin(a))
+	var br: float = 1.0 + 0.025 * sin(t * 3.1)
+	var torso: Node3D = p["torso"]
+	var k: float = absf(torso.scale.y) if not p.has("ia_k") else float(p["ia_k"])
+	p["ia_k"] = k
+	torso.scale = Vector3(k * (2.0 - br), k * br, k * (2.0 - br))
 
 
 ## Gigantes que asoman por un lado de la regla (cabeza y brazos) y dan un manotazo en esa
@@ -5356,6 +5382,9 @@ func _heavy_flamer(delta: float, firing: bool) -> void:
 # misiones 1 a 4, dos de la 5 a la 9 (oso y muñeca o conejo) y los tres desde la 10. Cada uno
 # con su ataque.
 
+## Experimento (5 dic, rama de prueba): conejo jefe con el modelo 3D hecho por IA
+var ia_conejo: bool = true
+
 const BOSS_LOOKS := {
 	"muneca": {"name": "MUÑECA DE TRAPO", "scale": 8.2, "head": 2.2, "enter": "¡ENTRA LA MUÑECA!"},
 	"conejo": {"name": "CONEJO RABIOSO", "scale": 9.0, "head": 2.4, "enter": "¡ENTRA EL CONEJO!"},
@@ -5447,7 +5476,13 @@ func _boss_roster() -> Array:
 
 
 func _make_partner(look: String, slot: int, d: Dictionary) -> void:
-	var parts: Dictionary = MeshKit.toon_doll_rig() if look == "muneca" else MeshKit.toon_bunny_rig()
+	var parts: Dictionary
+	if look == "muneca":
+		parts = MeshKit.toon_doll_rig()
+	elif ia_conejo:
+		parts = MeshKit.ia_bunny_rig()
+	else:
+		parts = MeshKit.toon_bunny_rig()
 	var info: Dictionary = BOSS_LOOKS[look]
 	var node: Node3D = parts["root"]
 	level_root.add_child(node)

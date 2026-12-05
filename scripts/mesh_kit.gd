@@ -1858,3 +1858,70 @@ static func squashed_soldier(c: Color) -> ArrayMesh:
 		for k in [-1.0, 1.0]:
 			p.append(part(box(Vector3(0.05, 0.01, 0.012)), Vector3(s2 * 0.05, 0.096, -0.36), NAVY, Vector3.ONE, Vector3(0, 45 * k, 0), MATTE))
 	return merge([[p, PLASTIC, toy_mat()]])
+
+# ------------------------------------------------------------ experimento: modelo 3D por IA
+## Conejo jefe hecho con TRELLIS (imagen a 3D, licencia MIT) a partir de la referencia de
+## Pablo (5 dic, rama de prueba). Es una sola malla con textura: va entera en el torso y se
+## mueve con la cadera (respira, se balancea, gira y salta); cuello, mandíbula, brazos y
+## piernas son nodos vacíos para que las poses del jefe no fallen.
+const IA_CONEJO_GLB := "res://modelos_ia/conejo_jefe.glb"
+const IA_HIP_Y := 0.3
+
+static func ia_bunny_rig(height: float = 1.05) -> Dictionary:
+	if not _toon_bear_cache.has("ia_conejo"):
+		var sc: Node = (load(IA_CONEJO_GLB) as PackedScene).instantiate()
+		var src: MeshInstance3D = null
+		var stack: Array = [sc]
+		while not stack.is_empty() and src == null:
+			var n: Node = stack.pop_back()
+			if n is MeshInstance3D:
+				src = n
+			stack.append_array(n.get_children())
+		var mesh: Mesh = src.mesh
+		var ab: AABB = mesh.get_aabb()
+		var k: float = height / max(ab.size.y, 0.001)
+		# pies en el suelo y centrado en X/Z, en coordenadas de la cadera
+		var off := Vector3(-(ab.position.x + ab.size.x * 0.5), -ab.position.y, -(ab.position.z + ab.size.z * 0.5)) * k
+		# glTF sin metalicidad cuenta como metal (por defecto 1): salía casi negro
+		mesh = mesh.duplicate()
+		for si in mesh.get_surface_count():
+			var sm: Material = mesh.surface_get_material(si)
+			if sm is BaseMaterial3D:
+				var bm: BaseMaterial3D = sm.duplicate()
+				bm.metallic = 0.0
+				bm.metallic_texture = null
+				bm.roughness = 0.9
+				bm.metallic_specular = 0.25
+				mesh.surface_set_material(si, bm)
+		var overlay := ShaderMaterial.new()
+		overlay.shader = load("res://shaders/ia_destello.gdshader")
+		_toon_bear_cache["ia_conejo"] = {"mesh": mesh, "k": k, "off": off, "overlay": overlay}
+		sc.free()
+	var m: Dictionary = _toon_bear_cache["ia_conejo"]
+	var root := Node3D.new()
+	var hip := Node3D.new()
+	hip.position = Vector3(0, IA_HIP_Y, 0)
+	root.add_child(hip)
+	var torso := MeshInstance3D.new()
+	torso.mesh = m["mesh"]
+	torso.scale = Vector3.ONE * float(m["k"])
+	torso.position = Vector3(m["off"]) - Vector3(0, IA_HIP_Y, 0)
+	torso.material_overlay = m["overlay"]
+	hip.add_child(torso)
+	var neck := Node3D.new()
+	neck.position = Vector3(0, height * 0.55, 0)
+	hip.add_child(neck)
+	var jaw := Node3D.new()
+	neck.add_child(jaw)
+	var arms: Array = []
+	var legs: Array = []
+	for s in [-1, 1]:
+		var a := Node3D.new()
+		a.position = Vector3(0.2 * s, 0.25, 0.1)
+		hip.add_child(a)
+		arms.append(a)
+		var l := Node3D.new()
+		l.position = Vector3(0.13 * s, -IA_HIP_Y, 0)
+		hip.add_child(l)
+		legs.append(l)
+	return {"root": root, "hip": hip, "neck": neck, "jaw": jaw, "arms": arms, "legs": legs, "meshes": [torso], "torso": torso, "toon": true, "ia": true}
