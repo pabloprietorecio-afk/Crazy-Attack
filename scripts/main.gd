@@ -3846,28 +3846,74 @@ func _animate_brute(zb: Dictionary, delta: float, move: float) -> void:
 	zb["squash"] = max(sq - delta * 6.0, 0.0)
 
 
-## Experimento modelo por IA (5 dic): una sola malla ya agachada, así que en vez de las poses
-## de los muñecos de piezas se mueve entera: brinca y se balancea al andar, se lanza hacia
-## delante al morder o dar el zarpazo y agacha la cabeza con el láser.
+## Experimento modelo por IA (5 dic): malla única con huesos puestos por código (MeshKit
+## ia_bunny_rig). El cuerpo brinca y se balancea; la cabeza cabecea y mira al pelotón; la boca
+## se abre al rugir y morder; las orejas se bambolean con retraso; las patas delanteras dan
+## pasos, arañan al morder, cargan y barren en el zarpazo y se levantan con el láser.
 func _pose_ia(zb: Dictionary, p: Dictionary, u: float, eat: float) -> void:
 	var hip: Node3D = p["hip"]
+	var sk: Skeleton3D = p["skel"]
 	var a: float = u * TAU
+	var ph: float = float(zb.get("ph", 0.0))
 	var twist: float = clamp(hip.rotation.y, -0.6, 0.6)
-	var lunge: float = 0.0
-	if eat > 0.0:
-		lunge = 0.5 + 0.5 * sin(t * 9.0)
-	if float(zb.get("sw_t", -1.0)) >= 0.0:
-		lunge = max(lunge, 0.8)
-	if float(zb.get("lz_t", -1.0)) >= 0.0:
-		lunge = max(lunge, 0.4)
-	hip.position = Vector3(sin(a) * 0.025, MeshKit.IA_HIP_Y + absf(sin(a * 2.0)) * 0.07, lunge * 0.12)
-	# echado un poco hacia atrás: la cámara va alta y así se le ve la cara y no la coronilla
-	hip.rotation = Vector3(-0.28 + 0.05 * sin(a * 2.0) + lunge * 0.12, twist * 0.7, 0.07 * sin(a))
+	# zarpazo: carga hacia un lado (0..1), golpe (barrido) y vuelta
+	var sw_load: float = 0.0
+	var sw_hit: float = 0.0
+	var side: float = float(zb.get("sw_side", 1.0))
+	var st: float = float(zb.get("sw_t", -1.0))
+	if st >= 0.0:
+		var wind: float = float(zb.get("sw_wind", 0.8))
+		if st < wind:
+			sw_load = _ss01(st / wind)
+		elif st < wind + SWIPE_HIT:
+			sw_load = 1.0
+			sw_hit = (st - wind) / SWIPE_HIT
+		else:
+			sw_hit = 1.0 - clamp((st - wind - SWIPE_HIT) / SWIPE_REC, 0.0, 1.0)
+	var laser: float = clamp(float(zb.get("lz_t", -1.0)) / 0.3, 0.0, 1.0) if float(zb.get("lz_t", -1.0)) >= 0.0 else 0.0
+	var bite: float = eat * (0.5 + 0.5 * sin(t * 9.0 + ph))
+	var lunge: float = max(bite * 0.6, sw_hit * 0.8)
+	var hop: float = absf(sin(a * 2.0))
+	hip.position = Vector3(sin(a) * 0.025 + side * sw_load * 0.03, MeshKit.IA_HIP_Y + hop * 0.06 * (1.0 - eat * 0.6), lunge * 0.1)
+	# echado hacia atrás: la cámara va alta y así se le ve la cara y no la coronilla
+	var yaw: float = twist * 0.5 + side * (0.35 * sw_load - 0.75 * sw_hit * sw_load)
+	hip.rotation = Vector3(-0.28 + 0.05 * sin(a * 2.0) + lunge * 0.14 - sw_load * 0.08, yaw, 0.06 * sin(a) + side * sw_load * 0.08)
 	var br: float = 1.0 + 0.025 * sin(t * 3.1)
 	var torso: Node3D = p["torso"]
-	var k: float = absf(torso.scale.y) if not p.has("ia_k") else float(p["ia_k"])
-	p["ia_k"] = k
+	if not p.has("ia_k"):
+		p["ia_k"] = torso.scale.y
+	var k: float = p["ia_k"]
 	torso.scale = Vector3(k * (2.0 - br), k * br, k * (2.0 - br))
+	# cabeza: cabecea al paso, se adelanta al morder, mira hacia el pelotón y baja con el láser
+	var look: float = clamp((squad_x - float(zb["pos"].x)) * 0.05, -0.35, 0.35)
+	var head := Quaternion.from_euler(Vector3(
+		0.08 * sin(a * 2.0 + 0.6) + bite * 0.22 + laser * 0.3 - sw_load * 0.15 + sw_hit * 0.2,
+		look - yaw * 0.4 + 0.06 * sin(t * 1.3 + ph),
+		0.07 * sin(a + 0.8) - side * sw_load * 0.1))
+	sk.set_bone_pose_rotation(1, head)
+	# boca: siempre algo abierta, jadea, muerde y ruge
+	var roar: float = clamp(float(zb.get("roar", 0.0)), 0.0, 1.0)
+	var jaw: float = minf(0.04 + 0.03 * sin(t * 5.0 + ph) + bite * 0.2 + sw_load * 0.18 + laser * 0.15 + roar * 0.25, 0.2)
+	sk.set_bone_pose_rotation(2, Quaternion.from_euler(Vector3(jaw, 0, 0)))
+	# orejas: muelle con retraso respecto al brinco; caen hacia fuera y se agitan al golpear
+	for i in 2:
+		var sd: float = -1.0 if i == 0 else 1.0
+		var lag: float = sin(a * 2.0 - 1.2 + float(i) * 0.5)
+		var flop: float = 0.1 * lag + 0.08 * sin(t * 2.3 + float(i) * 2.0) + sw_hit * 0.35 + bite * 0.15
+		sk.set_bone_pose_rotation(3 + i, Quaternion.from_euler(Vector3(-0.12 * lag - lunge * 0.25, 0.0, -sd * flop)))
+	# patas delanteras: pasos alternos; al morder arañan alternas; zarpazo: suben y barren
+	for i in 2:
+		var sd: float = -1.0 if i == 0 else 1.0
+		var step: float = maxf(sin(a + float(i) * PI), 0.0) * 0.4 * (1.0 - eat)
+		var claw: float = maxf(sin(t * 9.0 + ph + float(i) * PI), 0.0) * 0.6 * eat
+		var x: float = -step - claw - sw_load * 0.75 + sw_hit * 0.45 - laser * 0.6
+		var z: float = sd * (0.15 * claw + laser * 0.2) - side * sw_load * 0.3 + side * sw_hit * 0.6
+		var y: float = -sd * sw_load * 0.2
+		sk.set_bone_pose_rotation(5 + i, Quaternion.from_euler(Vector3(x, y, z)))
+
+
+func _ss01(x: float) -> float:
+	return smoothstep(0.0, 1.0, clamp(x, 0.0, 1.0))
 
 
 ## Gigantes que asoman por un lado de la regla (cabeza y brazos) y dan un manotazo en esa
@@ -7480,10 +7526,15 @@ func _laser_start() -> void:
 		_lz_core.albedo_color = Color(1.0, 0.85, 0.8)
 	var parts: Dictionary = boss["parts"]
 	var neck: Node3D = parts["neck"]
+	var eyes: Array = EYE_POS
+	if parts.has("ia"):
+		# conejo de IA: los ojos van pegados al hueso de la cabeza y la siguen al moverse
+		neck = parts["head_at"]
+		eyes = MeshKit.IA_EYES.map(func(e): return e - MeshKit.IA_PIVOT[1])
 	var glows: Array = []
 	var beams: Array = []
 	var cores: Array = []
-	for e in EYE_POS:
+	for e in eyes:
 		var g := MeshInstance3D.new()
 		var sm := SphereMesh.new()
 		sm.radius = 0.06

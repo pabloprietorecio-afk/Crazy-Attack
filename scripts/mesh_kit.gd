@@ -1867,7 +1867,66 @@ static func squashed_soldier(c: Color) -> ArrayMesh:
 const IA_CONEJO_GLB := "res://modelos_ia/conejo_jefe.glb"
 const IA_HIP_Y := 0.3
 
-static func ia_bunny_rig(height: float = 1.05) -> Dictionary:
+# Huesos del conejo (coordenadas del .glb: mira a +Z, de -0,5 a 0,5). Cabeza, boca, orejas y
+# patas delanteras; el peso de cada vértice se calcula por zonas con transiciones suaves, así
+# la piel se dobla sin costuras (la malla es una sola pieza).
+const IA_BONES := ["cuerpo", "cabeza", "boca", "oreja_i", "oreja_d", "pata_i", "pata_d"]
+# ojos (rojo de botón y el desorbitado), donde nace el láser
+const IA_EYES := [Vector3(-0.11, 0.06, 0.28), Vector3(0.1, 0.07, 0.27)]
+const IA_PARENT := [-1, 0, 1, 1, 1, 0, 0]
+const IA_PIVOT := [Vector3(0, -0.3, 0), Vector3(0, -0.08, 0.02), Vector3(0, -0.03, 0.1),
+	Vector3(-0.12, 0.21, 0.08), Vector3(0.12, 0.21, 0.08), Vector3(-0.16, -0.12, 0.06), Vector3(0.16, -0.12, 0.06)]
+
+static func _ss(a: float, b: float, x: float) -> float:
+	return smoothstep(a, b, x)
+
+static func _ia_skin(mesh: Mesh) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for si in mesh.get_surface_count():
+		var arr: Array = mesh.surface_get_arrays(si)
+		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var bones := PackedInt32Array()
+		var wts := PackedFloat32Array()
+		bones.resize(vs.size() * 4)
+		wts.resize(vs.size() * 4)
+		for i in vs.size():
+			var v: Vector3 = vs[i]
+			var ax: float = absf(v.x)
+			# orejas: lo alto y hacia fuera
+			var e: float = clamp(_ss(0.2, 0.3, v.y) * _ss(0.03, 0.11, ax) + _ss(0.14, 0.24, v.y) * _ss(0.24, 0.3, ax), 0.0, 1.0)
+			# mandíbula: la barbilla por delante, bajo la línea de la boca
+			var j: float = _ss(0.08, 0.2, v.z) * (1.0 - _ss(-0.065, -0.005, v.y)) * _ss(-0.2, -0.11, v.y) * (1.0 - _ss(0.12, 0.25, ax))
+			# cabeza: de la línea del cuello hacia arriba y no la espalda
+			var h: float = _ss(-0.13, -0.03, v.y) * _ss(-0.2, -0.08, v.z)
+			# patas delanteras: a los lados, abajo y por delante
+			var a: float = _ss(0.07, 0.15, ax) * (1.0 - _ss(-0.16, -0.07, v.y)) * _ss(-0.1, 0.02, v.z)
+			var w := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+			var rem: float = 1.0
+			w[3 if v.x < 0.0 else 4] = rem * e
+			rem -= rem * e
+			w[2] = rem * j
+			rem -= rem * j
+			w[1] = rem * h
+			rem -= rem * h
+			w[5 if v.x < 0.0 else 6] = rem * a
+			rem -= rem * a
+			w[0] = rem
+			# los 4 mayores
+			var idx := [0, 1, 2, 3, 4, 5, 6]
+			idx.sort_custom(func(p, q): return w[p] > w[q])
+			var tot: float = 0.0
+			for k in 4:
+				tot += w[idx[k]]
+			for k in 4:
+				bones[i * 4 + k] = idx[k]
+				wts[i * 4 + k] = w[idx[k]] / max(tot, 0.0001)
+		arr[Mesh.ARRAY_BONES] = bones
+		arr[Mesh.ARRAY_WEIGHTS] = wts
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		out.surface_set_material(si, mesh.surface_get_material(si))
+	return out
+
+static func ia_bunny_rig(height: float = 0.95) -> Dictionary:
 	if not _toon_bear_cache.has("ia_conejo"):
 		var sc: Node = (load(IA_CONEJO_GLB) as PackedScene).instantiate()
 		var src: MeshInstance3D = null
@@ -1882,32 +1941,46 @@ static func ia_bunny_rig(height: float = 1.05) -> Dictionary:
 		var k: float = height / max(ab.size.y, 0.001)
 		# pies en el suelo y centrado en X/Z, en coordenadas de la cadera
 		var off := Vector3(-(ab.position.x + ab.size.x * 0.5), -ab.position.y, -(ab.position.z + ab.size.z * 0.5)) * k
-		# glTF sin metalicidad cuenta como metal (por defecto 1): salía casi negro
+		# material propio: más color y luz propia (ver shaders/ia_peluche.gdshader)
+		var sm0: BaseMaterial3D = mesh.surface_get_material(0)
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://shaders/ia_peluche.gdshader")
+		# textura sin los brillos verdes del suelo de la referencia (tools/ia3d/limpiar_textura.py)
+		var tex: Texture2D = load(IA_CONEJO_GLB.replace(".glb", "_textura.png")) if ResourceLoader.exists(IA_CONEJO_GLB.replace(".glb", "_textura.png")) else sm0.albedo_texture
+		mat.set_shader_parameter("albedo_tex", tex)
 		mesh = mesh.duplicate()
 		for si in mesh.get_surface_count():
-			var sm: Material = mesh.surface_get_material(si)
-			if sm is BaseMaterial3D:
-				var bm: BaseMaterial3D = sm.duplicate()
-				bm.metallic = 0.0
-				bm.metallic_texture = null
-				bm.roughness = 0.9
-				bm.metallic_specular = 0.25
-				mesh.surface_set_material(si, bm)
-		var overlay := ShaderMaterial.new()
-		overlay.shader = load("res://shaders/ia_destello.gdshader")
-		_toon_bear_cache["ia_conejo"] = {"mesh": mesh, "k": k, "off": off, "overlay": overlay}
+			mesh.surface_set_material(si, mat)
+		mesh = _ia_skin(mesh)
+		_toon_bear_cache["ia_conejo"] = {"mesh": mesh, "k": k, "off": off}
 		sc.free()
 	var m: Dictionary = _toon_bear_cache["ia_conejo"]
 	var root := Node3D.new()
 	var hip := Node3D.new()
 	hip.position = Vector3(0, IA_HIP_Y, 0)
 	root.add_child(hip)
-	var torso := MeshInstance3D.new()
-	torso.mesh = m["mesh"]
+	var torso := Node3D.new()
 	torso.scale = Vector3.ONE * float(m["k"])
-	torso.position = Vector3(m["off"]) - Vector3(0, IA_HIP_Y, 0)
-	torso.material_overlay = m["overlay"]
+	# un paso más atrás que su círculo de juego: pelea pegado al pelotón y así no lo tapa
+	torso.position = Vector3(m["off"]) - Vector3(0, IA_HIP_Y, 0.12)
 	hip.add_child(torso)
+	var skel := Skeleton3D.new()
+	torso.add_child(skel)
+	for bi in IA_BONES.size():
+		skel.add_bone(IA_BONES[bi])
+	for bi in IA_BONES.size():
+		var par: int = IA_PARENT[bi]
+		skel.set_bone_parent(bi, par)
+		var rel: Vector3 = IA_PIVOT[bi] - (IA_PIVOT[par] if par >= 0 else Vector3.ZERO)
+		skel.set_bone_rest(bi, Transform3D(Basis(), rel))
+	skel.reset_bone_poses()
+	var head_at := BoneAttachment3D.new()
+	head_at.bone_idx = 1
+	skel.add_child(head_at)
+	var body := MeshInstance3D.new()
+	body.mesh = m["mesh"]
+	skel.add_child(body)
+	body.skeleton = NodePath("..")
 	var neck := Node3D.new()
 	neck.position = Vector3(0, height * 0.55, 0)
 	hip.add_child(neck)
@@ -1924,4 +1997,4 @@ static func ia_bunny_rig(height: float = 1.05) -> Dictionary:
 		l.position = Vector3(0.13 * s, -IA_HIP_Y, 0)
 		hip.add_child(l)
 		legs.append(l)
-	return {"root": root, "hip": hip, "neck": neck, "jaw": jaw, "arms": arms, "legs": legs, "meshes": [torso], "torso": torso, "toon": true, "ia": true}
+	return {"root": root, "hip": hip, "neck": neck, "jaw": jaw, "arms": arms, "legs": legs, "meshes": [body], "torso": torso, "toon": true, "ia": true, "skel": skel, "head_at": head_at}

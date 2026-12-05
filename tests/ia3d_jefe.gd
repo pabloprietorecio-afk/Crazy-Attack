@@ -9,6 +9,7 @@ var ia := true
 var phase := 0
 var mark := 0
 var shot := 0
+var lz_shots := 0
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -61,11 +62,15 @@ func _process(_d: float) -> bool:
 		main.set("count", 120)
 		var c := _conejo()
 		if not c.is_empty():
-			c["hp"] = 1e9
-			c["max"] = 2e9
-		if frame - mark in [60, 90, 120, 150, 180, 210, 240, 270]:
+			c["hp"] = max(float(c["hp"]), float(c["max"]) * 0.55)
+		if not c.is_empty() and float(c.get("lz_t", -1.0)) > 0.45 and lz_shots < 2:
+			lz_shots += 1
+			_snap("laser")
+		if frame - mark == 1:
+			print("MARCA ", frame)
+		if frame - mark in [150, 200, 250, 300, 350, 400]:
 			_snap("conejo")
-		if frame - mark > 275:
+		if frame - mark > 430:
 			quit()
 	if frame > 4000:
 		print("SIN CONEJO")
