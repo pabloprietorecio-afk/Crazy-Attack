@@ -2,7 +2,7 @@ name: Modelo 3D por IA (experimento)
 
 on:
   push:
-    branches: ["claude/**"]
+    branches: ["claude/**", "!claude/project-thread-efuv2o"]   # la rama de la intro solo usa los modelos
     paths: ["tools/ia3d/lote.txt", "tools/ia3d/generar.py", "tools/ia3d/generar_lote.py"]
 
 jobs:
