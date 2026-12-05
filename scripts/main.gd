@@ -2269,7 +2269,7 @@ func _step_zombies(delta: float) -> void:
 			_roar(zb)
 		if not zb["big"] and squad_z - pos.z < 18.0 and int(zb["group"]) >= 0 and String(groups[int(zb["group"])]["look"]) == "oso":
 			bear_near = true
-		var swiping: bool = zb["big"] and not zb.get("brute", false) and _step_swipe(zb, delta, dist < reach + 0.3)
+		var swiping: bool = zb["big"] and not zb.get("brute", false) and _step_swipe(zb, delta, dist - (reach + 0.3))
 		if swiping:
 			# zarpazo (ronda 15): el oso se planta y el pelotón sigue parado aunque se aparte
 			squad_engaged = true
@@ -2298,6 +2298,8 @@ func _step_zombies(delta: float) -> void:
 		pos.x = clamp(pos.x, -TRACK_HALF, TRACK_HALF)
 		zb["pos"] = pos
 		node.position = pos
+		if swiping:
+			node.position.z += _swipe_dz(zb)
 		node.rotation.y = lerp_angle(node.rotation.y, atan2(squad_x - pos.x, max(squad_z - pos.z + 6.0, 0.5)) * -0.3, delta * 3.0)
 		_animate_bear(zb, delta, lurch)
 		if zb["big"]:
@@ -2384,9 +2386,10 @@ func _step_boss(delta: float) -> void:
 		_roar(boss)
 	if float(boss.get("roar", 0.0)) > 0.3:
 		pass
-	elif _step_swipe(boss, delta, dist <= reach):
+	elif _step_swipe(boss, delta, dist - reach):
 		# zarpazo (ronda 15): se planta mientras carga y barre; los mordiscos esperan
 		boss["eat"] = 1.0
+		node.position = pos + Vector3(0, 0, _swipe_dz(boss))
 	elif dist > reach:
 		var lurch: float = 0.3 + 1.4 * pow(abs(sin(t * 1.8)), 4.0)
 		pos.z += float(boss["speed"]) * lurch * delta * (1.0 + 3.0 * boss_rage)
@@ -7198,6 +7201,10 @@ const SWIPE_WIND := [0.95, 0.85, 0.75, 0.68]   # carga por dificultad (s)
 const SWIPE_HIT := 0.16
 const SWIPE_REC := 0.5
 const SWIPE_K := 0.07                   # parte del pelotón que se lleva de lleno (× eat)
+# 5 dic (Pablo: «¿qué pasó con los zarpazos del oso?»): solo los daba al tocar el pelotón, y con
+# pelotones grandes el oso moría antes de llegar. Ahora empieza a cargar a unos metros y en el
+# golpe se lanza hacia delante (solo el cuerpo: el golpe sigue barriendo media pista) y vuelve.
+const SWIPE_RANGE := 6.0
 const LASER_CHARGE := [1.05, 0.95, 0.85, 0.78]
 const LASER_FIRE := 0.8
 const LASER_HALF := 0.8                 # medio ancho de la franja que quema
@@ -7211,16 +7218,17 @@ var _lz_core: StandardMaterial3D
 
 ## Avanza el zarpazo de un oso grande o de un jefe; si no hay ninguno en marcha y está pegado
 ## al pelotón, cuenta hasta el siguiente. Devuelve true mientras dura.
-func _step_swipe(a: Dictionary, delta: float, contact: bool) -> bool:
+func _step_swipe(a: Dictionary, delta: float, gap: float) -> bool:
 	var st: float = float(a.get("sw_t", -1.0))
 	var boss_k: float = (1.0 + boss_rage) if is_same(a, boss) else 1.0
 	if st < 0.0:
-		if not contact:
+		if gap > SWIPE_RANGE:
 			return false
 		a["sw_cd"] = float(a.get("sw_cd", 1.6)) - delta * boss_k
 		if float(a["sw_cd"]) > 0.0:
 			return false
 		_swipe_start(a)
+		a["sw_gap"] = clampf(gap, 0.0, SWIPE_RANGE)
 		return true
 	st += delta
 	a["sw_t"] = st
@@ -7234,6 +7242,23 @@ func _step_swipe(a: Dictionary, delta: float, contact: bool) -> bool:
 		a["sw_t"] = -1.0
 		a["sw_cd"] = rng.randf_range(3.0, 4.2)
 	return true
+
+
+## Cuánto se adelanta el cuerpo durante el zarpazo: se agacha un poco al cargar, se lanza en el
+## golpe hasta casi tocar el pelotón y vuelve a su sitio al recuperarse
+func _swipe_dz(a: Dictionary) -> float:
+	var st: float = float(a.get("sw_t", -1.0))
+	var gap: float = float(a.get("sw_gap", 0.0))
+	if st < 0.0 or gap <= 0.0:
+		return 0.0
+	var wind: float = float(a["sw_wind"])
+	if st < wind:
+		return -0.35 * clampf(st / wind, 0.0, 1.0)
+	if st < wind + SWIPE_HIT:
+		var k: float = (st - wind) / SWIPE_HIT
+		return lerpf(-0.35, gap * 0.9, 1.0 - (1.0 - k) * (1.0 - k))
+	var k3: float = clampf((st - wind - SWIPE_HIT) / SWIPE_REC, 0.0, 1.0)
+	return gap * 0.9 * (1.0 - k3 * k3 * (3.0 - 2.0 * k3))
 
 
 func _swipe_start(a: Dictionary) -> void:
@@ -7296,7 +7321,7 @@ func _swipe_fx(a: Dictionary) -> void:
 	var node: Node3D = a["node"]
 	var r: float = squad_radius()
 	# por delante del cuerpo del oso, donde pasan las garras
-	var zc: float = minf((a["pos"] as Vector3).z + float(a["r"]) * 1.15, squad_z - r * 0.4)
+	var zc: float = minf((a["pos"] as Vector3).z + float(a.get("sw_gap", 0.0)) * 0.9 + float(a["r"]) * 1.15, squad_z - r * 0.4)
 	var top: float = clamp(node.scale.y * 0.62, 3.0, 7.0)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
