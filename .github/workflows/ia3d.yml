@@ -1,0 +1,28 @@
+name: Modelo 3D por IA (experimento)
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["tools/ia3d/**", ".github/workflows/ia3d.yml"]
+
+jobs:
+  generar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install gradio_client
+      - name: Imagen a 3D con TRELLIS.2
+        run: |
+          mkdir -p modelos_ia
+          python tools/ia3d/generar.py tools/ia3d/conejo_jefe.png modelos_ia/conejo_jefe.glb 7
+          ls -lh modelos_ia
+      - name: Guardar el modelo en la rama
+        run: |
+          git add modelos_ia
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Modelo 3D del conejo jefe (TRELLIS.2)"
+          git push origin HEAD:${{ github.ref_name }}

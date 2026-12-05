@@ -2,6 +2,7 @@ name: Build Android APK (Godot 4)
 
 on:
   push:
+    paths-ignore: ["tools/ia3d/**", ".github/workflows/ia3d.yml", "modelos_ia/**"]
   workflow_dispatch:
 
 env:
@@ -81,6 +82,7 @@ jobs:
           ls -la shots || true
 
       - name: Publicar capturas en la rama capturas
+        if: github.ref == 'refs/heads/main'
         continue-on-error: true
         run: |
           [ -d shots ] && ls shots/*.png >/dev/null 2>&1 || exit 0
