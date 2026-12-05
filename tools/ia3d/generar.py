@@ -1,9 +1,10 @@
-"""Experimento (5 dic): imagen -> modelo 3D texturizado con TRELLIS.2 (Microsoft, licencia MIT)
-en su Space público de Hugging Face. Lo corre .github/workflows/ia3d.yml, porque el entorno
-de Claude no llega a *.hf.space.
+"""Experimento (5 dic): imagen -> modelo 3D texturizado en Spaces públicos de Hugging Face.
+1) TRELLIS.2 (Microsoft, MIT); 2) TRELLIS (comunidad, MIT). Lo corre .github/workflows/ia3d.yml,
+porque el entorno de Claude no llega a *.hf.space. Con el secreto HF_TOKEN usa esa cuenta.
 
 Uso: python generar.py entrada.png salida.glb [semilla]
 """
+import os
 import shutil
 import sys
 import time
@@ -12,34 +13,56 @@ from gradio_client import Client, handle_file
 
 src, dst = sys.argv[1], sys.argv[2]
 seed = int(sys.argv[3]) if len(sys.argv) > 3 else 7
+token = os.environ.get("HF_TOKEN") or None
 
-SPACES = ["microsoft/TRELLIS.2"]
+
+def _path(x):
+    if isinstance(x, (list, tuple)):
+        x = x[0]
+    if isinstance(x, dict):
+        x = x.get("value") or x.get("path") or x.get("name")
+    return x
+
+
+def trellis2():
+    c = Client("microsoft/TRELLIS.2", hf_token=token, verbose=False)
+    img = _path(c.predict(handle_file(src), api_name="/preprocess_image"))
+    shutil.copy(img, dst.replace(".glb", "_sin_fondo.png"))
+    return _path(c.predict(handle_file(img), seed, "1024", 7.5, 0.7, 12, 5.0, 7.5, 0.5, 12, 3.0,
+                           1.0, 0.0, 12, 3.0, 150000, 2048, api_name="/generate_glb"))
+
+
+def trellis1():
+    c = Client("trellis-community/TRELLIS", hf_token=token, verbose=False)
+    c.view_api()
+    img = _path(c.predict(handle_file(src), api_name="/preprocess_image"))
+    shutil.copy(img, dst.replace(".glb", "_sin_fondo.png"))
+    r = c.predict(handle_file(img), [], False, seed, 7.5, 12, 3.0, 12, "stochastic", 0.9, 2048,
+                  api_name="/generate_and_extract_glb")
+    print("respuesta:", r, flush=True)
+    # (estado, vídeo, modelo, descarga): el .glb es el último que acaba en .glb
+    for x in reversed(r if isinstance(r, (list, tuple)) else [r]):
+        p = _path(x)
+        if isinstance(p, str) and p.endswith(".glb"):
+            return p
+    raise RuntimeError("sin .glb en la respuesta")
+
+
 last = None
-for space in SPACES:
-    for intento in range(3):
+for nombre, fn in (("TRELLIS.2", trellis2), ("TRELLIS", trellis1)):
+    for intento in range(2):
         try:
-            print(f"== {space}, intento {intento + 1}", flush=True)
-            c = Client(space, verbose=False)
-            c.view_api()
-            img = c.predict(handle_file(src), api_name="/preprocess_image")
-            print("recorte sin fondo:", img, flush=True)
-            shutil.copy(img, dst.replace(".glb", "_sin_fondo.png"))
-            glb = c.predict(
-                handle_file(img), seed, "1024",
-                7.5, 0.7, 12, 5.0,
-                7.5, 0.5, 12, 3.0,
-                1.0, 0.0, 12, 3.0,
-                150000, 2048,
-                api_name="/generate_glb",
-            )
-            print("glb:", glb, flush=True)
-            path = glb if isinstance(glb, str) else (glb.get("value") or glb.get("path"))
-            shutil.copy(path, dst)
-            print("OK", dst, flush=True)
+            print(f"== {nombre}, intento {intento + 1}", flush=True)
+            glb = fn()
+            shutil.copy(glb, dst)
+            open(dst + ".txt", "w").write(f"{nombre} semilla {seed}\n")
+            print("OK", nombre, dst, os.path.getsize(dst), flush=True)
             sys.exit(0)
         except Exception as e:  # noqa: BLE001
             last = e
-            print("fallo:", repr(e), flush=True)
-            time.sleep(30)
+            print("fallo:", repr(e)[:600], flush=True)
+            if "GPU duration" in repr(e):
+                break
+            time.sleep(20)
 print("sin modelo:", repr(last))
 sys.exit(1)
