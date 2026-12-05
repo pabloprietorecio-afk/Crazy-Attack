@@ -87,8 +87,10 @@ jobs:
           # Play bloqueó en A Chess Way una versión vertical porque la pantalla vertical quedaba como función
           # obligatoria: se declara opcional para que el juego no excluya dispositivos.
           python3 - <<'PY'
-          import re
-          p = "android/build/AndroidManifest.xml"
+          import glob
+          ps = [p for p in glob.glob("android/build/**/AndroidManifest.xml", recursive=True) if "<application" in open(p, encoding="utf-8").read()]
+          print("Manifiestos:", ps)
+          p = sorted(ps, key=len)[0]
           s = open(p, encoding="utf-8").read()
           if "android.hardware.screen.portrait" not in s:
               s = s.replace("<application", '<uses-feature android:name="android.hardware.screen.portrait" android:required="false" />\n\n    <application', 1)
