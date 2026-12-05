@@ -2657,3 +2657,439 @@ static func parachute() -> ArrayMesh:
 	var m := merge([[p, T_CLOTH, toon_mat(0.025)]])
 	_toon_bear_cache["parachute"] = m
 	return m
+
+
+# ------------------------------------------------------------ acompañantes del pelotón (5 dic)
+# Jeep, helicóptero, perro de cuerda, dron, ambulancia del médico y torreta del ingeniero. Todos de
+# juguete, verde oliva con detalles amarillos y el círculo amarillo y blanco de nuestro bando (no es
+# ninguna insignia real). El frente mira hacia -z.
+
+const ARMY_OL := Color("#6B8E3A")
+const ARMY_OL_D := Color("#4E6B27")
+const ARMY_DARK := Color("#2F3328")
+const ARMY_GLASS := Color("#9FE3FF")
+const ARMY_WHITE := Color("#F7F3E8")
+
+
+## Rueda de juguete (eje en x): neumático negro, llanta amarilla y tapacubos
+static func _toy_wheel(p: Array, c: Vector3, r: float, w: float) -> void:
+	p.append(part(cylinder(r, w, 18), c, Color("#262626"), Vector3.ONE, Vector3(0, 0, 90), T_MATTE))
+	p.append(part(cylinder(r * 0.58, w + 0.02, 14), c, TOY_YELLOW, Vector3.ONE, Vector3(0, 0, 90), T_HARD))
+	p.append(part(cylinder(r * 0.22, w + 0.04, 10), c, Color("#8E949C"), Vector3.ONE, Vector3(0, 0, 90), T_HARD))
+	# tacos del neumático (se ven girar)
+	for k in 8:
+		var a: float = k * TAU / 8.0
+		p.append(part(box(Vector3(w + 0.01, r * 0.2, r * 0.2)), c + Vector3(0, sin(a), cos(a)) * r * 0.97, Color("#1A1A1A"), Vector3.ONE, Vector3(rad_to_deg(a), 0, 0), T_MATTE))
+
+
+## Círculo de nuestro bando: amarillo con aro blanco, mirando hacia n (normal)
+static func _our_mark(p: Array, c: Vector3, rot: Vector3, r: float) -> void:
+	p.append(part(cylinder(r, 0.02, 20), c, ARMY_WHITE, Vector3.ONE, rot, T_HARD))
+	p.append(part(cylinder(r * 0.72, 0.03, 20), c, TOY_YELLOW, Vector3.ONE, rot, T_HARD))
+
+
+## Soldadito sentado o de pie, hecho de piezas (cuerpo, brazos hasta las manos, cabeza y casco)
+static func _mini_trooper(p: Array, base: Vector3, hands: Vector3, sc: float = 1.0) -> void:
+	var g := Color("#4DAA36")
+	var gd := Color("#2E7A22")
+	p.append(ellip(base + Vector3(0, 0.22, 0) * sc, Vector3(0.17, 0.22, 0.13) * sc, g, Vector3(-6, 0, 0), T_CLOTH, 16))
+	p.append(ellip(base + Vector3(0, 0.55, 0) * sc, Vector3(0.12, 0.12, 0.12) * sc, Color("#6CC24C"), Vector3.ZERO, T_CLOTH, 14))
+	p.append(ellip(base + Vector3(0, 0.62, 0.0) * sc, Vector3(0.155, 0.1, 0.16) * sc, g, Vector3.ZERO, T_HARD, 16))
+	p.append(ellip(base + Vector3(0, 0.585, 0.0) * sc, Vector3(0.18, 0.025, 0.185) * sc, gd, Vector3.ZERO, T_HARD, 16))
+	for sx in [-1.0, 1.0]:
+		var sh: Vector3 = base + Vector3(sx * 0.16, 0.34, 0) * sc
+		var hd: Vector3 = hands + Vector3(sx * 0.09, 0, 0) * sc
+		var el: Vector3 = (sh + hd) * 0.5 + Vector3(sx * 0.08, -0.06, 0.04) * sc
+		p.append(limb(sh, el, 0.05 * sc, g, T_CLOTH))
+		p.append(limb(el, hd, 0.045 * sc, g, T_CLOTH))
+
+
+## Jeep con ametralladora: "body" (chasis), "wheel" con "wheel_at" (4), "gun" (afuste con el
+## artillero, gira en y) en "gun_at" y su boca en "muzzle" (coordenadas del afuste)
+static func toy_jeep() -> Dictionary:
+	if _toon_bear_cache.has("toy_jeep"):
+		return _toon_bear_cache["toy_jeep"]
+	var ol := ARMY_OL
+	var od := ARMY_OL_D
+	var p: Array = []
+	# chasis, capó y morro con la rejilla y los faros
+	p.append(part(box(Vector3(1.42, 0.36, 2.5)), Vector3(0, 0.58, 0.0), ol, Vector3.ONE, Vector3.ZERO, T_HARD))
+	p.append(part(box(Vector3(1.32, 0.22, 0.95)), Vector3(0, 0.84, -0.74), ol, Vector3.ONE, Vector3(-3, 0, 0), T_HARD))
+	p.append(part(box(Vector3(1.1, 0.34, 0.06)), Vector3(0, 0.66, -1.26), ARMY_DARK, Vector3.ONE, Vector3.ZERO, T_HARD))
+	for k in 6:
+		p.append(part(box(Vector3(0.06, 0.26, 0.02)), Vector3(-0.3 + k * 0.12, 0.67, -1.3), od, Vector3.ONE, Vector3.ZERO, T_HARD))
+	for sx in [-1.0, 1.0]:
+		p.append(ellip(Vector3(sx * 0.47, 0.75, -1.28), Vector3(0.13, 0.13, 0.05), TOY_YELLOW, Vector3.ZERO, T_HARD, 14))
+		p.append(ellip(Vector3(sx * 0.47, 0.75, -1.31), Vector3(0.09, 0.09, 0.03), Color(2.6, 2.4, 1.5), Vector3.ZERO, T_GLOW, 12))
+		# guardabarros redondos sobre las ruedas
+		for z in [-0.82, 0.82]:
+			p.append(ellip(Vector3(sx * 0.7, 0.74, z), Vector3(0.2, 0.14, 0.46), od, Vector3.ZERO, T_HARD, 16))
+	# parachoques amarillo con cabrestante
+	p.append(part(box(Vector3(1.5, 0.14, 0.14)), Vector3(0, 0.44, -1.33), TOY_YELLOW, Vector3.ONE, Vector3.ZERO, T_HARD))
+	p.append(part(cylinder(0.1, 0.4, 12), Vector3(0, 0.44, -1.42), ARMY_DARK, Vector3.ONE, Vector3(0, 0, 90), T_HARD))
+	# parabrisas abatible: marco y cristal
+	p.append(part(box(Vector3(1.3, 0.48, 0.05)), Vector3(0, 1.15, -0.28), ARMY_GLASS, Vector3.ONE, Vector3(-12, 0, 0), T_HARD))
+	p.append(limb(Vector3(-0.66, 0.9, -0.25), Vector3(-0.66, 1.4, -0.33), 0.04, od, T_HARD))
+	p.append(limb(Vector3(0.66, 0.9, -0.25), Vector3(0.66, 1.4, -0.33), 0.04, od, T_HARD))
+	p.append(limb(Vector3(-0.66, 1.4, -0.33), Vector3(0.66, 1.4, -0.33), 0.04, od, T_HARD))
+	# asientos y conductor
+	for sx in [-0.33, 0.33]:
+		p.append(part(box(Vector3(0.44, 0.12, 0.4)), Vector3(sx, 0.82, 0.12), Color("#3B3226"), Vector3.ONE, Vector3.ZERO, T_MATTE))
+		p.append(part(box(Vector3(0.44, 0.4, 0.1)), Vector3(sx, 1.0, 0.32), Color("#3B3226"), Vector3.ONE, Vector3(-8, 0, 0), T_MATTE))
+	_mini_trooper(p, Vector3(-0.33, 0.82, 0.1), Vector3(-0.33, 1.08, -0.3), 0.95)
+	p.append(part(cylinder(0.2, 0.05, 16), Vector3(-0.33, 1.05, -0.3), ARMY_DARK, Vector3.ONE, Vector3(60, 0, 0), T_HARD))
+	# caja de atrás con bidones y la rueda de repuesto
+	p.append(part(box(Vector3(1.44, 0.3, 0.06)), Vector3(0, 0.88, 1.24), od, Vector3.ONE, Vector3.ZERO, T_HARD))
+	for sx in [-1.0, 1.0]:
+		p.append(part(box(Vector3(0.06, 0.3, 1.0)), Vector3(sx * 0.7, 0.88, 0.75), od, Vector3.ONE, Vector3.ZERO, T_HARD))
+		_our_mark(p, Vector3(sx * 0.72, 0.6, 0.15), Vector3(0, 0, 90), 0.22)
+	_toy_wheel(p, Vector3(0, 0.95, 1.36), 0.33, 0.2)
+	p.append(part(box(Vector3(0.24, 0.32, 0.18)), Vector3(0.45, 0.92, 1.0), Color("#3E5A20"), Vector3.ONE, Vector3.ZERO, T_HARD))
+	p.append(part(box(Vector3(0.24, 0.05, 0.19)), Vector3(0.45, 1.06, 1.0), TOY_YELLOW, Vector3.ONE, Vector3.ZERO, T_HARD))
+	# antena con banderín amarillo
+	p.append(limb(Vector3(-0.62, 0.9, 1.15), Vector3(-0.66, 2.1, 1.2), 0.015, ARMY_DARK, T_HARD))
+	p.append(part(box(Vector3(0.02, 0.18, 0.3)), Vector3(-0.66, 2.0, 1.36), TOY_YELLOW, Vector3.ONE, Vector3.ZERO, T_CLOTH))
+	var body := merge([[p, T_HARD, toon_mat(0.03)]])
+	var w: Array = []
+	_toy_wheel(w, Vector3.ZERO, 0.4, 0.3)
+	var wheel := merge([[w, T_HARD, toon_mat(0.02)]])
+	# ametralladora en su afuste (gira en y): poste, cuerpo, cañón con aros, escudo y artillero de pie
+	var g: Array = []
+	g.append(limb(Vector3(0, -0.55, 0), Vector3(0, 0.05, 0), 0.06, ARMY_DARK, T_HARD))
+	g.append(part(box(Vector3(0.2, 0.22, 0.62)), Vector3(0, 0.14, -0.15), GUNMETAL, Vector3.ONE, Vector3.ZERO, T_HARD))
+	g.append(limb(Vector3(0, 0.16, -0.45), Vector3(0, 0.16, -1.2), 0.045, GUNMETAL, T_HARD))
+	for z in [-0.6, -0.85, -1.1]:
+		g.append(ellip(Vector3(0, 0.16, z), Vector3(0.07, 0.07, 0.02), TOY_YELLOW if z > -1.0 else GUNMETAL, Vector3.ZERO, T_HARD, 12))
+	g.append(part(box(Vector3(0.16, 0.18, 0.2)), Vector3(-0.2, 0.08, -0.12), Color("#5E6B2E"), Vector3.ONE, Vector3.ZERO, T_HARD))
+	for k in 5:
+		g.append(ellip(Vector3(-0.12 + k * 0.025, 0.2 + k * 0.01, -0.12), Vector3(0.02, 0.035, 0.018), BRASS, Vector3(0, 0, -30), T_HARD, 8))
+	g.append(part(box(Vector3(0.95, 0.5, 0.05)), Vector3(0, 0.22, -0.42), ol, Vector3.ONE, Vector3(-6, 0, 0), T_HARD))
+	g.append(part(box(Vector3(0.97, 0.08, 0.06)), Vector3(0, 0.46, -0.45), TOY_YELLOW, Vector3.ONE, Vector3(-6, 0, 0), T_HARD))
+	g.append(part(box(Vector3(0.1, 0.12, 0.06)), Vector3(0, 0.17, -0.45), ARMY_DARK, Vector3.ONE, Vector3.ZERO, T_HARD))
+	_mini_trooper(g, Vector3(0, -0.45, 0.42), Vector3(0, 0.12, 0.08), 1.05)
+	var gun := merge([[g, T_HARD, toon_mat(0.025)]])
+	var out := {"body": body, "wheel": wheel, "wheel_at": [Vector3(-0.72, 0.4, -0.82), Vector3(0.72, 0.4, -0.82), Vector3(-0.72, 0.4, 0.82), Vector3(0.72, 0.4, 0.82)],
+		"gun": gun, "gun_at": Vector3(0.18, 1.32, 0.62), "muzzle": Vector3(0, 0.16, -1.25)}
+	_toon_bear_cache["toy_jeep"] = out
+	return out
+
+
+## Helicóptero escolta: "body", "rotor" en "rotor_at" (gira en y), "tail" en "tail_at" (gira en x)
+## y las bocas de los lanzacohetes en "pods"
+static func toy_heli() -> Dictionary:
+	if _toon_bear_cache.has("toy_heli"):
+		return _toon_bear_cache["toy_heli"]
+	var ol := ARMY_OL
+	var od := ARMY_OL_D
+	var p: Array = []
+	# cabina gorda con cristalera delante y panza oscura
+	p.append(ellip(Vector3(0, 0, 0), Vector3(0.95, 0.9, 1.5), ol, Vector3.ZERO, T_HARD, 26))
+	p.append(ellip(Vector3(0, -0.28, 0.05), Vector3(0.85, 0.62, 1.38), od, Vector3.ZERO, T_HARD, 22))
+	p.append(ellip(Vector3(0, 0.18, -0.95), Vector3(0.78, 0.62, 0.72), ARMY_GLASS, Vector3.ZERO, T_HARD, 22))
+	p.append(ellip(Vector3(0, 0.0, -1.2), Vector3(0.6, 0.06, 0.5), Color("#3C424C"), Vector3(20, 0, 0), T_HARD, 14))
+	# piloto dentro
+	p.append(ellip(Vector3(0, 0.2, -0.85), Vector3(0.2, 0.2, 0.2), Color("#6CC24C"), Vector3.ZERO, T_CLOTH, 14))
+	p.append(ellip(Vector3(0, 0.33, -0.85), Vector3(0.24, 0.14, 0.24), Color("#4DAA36"), Vector3.ZERO, T_HARD, 14))
+	p.append(ellip(Vector3(0, 0.24, -1.03), Vector3(0.15, 0.05, 0.03), BRASS, Vector3.ZERO, T_HARD, 10))
+	# franja amarilla y círculo de nuestro bando a los lados
+	p.append(ellip(Vector3(0, 0, 0.55), Vector3(0.96, 0.91, 0.12), TOY_YELLOW, Vector3.ZERO, T_HARD, 22))
+	for sx in [-1.0, 1.0]:
+		_our_mark(p, Vector3(sx * 0.9, 0.12, 0.05), Vector3(0, 0, 90), 0.3)
+	# cola larga con deriva, estabilizador y puntas amarillas
+	p.append(limb(Vector3(0, 0.2, 1.1), Vector3(0, 0.45, 3.9), 0.2, ol, T_HARD))
+	p.append(limb(Vector3(0, 0.29, 2.2), Vector3(0, 0.31, 2.4), 0.215, TOY_YELLOW, T_HARD))
+	p.append(part(box(Vector3(0.1, 1.0, 0.55)), Vector3(0, 0.85, 3.85), od, Vector3.ONE, Vector3(-12, 0, 0), T_HARD))
+	p.append(part(box(Vector3(0.105, 0.22, 0.56)), Vector3(0, 1.28, 3.95), TOY_YELLOW, Vector3.ONE, Vector3(-12, 0, 0), T_HARD))
+	p.append(part(box(Vector3(1.4, 0.07, 0.38)), Vector3(0, 0.4, 3.4), od, Vector3.ONE, Vector3.ZERO, T_HARD))
+	# alas cortas con dos lanzacohetes de puntas rojas
+	p.append(part(box(Vector3(2.7, 0.1, 0.5)), Vector3(0, -0.2, 0.1), od, Vector3.ONE, Vector3.ZERO, T_HARD))
+	var pods: Array = []
+	for sx in [-1.0, 1.0]:
+		p.append(limb(Vector3(sx * 1.2, -0.38, 0.5), Vector3(sx * 1.2, -0.38, -0.45), 0.2, Color("#3E5A20"), T_HARD))
+		p.append(ellip(Vector3(sx * 1.2, -0.38, -0.45), Vector3(0.21, 0.21, 0.04), TOY_YELLOW, Vector3.ZERO, T_HARD, 14))
+		for k in 4:
+			var a: float = k * TAU / 4.0 + 0.78
+			p.append(ellip(Vector3(sx * 1.2 + cos(a) * 0.1, -0.38 + sin(a) * 0.1, -0.47), Vector3(0.05, 0.05, 0.05), Color("#E8344E"), Vector3.ZERO, T_HARD, 10))
+		pods.append(Vector3(sx * 1.2, -0.38, -0.6))
+	# patines de aterrizaje
+	for sx in [-1.0, 1.0]:
+		p.append(limb(Vector3(sx * 0.7, -1.05, -0.9), Vector3(sx * 0.7, -1.05, 0.9), 0.05, ARMY_DARK, T_HARD))
+		p.append(limb(Vector3(sx * 0.7, -1.05, -0.9), Vector3(sx * 0.68, -0.95, -1.15), 0.05, ARMY_DARK, T_HARD))
+		for z in [-0.5, 0.5]:
+			p.append(limb(Vector3(sx * 0.7, -1.05, z), Vector3(sx * 0.45, -0.6, z), 0.04, ARMY_DARK, T_HARD))
+	# mástil del rotor
+	p.append(limb(Vector3(0, 0.8, 0.0), Vector3(0, 1.15, 0.0), 0.12, ARMY_DARK, T_HARD))
+	p.append(ellip(Vector3(0, 0.82, 0.1), Vector3(0.45, 0.2, 0.6), od, Vector3.ZERO, T_HARD, 16))
+	var body := merge([[p, T_HARD, toon_mat(0.035)]])
+	var r: Array = []
+	for k in 2:
+		r.append(part(box(Vector3(6.2, 0.05, 0.34)), Vector3.ZERO, ARMY_DARK, Vector3.ONE, Vector3(0, k * 90.0, 0), T_HARD))
+		for sx in [-1.0, 1.0]:
+			var tip := Vector3(sx * 2.95, 0.0, 0.0).rotated(Vector3.UP, deg_to_rad(k * 90.0))
+			r.append(part(box(Vector3(0.3, 0.06, 0.35)), tip, TOY_YELLOW, Vector3.ONE, Vector3(0, k * 90.0, 0), T_HARD))
+	r.append(ellip(Vector3(0, 0.04, 0), Vector3(0.22, 0.12, 0.22), TOY_YELLOW, Vector3.ZERO, T_HARD, 12))
+	var rotor := merge([[r, T_HARD, toon_mat(0.02)]])
+	var tr: Array = [part(box(Vector3(0.04, 1.0, 0.14)), Vector3.ZERO, ARMY_DARK, Vector3.ONE, Vector3.ZERO, T_HARD),
+		part(box(Vector3(0.04, 0.14, 1.0)), Vector3.ZERO, ARMY_DARK, Vector3.ONE, Vector3.ZERO, T_HARD),
+		ellip(Vector3.ZERO, Vector3(0.06, 0.09, 0.09), TOY_YELLOW, Vector3.ZERO, T_HARD, 10)]
+	var tail := merge([[tr, T_HARD, toon_mat(0.015)]])
+	var out := {"body": body, "rotor": rotor, "rotor_at": Vector3(0, 1.2, 0), "tail": tail, "tail_at": Vector3(0.16, 0.95, 3.95), "pods": pods}
+	_toon_bear_cache["toy_heli"] = out
+	return out
+
+
+## Perro soldado de cuerda: "body" (tronco, cabeza con casco, orejas, manta y cola), "leg" con
+## "leg_at" (4, giran en x) y la llave de cuerda "key" en "key_at" (gira en z)
+static func wind_dog() -> Dictionary:
+	if _toon_bear_cache.has("wind_dog"):
+		return _toon_bear_cache["wind_dog"]
+	var fur := Color("#C9965A")
+	var fur_l := Color("#E8C48F")
+	var fur_d := Color("#7A4E2A")
+	var p: Array = []
+	p.append(ellip(Vector3(0, 0.78, 0.05), Vector3(0.42, 0.4, 0.78), fur, Vector3.ZERO, T_CLOTH, 22))
+	p.append(ellip(Vector3(0, 0.66, -0.25), Vector3(0.34, 0.3, 0.42), fur_l, Vector3.ZERO, T_CLOTH, 18))
+	# manta militar con ribete amarillo y nuestro círculo
+	p.append(ellip(Vector3(0, 0.98, 0.1), Vector3(0.45, 0.25, 0.62), ARMY_OL, Vector3.ZERO, T_CLOTH, 20))
+	p.append(ellip(Vector3(0, 0.9, 0.1), Vector3(0.47, 0.06, 0.64), TOY_YELLOW, Vector3.ZERO, T_CLOTH, 20))
+	for sx in [-1.0, 1.0]:
+		_our_mark(p, Vector3(sx * 0.4, 1.0, 0.12), Vector3(0, 0, sx * 70.0), 0.15)
+	# cabeza, hocico, nariz, ojos con brillo, cejas de valiente y lengua
+	var hc := Vector3(0, 1.2, -0.82)
+	p.append(ellip(hc, Vector3(0.36, 0.34, 0.36), fur, Vector3.ZERO, T_CLOTH, 20))
+	p.append(ellip(hc + Vector3(0, -0.1, -0.3), Vector3(0.22, 0.17, 0.25), fur_l, Vector3.ZERO, T_CLOTH, 16))
+	p.append(ellip(hc + Vector3(0, -0.03, -0.53), Vector3(0.085, 0.07, 0.06), Color("#1A1418"), Vector3.ZERO, T_HARD, 12))
+	p.append(ellip(hc + Vector3(0, -0.24, -0.42), Vector3(0.08, 0.04, 0.09), Color("#E8546B"), Vector3(20, 0, 0), T_HARD, 10))
+	for sx in [-1.0, 1.0]:
+		p.append(ellip(hc + Vector3(sx * 0.15, 0.08, -0.29), Vector3(0.07, 0.08, 0.04), Color("#1A1418"), Vector3.ZERO, T_HARD, 12))
+		p.append(ellip(hc + Vector3(sx * 0.13, 0.11, -0.32), Vector3(0.022, 0.022, 0.01), Color.WHITE, Vector3.ZERO, T_HARD, 8))
+		p.append(part(box(Vector3(0.14, 0.03, 0.03)), hc + Vector3(sx * 0.15, 0.2, -0.3), fur_d, Vector3.ONE, Vector3(0, 0, sx * 18.0), T_CLOTH))
+		# orejas caídas
+		p.append(ellip(hc + Vector3(sx * 0.33, -0.02, 0.05), Vector3(0.11, 0.27, 0.15), fur_d, Vector3(0, 0, sx * 28.0), T_CLOTH, 14))
+	# casco de soldado
+	p.append(ellip(hc + Vector3(0, 0.22, 0.02), Vector3(0.31, 0.17, 0.32), Color("#4DAA36"), Vector3.ZERO, T_HARD, 18))
+	p.append(ellip(hc + Vector3(0, 0.16, 0.02), Vector3(0.36, 0.035, 0.37), Color("#2E7A22"), Vector3.ZERO, T_HARD, 18))
+	# collar rojo con chapa dorada
+	p.append(ellip(Vector3(0, 1.0, -0.6), Vector3(0.3, 0.08, 0.2), Color("#D32F2F"), Vector3(40, 0, 0), T_HARD, 16))
+	p.append(ellip(Vector3(0, 0.88, -0.72), Vector3(0.07, 0.07, 0.025), BRASS, Vector3(30, 0, 0), T_HARD, 12))
+	# cola en alto
+	p.append(limb(Vector3(0, 0.95, 0.75), Vector3(0, 1.35, 1.05), 0.07, fur, T_CLOTH))
+	p.append(ellip(Vector3(0, 1.38, 1.08), Vector3(0.09, 0.11, 0.09), fur_l, Vector3.ZERO, T_CLOTH, 10))
+	# tornillos de juguete en los costados
+	for sx in [-1.0, 1.0]:
+		p.append(ellip(Vector3(sx * 0.41, 0.72, 0.3), Vector3(0.02, 0.06, 0.06), Color("#B8BEC8"), Vector3.ZERO, T_HARD, 10))
+	var body := merge([[p, T_CLOTH, toon_mat(0.03)]])
+	var l: Array = []
+	l.append(limb(Vector3(0, 0.0, 0), Vector3(0, -0.42, 0), 0.11, fur, T_CLOTH))
+	l.append(ellip(Vector3(0, -0.47, -0.05), Vector3(0.13, 0.08, 0.16), fur_l, Vector3.ZERO, T_CLOTH, 12))
+	var leg := merge([[l, T_CLOTH, toon_mat(0.025)]])
+	var k: Array = []
+	k.append(limb(Vector3(0, 0, 0), Vector3(0, 0.3, 0), 0.05, BRASS, T_HARD))
+	for sx in [-1.0, 1.0]:
+		k.append(ellip(Vector3(sx * 0.17, 0.4, 0), Vector3(0.16, 0.12, 0.04), BRASS, Vector3.ZERO, T_HARD, 14))
+		k.append(ellip(Vector3(sx * 0.17, 0.4, 0), Vector3(0.08, 0.05, 0.045), Color("#B07D1A"), Vector3.ZERO, T_HARD, 10))
+	var key := merge([[k, T_HARD, toon_mat(0.02)]])
+	var out := {"body": body, "leg": leg, "leg_at": [Vector3(-0.24, 0.5, -0.45), Vector3(0.24, 0.5, -0.45), Vector3(-0.24, 0.5, 0.5), Vector3(0.24, 0.5, 0.5)],
+		"key": key, "key_at": Vector3(0, 1.15, 0.3)}
+	_toon_bear_cache["wind_dog"] = out
+	return out
+
+
+## Caja de madera del perro: "box" (caja abierta por arriba) y "lid" (tapa con lazo)
+static func dog_crate() -> Dictionary:
+	if _toon_bear_cache.has("dog_crate"):
+		return _toon_bear_cache["dog_crate"]
+	var wood := Color("#C08A4E")
+	var wood_d := Color("#8A5A2B")
+	var p: Array = []
+	p.append(part(box(Vector3(1.6, 0.1, 1.6)), Vector3(0, 0.05, 0), wood_d, Vector3.ONE, Vector3.ZERO, T_MATTE))
+	for k in 4:
+		var rot := Vector3(0, k * 90.0, 0)
+		var off := Vector3(0, 0.7, 0.77).rotated(Vector3.UP, deg_to_rad(k * 90.0))
+		p.append(part(box(Vector3(1.6, 1.3, 0.08)), off, wood, Vector3.ONE, rot, T_MATTE))
+		for y in [0.25, 0.7, 1.15]:
+			p.append(part(box(Vector3(1.62, 0.08, 0.1)), off + Vector3(0, y - 0.7, 0), wood_d, Vector3.ONE, rot, T_MATTE))
+		# huella de perro amarilla pintada en cada lado
+		var o2 := Vector3(0, 0.7, 0.82).rotated(Vector3.UP, deg_to_rad(k * 90.0))
+		p.append(part(cylinder(0.2, 0.02, 16), o2, TOY_YELLOW, Vector3.ONE, Vector3(90, k * 90.0, 0), T_HARD))
+		for j in 3:
+			var o3 := Vector3(-0.17 + j * 0.17, 0.98 - absf(j - 1) * 0.06, 0.82).rotated(Vector3.UP, deg_to_rad(k * 90.0))
+			p.append(part(cylinder(0.07, 0.02, 12), o3, TOY_YELLOW, Vector3.ONE, Vector3(90, k * 90.0, 0), T_HARD))
+	var box_m := merge([[p, T_MATTE, toon_mat(0.03)]])
+	var q: Array = []
+	q.append(part(box(Vector3(1.72, 0.14, 1.72)), Vector3.ZERO, ARMY_OL, Vector3.ONE, Vector3.ZERO, T_HARD))
+	q.append(part(box(Vector3(1.74, 0.16, 0.28)), Vector3.ZERO, Color("#D32F2F"), Vector3.ONE, Vector3.ZERO, T_CLOTH))
+	q.append(part(box(Vector3(0.28, 0.16, 1.74)), Vector3.ZERO, Color("#D32F2F"), Vector3.ONE, Vector3.ZERO, T_CLOTH))
+	for sx in [-1.0, 1.0]:
+		q.append(ellip(Vector3(sx * 0.22, 0.2, 0), Vector3(0.24, 0.13, 0.1), Color("#D32F2F"), Vector3(0, 0, sx * -25.0), T_CLOTH, 14))
+	q.append(ellip(Vector3(0, 0.15, 0), Vector3(0.1, 0.1, 0.1), Color("#B71C1C"), Vector3.ZERO, T_CLOTH, 12))
+	var lid := merge([[q, T_HARD, toon_mat(0.03)]])
+	var out := {"box": box_m, "lid": lid}
+	_toon_bear_cache["dog_crate"] = out
+	return out
+
+
+## Dron de juguete: "body" (cuerpo naranja, brazos, motores, ojo láser rojo y dos granadas
+## colgadas), "prop" con "prop_at" (4, giran en y) y el ojo en "eye"
+static func toy_drone() -> Dictionary:
+	if _toon_bear_cache.has("toy_drone"):
+		return _toon_bear_cache["toy_drone"]
+	var orange := Color("#FF8A1F")
+	var grey := Color("#3C424C")
+	var p: Array = []
+	p.append(ellip(Vector3(0, 0.05, 0), Vector3(0.5, 0.22, 0.6), orange, Vector3.ZERO, T_HARD, 22))
+	p.append(ellip(Vector3(0, -0.06, 0), Vector3(0.46, 0.16, 0.56), grey, Vector3.ZERO, T_HARD, 20))
+	p.append(ellip(Vector3(0, 0.2, 0.05), Vector3(0.3, 0.09, 0.36), ARMY_WHITE, Vector3.ZERO, T_HARD, 18))
+	_our_mark(p, Vector3(0, 0.29, 0.05), Vector3.ZERO, 0.16)
+	var arms: Array = [Vector3(-0.85, 0.05, -0.85), Vector3(0.85, 0.05, -0.85), Vector3(-0.85, 0.05, 0.85), Vector3(0.85, 0.05, 0.85)]
+	for k in 4:
+		var a: Vector3 = arms[k]
+		p.append(limb(Vector3(a.x * 0.3, 0.05, a.z * 0.3), a, 0.07, grey, T_HARD))
+		p.append(part(cylinder(0.13, 0.2, 14), a + Vector3(0, 0.04, 0), orange, Vector3.ONE, Vector3.ZERO, T_HARD))
+		# aro protector de la hélice
+		for j in 10:
+			var b0: float = j * TAU / 10.0
+			var b1: float = (j + 1) * TAU / 10.0
+			p.append(limb(a + Vector3(cos(b0) * 0.48, 0.12, sin(b0) * 0.48), a + Vector3(cos(b1) * 0.48, 0.12, sin(b1) * 0.48), 0.03, grey, T_HARD))
+		# luces: verdes detrás, rojas delante
+		p.append(ellip(a + Vector3(0, -0.08, 0), Vector3(0.05, 0.05, 0.05), Color(0.5, 2.6, 0.8) if a.z > 0 else Color(2.8, 0.4, 0.4), Vector3.ZERO, T_GLOW, 8))
+	# ojo-láser delante y patas
+	p.append(ellip(Vector3(0, -0.12, -0.5), Vector3(0.14, 0.13, 0.12), ARMY_DARK, Vector3.ZERO, T_HARD, 14))
+	p.append(ellip(Vector3(0, -0.13, -0.6), Vector3(0.075, 0.075, 0.04), Color(3.2, 0.35, 0.35), Vector3.ZERO, T_GLOW, 12))
+	for sx in [-1.0, 1.0]:
+		p.append(limb(Vector3(sx * 0.3, -0.15, -0.2), Vector3(sx * 0.38, -0.42, -0.2), 0.03, grey, T_HARD))
+		p.append(limb(Vector3(sx * 0.3, -0.15, 0.25), Vector3(sx * 0.38, -0.42, 0.25), 0.03, grey, T_HARD))
+		p.append(limb(Vector3(sx * 0.38, -0.42, -0.35), Vector3(sx * 0.38, -0.42, 0.4), 0.035, grey, T_HARD))
+		# granadas colgadas
+		p.append(ellip(Vector3(sx * 0.14, -0.3, 0.12), Vector3(0.09, 0.11, 0.09), Color("#5E7B2E"), Vector3.ZERO, T_HARD, 12))
+		p.append(ellip(Vector3(sx * 0.14, -0.2, 0.12), Vector3(0.05, 0.03, 0.05), TOY_YELLOW, Vector3.ZERO, T_HARD, 8))
+	var body := merge([[p, T_HARD, toon_mat(0.025)]])
+	var q: Array = [part(box(Vector3(0.85, 0.025, 0.11)), Vector3.ZERO, Color("#262626"), Vector3.ONE, Vector3(0, 0, 4), T_HARD),
+		ellip(Vector3.ZERO, Vector3(0.06, 0.04, 0.06), TOY_YELLOW, Vector3.ZERO, T_HARD, 8)]
+	var prop := merge([[q, T_HARD, toon_mat(0.012)]])
+	var pa: Array = []
+	for a in arms:
+		pa.append((a as Vector3) + Vector3(0, 0.17, 0))
+	var out := {"body": body, "prop": prop, "prop_at": pa, "eye": Vector3(0, -0.13, -0.62)}
+	_toon_bear_cache["toy_drone"] = out
+	return out
+
+
+## Ambulancia de juguete del médico: "body" (furgón blanco con franja verde y la cruz blanca sobre
+## verde de los primeros auxilios), "wheel" con "wheel_at" y las luces "lights" (naranja y azul,
+## para encenderlas por turnos) en "lights_at"
+static func toy_ambulance() -> Dictionary:
+	if _toon_bear_cache.has("toy_ambulance"):
+		return _toon_bear_cache["toy_ambulance"]
+	var white := ARMY_WHITE
+	var green := Color("#1E9E4A")
+	var p: Array = []
+	p.append(part(box(Vector3(1.6, 1.35, 2.3)), Vector3(0, 1.12, 0.45), white, Vector3.ONE, Vector3.ZERO, T_HARD))
+	p.append(part(box(Vector3(1.55, 1.0, 1.0)), Vector3(0, 0.92, -1.15), white, Vector3.ONE, Vector3.ZERO, T_HARD))
+	p.append(part(box(Vector3(1.45, 0.5, 0.06)), Vector3(0, 1.18, -1.64), ARMY_GLASS, Vector3.ONE, Vector3(-10, 0, 0), T_HARD))
+	p.append(part(box(Vector3(1.62, 0.22, 3.4)), Vector3(0, 0.78, -0.1), green, Vector3.ONE, Vector3.ZERO, T_HARD))
+	p.append(part(box(Vector3(1.66, 0.16, 0.16)), Vector3(0, 0.42, -1.65), Color("#3C424C"), Vector3.ONE, Vector3.ZERO, T_HARD))
+	for sx in [-1.0, 1.0]:
+		p.append(ellip(Vector3(sx * 0.55, 0.72, -1.66), Vector3(0.13, 0.11, 0.04), Color(2.6, 2.4, 1.5), Vector3.ZERO, T_GLOW, 12))
+		p.append(part(box(Vector3(0.05, 0.5, 0.75)), Vector3(sx * 0.79, 1.22, -1.1), ARMY_GLASS, Vector3.ONE, Vector3.ZERO, T_HARD))
+		# cruz de primeros auxilios: cuadrado verde con la cruz blanca
+		var c := Vector3(sx * 0.81, 1.32, 0.55)
+		p.append(part(box(Vector3(0.04, 0.62, 0.62)), c, green, Vector3.ONE, Vector3.ZERO, T_HARD))
+		p.append(part(box(Vector3(0.06, 0.44, 0.13)), c, white, Vector3.ONE, Vector3.ZERO, T_HARD))
+		p.append(part(box(Vector3(0.06, 0.13, 0.44)), c, white, Vector3.ONE, Vector3.ZERO, T_HARD))
+		for z in [-1.05, 0.95]:
+			p.append(ellip(Vector3(sx * 0.78, 0.6, z), Vector3(0.16, 0.12, 0.42), Color("#DCD7CC"), Vector3.ZERO, T_HARD, 14))
+	p.append(part(box(Vector3(0.62, 0.04, 0.62)), Vector3(0, 1.81, 0.55), green, Vector3.ONE, Vector3.ZERO, T_HARD))
+	p.append(part(box(Vector3(0.44, 0.06, 0.13)), Vector3(0, 1.82, 0.55), white, Vector3.ONE, Vector3.ZERO, T_HARD))
+	p.append(part(box(Vector3(0.13, 0.06, 0.44)), Vector3(0, 1.82, 0.55), white, Vector3.ONE, Vector3.ZERO, T_HARD))
+	p.append(part(box(Vector3(0.9, 0.1, 0.25)), Vector3(0, 1.84, -0.62), Color("#3C424C"), Vector3.ONE, Vector3.ZERO, T_HARD))
+	_mini_trooper(p, Vector3(-0.38, 0.55, -1.05), Vector3(-0.38, 0.85, -1.45), 0.9)
+	var body := merge([[p, T_HARD, toon_mat(0.03)]])
+	var w: Array = []
+	_toy_wheel(w, Vector3.ZERO, 0.36, 0.28)
+	var wheel := merge([[w, T_HARD, toon_mat(0.02)]])
+	var la: Array = [ellip(Vector3.ZERO, Vector3(0.17, 0.13, 0.13), Color(3.2, 1.6, 0.3), Vector3.ZERO, T_GLOW, 12)]
+	var lb: Array = [ellip(Vector3.ZERO, Vector3(0.17, 0.13, 0.13), Color(0.4, 1.4, 3.4), Vector3.ZERO, T_GLOW, 12)]
+	var lights: Array = [merge([[la, T_GLOW, toon_mat(0.0)]]), merge([[lb, T_GLOW, toon_mat(0.0)]])]
+	var out := {"body": body, "wheel": wheel, "wheel_at": [Vector3(-0.78, 0.36, -1.05), Vector3(0.78, 0.36, -1.05), Vector3(-0.78, 0.36, 0.95), Vector3(0.78, 0.36, 0.95)],
+		"lights": lights, "lights_at": [Vector3(-0.28, 1.95, -0.62), Vector3(0.28, 1.95, -0.62)]}
+	_toon_bear_cache["toy_ambulance"] = out
+	return out
+
+
+## Torreta del ingeniero: "base" (trípode sobre un anillo de sacos) y "gun" (ametralladora de tres
+## cañones con escudo, gira en y) en "gun_at"; su boca en "muzzle" (coordenadas del arma)
+static func toy_turret() -> Dictionary:
+	if _toon_bear_cache.has("toy_turret"):
+		return _toon_bear_cache["toy_turret"]
+	var sand := Color("#C9B48A")
+	var sand_d := Color("#A8946A")
+	var p: Array = []
+	for k in 10:
+		var a: float = k * TAU / 10.0
+		p.append(ellip(Vector3(cos(a) * 0.95, 0.16, sin(a) * 0.95), Vector3(0.32, 0.17, 0.2), sand if k % 2 == 0 else sand_d, Vector3(0, -rad_to_deg(a) + 90.0, 0), T_CLOTH, 14))
+	for k in 3:
+		var a2: float = k * TAU / 3.0 + 0.5
+		p.append(limb(Vector3(cos(a2) * 0.55, 0.05, sin(a2) * 0.55), Vector3(0, 0.75, 0), 0.05, ARMY_DARK, T_HARD))
+	p.append(part(cylinder(0.16, 0.2, 14), Vector3(0, 0.78, 0), TOY_YELLOW, Vector3.ONE, Vector3.ZERO, T_HARD))
+	var base := merge([[p, T_CLOTH, toon_mat(0.025)]])
+	var g: Array = []
+	g.append(part(box(Vector3(0.42, 0.36, 0.75)), Vector3(0, 0.12, 0.05), ARMY_OL, Vector3.ONE, Vector3.ZERO, T_HARD))
+	g.append(part(box(Vector3(0.44, 0.06, 0.77)), Vector3(0, 0.3, 0.05), TOY_YELLOW, Vector3.ONE, Vector3.ZERO, T_HARD))
+	for k in 3:
+		var a3: float = k * TAU / 3.0
+		var o := Vector3(cos(a3) * 0.07, 0.12 + sin(a3) * 0.07, 0)
+		g.append(limb(o + Vector3(0, 0, -0.3), o + Vector3(0, 0, -1.15), 0.035, GUNMETAL, T_HARD))
+	for z in [-0.55, -0.95]:
+		g.append(ellip(Vector3(0, 0.12, z), Vector3(0.14, 0.14, 0.025), TOY_YELLOW if z > -0.8 else GUNMETAL, Vector3.ZERO, T_HARD, 14))
+	g.append(part(box(Vector3(1.05, 0.62, 0.06)), Vector3(0, 0.25, -0.38), ARMY_OL_D, Vector3.ONE, Vector3(-8, 0, 0), T_HARD))
+	g.append(part(box(Vector3(1.07, 0.09, 0.07)), Vector3(0, 0.55, -0.42), TOY_YELLOW, Vector3.ONE, Vector3(-8, 0, 0), T_HARD))
+	g.append(part(box(Vector3(0.12, 0.14, 0.07)), Vector3(0, 0.12, -0.4), ARMY_DARK, Vector3.ONE, Vector3.ZERO, T_HARD))
+	_our_mark(g, Vector3(0.3, 0.3, -0.43), Vector3(90, 0, 0), 0.12)
+	g.append(part(box(Vector3(0.22, 0.24, 0.3)), Vector3(-0.32, 0.08, 0.1), Color("#5E6B2E"), Vector3.ONE, Vector3.ZERO, T_HARD))
+	for k in 5:
+		g.append(ellip(Vector3(-0.22 + k * 0.03, 0.22, -0.02 - k * 0.04), Vector3(0.02, 0.04, 0.018), BRASS, Vector3(0, 0, -30), T_HARD, 8))
+	var gun := merge([[g, T_HARD, toon_mat(0.025)]])
+	var out := {"base": base, "gun": gun, "gun_at": Vector3(0, 0.95, 0), "muzzle": Vector3(0, 0.12, -1.2)}
+	_toon_bear_cache["toy_turret"] = out
+	return out
+
+
+## Equipo que se cuelga del soldadito (rig de toon_soldier_rig): "head" va en el cuello y "back"
+## en la cadera. medico: brazalete del casco y mochila blancos con la cruz de primeros auxilios;
+## ingeniero: casco de obra amarillo, cinturón de herramientas y llave inglesa.
+static func trooper_gear(kind: String) -> Dictionary:
+	var key: String = "gear_" + kind
+	if _toon_bear_cache.has(key):
+		return _toon_bear_cache[key]
+	var h: Array = []
+	var b: Array = []
+	var green := Color("#1E9E4A")
+	if kind == "medico":
+		h.append(ellip(Vector3(0, 0.1, 0.005), Vector3(0.127, 0.032, 0.132), ARMY_WHITE, Vector3.ZERO, T_CLOTH, 18))
+		h.append(part(box(Vector3(0.07, 0.07, 0.02)), Vector3(0, 0.13, -0.125), green, Vector3.ONE, Vector3(-20, 0, 0), T_HARD))
+		h.append(part(box(Vector3(0.05, 0.016, 0.025)), Vector3(0, 0.13, -0.128), ARMY_WHITE, Vector3.ONE, Vector3(-20, 0, 0), T_HARD))
+		h.append(part(box(Vector3(0.016, 0.05, 0.025)), Vector3(0, 0.13, -0.128), ARMY_WHITE, Vector3.ONE, Vector3(-20, 0, 0), T_HARD))
+		b.append(part(box(Vector3(0.2, 0.17, 0.1)), Vector3(0, 0.14, 0.15), ARMY_WHITE, Vector3.ONE, Vector3(-8, 0, 0), T_HARD))
+		b.append(part(box(Vector3(0.1, 0.1, 0.012)), Vector3(0, 0.15, 0.205), green, Vector3.ONE, Vector3(-8, 0, 0), T_HARD))
+		b.append(part(box(Vector3(0.07, 0.022, 0.016)), Vector3(0, 0.15, 0.209), ARMY_WHITE, Vector3.ONE, Vector3(-8, 0, 0), T_HARD))
+		b.append(part(box(Vector3(0.022, 0.07, 0.016)), Vector3(0, 0.15, 0.209), ARMY_WHITE, Vector3.ONE, Vector3(-8, 0, 0), T_HARD))
+		b.append(limb(Vector3(-0.08, 0.24, 0.12), Vector3(0.08, 0.24, 0.12), 0.02, green, T_CLOTH))
+	else:
+		h.append(ellip(Vector3(0, 0.125, 0.005), Vector3(0.14, 0.1, 0.145), TOY_YELLOW, Vector3.ZERO, T_HARD, 20))
+		h.append(ellip(Vector3(0, 0.09, 0.0), Vector3(0.165, 0.02, 0.17), Color("#F2B01E"), Vector3.ZERO, T_HARD, 20))
+		h.append(limb(Vector3(0, 0.2, -0.12), Vector3(0, 0.23, 0.12), 0.018, Color("#F2B01E"), T_HARD))
+		b.append(ellip(Vector3(0, 0.03, 0), Vector3(0.125, 0.035, 0.1), Color("#7A4E2A"), Vector3.ZERO, T_CLOTH, 16))
+		for sx in [-1.0, 1.0]:
+			b.append(part(box(Vector3(0.05, 0.06, 0.04)), Vector3(sx * 0.1, 0.0, -0.06), Color("#8A5A2B"), Vector3.ONE, Vector3.ZERO, T_CLOTH))
+		# llave inglesa y martillo en el cinturón
+		b.append(limb(Vector3(0.12, 0.02, 0.02), Vector3(0.15, -0.14, 0.0), 0.012, STEEL, T_HARD))
+		b.append(ellip(Vector3(0.155, -0.155, 0.0), Vector3(0.03, 0.022, 0.012), STEEL, Vector3.ZERO, T_HARD, 8))
+		b.append(limb(Vector3(-0.12, 0.02, 0.02), Vector3(-0.14, -0.12, 0.02), 0.012, Color("#C08A4E"), T_HARD))
+		b.append(part(box(Vector3(0.07, 0.03, 0.03)), Vector3(-0.14, -0.13, 0.02), GUNMETAL, Vector3.ONE, Vector3.ZERO, T_HARD))
+		# caja de herramientas a la espalda
+		b.append(part(box(Vector3(0.18, 0.12, 0.08)), Vector3(0, 0.15, 0.14), Color("#D9432B"), Vector3.ONE, Vector3(-8, 0, 0), T_HARD))
+		b.append(limb(Vector3(-0.05, 0.23, 0.13), Vector3(0.05, 0.23, 0.13), 0.012, ARMY_DARK, T_HARD))
+	var out := {"head": merge([[h, T_HARD, toon_mat(0.016)]]), "back": merge([[b, T_HARD, toon_mat(0.016)]])}
+	_toon_bear_cache[key] = out
+	return out

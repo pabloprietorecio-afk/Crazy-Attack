@@ -182,8 +182,9 @@ var shop_scroll: ScrollContainer
 var _shop_data: Dictionary = {}
 var _recolor_shader: Shader
 # especiales en partida: columna de iconos a la derecha
-const SPECIAL_KEYS := ["misil", "tanque", "super", "bombardero", "bolos", "fuegos"]
+const SPECIAL_KEYS := ["misil", "tanque", "super", "bombardero", "bolos", "fuegos", "jeep", "heli", "perro", "dron", "medico", "ingeniero"]
 var spec_box: GridContainer
+var _spec_rows: int = 0
 var spec_buttons: Dictionary = {}
 var man_box: VBoxContainer
 var man_icons: Dictionary = {}
@@ -1776,10 +1777,19 @@ func set_specials(counts: Dictionary, active: Dictionary, show: bool) -> void:
 	for key in SPECIAL_KEYS:
 		if (spec_buttons[key]["btn"] as Button).visible:
 			nvis += 1
-	var cols: int = 2 if nvis > 3 else 1
-	if spec_box.columns != cols:
+	# hasta 3 en una columna, hasta 8 en dos y más en tres con botones algo más pequeños; la
+	# rejilla crece hacia arriba para no tapar las barras de munición de debajo
+	var cols: int = 1 if nvis <= 3 else (2 if nvis <= 8 else 3)
+	var bs: int = 112 if cols < 3 else 88
+	var rows: int = maxi(ceili(float(nvis) / float(cols)), 1)
+	if spec_box.columns != cols or _spec_rows != rows:
 		spec_box.columns = cols
-		spec_box.offset_left = -S2 - 112 * cols - S1 * (cols - 1)
+		_spec_rows = rows
+		spec_box.offset_left = -S2 - bs * cols - S1 * (cols - 1)
+		spec_box.offset_bottom = -20
+		spec_box.offset_top = -20 - maxi(rows * bs + (rows - 1) * S2, 380)
+		for key in SPECIAL_KEYS:
+			(spec_buttons[key]["btn"] as Button).custom_minimum_size = Vector2(bs, bs)
 	spec_box.visible = show and any
 
 

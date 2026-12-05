@@ -37,12 +37,26 @@ func _initialize() -> void:
 		elif a.begins_with("seed="):
 			seed_offset = int(a.substr(5))
 		elif a.begins_with("especiales="):
+			# especiales=M,T,S[,B,O,F] (misil, tanque, súper, bolos, bombardero, fuegos) o por nombre:
+			# especiales=jeep:1,heli:1,perro:1,dron:1,medico:1,ingeniero:1
 			var q: PackedStringArray = a.substr(11).split(",")
-			specials = {"misil": int(q[0]), "tanque": int(q[1]), "super": int(q[2]), "bolos": 0, "bombardero": 0, "fuegos": 0}
-			if q.size() >= 6:
-				specials["bolos"] = int(q[3])
-				specials["bombardero"] = int(q[4])
-				specials["fuegos"] = int(q[5])
+			specials = {"misil": 0, "tanque": 0, "super": 0, "bolos": 0, "bombardero": 0, "fuegos": 0,
+				"perro": 0, "dron": 0, "medico": 0, "jeep": 0, "heli": 0, "ingeniero": 0}
+			if q[0].contains(":"):
+				for kv in q:
+					var p2: PackedStringArray = kv.split(":")
+					if p2.size() == 2 and specials.has(p2[0]):
+						specials[p2[0]] = int(p2[1])
+					else:
+						push_warning("especiales: no entiendo «%s»" % kv)
+			elif q.size() >= 3:
+				specials["misil"] = int(q[0])
+				specials["tanque"] = int(q[1])
+				specials["super"] = int(q[2])
+				if q.size() >= 6:
+					specials["bolos"] = int(q[3])
+					specials["bombardero"] = int(q[4])
+					specials["fuegos"] = int(q[5])
 		elif a.begins_with("cuerpo="):
 			corps = a.substr(7)
 		elif a.begins_with("arma="):
@@ -101,8 +115,9 @@ func _on_finished(won: bool) -> void:
 	var used: String = ""
 	if not specials.is_empty():
 		used = " gastados="
-		for k in ["misil", "tanque", "super", "bolos", "bombardero", "fuegos"]:
-			used += ("" if k == "misil" else "/") + str(int(specials.get(k, 0)) - int(sp_left.get(k, 0)))
+		for k in specials:
+			if int(specials[k]) > 0:
+				used += "%s:%d " % [k, int(specials.get(k, 0)) - int(sp_left.get(k, 0))]
 	var line: String = "BAL nivel=%d dif=%s %s soldados=%d max=%d estrellas=%d peluches=%d/%d perdidos=%d/%d t=%.1fs" % [cur[0], names[cur[1]], "GANA" if won else "PIERDE", main.get("count"), int(st.get("peak", 0)), int(st.get("stars", 0)), main.get("kills"), int(st.get("total", 0)), int(st.get("lost", 0)), int(st.get("gained", 0)), timer] + used
 	print(line)
 	var key: String = names[cur[1]]

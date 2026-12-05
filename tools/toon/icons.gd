@@ -10,7 +10,8 @@ const SS := 2
 var vp: SubViewport
 var cam: Camera3D
 var holder: Node3D
-var jobs: Array = ["misil", "tanque", "super", "soldado", "sargento", "capitan", "granada", "ametralladora", "lanzallamas", "agua", "mortero", "lanzacohetes", "bombardero", "bolos", "fuegos"]
+var jobs: Array = ["misil", "tanque", "super", "soldado", "sargento", "capitan", "granada", "ametralladora", "lanzallamas", "agua", "mortero", "lanzacohetes", "bombardero", "bolos", "fuegos",
+	"jeep", "heli", "perro", "dron", "medico", "ingeniero"]
 var job: int = -1
 var wait: int = 0
 
@@ -128,6 +129,63 @@ func _next() -> void:
 			holder.add_child(tu)
 			holder.rotation_degrees = Vector3(0, 145, 0)
 			cam.look_at_from_position(Vector3(0, 4.3, 8.6), Vector3(0, 0.6, 0), Vector3.UP)
+		"jeep":
+			var jm: Dictionary = MeshKit.toy_jeep()
+			_add(jm["body"], Vector3.ZERO)
+			for wa in jm["wheel_at"]:
+				_add(jm["wheel"], wa)
+			_add(jm["gun"], jm["gun_at"]).rotation_degrees = Vector3(0, 15, 0)
+			holder.rotation_degrees = Vector3(0, 145, 0)
+			cam.look_at_from_position(Vector3(0, 3.6, 7.4), Vector3(0, 0.75, 0), Vector3.UP)
+		"heli":
+			var hm: Dictionary = MeshKit.toy_heli()
+			_add(hm["body"], Vector3.ZERO)
+			_add(hm["rotor"], hm["rotor_at"]).rotation_degrees = Vector3(0, 25, 0)
+			_add(hm["tail"], hm["tail_at"]).rotation_degrees = Vector3(30, 0, 0)
+			holder.rotation_degrees = Vector3(0, 140, 0)
+			cam.look_at_from_position(Vector3(0, 5.4, 11.2), Vector3(0, 0.2, 0.9), Vector3.UP)
+		"perro":
+			var dm: Dictionary = MeshKit.wind_dog()
+			_add(dm["body"], Vector3.ZERO)
+			var lk: int = 0
+			for la in dm["leg_at"]:
+				_add(dm["leg"], la).rotation_degrees = Vector3([25.0, -20.0, -25.0, 20.0][lk], 0, 0)
+				lk += 1
+			_add(dm["key"], dm["key_at"]).rotation_degrees = Vector3(0, 60, 0)
+			holder.rotation_degrees = Vector3(0, 140, 0)
+			cam.look_at_from_position(Vector3(0, 1.9, 5.3), Vector3(0, 0.8, 0), Vector3.UP)
+		"dron":
+			var drm: Dictionary = MeshKit.toy_drone()
+			_add(drm["body"], Vector3.ZERO)
+			for pa in drm["prop_at"]:
+				_add(drm["prop"], pa).rotation_degrees = Vector3(0, 30, 0)
+			holder.rotation_degrees = Vector3(0, 150, 0)
+			cam.look_at_from_position(Vector3(0, 3.0, 5.6), Vector3(0, -0.05, 0), Vector3.UP)
+		"medico", "ingeniero":
+			var crig: Dictionary = MeshKit.toon_soldier_rig(0)
+			var gear: Dictionary = MeshKit.trooper_gear(String(jobs[job]))
+			var hg := MeshInstance3D.new()
+			hg.mesh = gear["head"]
+			(crig["neck"] as Node3D).add_child(hg)
+			var bg := MeshInstance3D.new()
+			bg.mesh = gear["back"]
+			(crig["hip"] as Node3D).add_child(bg)
+			holder.add_child(crig["root"])
+			ToonPoses.pose(crig, "soldado", "run", 0.1)
+			if String(jobs[job]) == "medico":
+				# de tres cuartos por detrás: se ven la cruz del casco y la de la bolsa
+				holder.rotation_degrees = Vector3(0, 35, 0)
+				cam.look_at_from_position(Vector3(0, 0.72, 1.7), Vector3(0, 0.36, 0), Vector3.UP)
+			else:
+				# con su torreta al lado
+				var tm: Dictionary = MeshKit.toy_turret()
+				var tb := _add(tm["base"], Vector3(0.36, 0, -0.18))
+				tb.scale = Vector3.ONE * 0.24
+				var tg := _add(tm["gun"], Vector3(0.36, 0.95 * 0.24, -0.18))
+				tg.scale = Vector3.ONE * 0.24
+				tg.rotation_degrees = Vector3(0, 20, 0)
+				holder.rotation_degrees = Vector3(0, 200, 0)
+				cam.look_at_from_position(Vector3(0, 0.75, 2.05), Vector3(-0.08, 0.3, 0), Vector3.UP)
 		var jn when String(jn).begins_with("elite_"):
 			# de tres cuartos por detrás: el gorro y lo que llevan a la espalda es lo que los distingue
 			var erig: Dictionary = MeshKit.toon_soldier_rig(0, String(jn).substr(6))
@@ -143,6 +201,14 @@ func _next() -> void:
 			holder.rotation_degrees = Vector3(0, 200, 0)
 			cam.look_at_from_position(Vector3(0, 0.62, 1.75), Vector3(0, 0.37, 0), Vector3.UP)
 	wait = 4
+
+
+func _add(mesh: Mesh, at: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = at
+	holder.add_child(mi)
+	return mi
 
 
 func _process(_d: float) -> bool:

@@ -361,6 +361,14 @@ func _build_streams() -> void:
 	_streams["thud"] = _make(0.3, _thud)
 	_streams["avion"] = _make(2.6, _plane)
 	_streams["silbido"] = _make(0.7, _whistle)
+	# 5 dic: los especiales que acompañan al pelotón
+	_streams["motor"] = _make(1.3, _motor)
+	_streams["helice"] = _make(1.0, _rotor)
+	_streams["guau"] = _make(0.42, _bark)
+	_streams["mordisco"] = _make(0.16, _chomp)
+	_streams["dron"] = _make(1.0, _drone_buzz)
+	_streams["sirena"] = _make(1.6, _siren)
+	_streams["cura"] = _make(0.55, _heal)
 	_streams["music"] = _make_loop(_march_len(), _march)
 	_streams["tension"] = _make_loop(4.0, _tension)
 
@@ -1060,6 +1068,90 @@ func _plane(t: float, d: float) -> float:
 	var blades: float = 0.55 + 0.45 * sin(TAU * 31.0 * t)
 	var env: float = sin(PI * u) * min(t / 0.1, 1.0)
 	return (0.5 * saw * blades + 0.12 * randf_range(-1, 1)) * env * 0.8
+
+
+## Jeep de juguete: motor de dos tiempos que petardea (diente de sierra grave a golpes, con la
+## fase acumulada para que el tono pueda subir sin chasquidos) y acelera
+var _mt_ph: float = 0.0
+var _mt_lp: float = 0.0
+func _motor(t: float, d: float) -> float:
+	if t == 0.0:
+		_mt_ph = 0.0
+	var u: float = t / d
+	var f: float = lerp(46.0, 86.0, smoothstep(0.0, 0.6, u))
+	_mt_ph += f / RATE
+	var saw: float = 2.0 * fmod(_mt_ph, 1.0) - 1.0
+	var putt: float = 0.45 + 0.55 * absf(sin(PI * _mt_ph * 0.5))
+	_mt_lp = lerp(_mt_lp, randf_range(-1, 1), 0.1)
+	var env: float = min(t / 0.04, 1.0) * min((d - t) / 0.3, 1.0)
+	return (0.6 * saw * putt + 0.4 * _mt_lp * putt) * env
+
+
+## Helicóptero: el «chop-chop» de las palas (golpes de ruido grave 11 veces por segundo) sobre
+## el zumbido de la turbina
+var _he_lp: float = 0.0
+func _rotor(t: float, d: float) -> float:
+	var ph: float = fmod(t * 11.0, 1.0)
+	var thump: float = exp(-ph * 9.0)
+	_he_lp = lerp(_he_lp, randf_range(-1, 1), 0.16)
+	var env: float = min(t / 0.04, 1.0) * min((d - t) / 0.06, 1.0)
+	return (1.1 * _he_lp * thump + 0.4 * sin(TAU * 52.0 * t) * thump + 0.08 * sin(TAU * 310.0 * t)) * env
+
+
+## Ladrido de perro de juguete: dos «guau» (sube y baja el tono, con armónicos y algo de ronquera)
+func _bark(t: float, _d: float) -> float:
+	var s: float = 0.0
+	for st in [0.0, 0.21]:
+		var tt: float = t - st
+		if tt < 0.0 or tt > 0.17:
+			continue
+		var f: float = (330.0 + 330.0 * sin(PI * clamp(tt / 0.15, 0.0, 1.0))) * (1.0 if st == 0.0 else 0.9)
+		var e: float = min(tt / 0.008, 1.0) * exp(-tt * 13.0)
+		s += e * (0.5 * sin(TAU * f * tt) + 0.3 * sin(TAU * f * 2.0 * tt) + 0.18 * sin(TAU * f * 3.0 * tt) + 0.2 * randf_range(-1, 1))
+	return s
+
+
+## Mordisco: chasquido de dientes, golpe sordo y otro chasquido
+func _chomp(t: float, _d: float) -> float:
+	var s: float = 0.7 * randf_range(-1, 1) * exp(-t * 90.0)
+	s += 0.6 * sin(TAU * lerp(180.0, 70.0, min(t / 0.1, 1.0)) * t) * exp(-t * 25.0)
+	if t > 0.05:
+		s += 0.5 * randf_range(-1, 1) * exp(-(t - 0.05) * 110.0)
+	return s
+
+
+## Dron: zumbido agudo de cuatro motores un poco desafinados entre sí
+func _drone_buzz(t: float, d: float) -> float:
+	var u: float = t / d
+	var f: float = lerp(190.0, 235.0, smoothstep(0.0, 0.4, u))
+	var s: float = 0.0
+	for k in 3:
+		s += (2.0 * fmod(t * f * (1.0 + k * 0.013), 1.0) - 1.0) * 0.22
+	var env: float = min(t / 0.12, 1.0) * min((d - t) / 0.15, 1.0)
+	return s * (0.8 + 0.2 * sin(TAU * 7.0 * t)) * env
+
+
+## Sirena de ambulancia de juguete: dos tonos que se alternan (fase acumulada, sin chasquidos)
+var _si_ph: float = 0.0
+func _siren(t: float, d: float) -> float:
+	if t == 0.0:
+		_si_ph = 0.0
+	var f: float = 880.0 if fmod(t, 0.8) < 0.4 else 660.0
+	_si_ph += f / RATE
+	var s: float = sin(TAU * _si_ph) + 0.3 * sin(TAU * _si_ph * 2.0) + 0.12 * sin(TAU * _si_ph * 3.0)
+	var env: float = min(t / 0.05, 1.0) * min((d - t) / 0.2, 1.0)
+	return 0.33 * s * env
+
+
+## Cura del médico: arpegio de campanitas hacia arriba
+func _heal(t: float, _d: float) -> float:
+	var notes := [1046.5, 1318.5, 1568.0, 2093.0]
+	var s: float = 0.0
+	for k in notes.size():
+		var st: float = k * 0.06
+		if t >= st:
+			s += 0.18 * _bell(t - st, notes[k], 0.3)
+	return s + 0.06 * sin(TAU * 2637.0 * t) * _env(t, 0.05, 0.2)
 
 
 ## Silbido de algo que cae del cielo (agudo a grave)
