@@ -3177,9 +3177,9 @@ func _sync_soldiers(delta: float) -> void:
 			mm.set_instance_transform(i, Transform3D(basis, Vector3(squad_x + o.x, hop, squad_z + o.z)))
 	_sync_ranks(nr, moving)
 	var wp := Vector3(squad_x, 1.2, squad_z - squad_radius() - 0.3 - (1.2 if nr > 0 else 0.0))
-	_badge_pos = _screen(wp)
-	if _badge_pos.x >= 0.0:
-		hud.set_count(str(count), _badge_pos, count > 0)
+	var sp: Vector2 = _screen(wp)
+	if sp.x >= 0.0:
+		_badge_pos = hud.set_count(str(count), sp, count > 0)
 
 
 ## Sargentos y capitanes delante del pelotón, en filas de seis, más grandes que la tropa

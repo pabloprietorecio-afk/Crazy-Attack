@@ -311,10 +311,10 @@ func _apply_safe_area() -> void:
 			_safe_bottom = clamp(float(win.y - safe.end.y) * k, 0.0, 160.0)
 	top.offset_top = _safe_top + S2
 	top.offset_bottom = top.offset_top + TOP_H
-	hint.offset_top = -170 - _safe_bottom
-	hint.offset_bottom = -110 - _safe_bottom
-	weapons.offset_top = -100 - _safe_bottom
-	weapons.offset_bottom = -50 - _safe_bottom
+	hint.offset_top = -226 - _safe_bottom
+	hint.offset_bottom = -166 - _safe_bottom
+	weapons.offset_top = -156 - _safe_bottom
+	weapons.offset_bottom = -106 - _safe_bottom
 	menu_box.offset_top = _safe_top + 150
 	mis_box.offset_top = _safe_top + S4
 	mis_box.offset_bottom = -S4 - _safe_bottom
@@ -468,15 +468,22 @@ func _build_count() -> void:
 	root.add_child(count_box)
 
 
-func set_count(text: String, screen_pos: Vector2, alive: bool) -> void:
+## 5 dic: Pablo pidió la chapa abajo del todo (delante del pelotón tapaba al perro y a lo que se
+## acercaba). Sigue al pelotón de lado y se queda pegada al borde de abajo. Devuelve dónde ha
+## quedado (centro de su borde inferior) para que los +N / -N salgan a su lado.
+func set_count(text: String, screen_pos: Vector2, alive: bool) -> Vector2:
 	count_lbl.text = text
 	count_box.reset_size()
 	count_box.pivot_offset = Vector2(count_box.size.x * 0.5, count_box.size.y)
-	count_box.position = screen_pos - Vector2(count_box.size.x * 0.5, count_box.size.y)
+	var vis: Vector2 = get_viewport().get_visible_rect().size
+	var half: float = count_box.size.x * 0.5
+	var at := Vector2(clamp(screen_pos.x, S3 + half, vis.x - S3 - half), vis.y - _safe_bottom - S2)
+	count_box.position = at - Vector2(half, count_box.size.y)
 	var st: StyleBoxFlat = count_box.get_theme_stylebox("panel")
 	var base: Color = C_BLUE if alive else C_RED
 	var left: float = float(_count_flash_until - Time.get_ticks_msec()) / 350.0
 	st.bg_color = base.lerp(_count_flash_col, clamp(left, 0.0, 1.0))
+	return at
 
 
 ## El marcador del pelotón reacciona a cada cambio: salta y se tiñe de verde o rojo.
@@ -527,14 +534,14 @@ func _build_shout() -> void:
 	root.add_child(shout)
 	hint = lbl("Desliza para mover el pelotón", F_BODY)
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	hint.offset_top = -170
-	hint.offset_bottom = -110
+	hint.offset_top = -226   # encima de las armas, que van encima de la chapa del pelotón
+	hint.offset_bottom = -166
 	hint.visible = false
 	root.add_child(hint)
 	weapons = lbl("", 32, C_YELLOW, 9)
 	weapons.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	weapons.offset_top = -100
-	weapons.offset_bottom = -50
+	weapons.offset_top = -156
+	weapons.offset_bottom = -106
 	root.add_child(weapons)
 
 
