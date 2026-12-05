@@ -475,12 +475,29 @@ func cuartel_chants(on: bool) -> void:
 		get_tree().create_timer(0.5, true, false, true).timeout.connect(_hq_next)
 
 
+## Credo del soldadito («Este es mi fusil de plástico…», Eleven Music, 5 dic): en el cuartel
+## abre la primera visita y luego sale cada CREDO_EVERY cánticos (dura 29 s, cansaría seguido).
+const CREDO_EVERY := 4
+static var _hq_n: int = 0
+var _credo: AudioStream
+
+
 func _hq_next() -> void:
-	if not _hq_on or muted or _coros.is_empty() or camp.playing:
+	if not _hq_on or muted or camp.playing:
 		return
+	if _credo == null and ResourceLoader.exists("res://assets/audio/credo.ogg"):
+		_credo = load("res://assets/audio/credo.ogg")
+	var st: AudioStream = null
+	if _credo != null and (_hq_n % CREDO_EVERY == 0 or _coros.is_empty()):
+		st = _credo
+	elif not _coros.is_empty():
+		st = next_coro()
+	if st == null:
+		return
+	_hq_n += 1
 	if _camp_tw:
 		_camp_tw.kill()
-	camp.stream = next_coro()
+	camp.stream = st
 	camp.volume_db = CHANT_DB - 2.0
 	camp.play()
 
