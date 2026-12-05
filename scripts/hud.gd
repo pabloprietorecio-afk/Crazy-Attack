@@ -1596,7 +1596,7 @@ func _fill_shop() -> void:
 		shop_list.remove_child(c)
 		c.queue_free()
 	var items: Array = _shop_data.get(String(SHOP_TABS[_shop_tab][0]), [])
-	var sub: String = ["Especiales de un solo uso: se lanzan en partida con su icono",
+	var sub: String = ["Todo es de un solo uso: los especiales se lanzan en partida con su icono y el arma elegida sale con el pelotón",
 		"Soldados de rango con los que empiezas y cuerpos de élite para todo el pelotón",
 		"El color de tus soldaditos de plástico",
 		"Mejoras para siempre. Cada nivel del cuartel deja subir 3 niveles más"][_shop_tab]
@@ -1823,7 +1823,7 @@ func _ammo_col(icon: String, c: Color) -> Dictionary:
 	return {"box": box, "bar": bar, "lbl": lb, "icon": ic}
 
 
-## Munición del arma pesada (ametralladora: balas; lanzallamas: combustible en %)
+## Munición del arma pesada (ametralladora: balas; lanzallamas y pistola de agua: depósito en %)
 func set_heavy(kind: String, n: int, mx: int) -> void:
 	heavy_box.visible = kind != "" and n > 0 and not menu.visible
 	if not heavy_box.visible:
@@ -1833,7 +1833,7 @@ func set_heavy(kind: String, n: int, mx: int) -> void:
 		var path: String = "res://assets/ui/icon_%s.png" % kind
 		if ResourceLoader.exists(path):
 			heavy_icon.texture = load(path)
-		var c: Color = Color("#FFB03B") if kind == "ametralladora" else Color("#FF6A2B")
+		var c: Color = {"ametralladora": Color("#FFB03B"), "agua": Color("#3FC8FF")}.get(kind, Color("#FF6A2B"))
 		(heavy_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = c
 		heavy_lbl.add_theme_color_override("font_color", c)
 	heavy_bar.max_value = max(mx, 1)

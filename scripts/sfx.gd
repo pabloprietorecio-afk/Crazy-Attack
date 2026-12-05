@@ -331,6 +331,8 @@ func _build_streams() -> void:
 	_streams["whisper"] = _buf_to_wav(_whisper_buf(1.1))
 	_streams["rocket"] = _make(0.35, _rocket)
 	_streams["flame"] = _make(0.3, _flame)
+	_streams["agua"] = _make(0.32, _water)
+	_streams["chof"] = _make(0.28, _splash)
 	_streams["grito_muneca"] = _make(1.7, _scream)
 	_streams["pickup"] = _make(0.6, _pickup)
 	_streams["squelch"] = _make(0.18, _squelch)
@@ -903,6 +905,30 @@ func _flame(t: float, d: float) -> float:
 	_fl_lp = lerp(_fl_lp, randf_range(-1, 1), 0.18)
 	var env: float = min(t / 0.04, 1.0) * (1.0 - t / d)
 	return 0.9 * _fl_lp * env + 0.08 * randf_range(-1, 1) * env
+
+
+## Chorro de la pistola de agua: siseo de agua a presión (ruido sin graves) con borboteo, y un
+## rumor grave por debajo. Se encadena cada 0,12 s como la llama.
+var _wa_lp: float = 0.0
+var _wa_lp2: float = 0.0
+func _water(t: float, d: float) -> float:
+	var n: float = randf_range(-1, 1)
+	_wa_lp = lerp(_wa_lp, n, 0.45)
+	_wa_lp2 = lerp(_wa_lp2, n, 0.05)
+	var gurgle: float = 0.7 + 0.3 * sin(TAU * 19.0 * t + 2.0 * sin(TAU * 6.0 * t))
+	var env: float = min(t / 0.03, 1.0) * (1.0 - t / d)
+	return (0.6 * (n - _wa_lp) * gurgle + 0.7 * _wa_lp2) * env
+
+
+## Salpicón del agua al dar en un peluche: chapoteo de ruido y un «bloop» de gota
+var _sp_lp: float = 0.0
+func _splash(t: float, _d: float) -> float:
+	_sp_lp = lerp(_sp_lp, randf_range(-1, 1), 0.3)
+	var s: float = 0.75 * _sp_lp * exp(-t * 16.0)
+	var f: float = 320.0 + 900.0 * min(t / 0.06, 1.0)
+	s += 0.35 * sin(TAU * f * t) * _env(t, 0.004, 0.05)
+	s += 0.2 * sin(TAU * (500.0 + 1300.0 * min((t - 0.09) / 0.05, 1.0)) * t) * (_env(t - 0.09, 0.004, 0.04) if t > 0.09 else 0.0)
+	return s
 
 
 func _pickup(t: float, _d: float) -> float:

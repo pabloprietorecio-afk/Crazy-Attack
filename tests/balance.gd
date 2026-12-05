@@ -3,7 +3,8 @@ extends SceneTree
 ## Uso: godot --headless --path . --fixed-fps 60 -s tests/balance.gd -- levels=1-8 diffs=0,1,2
 ## (seed=N cambia la semilla de las partidas: el bot con errores es una sola muestra por nivel;
 ## especiales=M,T,S da al bot esos misiles, tanques y súper soldados y los gasta como un jugador;
-## cuerpo=K juega con ese cuerpo de élite puesto, p. ej. cuerpo=legion)
+## cuerpo=K juega con ese cuerpo de élite puesto, p. ej. cuerpo=legion; arma=K sale con esa arma
+## de la armería, p. ej. arma=agua; hq=N pone el cuartel en el nivel N, que abre armas en las puertas)
 
 var runs: Array = []
 var idx: int = -1
@@ -18,6 +19,8 @@ var wins: Dictionary = {}
 var seed_offset: int = 0
 var specials: Dictionary = {}   # especiales=M,T,S: el bot empieza con esos misiles, tanques y súper soldados
 var corps: String = ""   # cuerpo=K: cuerpo de élite puesto
+var arm: String = ""     # arma=K: arma de la armería con la que sale
+var hq: int = 1          # hq=N: nivel del cuartel
 
 
 func _initialize() -> void:
@@ -38,6 +41,10 @@ func _initialize() -> void:
 			specials = {"misil": int(q[0]), "tanque": int(q[1]), "super": int(q[2])}
 		elif a.begins_with("cuerpo="):
 			corps = a.substr(7)
+		elif a.begins_with("arma="):
+			arm = a.substr(5)
+		elif a.begins_with("hq="):
+			hq = int(a.substr(3))
 		elif a.begins_with("diffs="):
 			diffs = []
 			for x in a.substr(6).split(","):
@@ -72,6 +79,11 @@ func _next() -> void:
 	if corps != "":
 		main.set("corps_owned", [corps])
 		main.set("corps", corps)
+	if arm != "":
+		var ad: Dictionary = main.get("arms")
+		ad[arm] = 1
+		main.set("arm_pick", arm)
+	main.set("hq_level", hq)
 	main.call("setup_level")
 	main.call("start_run")
 	main.connect("finished", _on_finished)

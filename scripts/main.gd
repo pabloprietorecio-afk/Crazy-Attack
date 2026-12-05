@@ -141,6 +141,7 @@ const HQ_UNLOCK := {
 	"co_marina": 1, "co_rangers": 1, "co_lanceros": 1, "co_bersaglieri": 2, "co_blackwatch": 2,
 	"co_seal": 3, "co_gurkhas": 3, "co_extranjera": 4, "co_avispas": 4, "co_sas": 5,
 	"co_desembarco": 6, "co_legion": 6,
+	"ar_ametralladora": 2, "ar_agua": 3, "ar_lanzallamas": 4,
 }
 const HQ_LOOK := ["", "", "barracón, torre de vigía, campo de tiro y camión",
 	"valla con garita y barrera, patio de armas asfaltado, segundo barracón, pista de obstáculos y parque de vehículos",
@@ -152,6 +153,17 @@ const TANK_TIME := 12.0
 const HERO_TIME := 15.0
 const HERO_SCALE := 5.5   # unas 3,4 veces un soldado
 var specials: Dictionary = {"misil": 0, "tanque": 0, "super": 0}
+# armas para empezar (cuartel, entrega 2): se compran en la armería para una sola misión; la elegida
+# la lleva un artillero desde el principio y se gasta al empezar (como los especiales)
+const START_ARMS := [
+	{"key": "ametralladora", "price": 300, "desc": "Sales con el artillero de la ametralladora: 300 balas en ráfaga hacia delante."},
+	{"key": "agua", "price": 400, "desc": "Chorro largo que empuja a los peluches hacia atrás y los deja empapados y lentos. Va muy bien contra las hordas que paran al pelotón."},
+	{"key": "lanzallamas", "price": 400, "desc": "Fuego de corto alcance en cono: quema a todo lo que tenga delante."},
+]
+var arms: Dictionary = {"ametralladora": 0, "agua": 0, "lanzallamas": 0}
+var arm_pick: String = ""     # la que se lleva a la próxima misión ("" = ninguna)
+var _arm_key: String = ""
+var _arm_wait: float = -1.0
 var uniforms_owned: Array = ["verde"]
 var uniform: String = "verde"
 var missiles: Array = []           # misiles cayendo
@@ -172,11 +184,21 @@ const WEAPONS := {
 	"ametralladora": {"name": "AMETRALLADORA", "ammo": 300, "color": Color("#FFB03B")},
 	"lanzallamas": {"name": "LANZALLAMAS", "ammo": 100, "color": Color("#FF6A2B")},
 	"granadas": {"name": "GRANADAS", "ammo": 10, "color": Color("#B6FF3B")},
+	"agua": {"name": "PISTOLA DE AGUA", "ammo": 120, "color": Color("#3FC8FF")},
 }
 const GUNNER_SCALE := 3.8
 const MG_RATE := 20.0          # balas por segundo de la ametralladora
 const FLAME_RANGE := 9.0
 const FLAME_USE := 10.0        # combustible por segundo de llama
+# pistola de agua gigante (cuartel, entrega 2): chorro largo y estrecho que empuja a los peluches
+# hacia atrás y los deja empapados (más lentos un rato); hace poco daño, el que mata es el pelotón
+const WATER_RANGE := 13.0
+const WATER_USE := 10.0        # agua por segundo de chorro (120 = 12 s)
+const WATER_PUSH := 7.0        # m/s hacia atrás a los peluches de las hordas
+const WATER_PUSH_BIG := 1.2    # a los grandes, apenas; al jefe y a los gigantes, nada
+const WET_TIME := 3.5
+const WET_SLOW := 0.45
+var water_jet_mesh: CylinderMesh
 var heavy: Dictionary = {}     # artillero con su arma pesada
 var b_col: Array = []          # color de cada trazadora (alfa 0: la del pelotón)
 var _wgate_last: int = -9      # índice de la última pareja de puertas con arma
@@ -453,6 +475,13 @@ func _load() -> void:
 		if sp is Dictionary:
 			for k in specials:
 				specials[k] = maxi(int(sp.get(k, 0)), 0)
+		var ar = cf.get_value("p", "arms", {})
+		if ar is Dictionary:
+			for k in arms:
+				arms[k] = maxi(int(ar.get(k, 0)), 0)
+		arm_pick = String(cf.get_value("p", "arm_pick", ""))
+		if int(arms.get(arm_pick, 0)) <= 0:
+			arm_pick = ""
 		var uo = cf.get_value("p", "uniforms", ["verde"])
 		if uo is Array:
 			uniforms_owned = ["verde"]
@@ -501,6 +530,8 @@ func _save() -> void:
 	cf.set_value("p", "cap", int(upgrades.get("cap", 0)))
 	cf.set_value("p", "hq", hq_level)
 	cf.set_value("p", "specials", specials)
+	cf.set_value("p", "arms", arms)
+	cf.set_value("p", "arm_pick", arm_pick)
 	cf.set_value("p", "uniforms", uniforms_owned)
 	cf.set_value("p", "uniform", uniform)
 	cf.set_value("p", "corps_owned", corps_owned)
@@ -1341,6 +1372,9 @@ func _weapon_op(d: Dictionary) -> Dictionary:
 		opts.append("lanzallamas")
 	if level >= 3:
 		opts.append("granadas")
+	# la pistola de agua sale en las puertas cuando el cuartel llega a Base cercada (nivel 3)
+	if hq_level >= 3 and level >= 2:
+		opts.append("agua")
 	var key: String = opts[wrng.randi() % opts.size()]
 	var sdps: float = 1.25 * (1.0 + 0.15 * int(upgrades["taller"]))
 	var hp: float = max(5.0, _exp * sdps * [1.35, 1.7, 2.0, 2.3][_dl()] * (1.0 + 0.03 * level))
@@ -1448,12 +1482,12 @@ func _make_weapon_gate_node(x: float, z: float, g: Dictionary) -> Dictionary:
 			_wdisplay[key] = MeshKit.heavy_display(key)
 		var dsp: Dictionary = _wdisplay[key]
 		var holder := Node3D.new()
-		holder.scale = Vector3.ONE * (5.6 if key == "ametralladora" else 5.2)
+		holder.scale = Vector3.ONE * {"ametralladora": 5.6, "agua": 4.4}.get(key, 5.2)
 		holder.rotation_degrees = Vector3(0, 90, 0)
 		wp.add_child(holder)
 		var bm := MeshInstance3D.new()
 		bm.mesh = dsp["body"]
-		bm.position = Vector3(0, 0, 0.12)
+		bm.position = Vector3(0, 0, -0.07 if key == "agua" else 0.12)
 		holder.add_child(bm)
 		if dsp["spin"] != null:
 			spin = MeshInstance3D.new()
@@ -1781,6 +1815,15 @@ func start_run() -> void:
 	sfx.voice("huh", -1.0, 0.0)
 	# nombre del rincón de la casa donde pasa el nivel
 	hud.shout_text(String(Scenery.NAMES.get(theme, "")), Color("#FFE23B"), 56)
+	# arma para empezar (armería): se gasta ahora y el artillero sale al poco de arrancar
+	_arm_wait = -1.0
+	if arm_pick != "" and int(arms.get(arm_pick, 0)) > 0:
+		arms[arm_pick] = int(arms[arm_pick]) - 1
+		_arm_key = arm_pick
+		_arm_wait = 1.4
+		if int(arms[arm_pick]) <= 0:
+			arm_pick = ""
+		_save()
 
 
 ## Tras ganar se pasa por el cuartel (5 dic); su ¡A LA CARGA! empieza la misión siguiente
@@ -2016,6 +2059,10 @@ func _process(delta: float) -> void:
 		_step_bullets(delta)
 		_step_rockets(delta)
 		_step_grenades(delta)
+		if _arm_wait >= 0.0:
+			_arm_wait -= delta
+			if _arm_wait < 0.0:
+				_give_weapon(_arm_key, Vector3(squad_x, 0.8, squad_z - squad_radius() - 2.6))
 		_step_heavy(delta)
 		_step_giants(delta)
 		_step_road(delta)
@@ -2263,6 +2310,15 @@ func _step_zombies(delta: float) -> void:
 		var lunge: float = max(float(zb["lunge"]) - delta, 0.0)
 		zb["lunge"] = lunge
 		var sp: float = float(zb["speed"]) * lurch * (2.4 if lunge > 0.0 else 1.0)
+		var wet: float = float(zb.get("wet", 0.0))
+		if wet > 0.0:
+			# empapado por la pistola de agua: más lento y goteando
+			zb["wet"] = wet - delta
+			sp *= WET_SLOW
+			if randf() < delta * 7.0:
+				var wr: float = float(zb["r"])
+				fx.emit_dir(pos + Vector3(randf_range(-wr, wr) * 0.6, randf_range(0.4, 1.4) * wr, 0.2), Fx.K_SPARK,
+					[Color(0.55, 0.82, 1.3), Color(0.9, 1.05, 1.35)], 1, Vector3(0, -1.0, 0), 0.4, 0.5, -12.0, 1.1, 0.2)
 		if float(zb.get("roar", 0.0)) > 0.3:
 			sp = 0.0   # se planta a rugir
 		var reach: float = r + float(zb["r"])
@@ -5216,6 +5272,10 @@ func _give_weapon(key: String, at: Vector3) -> void:
 		holder.position = p
 		heavy = {"kind": key, "node": holder, "rig": rig, "pos": p, "ammo": ammo, "max": ammo, "u": 0.0,
 			"fire": 0.0, "spin_v": 0.0, "grow": 0.0, "out": -1.0, "flame_snd": 0.0, "kick": 0.0}
+		if key == "agua":
+			heavy["jet"] = _make_water_jet(holder)
+			heavy["jet_on"] = 0.0
+			heavy["splash_snd"] = 0.0
 	hud.shout_text("¡%s!" % String(WEAPONS[key]["name"]), Color(WEAPONS[key]["color"]), 76)
 	sfx.voice("hurra", -1.0)
 
@@ -5251,6 +5311,8 @@ func _step_heavy(delta: float) -> void:
 	var firing: bool = false
 	if kind == "ametralladora":
 		firing = _enemy_ahead()
+	elif kind == "agua":
+		firing = not _water_targets(p).is_empty()
 	else:
 		firing = not _flame_targets(p).is_empty()
 	heavy["u"] = fmod(float(heavy["u"]) + delta * (1.6 if running else 0.9), 1.0)
@@ -5263,11 +5325,15 @@ func _step_heavy(delta: float) -> void:
 	hip.position.z += float(heavy["kick"]) * 0.012
 	if kind == "ametralladora":
 		_heavy_minigun(delta, firing)
+	elif kind == "agua":
+		_heavy_water(delta, firing)
 	else:
 		_heavy_flamer(delta, firing)
 	if float(heavy["ammo"]) <= 0.0:
 		heavy["ammo"] = 0.0
 		heavy["out"] = 0.0
+		if heavy.has("jet"):
+			(heavy["jet"] as Node3D).visible = false
 		var sp: Vector2 = _screen(p + Vector3(0, 2.6, 0))
 		if sp.x >= 0.0:
 			hud.float_text("¡SIN MUNICIÓN!", sp, Hud.C_LOSS, 64)
@@ -5353,6 +5419,128 @@ func _heavy_flamer(delta: float, firing: bool) -> void:
 		_damage(tg, dmg)
 		if rng.randf() < 0.08:
 			Flames.burn(tg["pos"] + Vector3(0, 0.3, 0), 0.6, 0.5)
+
+
+## Pistola de agua: alcance largo y carril estrecho (se apunta moviendo el pelotón, como todo)
+func _water_targets(p: Vector3) -> Array:
+	var out: Array = []
+	for tg in _targets():
+		if tg["dead"] or tg.has("reward") or tg.has("balloon"):
+			continue
+		var tp: Vector3 = tg["pos"]
+		var dz: float = p.z - tp.z
+		var rr: float = float(tg["r"])
+		if dz < -rr or dz > WATER_RANGE + rr:
+			continue
+		if absf(tp.x - p.x) < 0.7 + max(dz, 0.0) * 0.04 + rr * 0.6:
+			out.append(tg)
+	return out
+
+
+## Chorro: tubo con el shader water_jet, suelto del artillero (top_level) para colocarlo en el mundo
+func _make_water_jet(holder: Node3D) -> MeshInstance3D:
+	if water_jet_mesh == null:
+		water_jet_mesh = CylinderMesh.new()
+		water_jet_mesh.top_radius = 0.42
+		water_jet_mesh.bottom_radius = 1.0
+		water_jet_mesh.height = 1.0
+		water_jet_mesh.radial_segments = 14
+		water_jet_mesh.rings = 18
+		water_jet_mesh.cap_top = false
+		water_jet_mesh.cap_bottom = false
+	var jet := MeshInstance3D.new()
+	jet.mesh = water_jet_mesh
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/water_jet.gdshader")
+	m.set_shader_parameter("fx_noise", load("res://assets/fx/noise.png"))
+	jet.material_override = m
+	jet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	jet.top_level = true
+	jet.visible = false
+	jet.extra_cull_margin = 20.0
+	holder.add_child(jet)
+	return jet
+
+
+## Pistola de agua: el chorro sale de la boquilla, se alarga hasta el primer peluche del carril (o
+## cae al suelo al final del alcance) y salpica. Empuja hacia atrás a los de las hordas y los deja
+## empapados: azulados, goteando y a menos de la mitad de velocidad durante WET_TIME.
+func _heavy_water(delta: float, firing: bool) -> void:
+	var jet: MeshInstance3D = heavy["jet"]
+	var on: float = move_toward(float(heavy["jet_on"]), 1.0 if firing else 0.0, delta * (7.0 if firing else 5.0))
+	heavy["jet_on"] = on
+	jet.visible = on > 0.02
+	if not jet.visible:
+		return
+	var p: Vector3 = heavy["pos"]
+	var a: Vector3 = _heavy_muzzle()
+	var tgs: Array = _water_targets(p) if firing else []
+	var end := Vector3(a.x, 0.1, a.z - WATER_RANGE)
+	var first: Dictionary = {}
+	var best: float = 1e9
+	for tg in tgs:
+		var dz0: float = p.z - float(tg["pos"].z)
+		if dz0 < best:
+			best = dz0
+			first = tg
+	if not first.is_empty():
+		var fp: Vector3 = first["pos"]
+		var fr: float = float(first["r"])
+		end = Vector3(lerp(a.x, fp.x, 0.6), clamp(fr * 1.1, 0.5, 2.4), min(fp.z + fr * 0.6, a.z - 1.0))
+	var je: Vector3 = heavy.get("jet_end", end)
+	je = je.lerp(end, min(delta * 14.0, 1.0))
+	heavy["jet_end"] = je
+	var b: Vector3 = a.lerp(je, on)
+	var d: Vector3 = a - b
+	var L: float = max(d.length(), 0.05)
+	var dn: Vector3 = d / L
+	var xu: Vector3 = Vector3.UP.cross(dn).normalized()
+	var zu: Vector3 = xu.cross(dn)
+	var R: float = 0.4
+	jet.global_transform = Transform3D(Basis(xu * R, d, zu * R), (a + b) * 0.5)
+	var jm: ShaderMaterial = jet.material_override
+	jm.set_shader_parameter("len_m", L)
+	var sag: float = 0.05 * L   # flecha de la parábola en metros
+	jm.set_shader_parameter("arc", sag / R)
+	jm.set_shader_parameter("fade", clamp(on * 1.5, 0.0, 1.0))
+	if not firing:
+		return
+	heavy["ammo"] = float(heavy["ammo"]) - WATER_USE * delta
+	heavy["kick"] = max(float(heavy["kick"]), 0.35)
+	# gotas que se sueltan del chorro, vaho en la boquilla y salpicón donde da
+	var wcols: Array = [Color(0.7, 0.9, 1.25), Color(0.45, 0.78, 1.3), Color(1.15, 1.25, 1.4)]
+	var fwd: Vector3 = -dn
+	for k in 2:
+		var u: float = randf()
+		var q: Vector3 = a.lerp(b, u) + Vector3.UP * sag * 4.0 * u * (1.0 - u)
+		fx.emit_dir(q, Fx.K_SPARK, wcols, 1, fwd * randf_range(4.0, 9.0) + Vector3(0, 0.5, 0), 1.2, 0.45, -14.0, 1.5, 0.3)
+	if randf() < 0.3:
+		fx.emit_dir(a, Fx.K_PUFF, [Color("#E8F7FF"), Color("#CDEBFF")], 1, fwd * 3.0, 0.6, 0.35, 0.0, 0.7, 3.0)
+	if on > 0.9:
+		var back: Vector3 = Vector3(0, 0, 1)
+		fx.emit_dir(b, Fx.K_SPARK, wcols, 3, back * 2.5 + Vector3(0, 3.5, 0), 2.6, 0.5, -14.0, 1.7, 0.4)
+		if randf() < 0.5:
+			fx.emit_dir(b, Fx.K_PUFF, [Color("#F2FAFF"), Color("#D2EEFF")], 1, Vector3(0, 1.2, 1.0), 1.0, 0.45, 0.0, 1.3, 2.5)
+	heavy["flame_snd"] = float(heavy["flame_snd"]) - delta
+	if float(heavy["flame_snd"]) <= 0.0:
+		heavy["flame_snd"] = 0.12
+		sfx.play("agua", -5.0, randf_range(0.92, 1.08), 0.08)
+	if not first.is_empty():
+		heavy["splash_snd"] = float(heavy["splash_snd"]) - delta
+		if float(heavy["splash_snd"]) <= 0.0:
+			heavy["splash_snd"] = 0.22
+			sfx.play("chof", -7.0, randf_range(0.85, 1.2), 0.1)
+	var wdps: float = max(dps() * 0.06, 2.0 + level * 0.8)
+	for tg in tgs:
+		var big: bool = is_same(tg, boss) or tg.get("big", false) or tg.has("giant")
+		_damage(tg, wdps * delta * (0.5 if big else 1.0))
+		if not tg.has("lunged") or tg["dead"]:
+			continue   # solo los peluches de las hordas (y sus grandes) se empapan y retroceden
+		tg["wet"] = WET_TIME
+		var tp: Vector3 = tg["pos"]
+		var k2: float = 1.0 - clamp((p.z - tp.z) / WATER_RANGE, 0.0, 1.0) * 0.5
+		tp.z -= (WATER_PUSH_BIG if tg["big"] else WATER_PUSH) * k2 * delta
+		tg["pos"] = tp
 
 
 # ------------------------------------------------------------ jefes por relevos
@@ -6042,6 +6230,9 @@ func _hq_opens(lv: int) -> String:
 				names.append("sargentos de salida" if key == "sarg" else "capitanes de salida")
 			"co_":
 				names.append(_corps_short(key))
+			"ar_":
+				var wn: String = String(WEAPONS[key]["name"])
+				names.append(wn.substr(0, 1) + wn.substr(1).to_lower() + " para empezar")
 	var txt: String = ""
 	for i in names.size():
 		txt += ("" if i == 0 else (" y " if i == names.size() - 1 else ", ")) + String(names[i])
@@ -6079,12 +6270,29 @@ func _mejora_lock(key: String) -> int:
 
 func _refresh_shop() -> void:
 	# armería: especiales de un solo uso
-	var esp: Array = []
+	var esp: Array = [{"section": "ESPECIALES"}]
 	for k in ["misil", "tanque", "super"]:
 		var e: Dictionary = SPECIALS[k]
 		var price: int = e["price"]
 		esp.append({"key": "sp_" + k, "title": e["name"], "desc": e["desc"], "icon": _icon(k), "lock": hq_lock("sp_" + k),
 			"badge": "Tienes %d" % int(specials[k]), "btn": "COMPRAR\n%d" % price, "color": Hud.C_GREEN, "enabled": coins >= price})
+	# armas para empezar: la elegida (borde amarillo) sale con el pelotón en la próxima misión
+	esp.append({"section": "ARMAS PARA EMPEZAR"})
+	esp.append({"key": "ar_", "title": "SIN ARMA", "desc": "Sales solo con los fusiles. Las armas compradas se guardan para otra misión.",
+		"icon": _icon("soldado"), "badge": "Elegido" if arm_pick == "" else "",
+		"btn": "ELEGIDO" if arm_pick == "" else "ELEGIR", "color": Hud.C_OFF if arm_pick == "" else Hud.C_BLUE,
+		"enabled": arm_pick != "", "selected": arm_pick == ""})
+	for a in START_ARMS:
+		var ak: String = a["key"]
+		var an: int = int(arms[ak])
+		var picked: bool = arm_pick == ak and an > 0
+		var ap: int = a["price"]
+		var take: bool = an > 0 and not picked
+		esp.append({"key": "ar_" + ak, "title": WEAPONS[ak]["name"], "desc": a["desc"], "icon": _icon(ak),
+			"lock": 0 if an > 0 else hq_lock("ar_" + ak),
+			"badge": ("La llevas · tienes %d" % an) if picked else ("Tienes %d" % an),
+			"btn": "LLEVAR" if take else "COMPRAR\n%d" % ap, "color": Hud.C_BLUE if take else Hud.C_GREEN,
+			"enabled": take or coins >= ap, "selected": picked})
 	# reclutas: rangos de salida y cuerpos de élite
 	var rec: Array = [{"section": "RANGOS DE SALIDA"}]
 	for k in ["sarg", "cap"]:
@@ -6162,6 +6370,23 @@ func _on_shop_buy(key: String) -> void:
 					hq_level += 1
 					ok = true
 					hq_up = true
+		"ar_":
+			if k == "":
+				if arm_pick == "":
+					return
+				arm_pick = ""
+				ok = true
+			elif arms.has(k):
+				if int(arms[k]) > 0 and arm_pick != k:
+					arm_pick = k
+					ok = true
+				elif not locked:
+					var ap: int = _arm_price(k)
+					if coins >= ap:
+						coins -= ap
+						arms[k] = int(arms[k]) + 1
+						arm_pick = k
+						ok = true
 		"sp_":
 			var price: int = SPECIALS[k]["price"]
 			if coins >= price and not locked:
@@ -6223,6 +6448,13 @@ func _on_shop_buy(key: String) -> void:
 	_refresh_shop()
 	if hq_up:
 		hud.cuartel.celebrate(hq_level)
+
+
+func _arm_price(key: String) -> int:
+	for a in START_ARMS:
+		if String(a["key"]) == key:
+			return int(a["price"])
+	return 999999
 
 
 func _refresh_specials_hud() -> void:
@@ -6925,7 +7157,8 @@ func _animate_bear_sprite(zb: Dictionary, delta: float, move: float) -> void:
 	var fl: float = max(float(zb["flash"]) - delta * 8.0, 0.0)
 	zb["flash"] = fl
 	var k: float = 1.0 + fl * (0.5 if zb["big"] else 1.2)
-	sp.modulate = Color(k, k, k)
+	var wt: float = clamp(float(zb.get("wet", 0.0)), 0.0, 1.0)   # empapado: azulado
+	sp.modulate = Color(k * (1.0 - 0.42 * wt), k * (1.0 - 0.2 * wt), k * (1.0 + 0.3 * wt))
 	zb["squash"] = max(sq - delta * 6.0, 0.0)
 
 

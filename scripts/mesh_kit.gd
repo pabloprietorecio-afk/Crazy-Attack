@@ -434,11 +434,67 @@ static func _flamer_tanks(o: Vector3, hose_to: Vector3) -> Array:
 	return p
 
 
+## Pistola de agua gigante (cuartel, entrega 2): cuerpo naranja de juguete, depósito azul encima,
+## bomba verde para cargar presión bajo el cañón y boquilla amarilla. Apunta hacia -z desde o.
+const WATER_ORANGE := Color("#FF7A1A")
+const WATER_BLUE := Color("#38B6FF")
+const WATER_PUMP := Color("#3DDC84")
+static func _water_gun(o: Vector3) -> Array:
+	var p: Array = []
+	var dark := Color("#2A2E35")
+	# cuerpo grueso y redondeado
+	p.append(ellip(o + Vector3(0, 0, -0.11), Vector3(0.05, 0.058, 0.13), WATER_ORANGE, Vector3.ZERO, T_HARD, 20))
+	p.append(ellip(o + Vector3(0, 0.0, -0.005), Vector3(0.042, 0.046, 0.03), Color("#E85D0C"), Vector3.ZERO, T_HARD, 14))
+	# depósito de agua encima: azul con el agua más oscura abajo, tapón amarillo y brillo
+	p.append(ellip(o + Vector3(0, 0.082, -0.09), Vector3(0.05, 0.042, 0.1), Color("#8FDCFF"), Vector3.ZERO, T_HARD, 18))
+	p.append(ellip(o + Vector3(0, 0.07, -0.09), Vector3(0.047, 0.03, 0.095), WATER_BLUE, Vector3.ZERO, T_HARD, 18))
+	p.append(ellip(o + Vector3(0.012, 0.118, -0.1), Vector3(0.012, 0.006, 0.06), Color(1.6, 1.8, 2.0), Vector3.ZERO, T_GLOW, 10))
+	p.append(limb(o + Vector3(0, 0.12, -0.02), o + Vector3(0, 0.14, -0.02), 0.018, TOY_YELLOW, T_HARD))
+	# cañón con aros y boquilla
+	p.append(limb(o + Vector3(0, 0.012, -0.2), o + Vector3(0, 0.016, -0.42), 0.017, TOY_YELLOW, T_HARD))
+	for z in [-0.26, -0.33]:
+		p.append(ellip(o + Vector3(0, 0.014, z), Vector3(0.024, 0.024, 0.008), WATER_ORANGE, Vector3.ZERO, T_HARD, 12))
+	p.append(ellip(o + Vector3(0, 0.016, -0.43), Vector3(0.026, 0.026, 0.022), Color("#E8344E"), Vector3.ZERO, T_HARD, 14))
+	p.append(ellip(o + Vector3(0, 0.016, -0.45), Vector3(0.01, 0.01, 0.006), Color("#1B2A4A"), Vector3.ZERO, T_HARD, 8))
+	# bomba verde con estrías bajo el cañón
+	p.append(limb(o + Vector3(0, -0.035, -0.2), o + Vector3(0, -0.035, -0.32), 0.026, WATER_PUMP, T_HARD))
+	for k in 4:
+		p.append(ellip(o + Vector3(0, -0.035, -0.22 - k * 0.03), Vector3(0.029, 0.029, 0.006), Color("#22A862"), Vector3.ZERO, T_HARD, 12))
+	# empuñadura y gatillo
+	p.append(limb(o + Vector3(0, -0.03, -0.05), o + Vector3(0, -0.11, -0.03), 0.02, dark, T_HARD))
+	p.append(limb(o + Vector3(0, -0.04, -0.09), o + Vector3(0, -0.07, -0.085), 0.008, TOY_YELLOW, T_HARD))
+	return p
+
+
+## Mochila de agua: bidón azul grande con tapas blancas, correas y la manguera hasta el arma
+static func _water_tank(o: Vector3, hose_to: Vector3) -> Array:
+	var p: Array = []
+	p.append(limb(o + Vector3(0, -0.085, 0), o + Vector3(0, 0.1, 0), 0.075, Color("#7FD0FF"), T_HARD))
+	p.append(limb(o + Vector3(0, -0.085, 0.004), o + Vector3(0, 0.03, 0.004), 0.073, WATER_BLUE, T_HARD))
+	for y in [-0.09, 0.105]:
+		p.append(ellip(o + Vector3(0, y, 0), Vector3(0.078, 0.02, 0.078), Color("#F2F2F2"), Vector3.ZERO, T_HARD, 16))
+	p.append(limb(o + Vector3(0, 0.12, 0), o + Vector3(0, 0.15, 0), 0.022, TOY_YELLOW, T_HARD))
+	p.append(ellip(o + Vector3(0.05, 0.05, 0.05), Vector3(0.01, 0.04, 0.01), Color(1.6, 1.8, 2.0), Vector3.ZERO, T_GLOW, 8))
+	var a: Vector3 = o + Vector3(0.05, -0.1, -0.04)
+	var c: Vector3 = (a + hose_to) * 0.5 + Vector3(0.06, -0.05, 0.0)
+	var prev: Vector3 = a
+	for k in range(1, 7):
+		var u: float = k / 6.0
+		var q: Vector3 = a.lerp(c, u).lerp(c.lerp(hose_to, u), u)
+		p.append(limb(prev, q, 0.012, Color("#1E7FC4"), T_MATTE))
+		prev = q
+	return p
+
+
 ## Arma tal como se ve en la puerta (expositor): "body" fija y "spin" lo que gira
 static func heavy_display(kind: String) -> Dictionary:
 	var line := toon_mat(0.02)
 	if kind == "ametralladora":
 		return {"body": merge([[_minigun_body(Vector3(0, 0, 0.2)), T_HARD, line]]), "spin": minigun_barrels(), "spin_at": Vector3(0, 0, 0.0)}
+	if kind == "agua":
+		var w: Array = _water_gun(Vector3(0, 0, 0.22))
+		w.append_array(_water_tank(Vector3(0, -0.01, 0.31), Vector3(0, -0.08, 0.2)))
+		return {"body": merge([[w, T_HARD, line]]), "spin": null, "spin_at": Vector3.ZERO}
 	var p: Array = _flamer_wand(Vector3(0, 0, 0.22))
 	p.append_array(_flamer_tanks(Vector3(0, -0.02, 0.33), Vector3(0, -0.09, 0.18)))
 	return {"body": merge([[p, T_HARD, line]]), "spin": null, "spin_at": Vector3.ZERO}
@@ -480,6 +536,9 @@ static func toon_gunner_rig(kind: String) -> Dictionary:
 				var q: Vector3 = a.lerp(b, u) + Vector3(0.05 * sin(u * PI), -0.05 * sin(u * PI), 0)
 				gun.append(ellip(q, Vector3(0.013, 0.02, 0.011), BRASS, Vector3(0, 0, -30), T_HARD, 8))
 			spin_at = o + Vector3(0, 0, -0.2)
+		elif kind == "agua":
+			gun = _water_gun(o + Vector3(0, -0.005, -0.01))
+			gun.append_array(_water_tank(Vector3(0, 0.15, 0.17), o + Vector3(0, -0.09, -0.05)))
 		else:
 			gun = _flamer_wand(o + Vector3(0, -0.01, -0.02))
 			gun.append_array(_flamer_tanks(Vector3(0, 0.16, 0.16), o + Vector3(0, -0.09, -0.06)))
@@ -504,6 +563,8 @@ static func toon_gunner_rig(kind: String) -> Dictionary:
 		rig["spin"] = sp
 		rig["meshes"].append(sp)
 		rig["muzzle"] = (m["spin_at"] as Vector3) + Vector3(0, 0, -0.36)
+	elif kind == "agua":
+		rig["muzzle"] = Vector3(0.1, 0.081, -0.47)
 	else:
 		rig["muzzle"] = Vector3(0.1, 0.08, -0.5)
 	return rig
@@ -2081,3 +2142,169 @@ static func squashed_soldier(c: Color) -> ArrayMesh:
 		for k in [-1.0, 1.0]:
 			p.append(part(box(Vector3(0.05, 0.01, 0.012)), Vector3(s2 * 0.05, 0.096, -0.36), NAVY, Vector3.ONE, Vector3(0, 45 * k, 0), MATTE))
 	return merge([[p, PLASTIC, toy_mat()]])
+
+
+# ------------------------------------------------------------ especiales nuevos (5 dic)
+
+## Avión del ejército de juguete (bombardero y el que suelta el tanque): bimotor verde oliva de
+## ala alta, morro de cristal, panza con compuertas y un soldadito de piloto. Mira a -Z.
+## Devuelve body, prop (una hélice) y prop_at (las dos posiciones de las hélices).
+static func army_plane() -> Dictionary:
+	if _toon_bear_cache.has("army_plane"):
+		return _toon_bear_cache["army_plane"]
+	var ol := Color("#6B8E3A")
+	var ol_d := Color("#4E6B27")
+	var yel := TOY_YELLOW
+	var white := Color("#F7F3E8")
+	var glass := Color("#9FE3FF")
+	var dark := Color("#2F3328")
+	var p: Array = []
+	# fuselaje rechoncho, morro de cristal y panza más oscura
+	p.append(ellip(Vector3(0, 0, 0.1), Vector3(0.42, 0.42, 1.75), ol, Vector3.ZERO, T_HARD, 26))
+	p.append(ellip(Vector3(0, -0.12, 0.1), Vector3(0.38, 0.32, 1.6), ol_d, Vector3.ZERO, T_HARD, 22))
+	p.append(ellip(Vector3(0, 0.04, -1.45), Vector3(0.3, 0.28, 0.32), glass, Vector3.ZERO, T_HARD, 18))
+	p.append(ellip(Vector3(0, 0.3, -0.85), Vector3(0.24, 0.16, 0.34), glass, Vector3.ZERO, T_HARD, 16))
+	for k in 3:
+		p.append(ellip(Vector3(0, 0.04 + k * 0.1 - 0.1, -1.53), Vector3(0.31, 0.012, 0.25), Color("#3C424C"), Vector3.ZERO, T_HARD, 14))
+	# franja amarilla y compuertas de las bombas
+	p.append(ellip(Vector3(0, 0, 0.55), Vector3(0.43, 0.43, 0.07), yel, Vector3.ZERO, T_HARD, 20))
+	p.append(part(box(Vector3(0.36, 0.05, 1.0)), Vector3(0, -0.4, -0.05), dark, Vector3.ONE, Vector3.ZERO, T_HARD))
+	# ala alta con puntas amarillas
+	p.append(part(box(Vector3(5.4, 0.12, 0.85)), Vector3(0, 0.36, -0.2), ol, Vector3.ONE, Vector3.ZERO, T_HARD))
+	for sx in [-1.0, 1.0]:
+		p.append(part(box(Vector3(0.36, 0.13, 0.86)), Vector3(sx * 2.62, 0.36, -0.2), yel, Vector3.ONE, Vector3.ZERO, T_HARD))
+		# círculo de nuestro bando: amarillo con un aro blanco (no es ninguna insignia real)
+		p.append(part(cylinder(0.26, 0.02, 20), Vector3(sx * 1.95, 0.43, -0.2), white, Vector3.ONE, Vector3.ZERO, T_HARD))
+		p.append(part(cylinder(0.19, 0.025, 20), Vector3(sx * 1.95, 0.435, -0.2), yel, Vector3.ONE, Vector3.ZERO, T_HARD))
+		# motores bajo el ala con su capó amarillo
+		p.append(ellip(Vector3(sx * 1.2, 0.22, -0.45), Vector3(0.24, 0.24, 0.6), ol_d, Vector3.ZERO, T_HARD, 18))
+		p.append(part(cylinder(0.22, 0.14, 18), Vector3(sx * 1.2, 0.22, -0.98), yel, Vector3.ONE, Vector3(90, 0, 0), T_HARD))
+		p.append(ellip(Vector3(sx * 1.2, 0.22, -1.08), Vector3(0.09, 0.09, 0.09), Color("#E53935"), Vector3.ZERO, T_HARD, 12))
+		# ruedas
+		p.append(limb(Vector3(sx * 1.2, 0.0, -0.4), Vector3(sx * 1.2, -0.45, -0.4), 0.035, dark, T_HARD))
+		p.append(part(cylinder(0.16, 0.1, 16), Vector3(sx * 1.2, -0.5, -0.4), Color("#262626"), Vector3.ONE, Vector3(0, 0, 90), T_MATTE))
+		p.append(part(cylinder(0.07, 0.105, 12), Vector3(sx * 1.2, -0.5, -0.4), white, Vector3.ONE, Vector3(0, 0, 90), T_HARD))
+	# cola: estabilizador y dos derivas con punta amarilla
+	p.append(part(box(Vector3(2.0, 0.08, 0.45)), Vector3(0, 0.12, 1.65), ol, Vector3.ONE, Vector3.ZERO, T_HARD))
+	for sx in [-1.0, 1.0]:
+		p.append(part(box(Vector3(0.07, 0.62, 0.45)), Vector3(sx * 0.95, 0.4, 1.68), ol_d, Vector3.ONE, Vector3(-8, 0, 0), T_HARD))
+		p.append(part(box(Vector3(0.075, 0.14, 0.46)), Vector3(sx * 0.95, 0.68, 1.71), yel, Vector3.ONE, Vector3(-8, 0, 0), T_HARD))
+	# piloto: soldadito con casco y gafas en la cabina
+	p.append(ellip(Vector3(0, 0.38, -0.92), Vector3(0.1, 0.1, 0.1), Color("#4DAA36"), Vector3.ZERO, T_CLOTH, 14))
+	p.append(ellip(Vector3(0, 0.45, -0.92), Vector3(0.115, 0.07, 0.12), Color("#2E7A22"), Vector3.ZERO, T_HARD, 14))
+	p.append(ellip(Vector3(0, 0.4, -1.01), Vector3(0.08, 0.03, 0.02), BRASS, Vector3.ZERO, T_HARD, 10))
+	var body := merge([[p, T_HARD, toon_mat(0.03)]])
+	var q: Array = []
+	for k in 3:
+		q.append(part(box(Vector3(0.09, 0.62, 0.03)), Vector3.ZERO, Color("#8A5A2B"), Vector3.ONE, Vector3(0, 0, k * 120.0), T_HARD))
+	q.append(ellip(Vector3(0, 0, -0.03), Vector3(0.06, 0.06, 0.06), Color("#E53935"), Vector3.ZERO, T_HARD, 10))
+	var prop := merge([[q, T_HARD, toon_mat(0.02)]])
+	var out := {"body": body, "prop": prop, "prop_at": [Vector3(-1.2, 0.22, -1.13), Vector3(1.2, 0.22, -1.13)]}
+	_toon_bear_cache["army_plane"] = out
+	return out
+
+
+## Bomba de juguete: gota verde oliva con banda roja y aletas amarillas. El morro mira a -Y.
+static func toy_bomb() -> ArrayMesh:
+	if _toon_bear_cache.has("toy_bomb"):
+		return _toon_bear_cache["toy_bomb"]
+	var p: Array = []
+	p.append(ellip(Vector3(0, 0, 0), Vector3(0.28, 0.5, 0.28), Color("#5E7B2E"), Vector3.ZERO, T_HARD, 18))
+	p.append(ellip(Vector3(0, -0.12, 0), Vector3(0.285, 0.06, 0.285), Color("#E53935"), Vector3.ZERO, T_HARD, 16))
+	p.append(limb(Vector3(0, 0.3, 0), Vector3(0, 0.62, 0), 0.08, Color("#46601F"), T_HARD))
+	for k in 4:
+		var a: float = k * 90.0
+		var d := Vector3(cos(deg_to_rad(a)), 0, sin(deg_to_rad(a)))
+		p.append(part(box(Vector3(0.03, 0.3, 0.22)), d * 0.15 + Vector3(0, 0.58, 0), TOY_YELLOW, Vector3.ONE, Vector3(0, -a, 0), T_HARD))
+	var m := merge([[p, T_HARD, toon_mat(0.03)]])
+	_toon_bear_cache["toy_bomb"] = m
+	return m
+
+
+## Bola de bolos gigante: morada brillante con vetas jaspeadas y los tres agujeros. Radio 1.
+static func bowling_ball() -> ArrayMesh:
+	if _toon_bear_cache.has("bowling_ball"):
+		return _toon_bear_cache["bowling_ball"]
+	var p: Array = []
+	var base := Color("#4B2BB5")
+	p.append(ellip(Vector3.ZERO, Vector3.ONE, base, Vector3.ZERO, T_HARD, 32))
+	# vetas: bandas finas de colores alrededor de la bola, giradas al azar (siempre las mismas)
+	var r := RandomNumberGenerator.new()
+	r.seed = 1205
+	var veins: Array = [Color("#8E5CF0"), Color("#2FA8FF"), Color("#D96CFF"), Color("#6A3FD8")]
+	for k in 9:
+		var rot := Vector3(r.randf_range(0, 180), r.randf_range(0, 180), r.randf_range(0, 180))
+		p.append(ellip(Vector3.ZERO, Vector3(1.006 + k * 0.001, 1.006 + k * 0.001, r.randf_range(0.04, 0.16)), veins[k % veins.size()], rot, T_HARD, 32))
+	# agujeros para los dedos (dos juntos y el del pulgar)
+	var holes: Array = [Vector3(-0.22, 0.9, -0.3), Vector3(0.22, 0.9, -0.3), Vector3(0.0, 0.78, 0.55)]
+	for h in holes:
+		var d: Vector3 = (h as Vector3).normalized()
+		p.append(ellip(d * 0.965, Vector3(0.13, 0.13, 0.13), Color("#140A26"), Vector3.ZERO, T_MATTE, 14))
+	var m := merge([[p, T_HARD, toon_mat(0.035)]])
+	_toon_bear_cache["bowling_ball"] = m
+	return m
+
+
+## Batería de fuegos artificiales: caja de cartón roja con estrellas amarillas y 9 tubos de
+## colores arriba (de donde salen los cohetes). Base en y = 0, 1 m de lado.
+static func firework_battery() -> ArrayMesh:
+	if _toon_bear_cache.has("fw_battery"):
+		return _toon_bear_cache["fw_battery"]
+	var p: Array = []
+	p.append(part(box(Vector3(1.0, 0.7, 1.0)), Vector3(0, 0.35, 0), Color("#E53935"), Vector3.ONE, Vector3.ZERO, T_MATTE))
+	p.append(part(box(Vector3(1.02, 0.1, 1.02)), Vector3(0, 0.55, 0), TOY_YELLOW, Vector3.ONE, Vector3.ZERO, T_MATTE))
+	p.append(part(box(Vector3(1.02, 0.06, 1.02)), Vector3(0, 0.12, 0), Color("#1E88E5"), Vector3.ONE, Vector3.ZERO, T_MATTE))
+	# estrellas en los costados (pentágono de cinco puntas hecho con conos)
+	for side in 4:
+		var a: float = side * PI * 0.5
+		var n := Vector3(sin(a), 0, cos(a))
+		var c: Vector3 = n * 0.51 + Vector3(0, 0.33, 0)
+		for k in 5:
+			var ang: float = k * TAU / 5.0
+			var off := Vector3(cos(a), 0, -sin(a)) * sin(ang) * 0.1 + Vector3(0, cos(ang) * 0.1, 0)
+			p.append(ellip(c + off, Vector3(0.05, 0.05, 0.05) + n.abs() * -0.035, TOY_YELLOW, Vector3.ZERO, T_HARD, 8))
+		p.append(ellip(c, Vector3(0.07, 0.07, 0.07) + n.abs() * -0.055, TOY_YELLOW, Vector3.ZERO, T_HARD, 10))
+	var tubes: Array = [Color("#FF5FA2"), Color("#2EE6C8"), Color("#FFE23B"), Color("#2FA8FF"), Color("#B6FF3B"), Color("#FF9A1F")]
+	for i in 3:
+		for j in 3:
+			var c2: Color = tubes[(i * 3 + j) % tubes.size()]
+			var tp := Vector3((i - 1) * 0.3, 0.75, (j - 1) * 0.3)
+			p.append(part(cylinder(0.12, 0.42, 14), tp, c2, Vector3.ONE, Vector3.ZERO, T_HARD))
+			p.append(part(cylinder(0.08, 0.02, 12), tp + Vector3(0, 0.21, 0), Color("#2A2018"), Vector3.ONE, Vector3.ZERO, T_MATTE))
+	var m := merge([[p, T_HARD, toon_mat(0.03)]])
+	_toon_bear_cache["fw_battery"] = m
+	return m
+
+
+## Cohete de feria: tubo de color con cono y varilla de madera. Mira a +Y.
+static func firework_rocket(c: Color) -> ArrayMesh:
+	var key: String = "fw_rocket_" + c.to_html()
+	if _toon_bear_cache.has(key):
+		return _toon_bear_cache[key]
+	var p: Array = []
+	p.append(limb(Vector3(0, -0.2, 0), Vector3(0, 0.25, 0), 0.07, c, T_HARD))
+	p.append(cone(Vector3(0, 0.36, 0), 0.075, 0.22, Color("#F7F3E8"), Vector3.ZERO, T_HARD))
+	p.append(ellip(Vector3(0, 0.05, 0), Vector3(0.075, 0.03, 0.075), TOY_YELLOW, Vector3.ZERO, T_HARD, 10))
+	p.append(limb(Vector3(0.06, -0.15, 0), Vector3(0.06, -0.75, 0), 0.012, Color("#B9884E"), T_MATTE))
+	var m := merge([[p, T_HARD, toon_mat(0.02)]])
+	_toon_bear_cache[key] = m
+	return m
+
+
+## Paracaídas de juguete: cúpula de gajos blancos y verdes con sus cuerdas hasta un punto 1,6 m
+## por debajo (donde se cuelga la carga). La cúpula está en y = 0, radio 1.
+static func parachute() -> ArrayMesh:
+	if _toon_bear_cache.has("parachute"):
+		return _toon_bear_cache["parachute"]
+	var p: Array = []
+	var cols: Array = [Color("#F7F3E8"), Color("#7A9A3C")]
+	for k in 8:
+		var a: float = k * 45.0
+		p.append(ellip(Vector3(0, 0, 0), Vector3(1.0, 0.5, 0.42), cols[k % 2], Vector3(0, a, 0), T_CLOTH, 20))
+	p.append(ellip(Vector3(0, 0.46, 0), Vector3(0.18, 0.08, 0.18), TOY_YELLOW, Vector3.ZERO, T_HARD, 12))
+	for k in 8:
+		var a2: float = k * TAU / 8.0
+		p.append(limb(Vector3(cos(a2) * 0.92, -0.1, sin(a2) * 0.92), Vector3(0, -1.6, 0), 0.012, Color("#E8E4D8"), T_MATTE))
+	var m := merge([[p, T_CLOTH, toon_mat(0.025)]])
+	_toon_bear_cache["parachute"] = m
+	return m
