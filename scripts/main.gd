@@ -303,6 +303,19 @@ var ranks: Array = [0, 0]          # cuántos sargentos y capitanes lleva el pel
 var rank_mms: Array = []           # una MultiMesh por rango (vacío si no hay hojas 3D)
 var _rank_seen: int = 0
 var rank_pos: Array = []           # dónde van ahora (para que sus disparos salgan de ellos)
+## Esquivas (5 dic, idea de Pablo): un botón SEPARA el pelotón hacia los lados y otro lo JUNTA en
+## el centro durante MAN_DUR s; luego vuelve a su formación. Separarse salva de lo que cae en medio
+## (ojo del oso, bolas del jefe, osos rodando); juntarse, de lo que llega por los lados (gigantes,
+## zarpazos) y ayuda a salir del cono del grito. Recarga común de MAN_CD s.
+const MAN_DUR := 2.0
+const MAN_IN := 0.22
+const MAN_OUT := 0.35
+const MAN_CD := 5.0
+const MAN_GAP := 1.25       # medio hueco que se abre en el centro al separarse (m)
+var man_kind: String = ""   # "abrir", "juntar" o ""
+var man_t: float = 0.0
+var man_cd: float = 0.0
+var man_uses: int = 0       # para las pruebas
 var _rank_acc: float = 0.0
 var soldier_shadows: MultiMeshInstance3D
 var soldier_sprite: bool = false
@@ -440,6 +453,7 @@ func _ready() -> void:
 	hud.shop_opened.connect(_on_shop_open)
 	hud.shop_buy.connect(_on_shop_buy)
 	hud.special_pressed.connect(use_special)
+	hud.maneuver_pressed.connect(maneuver)
 	hud.sfx = sfx
 	hud.set_settings(sound_on, vibration_on, toon_on)
 	hud.set_sounds(eleven_on)
@@ -822,6 +836,9 @@ func _build_squad_nodes() -> void:
 # ------------------------------------------------------------ nivel
 
 func setup_level() -> void:
+	man_kind = ""
+	man_t = 0.0
+	man_cd = 0.0
 	_apply_soldier_look()
 	if level_root:
 		level_root.queue_free()
@@ -2069,6 +2086,7 @@ func _process(delta: float) -> void:
 		if autoplay:
 			_bot()
 		_step_squad(delta)
+		_step_maneuver(delta)
 		_step_gates()
 		_step_zombies(delta)
 		_step_boss(delta)
@@ -2152,6 +2170,9 @@ func squad_radius() -> float:
 
 func _step_squad(delta: float) -> void:
 	var r: float = squad_radius()
+	if man_kind == "juntar":
+		# juntos ocupan menos: pueden pegarse más al borde (así se esquiva a un gigante)
+		r *= 1.0 - 0.6 * _man_k()
 	var lim: float = max(TRACK_HALF - r * 0.85, 0.0)
 	squad_x = lerp(squad_x, clamp(target_x, -lim, lim), min(delta * (11.5 if corps == "bersaglieri" else 10.0), 1.0))
 	if state == State.RUN:
@@ -2934,6 +2955,84 @@ func _bot_roll(key: String) -> float:
 	return r.randf()
 
 
+## Pulsado un botón de esquiva: separar («abrir») o juntar el pelotón un par de segundos.
+func maneuver(kind: String) -> void:
+	if state != State.RUN and state != State.BOSS:
+		return
+	if man_cd > 0.0 or count <= 0:
+		return
+	man_kind = kind
+	man_t = 0.0
+	man_cd = MAN_CD
+	man_uses += 1
+	sfx.play("silbido", -6.0, 1.5 if kind == "abrir" else 1.15, 0.05)
+	sfx.play("pop", -4.0, 0.8 if kind == "abrir" else 1.2)
+	var sp: Vector2 = _screen(Vector3(squad_x, 1.4, squad_z))
+	if sp.x >= 0.0:
+		hud.float_text("¡SEPARAOS!" if kind == "abrir" else "¡JUNTAOS!", sp + Vector2(0, -110), Hud.C_CYAN, Hud.F_H2, 60.0)
+	_vibrate(25)
+
+
+func _step_maneuver(delta: float) -> void:
+	if man_kind != "":
+		man_t += delta
+		if man_t >= MAN_DUR:
+			man_kind = ""
+	man_cd = maxf(man_cd - delta, 0.0)
+	hud.set_maneuver(1.0 - man_cd / MAN_CD, man_kind)
+
+
+## Cuánto está hecha la maniobra (0 formación normal, 1 del todo abierta o junta)
+func _man_k() -> float:
+	if man_kind == "":
+		return 0.0
+	return smoothstep(0.0, MAN_IN, man_t) * (1.0 - smoothstep(MAN_DUR - MAN_OUT, MAN_DUR, man_t))
+
+
+## Hueco del soldado en la formación con la maniobra aplicada (o relativo al centro del pelotón).
+## Abiertos: se apartan del centro dejando un pasillo de 2·MAN_GAP; juntos: columna estrecha.
+func _man_shape(o: Vector3, mk: float, kind: String = "") -> Vector3:
+	if kind == "":
+		kind = man_kind
+	if mk <= 0.0 or kind == "":
+		return o
+	var r := o
+	if kind == "abrir":
+		var sg: float = 1.0 if o.x > 0.0 or (o.x == 0.0 and o.z > 0.0) else -1.0
+		r.x = o.x * (1.0 + 0.6 * mk) + sg * MAN_GAP * mk
+		r.z = o.z * (1.0 - 0.2 * mk)
+	else:
+		r.x = o.x * (1.0 - 0.6 * mk)
+		r.z = o.z * (1.0 + 0.3 * mk)
+	var lim: float = TRACK_HALF - 0.35
+	r.x = clampf(squad_x + r.x, -lim, lim) - squad_x
+	return r
+
+
+## Esquivas: de los soldados que pilla un ataque, la parte que pillaría con la formación normal.
+## Sin maniobra vale 1 (el daño de siempre); con ella baja (o sube) según quién queda dentro.
+## test recibe la posición en el mundo de cada soldado.
+func _dodge_ratio(test: Callable) -> float:
+	if _man_k() <= 0.0 and man_kind == "":
+		return 1.0
+	var n: int = mini(count, offs.size())
+	if n <= 0:
+		return 1.0
+	var fs: float = min(1.0, 3.4 / max(0.4 * sqrt(float(n)), 0.01))
+	var now: int = 0
+	var base: int = 0
+	for k in n:
+		var o: Vector3 = offs[k]
+		if test.call(Vector3(squad_x + o.x, 0.0, squad_z + o.z)):
+			now += 1
+		var f: Vector3 = formation(k) * fs
+		if test.call(Vector3(squad_x + f.x, 0.0, squad_z + f.z)):
+			base += 1
+	if now == 0:
+		return 0.0
+	return clampf(float(now) / float(maxi(base, 1)), 0.0, 1.5)
+
+
 func _soldier_deaths(n: int) -> void:
 	var nv: int = offs.size()
 	for k in n:
@@ -3025,8 +3124,11 @@ func _sync_soldiers(delta: float) -> void:
 	var bl: Vector2i = _baz_layout(n)
 	var k: float = min(delta * 7.0, 1.0)
 	var fs: float = min(1.0, 3.4 / max(0.4 * sqrt(float(n)), 0.01))
+	var mk: float = _man_k()
+	if mk > 0.0:
+		k = min(delta * 12.0, 1.0)
 	for i in n:
-		var target: Vector3 = formation(i) * fs
+		var target: Vector3 = _man_shape(formation(i) * fs, mk)
 		var o: Vector3 = offs[i]
 		o = o.lerp(target, k) if delta > 0.0 else target
 		offs[i] = o
@@ -3077,7 +3179,7 @@ func _sync_ranks(nr: int, moving: bool) -> void:
 		for k in nri:
 			var row: int = slot / 6
 			var in_row: int = mini(6, nr - row * 6)
-			var px: float = squad_x + (float(slot % 6) - float(in_row - 1) * 0.5) * 0.85
+			var px: float = squad_x + _man_shape(Vector3((float(slot % 6) - float(in_row - 1) * 0.5) * 0.85, 0, 0), _man_k()).x
 			var pz: float = squad_z - front - float(row) * 0.95
 			var hop: float = absf(sin(t * 11.0 + float(slot) * 1.3)) * (0.05 if moving else 0.0)
 			rmm.set_instance_transform(k, Transform3D(Basis(), Vector3(px, hop, pz)))
@@ -6238,8 +6340,9 @@ func _cone_hit(c: Dictionary) -> void:
 	var cz: float = squad_z - from.z
 	var off: float = absf(cx * cos(yaw) - cz * sin(yaw))
 	var power: float = 1.0 - smoothstep(0.2, SCREAM_SAFE, off)
+	power *= _dodge_ratio(func(p: Vector3) -> bool: return absf(wrapf(atan2(p.x - from.x, p.z - from.z) - yaw, -PI, PI)) < half)
 	var sp: Vector2 = _screen(Vector3(squad_x, 1.5, squad_z))
-	if inside == 0 or n == 0:
+	if inside == 0 or n == 0 or power <= 0.0:
 		if sp.x >= 0.0:
 			hud.float_text("¡ESQUIVADO!", sp + Vector2(0, -40), Hud.C_CYAN, Hud.F_BODY, 70.0)
 		return
@@ -8642,6 +8745,7 @@ func _swipe_hit(a: Dictionary) -> void:
 	var z0: float = minf(bx - s * 0.3, bx + s * 9.0)
 	var z1: float = maxf(bx - s * 0.3, bx + s * 9.0)
 	var f: float = clamp((minf(hi, z1) - maxf(lo, z0)) / maxf(hi - lo, 0.01), 0.0, 1.0)
+	f *= _dodge_ratio(func(p: Vector3) -> bool: return p.x >= z0 and p.x <= z1)
 	_swipe_fx(a)
 	sfx.play("zarpazo", 0.0, rng.randf_range(0.92, 1.05))
 	shake = max(shake, 0.45)
@@ -9258,6 +9362,14 @@ func _eye_blast(e: Dictionary) -> void:
 		if sp.x >= 0.0:
 			hud.float_text("¡ESQUIVADO!", sp + Vector2(0, -40), Hud.C_CYAN, Hud.F_BODY, 70.0)
 		return
+	var eye_r: float = EYE_RING + 0.2
+	var ratio: float = _dodge_ratio(func(p: Vector3) -> bool: return Vector2(p.x - to.x, p.z - to.z).length() < eye_r)
+	if ratio <= 0.0:
+		last_eye_lost = 0
+		if sp.x >= 0.0:
+			hud.float_text("¡ESQUIVADO!", sp + Vector2(0, -40), Hud.C_CYAN, Hud.F_BODY, 70.0)
+		return
+	power *= ratio
 	var lost: int = mini(maxi(2, int(ceil(float(count) * power * float(EYE_K[_dl()])))), count)
 	last_eye_lost = lost
 	var before: int = count

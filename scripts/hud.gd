@@ -28,6 +28,7 @@ signal volumes_changed(music: float, fx: float)   # ronda 15: opciones (0..1)
 signal shop_opened
 signal shop_buy(key: String)
 signal special_pressed(key: String)
+signal maneuver_pressed(kind: String)   # 5 dic: esquivas, separar («abrir») o juntar el pelotón
 
 const NAVY := Color("#1B2A4A")
 const C_YELLOW := Color("#FFE23B")
@@ -184,6 +185,8 @@ var _recolor_shader: Shader
 const SPECIAL_KEYS := ["misil", "tanque", "super", "bombardero", "bolos", "fuegos"]
 var spec_box: GridContainer
 var spec_buttons: Dictionary = {}
+var man_box: VBoxContainer
+var man_icons: Dictionary = {}
 # munición de las armas nuevas (granadas): barra vertical a la derecha, debajo de los especiales
 var ammo_row: HBoxContainer
 var ammo_box: VBoxContainer
@@ -209,6 +212,7 @@ func _ready() -> void:
 	_build_top()
 	_build_menu()
 	_build_specials()
+	_build_maneuvers()
 	_build_ammo()
 	_build_pause()
 	_build_result()
@@ -1130,6 +1134,7 @@ func show_menu(level: int) -> void:
 	menu.visible = true
 	shop.visible = false
 	spec_box.visible = false
+	man_box.visible = false
 	ammo_box.visible = false
 	heavy_box.visible = false
 	result.visible = false
@@ -1150,6 +1155,7 @@ func show_play() -> void:
 	pause_layer.visible = false
 	hint.visible = true
 	pause_btn.visible = true
+	man_box.visible = true
 	prog_box.modulate.a = 1.0
 	set_progress(0.0, false)
 
@@ -1162,6 +1168,7 @@ func show_result(won: bool, stats: Dictionary) -> void:
 	hint.visible = false
 	boss_box.visible = false
 	pause_btn.visible = false
+	man_box.visible = false
 	result.visible = true
 	prog_box.modulate.a = 0.0
 	result_title.text = "¡VICTORIA!" if won else "¡OH, NO!"
@@ -1774,6 +1781,92 @@ func set_specials(counts: Dictionary, active: Dictionary, show: bool) -> void:
 		spec_box.columns = cols
 		spec_box.offset_left = -S2 - 112 * cols - S1 * (cols - 1)
 	spec_box.visible = show and any
+
+
+# ------------------------------------------------------------ esquivas (5 dic)
+
+## Icono de la esquiva dibujado: soldaditos (puntos) con flechas hacia fuera o hacia dentro, y
+## la recarga como una cortina oscura que baja.
+class ManIcon extends Control:
+	var kind: String = "abrir"
+	var charge: float = 1.0      # 0..1 recargado
+	var active: bool = false
+
+	func _draw() -> void:
+		var sz: Vector2 = size
+		var c: Vector2 = sz * 0.5 + Vector2(0, -6)
+		var dot := Color("#F4F1EA")
+		var arrow := Color("#FFE23B")
+		var dx: float = 30.0 if kind == "abrir" else 9.0
+		for side in [-1.0, 1.0]:
+			for k in 3:
+				var p := c + Vector2(side * (dx + (k % 2) * 7.0), -16.0 + 16.0 * k)
+				draw_circle(p, 6.0, Color("#2E7D32"))
+				draw_circle(p + Vector2(0, -3), 3.2, dot)
+		# flechas
+		for side in [-1.0, 1.0]:
+			var a: Vector2
+			var b: Vector2
+			if kind == "abrir":
+				a = c + Vector2(side * 8.0, 0)
+				b = c + Vector2(side * 22.0, 0)
+			else:
+				a = c + Vector2(side * 44.0, 0)
+				b = c + Vector2(side * 24.0, 0)
+			draw_line(a, b, arrow, 5.0)
+			var d: Vector2 = (b - a).normalized()
+			var nrm := Vector2(-d.y, d.x)
+			draw_colored_polygon(PackedVector2Array([b + d * 8.0, b + nrm * 8.0, b - nrm * 8.0]), arrow)
+		if charge < 1.0:
+			draw_rect(Rect2(Vector2.ZERO, Vector2(sz.x, sz.y * (1.0 - charge))), Color(0.05, 0.07, 0.15, 0.6))
+		if active:
+			draw_rect(Rect2(Vector2(2, 2), sz - Vector2(4, 4)), Color("#7DF9FF"), false, 4.0)
+
+
+func _build_maneuvers() -> void:
+	# a la izquierda, a la altura de los especiales: con el pulgar derecho se arrastra el pelotón
+	man_box = VBoxContainer.new()
+	man_box.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	man_box.offset_left = S2
+	man_box.offset_right = S2 + 112
+	man_box.offset_top = -250
+	man_box.offset_bottom = 0
+	man_box.add_theme_constant_override("separation", S2)
+	man_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	man_box.visible = false
+	root.add_child(man_box)
+	for kind in ["abrir", "juntar"]:
+		var b := btn("", Color("#2E6B4F"))
+		_style_btn(b, Color("#2E6B4F"), Color.WHITE, 5)
+		b.custom_minimum_size = Vector2(112, 112)
+		var ic := ManIcon.new()
+		ic.kind = kind
+		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(ic)
+		var tl := lbl("SEPARAR" if kind == "abrir" else "JUNTAR", 18, Color.WHITE, 5)
+		tl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		tl.offset_top = -30
+		tl.offset_bottom = -4
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(tl)
+		b.pressed.connect(func() -> void: maneuver_pressed.emit(kind))
+		man_box.add_child(b)
+		man_icons[kind] = {"btn": b, "icon": ic}
+
+
+## ready: 0..1 cuánto se ha recargado; active: la maniobra en marcha ("" ninguna)
+func set_maneuver(ready: float, active: String) -> void:
+	for kind in man_icons:
+		var e: Dictionary = man_icons[kind]
+		var ic: ManIcon = e["icon"]
+		var act: bool = active == kind
+		if absf(ic.charge - ready) > 0.004 or ic.active != act:
+			ic.charge = ready
+			ic.active = act
+			ic.queue_redraw()
+		(e["btn"] as Button).disabled = ready < 1.0
 
 
 # ------------------------------------------------------------ munición
