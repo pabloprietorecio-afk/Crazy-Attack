@@ -27,6 +27,7 @@ func _setup() -> void:
 	main.set("specials", {"misil": 2, "tanque": 1, "super": 1})
 	main.set("uniforms_owned", ["verde", "nieve"])
 	main.set("upgrades", {"cuartel": 0, "taller": 0, "sarg": 1, "cap": 0})
+	main.set("hq_level", 3)
 	main.set("level", 4)
 	main.set("difficulty", 1)
 	main.call("setup_level")

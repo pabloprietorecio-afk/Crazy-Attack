@@ -16,7 +16,6 @@ signal retry_pressed
 signal menu_pressed
 signal difficulty_changed(idx: int)
 signal scene_changed(step: int)   # ronda 13: ◀ / ▶ del selector de escenario del menú
-signal upgrade_pressed(key: String)
 signal pause_pressed
 signal resume_pressed
 signal settings_changed(sound: bool, vibration: bool, toon: bool)
@@ -85,7 +84,6 @@ var menu_mission: Button
 var menu_mission_stars: Array = []
 var menu_scene: Label
 var diff_buttons: Array = []
-var up_buttons: Dictionary = {}
 var pause_layer: Control
 var sound_btn: Button
 var vib_btn: Button
@@ -161,8 +159,17 @@ var _count_flash_until: int = 0
 var _count_tw: Tween
 var _floats: Array = []
 var _prog_boss_on: bool = false
-# tienda: pestañas (especiales, insignias, uniformes) que rellena main con set_shop
-const SHOP_TABS := [["especiales", "ESPECIALES"], ["insignias", "INSIGNIAS"], ["uniformes", "UNIFORMES"], ["cuerpos", "CUERPOS"]]
+# cuartel con la tienda dentro: pestañas que rellena main con set_shop
+const SHOP_TABS := [["armeria", "ARMERÍA"], ["reclutas", "RECLUTAS"], ["sastre", "SASTRE"], ["mejoras", "MEJORAS"]]
+var cuartel: Cuartel
+var _result_tw: Tween
+var cq_view: TextureRect
+var cq_fade: TextureRect
+var cq_head: HBoxContainer
+var cq_level_lbl: Label
+var cq_up_title: Label
+var cq_up_desc: Label
+var cq_up_btn: Button
 var shop: Control
 var shop_box: VBoxContainer
 var shop_list: VBoxContainer
@@ -311,8 +318,7 @@ func _apply_safe_area() -> void:
 	if rank_card:
 		rank_card.position = Vector2(S3, _safe_top + S2)
 	menu_box.offset_bottom = -S4 * 2 - _safe_bottom
-	shop_box.offset_top = _safe_top + S4
-	shop_box.offset_bottom = -S4 - _safe_bottom
+	_layout_cq()
 	result_box.offset_top = _safe_top + 150
 	result_box.offset_bottom = -S4 * 2 - _safe_bottom
 
@@ -605,19 +611,11 @@ func _build_menu() -> void:
 		b.pressed.connect(_on_diff.bind(i))
 		dh.add_child(b)
 		diff_buttons.append(b)
-	var uh := HBoxContainer.new()
-	uh.add_theme_constant_override("separation", 12)
-	v.add_child(uh)
-	for key in ["cuartel", "taller"]:
-		var b := btn("", C_ORANGE, 30)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.pressed.connect(func() -> void: upgrade_pressed.emit(key))
-		uh.add_child(b)
-		up_buttons[key] = b
 	var oh := HBoxContainer.new()
 	oh.add_theme_constant_override("separation", 12)
 	v.add_child(oh)
-	var shop_open := btn("TIENDA", C_PINK, F_H2)
+	# 5 dic: las dos mejoras naranjas y la tienda pasan al cuartel
+	var shop_open := btn("CUARTEL", C_ORANGE, F_H2)
 	shop_open.custom_minimum_size = Vector2(0, 100)
 	shop_open.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	shop_open.size_flags_stretch_ratio = 1.4
@@ -846,12 +844,6 @@ func set_difficulty(i: int) -> void:
 		var c: Color = C_BLUE if k != i else C_RED if k == 2 else Color("#1E90FF")
 		_style_btn(b, c, Color.WHITE if k == i else NAVY, 8 if k == i else 6)
 		b.modulate = Color.WHITE if k == i else Color(1, 1, 1, 0.75)
-
-
-func set_upgrade(key: String, title: String, lvl: int, cost: int, affordable: bool) -> void:
-	var b: Button = up_buttons[key]
-	b.text = "%s nv.%d\n%d botones" % [title, lvl, cost]
-	b.modulate = Color.WHITE if affordable else Color(1, 1, 1, 0.55)
 
 
 # ------------------------------------------------------------ pausa
@@ -1099,7 +1091,11 @@ func _build_result() -> void:
 	v.add_child(result_next)
 	var m := btn("MENÚ", C_ORANGE, F_H2)
 	m.custom_minimum_size = Vector2(0, 100)
-	m.pressed.connect(func() -> void: menu_pressed.emit())
+	m.pressed.connect(func() -> void:
+		if _result_won:
+			menu_pressed.emit()
+		else:
+			tip_shop.emit())
 	v.add_child(m)
 	result_menu = m
 
@@ -1169,7 +1165,10 @@ func show_result(won: bool, stats: Dictionary) -> void:
 	prog_box.modulate.a = 0.0
 	result_title.text = "¡VICTORIA!" if won else "¡OH, NO!"
 	result_title.label_settings.font_color = C_YELLOW if won else C_RED
-	result_next.text = "SIGUIENTE" if won else "REINTENTAR"
+	# 5 dic: al ganar se pasa por el cuartel (y su ¡A LA CARGA! sigue); al perder, reintentar
+	# o ir al cuartel a por refuerzos
+	result_next.text = "AL CUARTEL" if won else "REINTENTAR"
+	result_menu.text = "MENÚ" if won else "AL CUARTEL"
 	for c in result_rows.get_children():
 		result_rows.remove_child(c)
 		c.queue_free()
@@ -1213,7 +1212,7 @@ func show_result(won: bool, stats: Dictionary) -> void:
 	result_tip.visible = _tip_level > 0
 	(result_stars[0] as Control).get_parent().visible = not result_tip.visible
 	if result_tip.visible:
-		tip_text.text = "Esta misión se resiste. Gana botones en la misión %d y compra refuerzos en la tienda." % _tip_level
+		tip_text.text = "Esta misión se resiste. Gana botones en la misión %d y compra refuerzos en el cuartel." % _tip_level
 		tip_btn.text = "JUGAR\nMISIÓN %d" % _tip_level
 	var stars: int = int(stats.get("stars", 0))
 	for i in 3:
@@ -1225,7 +1224,10 @@ func show_result(won: bool, stats: Dictionary) -> void:
 	result.modulate.a = 0.0
 	result_title.pivot_offset = Vector2(300, 60)
 	result_title.scale = Vector2.ONE * 0.5
+	if _result_tw:
+		_result_tw.kill()   # si se enseña otro resultado antes de acabar, el anterior no toca filas ya borradas
 	var tw := create_tween()
+	_result_tw = tw
 	tw.tween_property(result, "modulate:a", 1.0, 0.3)
 	tw.parallel().tween_property(result_title, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	for i in stars:
@@ -1291,7 +1293,7 @@ func _build_tip(v: VBoxContainer) -> void:
 	tip_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tip_btn.pressed.connect(func() -> void: tip_play.emit(_tip_level))
 	th.add_child(tip_btn)
-	var ts := btn("TIENDA", C_PINK, F_BODY)
+	var ts := btn("CUARTEL", C_ORANGE, F_BODY)
 	ts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ts.pressed.connect(func() -> void: tip_shop.emit())
 	th.add_child(ts)
@@ -1347,7 +1349,10 @@ func set_weapons(text: String) -> void:
 	weapons.text = text
 
 
-# ------------------------------------------------------------ tienda
+# ------------------------------------------------------------ cuartel (con la tienda dentro)
+# 5 dic: Pablo aprobó el cuartel («Adelante con el cuartel»). Arriba se ve el fuerte en 3D
+# (Cuartel, un SubViewport con su propio mundo), debajo la tarjeta de MEJORAR CUARTEL, las
+# cuatro pestañas de la tienda y ¡A LA CARGA! para ir a la siguiente misión.
 
 func _build_shop() -> void:
 	shop = Control.new()
@@ -1355,23 +1360,46 @@ func _build_shop() -> void:
 	shop.visible = false
 	root.add_child(shop)
 	var shade := ColorRect.new()
-	shade.color = Color(0.06, 0.08, 0.2, 0.9)
+	shade.color = Color("#16203D")
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shop.add_child(shade)
-	shop_box = VBoxContainer.new()
-	var v := shop_box
-	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.offset_left = S3
-	v.offset_right = -S3
-	v.offset_top = S4
-	v.offset_bottom = -S4
-	v.add_theme_constant_override("separation", S2)
-	shop.add_child(v)
+	# el fuerte: se dibuja solo mientras se ve el cuartel y a la resolución real de la pantalla
+	cuartel = Cuartel.new()
+	add_child(cuartel)
+	cq_view = TextureRect.new()
+	cq_view.texture = cuartel.get_texture()
+	cq_view.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	cq_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cq_view.stretch_mode = TextureRect.STRETCH_SCALE
+	cq_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shop.add_child(cq_view)
+	# degradado bajo el título para que se lea sobre la pared del cuarto
+	var fade := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	var gr := Gradient.new()
+	gr.set_color(0, Color(0.09, 0.13, 0.24, 0.7))
+	gr.set_color(1, Color(0.09, 0.13, 0.24, 0.0))
+	gt.gradient = gr
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(0, 1)
+	gt.width = 4
+	gt.height = 64
+	fade.texture = gt
+	fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fade.stretch_mode = TextureRect.STRETCH_SCALE
+	fade.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cq_view.add_child(fade)
+	cq_fade = fade
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", S1)
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(head)
-	var title := lbl("TIENDA", F_TITLE, C_PINK, 18)
+	head.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	head.offset_left = S3
+	head.offset_right = -S3
+	shop.add_child(head)
+	cq_head = head
+	var title := lbl("CUARTEL", F_H1 + 8, C_YELLOW, 16)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
@@ -1379,21 +1407,84 @@ func _build_shop() -> void:
 	shop_coins = lbl("0", F_H1, C_YELLOW)
 	shop_coins.custom_minimum_size = Vector2(90, 0)
 	head.add_child(shop_coins)
+	# nombre del nivel, abajo a la izquierda del fuerte
+	cq_level_lbl = lbl("NIVEL 1 · CAMPAMENTO", F_SMALL + 2, Color.WHITE, 8)
+	var lp := PanelContainer.new()
+	var ls := flat(Color(0.09, 0.13, 0.24, 0.78), 22, Color.WHITE, 4)
+	ls.content_margin_left = S2
+	ls.content_margin_right = S2
+	ls.content_margin_top = 4
+	ls.content_margin_bottom = 6
+	lp.add_theme_stylebox_override("panel", ls)
+	lp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lp.add_child(cq_level_lbl)
+	lp.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	lp.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	lp.offset_left = S3
+	lp.offset_bottom = -S2
+	lp.offset_top = -S2
+	cq_view.add_child(lp)
+	shop_box = VBoxContainer.new()
+	var v := shop_box
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = S3
+	v.offset_right = -S3
+	v.offset_top = 420
+	v.offset_bottom = -S4
+	v.add_theme_constant_override("separation", S2)
+	shop.add_child(v)
+	# tarjeta de mejorar el cuartel
+	var card := PanelContainer.new()
+	var cs := flat(Color("#4A2E12"), 30, C_ORANGE, 5)
+	cs.content_margin_left = S2 + 4
+	cs.content_margin_right = S2
+	cs.content_margin_top = S1 + 4
+	cs.content_margin_bottom = S1 + 4
+	card.add_theme_stylebox_override("panel", cs)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(card)
+	var ch := HBoxContainer.new()
+	ch.add_theme_constant_override("separation", S2)
+	ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(ch)
+	var cv := VBoxContainer.new()
+	cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cv.alignment = BoxContainer.ALIGNMENT_CENTER
+	cv.add_theme_constant_override("separation", 2)
+	cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ch.add_child(cv)
+	cq_up_title = lbl("", F_BODY, C_ORANGE, 8)
+	cq_up_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	cq_up_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cq_up_title.custom_minimum_size = Vector2(1, 0)
+	cv.add_child(cq_up_title)
+	cq_up_desc = lbl("", 22, Color("#F6E2C8"), 5)
+	cq_up_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	cq_up_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cq_up_desc.custom_minimum_size = Vector2(1, 0)
+	cv.add_child(cq_up_desc)
+	cq_up_btn = btn("MEJORAR", C_ORANGE, 26)
+	cq_up_btn.custom_minimum_size = Vector2(170, 104)
+	cq_up_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cq_up_btn.pressed.connect(func() -> void:
+		_click()
+		shop_buy.emit("hq_up"))
+	ch.add_child(cq_up_btn)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", S1)
 	v.add_child(tabs)
 	for i in SHOP_TABS.size():
-		var tb := btn(String(SHOP_TABS[i][1]), C_BLUE, 21)
+		var tb := btn(String(SHOP_TABS[i][1]), C_BLUE, 23)
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tb.custom_minimum_size = Vector2(0, 84)
-		tb.clip_text = true   # con cuatro pestañas el texto no debe ensanchar la tienda más que la pantalla
+		tb.custom_minimum_size = Vector2(0, 76)
+		tb.clip_text = true   # cuatro pestañas: el texto no debe ensanchar la pantalla
 		tb.pressed.connect(func() -> void:
 			_click()
 			_shop_tab = i
 			_fill_shop())
 		tabs.add_child(tb)
 		shop_tab_btns.append(tb)
-	# la lista se desliza con el dedo (los cuerpos de élite no caben en una pantalla)
+	# la lista se desliza con el dedo
 	shop_scroll = ScrollContainer.new()
 	shop_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	shop_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -1404,15 +1495,59 @@ func _build_shop() -> void:
 	shop_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	shop_list.add_theme_constant_override("separation", S2)
 	shop_scroll.add_child(shop_list)
-	var back := btn("VOLVER", C_ORANGE, F_H2)
-	back.custom_minimum_size = Vector2(0, 110)
+	var bh := HBoxContainer.new()
+	bh.add_theme_constant_override("separation", S2)
+	v.add_child(bh)
+	var back := btn("MENÚ", C_ORANGE, F_BODY)
+	back.custom_minimum_size = Vector2(0, 116)
+	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	back.pressed.connect(func() -> void:
 		_click()
 		shop.visible = false)
-	v.add_child(back)
+	bh.add_child(back)
+	var go := btn("¡A LA CARGA!", C_GREEN, F_H2)
+	go.custom_minimum_size = Vector2(0, 116)
+	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	go.size_flags_stretch_ratio = 2.2
+	go.pressed.connect(func() -> void:
+		shop.visible = false
+		play_pressed.emit())
+	bh.add_child(go)
+	shop.visibility_changed.connect(_on_cq_visibility)
+	get_viewport().size_changed.connect(_layout_cq)
+	_layout_cq.call_deferred()
+
+
+## El fuerte ocupa todo el ancho arriba; en pantallas más altas que 16:9 crece un poco
+func _layout_cq() -> void:
+	if cq_view == null:
+		return
+	var vis: Vector2 = get_viewport().get_visible_rect().size
+	var vh: float = 400.0 + max(vis.y - 1280.0, 0.0) * 0.35
+	cq_view.offset_top = 0
+	cq_view.offset_bottom = _safe_top + vh
+	cq_fade.offset_bottom = _safe_top + 120
+	cq_head.offset_top = _safe_top + S1
+	cq_head.offset_bottom = _safe_top + S1 + 80
+	shop_box.offset_top = _safe_top + vh + S2
+	shop_box.offset_bottom = -S3 - _safe_bottom
+	# el SubViewport a los píxeles de verdad (en el Xiaomi el lienzo de 720 se ve a 1220)
+	var win: Vector2i = DisplayServer.window_get_size()
+	var k: float = 1.0
+	if vis.x > 0.0 and win.x > 0:
+		k = clamp(float(win.x) / vis.x, 1.0, 2.0)
+	cuartel.size = Vector2i(int(vis.x * k), int((_safe_top + vh) * k))
+
+
+func _on_cq_visibility() -> void:
+	var on: bool = shop.visible
+	cuartel.set_active(on)
+	# con el cuartel delante no hace falta dibujar el escenario de detrás
+	get_viewport().disable_3d = on
 
 
 func show_shop() -> void:
+	_layout_cq()
 	shop.visible = true
 	if shop_scroll:
 		shop_scroll.scroll_vertical = 0
@@ -1425,8 +1560,25 @@ func is_shop_shown() -> bool:
 	return shop.visible
 
 
+## Nivel del cuartel y la tarjeta de mejorar. next: {} si está al máximo; si no, name, price,
+## opens (qué se abre) y enabled (alcanza el dinero)
+func set_hq(lv: int, lv_name: String, next: Dictionary) -> void:
+	cq_level_lbl.text = "NIVEL %d · %s" % [lv, lv_name]
+	if next.is_empty():
+		cq_up_title.text = "CUARTEL AL MÁXIMO"
+		cq_up_desc.text = "Ya lo tienes todo abierto. ¡A por los peluches!"
+		cq_up_btn.visible = false
+	else:
+		cq_up_title.text = String(next["name"])
+		cq_up_desc.text = "Abre: " + String(next.get("opens", ""))
+		cq_up_btn.visible = true
+		cq_up_btn.text = "MEJORAR\n%d" % int(next["price"])
+		cq_up_btn.modulate = Color.WHITE if bool(next.get("enabled", false)) else Color(1, 1, 1, 0.5)
+
+
 ## data: {pestaña: [artículos]}; cada artículo: key, title, desc, badge, icon (Texture2D),
-## hsv (Vector3, solo uniformes), btn (texto), color (del botón), enabled (se puede pulsar)
+## hsv (Vector3, solo uniformes), btn (texto), color (del botón), enabled (se puede pulsar),
+## lock (nivel de cuartel que hace falta, 0 = abierto). {"section": texto} pone un subtítulo.
 func set_shop(data: Dictionary, coins: int) -> void:
 	_shop_data = data
 	shop_coins.text = str(coins)
@@ -1441,15 +1593,21 @@ func _fill_shop() -> void:
 		shop_list.remove_child(c)
 		c.queue_free()
 	var items: Array = _shop_data.get(String(SHOP_TABS[_shop_tab][0]), [])
-	var sub: String = ["De un solo uso: se lanzan en partida con su icono", "Soldados de rango con los que empiezas cada misión",
+	var sub: String = ["Especiales de un solo uso: se lanzan en partida con su icono",
+		"Soldados de rango con los que empiezas y cuerpos de élite para todo el pelotón",
 		"El color de tus soldaditos de plástico",
-		"Cuerpos de élite: se compran una vez y todo el pelotón lleva su gorro y su ventaja"][_shop_tab]
+		"Mejoras para siempre. Cada nivel del cuartel deja subir 3 niveles más"][_shop_tab]
 	var sl := lbl(sub, F_SMALL, Color("#C9D6F2"), 6)
 	sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sl.custom_minimum_size = Vector2(1, 0)
 	shop_list.add_child(sl)
 	for it in items:
-		shop_list.add_child(_shop_row(it))
+		if it.has("section"):
+			var st := lbl(String(it["section"]), F_BODY - 4, C_YELLOW, 8)
+			st.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			shop_list.add_child(st)
+		else:
+			shop_list.add_child(_shop_row(it))
 	# al comprar se queda donde estaba; al cambiar de pestaña vuelve arriba
 	if shop_scroll and _shop_tab != _shop_tab_shown:
 		shop_scroll.scroll_vertical = 0
@@ -1457,8 +1615,9 @@ func _fill_shop() -> void:
 
 
 func _shop_row(it: Dictionary) -> Control:
+	var lock: int = int(it.get("lock", 0))
 	var row := PanelContainer.new()
-	var rs := flat(Color("#2E4170"), 26, NAVY, 5)
+	var rs := flat(Color("#2E4170") if lock == 0 else Color("#283453"), 26, NAVY, 5)
 	rs.content_margin_left = S2
 	rs.content_margin_right = S2
 	rs.content_margin_top = S1 + 2
@@ -1486,6 +1645,15 @@ func _shop_row(it: Dictionary) -> Control:
 		m.set_shader_parameter("recolor", it["hsv"] != Vector3(0, 1, 1))
 		m.set_shader_parameter("tint_hsv", it["hsv"])
 		ic.material = m
+	if lock > 0:
+		# cerrado: el dibujo en sombra con un candado encima
+		ic.self_modulate = Color(0.32, 0.36, 0.48)
+		var pl := Padlock.new()
+		pl.custom_minimum_size = Vector2(46, 54)
+		pl.size = Vector2(46, 54)
+		pl.position = Vector2(33, 29)
+		pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic.add_child(pl)
 	h.add_child(ic)
 	var mid := VBoxContainer.new()
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1493,14 +1661,14 @@ func _shop_row(it: Dictionary) -> Control:
 	mid.add_theme_constant_override("separation", 2)
 	mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(mid)
-	var t := lbl(String(it.get("title", "")), F_BODY, Color.WHITE, 8)
+	var t := lbl(String(it.get("title", "")), F_BODY, Color.WHITE if lock == 0 else Color("#AEB9D6"), 8)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # nombres largos (cuerpos de élite) sin salirse
 	t.custom_minimum_size = Vector2(1, 0)
 	mid.add_child(t)
 	if String(it.get("desc", "")) != "":
 		# espacio duro antes de «%» para que «15 %» no se parta entre dos líneas
-		var d := lbl(String(it["desc"]).replace(" %", "\u00a0%"), 22, Color("#C9D6F2"), 5)
+		var d := lbl(String(it["desc"]).replace(" %", " %"), 22, Color("#C9D6F2") if lock == 0 else Color("#8E9AB8"), 5)
 		d.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		d.custom_minimum_size = Vector2(1, 0)
@@ -1509,10 +1677,10 @@ func _shop_row(it: Dictionary) -> Control:
 		var bd := lbl(String(it["badge"]), F_SMALL, C_YELLOW, 7)
 		bd.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		mid.add_child(bd)
-	var b := btn(String(it.get("btn", "")), it.get("color", C_GREEN), 26)
+	var b := btn(String(it.get("btn", "")) if lock == 0 else "CUARTEL\nNIVEL %d" % lock, it.get("color", C_GREEN) if lock == 0 else C_OFF, 26 if lock == 0 else 23)
 	b.custom_minimum_size = Vector2(170, 104)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var enabled: bool = bool(it.get("enabled", true))
+	var enabled: bool = bool(it.get("enabled", true)) and lock == 0
 	b.modulate = Color.WHITE if enabled else Color(1, 1, 1, 0.5)
 	b.mouse_filter = Control.MOUSE_FILTER_PASS   # arrastrar encima del botón también desliza la lista
 	var key: String = String(it.get("key", ""))

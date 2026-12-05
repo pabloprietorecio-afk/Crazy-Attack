@@ -1,5 +1,5 @@
 extends SceneTree
-## Capturas de los cuerpos de élite: la pestaña CUERPOS de la tienda (arriba y abajo) y el pelotón
+## Capturas de los cuerpos de élite: los cuerpos en la pestaña RECLUTAS del cuartel (arriba y abajo) y el pelotón
 ## en partida con varios cuerpos puestos.
 ## Uso: godot --path . --resolution 720x1280 --fixed-fps 30 -s tests/shots_cuerpos.gd -- out=carpeta [cuerpos=a,b]
 
@@ -30,6 +30,7 @@ func _setup() -> void:
 	main.set("coins", 2600)
 	main.set("corps_owned", ["marina", "bersaglieri"])
 	main.set("corps", "bersaglieri")
+	main.set("hq_level", 6)
 	main.set("level", 2)
 	main.set("difficulty", 1)
 	main.call("setup_level")
@@ -54,7 +55,7 @@ func _process(_delta: float) -> bool:
 			if frame == 6:
 				_snap("menu_bersaglieri")
 				main.call("_on_shop_open")
-				hud.set("_shop_tab", 3)
+				hud.set("_shop_tab", 1)
 				hud.call("_fill_shop")
 			elif frame == 12:
 				_snap("tienda_cuerpos_arriba")

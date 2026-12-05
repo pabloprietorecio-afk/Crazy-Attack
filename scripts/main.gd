@@ -132,6 +132,20 @@ const CORPS := [
 ]
 var corps_owned: Array = []
 var corps: String = ""   # cuerpo que lleva el pelotón ("" = tropa normal)
+# cuartel (5 dic, propuesta aprobada): nivel 1 a 6. Cada nivel abre cosas de la tienda; lo que ya
+# se tenía se queda aunque sea de un nivel más alto. Las mejoras (Barracones y Taller) suben hasta
+# 3 niveles por cada nivel del cuartel.
+var hq_level: int = 1
+const HQ_UNLOCK := {
+	"sp_misil": 1, "sp_tanque": 2, "sp_super": 3, "in_sarg": 3, "in_cap": 4,
+	"co_marina": 1, "co_rangers": 1, "co_lanceros": 1, "co_bersaglieri": 2, "co_blackwatch": 2,
+	"co_seal": 3, "co_gurkhas": 3, "co_extranjera": 4, "co_avispas": 4, "co_sas": 5,
+	"co_desembarco": 6, "co_legion": 6,
+}
+const HQ_LOOK := ["", "", "barracón, torre de vigía y campo de tiro", "muralla de bloques, garaje con tanque y enfermería",
+	"helipuerto con helicóptero, radar y focos", "torreones, cañones y desfile por el patio",
+	"edificio de mando, vitrina de medallas y fuegos artificiales"]
+const MEJORAS_PER_HQ := 3
 const TANK_TIME := 12.0
 const HERO_TIME := 15.0
 const HERO_SCALE := 5.5   # unas 3,4 veces un soldado
@@ -378,7 +392,6 @@ func _ready() -> void:
 	hud.tip_shop.connect(func() -> void:
 		_on_menu()
 		_on_shop_open())
-	hud.upgrade_pressed.connect(_on_upgrade)
 	hud.pause_pressed.connect(pause_game)
 	hud.resume_pressed.connect(resume_game)
 	hud.settings_changed.connect(_on_settings)
@@ -433,6 +446,7 @@ func _load() -> void:
 		upgrades["taller"] = int(cf.get_value("p", "taller", 0))
 		upgrades["sarg"] = int(cf.get_value("p", "sarg", 0))
 		upgrades["cap"] = int(cf.get_value("p", "cap", 0))
+		hq_level = clampi(int(cf.get_value("p", "hq", 1)), 1, Cuartel.MAX_LEVEL)
 		var sp = cf.get_value("p", "specials", {})
 		if sp is Dictionary:
 			for k in specials:
@@ -483,6 +497,7 @@ func _save() -> void:
 	cf.set_value("p", "taller", upgrades["taller"])
 	cf.set_value("p", "sarg", int(upgrades.get("sarg", 0)))
 	cf.set_value("p", "cap", int(upgrades.get("cap", 0)))
+	cf.set_value("p", "hq", hq_level)
 	cf.set_value("p", "specials", specials)
 	cf.set_value("p", "uniforms", uniforms_owned)
 	cf.set_value("p", "uniform", uniform)
@@ -530,6 +545,8 @@ func _apply_gfx() -> void:
 	RenderingServer.global_shader_parameter_set("sprite_lod_bias", -0.4 if gfx_high else 0.0)
 	if hud:
 		hud.set_gfx(gfx_high, show_fps)
+		if hud.cuartel:
+			hud.cuartel.set_quality(gfx_high)
 
 
 func upgrade_cost(key: String) -> int:
@@ -543,8 +560,6 @@ func _refresh_menu() -> void:
 	hud.set_missions(level, level_top, best_stars)
 	var th: String = scene_pick if scene_pick != "" else Scenery.theme_for(level)
 	hud.set_scene(String(Scenery.NAMES.get(th, th)), scene_pick == "")
-	hud.set_upgrade("cuartel", "Cuartel +2", upgrades["cuartel"], upgrade_cost("cuartel"), coins >= upgrade_cost("cuartel"))
-	hud.set_upgrade("taller", "Taller +15%", upgrades["taller"], upgrade_cost("taller"), coins >= upgrade_cost("taller"))
 	if hud.is_shop_shown():
 		_refresh_shop()
 
@@ -1766,10 +1781,10 @@ func start_run() -> void:
 	hud.shout_text(String(Scenery.NAMES.get(theme, "")), Color("#FFE23B"), 56)
 
 
+## Tras ganar se pasa por el cuartel (5 dic); su ¡A LA CARGA! empieza la misión siguiente
 func _on_next() -> void:
-	sfx.play("click")
-	setup_level()
-	start_run()
+	_on_menu()
+	_on_shop_open()
 
 
 func _on_retry() -> void:
@@ -1874,19 +1889,6 @@ func _on_scene(step: int) -> void:
 	var opts: Array = [""] + Scenery.THEMES
 	var i: int = opts.find(scene_pick)
 	scene_pick = String(opts[posmod(i + step, opts.size())])
-	_save()
-	setup_level()
-	_refresh_menu()
-
-
-func _on_upgrade(key: String) -> void:
-	var cost: int = upgrade_cost(key)
-	if coins < cost:
-		sfx.play("gate_bad", -8.0)
-		return
-	coins -= cost
-	upgrades[key] = int(upgrades[key]) + 1
-	sfx.play("gate_good")
 	_save()
 	setup_level()
 	_refresh_menu()
@@ -6013,22 +6015,98 @@ func _on_shop_open() -> void:
 	hud.show_shop()
 
 
+## Nivel de cuartel que hace falta para comprar algo (0 si no tiene candado)
+func hq_lock(key: String) -> int:
+	var need: int = int(HQ_UNLOCK.get(key, 1))
+	return need if need > hq_level else 0
+
+
+## Lo que abre el nivel lv del cuartel, para la tarjeta de mejorar
+func _hq_opens(lv: int) -> String:
+	var names: Array = []
+	for k in HQ_UNLOCK:
+		if int(HQ_UNLOCK[k]) != lv:
+			continue
+		var kind: String = String(k).substr(0, 3)
+		var key: String = String(k).substr(3)
+		match kind:
+			"sp_":
+				names.append(String(SPECIALS[key]["name"]).capitalize() if key != "super" else "Súper soldado")
+			"in_":
+				names.append("sargentos de salida" if key == "sarg" else "capitanes de salida")
+			"co_":
+				names.append(_corps_short(key))
+	var txt: String = ""
+	for i in names.size():
+		txt += ("" if i == 0 else (" y " if i == names.size() - 1 else ", ")) + String(names[i])
+	return txt + ".\nEl fuerte gana " + String(HQ_LOOK[lv]) + "."
+
+
+func _corps_short(key: String) -> String:
+	if key == "seal":
+		return "Hombres rana"
+	if key == "desembarco":
+		return "Desembarco americano"
+	var n: String = String(_corps_def(key).get("name", key))
+	var out: String = ""
+	for w in n.split(" "):
+		var lw: String = w.to_lower()
+		out += ("" if out == "" else " ") + (lw if lw in ["de", "la", "el"] and out != "" else lw.capitalize())
+	return out.replace("Sas", "SAS")
+
+
+func _hq_ranks() -> Array:
+	var r: Array = []
+	for i in mini(int(upgrades.get("sarg", 0)), 2):
+		r.append(0)
+	for i in mini(int(upgrades.get("cap", 0)), 2):
+		r.append(1)
+	return r
+
+
+func _mejora_lock(key: String) -> int:
+	var have: int = int(upgrades.get(key, 0))
+	if have < MEJORAS_PER_HQ * hq_level:
+		return 0
+	return have / MEJORAS_PER_HQ + 1
+
+
 func _refresh_shop() -> void:
+	# armería: especiales de un solo uso
 	var esp: Array = []
 	for k in ["misil", "tanque", "super"]:
 		var e: Dictionary = SPECIALS[k]
 		var price: int = e["price"]
-		esp.append({"key": "sp_" + k, "title": e["name"], "desc": e["desc"], "icon": _icon(k),
+		esp.append({"key": "sp_" + k, "title": e["name"], "desc": e["desc"], "icon": _icon(k), "lock": hq_lock("sp_" + k),
 			"badge": "Tienes %d" % int(specials[k]), "btn": "COMPRAR\n%d" % price, "color": Hud.C_GREEN, "enabled": coins >= price})
-	var ins: Array = []
+	# reclutas: rangos de salida y cuerpos de élite
+	var rec: Array = [{"section": "RANGOS DE SALIDA"}]
 	for k in ["sarg", "cap"]:
 		var e2: Dictionary = INSIGNIAS[k]
 		var c2: int = insignia_cost(k)
 		var have: int = int(upgrades.get(k, 0))
 		var full: bool = have >= int(INSIGNIA_MAX[k])
-		ins.append({"key": "in_" + k, "title": e2["name"], "desc": e2["desc"], "icon": _icon("sargento" if k == "sarg" else "capitan"),
+		rec.append({"key": "in_" + k, "title": e2["name"], "desc": e2["desc"], "icon": _icon("sargento" if k == "sarg" else "capitan"),
+			"lock": 0 if full else hq_lock("in_" + k),
 			"badge": "Llevas %d" % have, "btn": "MÁXIMO" if full else "MEJORAR\n%d" % c2,
 			"color": Hud.C_OFF if full else Hud.C_ORANGE, "enabled": not full and coins >= c2})
+	rec.append({"section": "CUERPOS DE ÉLITE"})
+	rec.append({"key": "co_", "title": "TROPA NORMAL", "desc": "Soldaditos verdes de siempre, sin ventaja. Llevan el color del uniforme.",
+		"icon": _icon("soldado"), "badge": "Puesto" if corps == "" else "",
+		"btn": "PUESTO" if corps == "" else "PONER", "color": Hud.C_OFF if corps == "" else Hud.C_BLUE,
+		"enabled": corps != "", "selected": corps == ""})
+	for c in CORPS:
+		var ck: String = c["key"]
+		var have2: bool = corps_owned.has(ck)
+		var worn: bool = corps == ck
+		var cp: int = c["price"]
+		rec.append({"key": "co_" + ck, "title": "%s (%s)" % [c["name"], c["from"]], "desc": c["desc"], "icon": _icon("elite_" + ck),
+			"lock": 0 if have2 else hq_lock("co_" + ck),
+			"badge": "Puesto" if worn else ("Ya es tuyo" if have2 else ""),
+			"btn": "PUESTO" if worn else ("PONER" if have2 else "COMPRAR\n%d" % cp),
+			"color": Hud.C_OFF if worn else (Hud.C_BLUE if have2 else Hud.C_GREEN),
+			"enabled": not worn and (have2 or coins >= cp), "selected": worn})
+	# sastre: uniformes
 	var uni: Array = []
 	for u in UNIFORMS:
 		var key: String = u["key"]
@@ -6040,38 +6118,60 @@ func _refresh_shop() -> void:
 			"btn": "PUESTO" if on else ("PONER" if owned else "COMPRAR\n%d" % price2),
 			"color": Hud.C_OFF if on else (Hud.C_BLUE if owned else Hud.C_GREEN),
 			"enabled": not on and (owned or coins >= price2), "selected": on})
-	var cue: Array = [{"key": "co_", "title": "TROPA NORMAL", "desc": "Soldaditos verdes de siempre, sin ventaja. Llevan el color del uniforme.",
-		"icon": _icon("soldado"), "badge": "Puesto" if corps == "" else "",
-		"btn": "PUESTO" if corps == "" else "PONER", "color": Hud.C_OFF if corps == "" else Hud.C_BLUE,
-		"enabled": corps != "", "selected": corps == ""}]
-	for c in CORPS:
-		var ck: String = c["key"]
-		var have: bool = corps_owned.has(ck)
-		var worn: bool = corps == ck
-		var cp: int = c["price"]
-		cue.append({"key": "co_" + ck, "title": "%s (%s)" % [c["name"], c["from"]], "desc": c["desc"], "icon": _icon("elite_" + ck),
-			"badge": "Puesto" if worn else ("Ya es tuyo" if have else ""),
-			"btn": "PUESTO" if worn else ("PONER" if have else "COMPRAR\n%d" % cp),
-			"color": Hud.C_OFF if worn else (Hud.C_BLUE if have else Hud.C_GREEN),
-			"enabled": not worn and (have or coins >= cp), "selected": worn})
-	hud.set_shop({"especiales": esp, "insignias": ins, "uniformes": uni, "cuerpos": cue}, coins)
+	# mejoras para siempre (antes, los dos botones naranjas del menú)
+	var mej: Array = []
+	var mdef: Array = [["cuartel", "BARRACONES", "Empiezas cada misión con 2 soldados más.", "soldado"],
+		["taller", "TALLER", "Tus soldados hacen un 15 % más de daño.", "ametralladora"]]
+	for m in mdef:
+		var mk: String = m[0]
+		var mc: int = upgrade_cost(mk)
+		var lk: int = _mejora_lock(mk)
+		var top: bool = lk > Cuartel.MAX_LEVEL
+		mej.append({"key": "mj_" + mk, "title": m[1], "desc": m[2], "icon": _icon(m[3]), "lock": 0 if top else lk,
+			"badge": "Nivel %d" % int(upgrades.get(mk, 0)), "btn": "MÁXIMO" if top else "MEJORAR\n%d" % mc,
+			"color": Hud.C_OFF if top else Hud.C_ORANGE, "enabled": not top and coins >= mc})
+	hud.set_shop({"armeria": esp, "reclutas": rec, "sastre": uni, "mejoras": mej}, coins)
+	var next: Dictionary = {}
+	if hq_level < Cuartel.MAX_LEVEL:
+		var nd: Dictionary = Cuartel.LEVELS[hq_level]
+		next = {"name": "NIVEL %d · %s" % [hq_level + 1, nd["name"]], "price": int(nd["price"]),
+			"opens": _hq_opens(hq_level + 1), "enabled": coins >= int(nd["price"])}
+	hud.set_hq(hq_level, String(Cuartel.LEVELS[hq_level - 1]["name"]), next)
+	hud.cuartel.set_state(hq_level, corps_owned, corps, _hq_ranks())
 
 
 func _on_shop_buy(key: String) -> void:
 	var kind: String = key.substr(0, 3)
 	var k: String = key.substr(3)
 	var ok: bool = false
+	var hq_up: bool = false
+	# candado del cuartel: lo que ya se tiene se puede seguir poniendo
+	var locked: bool = hq_lock(key) > 0
 	match kind:
+		"hq_":
+			if hq_level < Cuartel.MAX_LEVEL:
+				var price0: int = int(Cuartel.LEVELS[hq_level]["price"])
+				if coins >= price0:
+					coins -= price0
+					hq_level += 1
+					ok = true
+					hq_up = true
 		"sp_":
 			var price: int = SPECIALS[k]["price"]
-			if coins >= price:
+			if coins >= price and not locked:
 				coins -= price
 				specials[k] = int(specials[k]) + 1
 				ok = true
 		"in_":
 			var c: int = insignia_cost(k)
-			if coins >= c and int(upgrades.get(k, 0)) < int(INSIGNIA_MAX[k]):
+			if coins >= c and int(upgrades.get(k, 0)) < int(INSIGNIA_MAX[k]) and not locked:
 				coins -= c
+				upgrades[k] = int(upgrades.get(k, 0)) + 1
+				ok = true
+		"mj_":
+			var mc: int = upgrade_cost(k)
+			if coins >= mc and _mejora_lock(k) == 0:
+				coins -= mc
 				upgrades[k] = int(upgrades.get(k, 0)) + 1
 				ok = true
 		"co_":
@@ -6080,7 +6180,7 @@ func _on_shop_buy(key: String) -> void:
 			if k == "" or corps_owned.has(k):
 				corps = k
 				ok = true
-			else:
+			elif not locked:
 				var cd: Dictionary = _corps_def(k)
 				if not cd.is_empty() and coins >= int(cd["price"]):
 					coins -= int(cd["price"])
@@ -6103,16 +6203,20 @@ func _on_shop_buy(key: String) -> void:
 	if not ok:
 		sfx.play("gate_bad", -8.0)
 		return
-	sfx.play("pickup", -2.0, 1.1)
+	if hq_up:
+		sfx.play("gate_good")
+		sfx.voice("hurra", -2.0, 0.0)
+	else:
+		sfx.play("pickup", -2.0, 1.1)
 	_save()
 	if kind == "un_":
 		_apply_soldier_look()
-	elif kind == "co_":
-		setup_level()   # el pelotón del menú sale ya con su gorro (y la Infantería de Marina, con 3 más)
-	elif kind == "in_":
-		setup_level()   # el pelotón del menú ya sale con sus sargentos y capitanes
+	elif kind in ["co_", "in_", "mj_"]:
+		setup_level()   # el pelotón del menú sale ya con su gorro, sus rangos y sus soldados de más
 	_refresh_menu()
 	_refresh_shop()
+	if hq_up:
+		hud.cuartel.celebrate(hq_level)
 
 
 func _refresh_specials_hud() -> void:
