@@ -51,19 +51,19 @@ const DIFF := [
 	# Siesta: un 30 % del camino hacia el Recreo de antes (antes: hp 0,7, horde_t 0,6, eat 0,5…)
 	{"hp": 0.83, "speed": 0.92, "bad": 0.54, "reward": 0.8, "count": 0.91, "horde_t": 0.9, "eat": 0.61,
 		"boss_t": 12.3, "mini_t": 2.15, "both_bad": 0.05, "minus": [0.13, 0.3], "ball_cd": 2.9, "ball_hit": 0.23, "ball_speed": 8.6, "roar": 0.06,
-		"brute_t": 1.75, "brute_p": 0.33, "giant_t": 1.15, "giant_hit": 0.33, "sky_hit": 0.14, "balloon_t": 1.1, "sp_k": 0.5, "mis_boss": 0.12},
+		"brute_t": 1.75, "brute_p": 0.33, "giant_t": 1.15, "giant_hit": 0.33, "sky_hit": 0.14, "balloon_t": 2.4, "sp_k": 0.5, "mis_boss": 0.12},
 	# Recreo de antes (endurecido en la ronda 8); sin uso desde el 4 dic
 	{"hp": 1.12, "speed": 1.07, "bad": 0.75, "reward": 1.0, "count": 1.05, "horde_t": 1.6, "eat": 0.88,
 		"boss_t": 13.0, "mini_t": 3.0, "both_bad": 0.15, "minus": [0.2, 0.42], "ball_cd": 2.3, "ball_hit": 0.3, "ball_speed": 10.0, "roar": 0.09,
-		"brute_t": 2.3, "brute_p": 0.4, "giant_t": 1.5, "giant_hit": 0.4, "sky_hit": 0.18, "balloon_t": 1.4, "sp_k": 0.5, "mis_boss": 0.12},
+		"brute_t": 2.3, "brute_p": 0.4, "giant_t": 1.5, "giant_hit": 0.4, "sky_hit": 0.18, "balloon_t": 3.1, "sp_k": 0.5, "mis_boss": 0.12},
 	# Pesadilla de antes = Recreo desde el 4 dic
 	{"hp": 1.35, "speed": 1.15, "bad": 0.85, "reward": 1.5, "count": 1.15, "horde_t": 1.9, "eat": 0.95,
 		"boss_t": 12.0, "mini_t": 3.6, "both_bad": 0.2, "minus": [0.25, 0.45], "ball_cd": 1.9, "ball_hit": 0.27, "ball_speed": 11.0, "roar": 0.12,
-		"brute_t": 2.6, "brute_p": 0.45, "giant_t": 1.8, "giant_hit": 0.5, "sky_hit": 0.24, "balloon_t": 1.7, "sp_k": 0.5, "mis_boss": 0.12},
+		"brute_t": 2.6, "brute_p": 0.45, "giant_t": 1.8, "giant_hit": 0.5, "sky_hit": 0.24, "balloon_t": 3.7, "sp_k": 0.5, "mis_boss": 0.12},
 	# Pesadilla nueva: todo más duro y los especiales cunden menos contra el jefe
 	{"hp": 1.45, "speed": 1.18, "bad": 0.87, "reward": 1.6, "count": 1.2, "horde_t": 2.1, "eat": 1.0,
 		"boss_t": 13.0, "mini_t": 3.9, "both_bad": 0.22, "minus": [0.26, 0.47], "ball_cd": 1.8, "ball_hit": 0.28, "ball_speed": 11.3, "roar": 0.13,
-		"brute_t": 2.8, "brute_p": 0.47, "giant_t": 2.0, "giant_hit": 0.52, "sky_hit": 0.26, "balloon_t": 1.85, "sp_k": 0.7, "mis_boss": 0.09},
+		"brute_t": 2.8, "brute_p": 0.47, "giant_t": 2.0, "giant_hit": 0.52, "sky_hit": 0.26, "balloon_t": 4.1, "sp_k": 0.7, "mis_boss": 0.09},
 ]
 
 
@@ -240,6 +240,7 @@ var count: int = 10
 var squad_engaged: bool = false
 var horde_contact: bool = false   # hay peluches pegados al frente: el pelotón se para a pelear
 var march: float = 1.0            # 0 parado, 1 avanzando (se frena y arranca suave)
+var boss_dolly: float = 0.0       # retroceso suave de la cámara si el jefe no cabe (5 dic)
 var cam_ahead: float = 5.0        # metros que la cámara va por delante del pelotón (ronda 10: casi abajo del todo)
 var squad_x: float = 0.0
 var target_x: float = 0.0
@@ -3141,26 +3142,25 @@ func _update_camera(delta: float) -> void:
 	var desired := Vector3(squad_x * 0.3, 9.0 + spread * 1.3, squad_z + 6.0 + spread - cam_ahead)
 	var look := Vector3(squad_x * 0.4, 0.0, squad_z - 6.5 - cam_ahead)
 	var fov: float = 52.0
-	if state == State.BOSS:
-		desired = Vector3(squad_x * 0.3, 10.5 + spread * 1.3, squad_z + 7.5 + spread)
-		look = Vector3(squad_x * 0.35, 1.5, squad_z - 10.0)
-		if not boss.is_empty() and not boss["dead"]:
-			# encuadre de dos objetivos: el pelotón abajo y la cabeza del jefe gigante por debajo
-			# de su barra de vida; la cámara se acerca a medida que el jefe se acerca
-			var bn: Node3D = boss["node"]
-			var hgt: float = bn.scale.y * (1.4 if boss["parts"].has("toon") else 1.0)
-			var a := Vector3(squad_x, 0.0, squad_z + squad_radius())
-			var b := Vector3(bn.position.x, hgt, bn.position.z)
-			var pr: float = deg_to_rad(30.0)
-			var up_v := Vector3(0, cos(pr), -sin(pr))
-			var back := Vector3(0, sin(pr), cos(pr))
-			var ext: float = absf((b - a).dot(up_v))
-			fov = 56.0
-			var dist: float = clamp(ext * 0.5 / tan(deg_to_rad(fov * 0.5)) / 0.88, 12.0, 30.0)
-			# el pelotón más abajo en la pantalla (ronda 10)
-			look = (a + b) * 0.5 + up_v * ext * 0.27
-			look.x = lerp(squad_x, b.x, 0.5) * 0.5
-			desired = look + back * dist
+	# 5 dic (Pablo): en la pelea del jefe se queda la misma cámara de la marcha (antes cambiaba de
+	# ángulo y se alejaba de golpe y no le convencía). Solo si el jefe, al acercarse, se saldría
+	# por arriba, la cámara retrocede poco a poco por su mismo eje, sin cambiar la inclinación.
+	if state == State.BOSS and not boss.is_empty() and not boss["dead"]:
+		var bn: Node3D = boss["node"]
+		var top := Vector3(bn.position.x, bn.scale.y * (1.3 if boss["parts"].has("toon") else 0.95), bn.position.z)
+		var f: Vector3 = (look - desired).normalized()
+		var upc: Vector3 = f.cross(Vector3.UP).cross(f).normalized() * -1.0
+		if upc.y < 0.0:
+			upc = -upc
+		var rel: Vector3 = top - desired
+		var u: float = rel.dot(upc)
+		var w: float = rel.dot(f)
+		var tmax: float = tan(deg_to_rad(fov * 0.5) * 0.84)
+		var back: float = clampf(u / tmax - w, 0.0, 22.0)
+		boss_dolly = lerpf(boss_dolly, back, minf(delta * 1.2, 1.0))
+	else:
+		boss_dolly = lerpf(boss_dolly, 0.0, minf(delta * 1.2, 1.0))
+	desired -= (look - desired).normalized() * boss_dolly
 	var k: float = min(delta * 5.0, 1.0)
 	fov_kick = max(fov_kick - delta * 9.0, 0.0)
 	cam.fov = lerp(cam.fov - fov_kick_prev, fov, k) + fov_kick
@@ -4068,6 +4068,48 @@ func _pose_ia(zb: Dictionary, p: Dictionary, u: float, eat: float, amp: float) -
 		var x: float = -0.15 + swing - claw - sw_load * 0.5 + sw_hit * 0.3 - laser * 0.45 + sin(t * 7.0 + ph + float(i) * 2.0) * 0.04
 		var z: float = sd * (0.1 * claw + laser * 0.2) - side * sw_load * 0.3 + side * sw_hit * 0.6
 		sk.set_bone_pose_rotation(5 + i, Quaternion.from_euler(Vector3(x, -sd * sw_load * 0.2, z)))
+	_pose_ia_eye(zb, sk)
+
+
+## Ojo arrancado con el modelo de IA (solo el oso): la zarpa izquierda sube al ojo de botón, tirón,
+## brazo atrás por encima de la cabeza y latigazo al soltarlo. Ángulos probados con
+## tests/ia3d_poses.gd set=ojo: más allá se rasga la piel del hombro.
+const IA_EYE_GRAB := Vector3(-1.5, 1.2, -0.5)
+const IA_EYE_TUG := Vector3(-1.1, 0.5, -0.9)
+const IA_EYE_BACK := Vector3(-2.3, 0.1, -0.35)
+const IA_EYE_THROW := Vector3(-0.8, 0.0, -0.1)
+const IA_EYE_HEAD := Vector3(0.2, -0.15, 0.25)
+const IA_HAND := Vector3(-0.13, -0.17, 0.1)   # zarpa respecto al hombro (unidades del .glb)
+
+
+func _pose_ia_eye(a: Dictionary, sk: Skeleton3D) -> void:
+	var et: float = float(a.get("ey_t", -1.0))
+	var ef: float = float(a.get("ey_f", 0.0))
+	if et < 0.0 and ef <= 0.0:
+		return
+	var arm := Vector3.ZERO
+	var head := Vector3.ZERO
+	if et >= 0.0:
+		if et < EYE_RIP:
+			var k: float = smoothstep(0.0, EYE_RIP * 0.85, et)
+			arm = Vector3(-0.15, 0, 0).lerp(IA_EYE_GRAB, k)
+			head = IA_EYE_HEAD * k
+		elif et < EYE_RIP + 0.15:
+			var k2: float = (et - EYE_RIP) / 0.15
+			arm = IA_EYE_GRAB.lerp(IA_EYE_TUG, k2)
+			head = IA_EYE_HEAD * (1.0 - k2) + Vector3(-0.2, 0.25, -0.1) * sin(k2 * PI)
+		else:
+			var k3: float = smoothstep(EYE_RIP + 0.15, EYE_REL, et)
+			arm = IA_EYE_TUG.lerp(IA_EYE_BACK, k3)
+			head = Vector3(-0.12, 0, 0) * k3
+	else:
+		ef = maxf(ef - get_process_delta_time(), 0.0)
+		a["ey_f"] = ef
+		var k4: float = 1.0 - ef / 0.3
+		arm = IA_EYE_BACK.lerp(IA_EYE_THROW, smoothstep(0.0, 0.5, k4))
+		head = Vector3(0.15, 0, 0) * sin(k4 * PI)
+	sk.set_bone_pose_rotation(5, Quaternion.from_euler(arm))
+	sk.set_bone_pose_rotation(1, Quaternion.from_euler(head))
 
 
 func _ss01(x: float) -> float:
@@ -5128,7 +5170,8 @@ func _launch_balloon() -> void:
 		sky_shadow_mat.albedo_color = Color(0, 0, 0, 0.3)
 	var sh := _mesh_inst(MeshKit.cylinder(1.6, 0.02, 24), sky_shadow_mat, Vector3(0, 0.05, 0), level_root, false)
 	var x: float = srng.randf_range(-2.3, 2.3)
-	var hp: float = max(dps() * float(DIFF[_dl()]["balloon_t"]), 10.0)
+	# 5 dic (Pablo): «son muy fáciles de destruir y casi nunca llegan al suelo»: vida x2,2
+	var hp: float = max(dps() * float(DIFF[_dl()]["balloon_t"]), 22.0)
 	balloons.append({"node": node, "env": env, "rig": rig, "shadow": sh, "x": x, "t": 0.0, "y": 13.0,
 		"pos": Vector3(x, 0.0, squad_z - 23.0), "hp": hp, "max": hp, "r": 2.3, "dead": false, "big": false,
 		"balloon": true, "state": 0, "squash": 0.0, "flash": 0.0, "color": Color("#FDD835"), "vy": 0.0})
@@ -9020,6 +9063,10 @@ func _eye_entry(id: int) -> Dictionary:
 
 ## Mano del brazo del lado del botón (en el mundo)
 func _eye_hand(b: Dictionary) -> Vector3:
+	var pp: Dictionary = b["parts"]
+	if pp.has("ia") and pp.has("skel"):
+		var sk: Skeleton3D = pp["skel"]
+		return sk.global_transform * (sk.get_bone_global_pose(5) * IA_HAND)
 	var arms: Array = b["parts"].get("arms", [])
 	if arms.is_empty():
 		return (b["node"] as Node3D).global_position + Vector3(0, 5.0, 1.0)
@@ -9080,7 +9127,8 @@ func _eye_rip(b: Dictionary, e: Dictionary) -> void:
 	e["node"] = node
 	# la cuenca vacía, con relleno asomando y el hilo colgando
 	var parts: Dictionary = b["parts"]
-	if parts.has("toon") and parts.has("neck") and not parts.has("ia"):
+	var ia_eye: bool = parts.has("ia") and parts.has("head_at") and not (parts.get("eyes", []) as Array).is_empty()
+	if parts.has("toon") and parts.has("neck") and (ia_eye or not parts.has("ia")):
 		if eye_socket_mesh == null:
 			eye_socket_mesh = MeshKit.merge([[[
 				MeshKit.ellip(Vector3.ZERO, Vector3(0.095, 0.088, 0.03), Color("#140A16"), Vector3.ZERO, MeshKit.MATTE, 14),
@@ -9095,8 +9143,14 @@ func _eye_rip(b: Dictionary, e: Dictionary) -> void:
 		var sock := MeshInstance3D.new()
 		sock.mesh = eye_socket_mesh
 		sock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		(parts["neck"] as Node3D).add_child(sock)
-		sock.position = EYE_SOCKET
+		if ia_eye:
+			# modelo de IA: la cuenca tapa el botón de la textura
+			(parts["head_at"] as Node3D).add_child(sock)
+			sock.position = (parts["eyes"][0] as Vector3) + Vector3(0, 0, 0.012)
+			sock.scale = Vector3.ONE * 0.75
+		else:
+			(parts["neck"] as Node3D).add_child(sock)
+			sock.position = EYE_SOCKET
 		b["ey_sock"] = sock
 		b["ey_sock_t"] = 4.0
 	var hp: Vector3 = (node as Node3D).global_position

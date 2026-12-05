@@ -1095,7 +1095,7 @@ func _build_result() -> void:
 	m.custom_minimum_size = Vector2(0, 100)
 	m.pressed.connect(func() -> void:
 		if _result_won:
-			menu_pressed.emit()
+			next_pressed.emit()   # al cuartel
 		else:
 			tip_shop.emit())
 	v.add_child(m)
@@ -1117,10 +1117,9 @@ func _row(name: String, value: String, color: Color = Color.WHITE) -> Label:
 
 
 func _on_result_main() -> void:
-	if _result_won:
-		next_pressed.emit()
-	else:
-		retry_pressed.emit()
+	# 5 dic (Pablo): al ganar, SIGUIENTE MISIÓN sin pasar por el cuartel (el nivel ya subió
+	# al ganar, así que basta con volver a montar la misión)
+	retry_pressed.emit()
 
 
 func show_menu(level: int) -> void:
@@ -1169,8 +1168,8 @@ func show_result(won: bool, stats: Dictionary) -> void:
 	result_title.label_settings.font_color = C_YELLOW if won else C_RED
 	# 5 dic: al ganar se pasa por el cuartel (y su ¡A LA CARGA! sigue); al perder, reintentar
 	# o ir al cuartel a por refuerzos
-	result_next.text = "AL CUARTEL" if won else "REINTENTAR"
-	result_menu.text = "MENÚ" if won else "AL CUARTEL"
+	result_next.text = "SIGUIENTE MISIÓN" if won else "REINTENTAR"
+	result_menu.text = "AL CUARTEL"
 	for c in result_rows.get_children():
 		result_rows.remove_child(c)
 		c.queue_free()

@@ -1811,10 +1811,11 @@ static func balloon() -> Dictionary:
 	var gore_cols: Array = [Color("#E53935"), Color("#FB8C00"), Color("#FDD835"), Color("#43A047"),
 		Color("#1E88E5"), Color("#8E24AA"), Color("#E53935"), Color("#FB8C00"), Color("#FDD835"),
 		Color("#43A047"), Color("#1E88E5"), Color("#8E24AA")]
-	var R: float = 1.45
+	# 5 dic (Pablo: «más redondos»): bola casi entera y el doble de segmentos
+	var R: float = 1.5
 	var yc: float = 2.95
-	var rings: int = 22
-	var per: int = 5
+	var rings: int = 40
+	var per: int = 9
 	var ng: int = gore_cols.size()
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
@@ -1826,14 +1827,14 @@ static func balloon() -> Dictionary:
 		var s: float = float(i) / rings
 		var r: float
 		var y: float
-		if s < 0.68:
-			var a: float = s / 0.68 * PI * 0.62
+		if s < 0.82:
+			var a: float = s / 0.82 * PI * 0.78
 			r = R * sin(a)
 			y = R * cos(a)
 		else:
-			var u: float = (s - 0.68) / 0.32
-			r = lerp(R * sin(PI * 0.62), R * 0.3, u)
-			y = lerp(R * cos(PI * 0.62), -R * 1.18, u)
+			var u: float = smoothstep(0.0, 1.0, (s - 0.82) / 0.18)
+			r = lerp(R * sin(PI * 0.78), R * 0.3, u)
+			y = lerp(R * cos(PI * 0.78), -R * 1.18, u)
 		prof.append(Vector2(r, y))
 	for g in ng:
 		var base: int = verts.size()
