@@ -202,6 +202,9 @@ func _ready() -> void:
 	camp.bus = "Fuertes"
 	camp.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(camp)
+	camp.finished.connect(func() -> void:
+		if _hq_on:
+			get_tree().create_timer(1.3, true, false, true).timeout.connect(_hq_next))
 	talk = AudioStreamPlayer.new()
 	talk.bus = "Efectos"
 	add_child(talk)
@@ -424,6 +427,32 @@ func next_coro() -> AudioStream:
 ## Entre misiones (pantalla del resultado y menú): un cántico entero que no corta nada del juego
 func coro_between() -> void:
 	if muted or _coros.is_empty() or camp.playing:
+		return
+	if _camp_tw:
+		_camp_tw.kill()
+	camp.stream = next_coro()
+	camp.volume_db = CHANT_DB - 2.0
+	camp.play()
+
+
+## Cuartel (5 dic, Pablo: «añadimos los cantos de marcha que ya tenemos»): mientras se ve el
+## cuartel, con la columna marchando por el patio, suenan seguidos los cánticos grabados del
+## pelotón (cadencias y coros, con el mismo turno barajado) y una pausa corta entre uno y otro.
+## Al salir del cuartel se apagan. Si ya sonaba el de entre misiones, se deja acabar.
+var _hq_on: bool = false
+
+
+func cuartel_chants(on: bool) -> void:
+	_hq_on = on
+	if not on:
+		_camp_stop()
+		return
+	if camp and not camp.playing:
+		get_tree().create_timer(0.5, true, false, true).timeout.connect(_hq_next)
+
+
+func _hq_next() -> void:
+	if not _hq_on or muted or _coros.is_empty() or camp.playing:
 		return
 	if _camp_tw:
 		_camp_tw.kill()

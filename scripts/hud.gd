@@ -1542,6 +1542,9 @@ func _layout_cq() -> void:
 func _on_cq_visibility() -> void:
 	var on: bool = shop.visible
 	cuartel.set_active(on)
+	# los cánticos de marcha del pelotón mientras se ve el cuartel
+	if sfx:
+		sfx.call("cuartel_chants", on)
 	# con el cuartel delante no hace falta dibujar el escenario de detrás
 	get_viewport().disable_3d = on
 
