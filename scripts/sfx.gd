@@ -38,6 +38,12 @@ const MUSIC_DB := -11.0
 const CHANT_DB := 1.0   # cánticos por encima de todo (ronda 12: antes no se oían)
 var chant: AudioStreamPlayer
 var _chants: Array = []
+## Arengas gritadas de ElevenLabs (5 dic: voces Leónidas y Juanjo, tools/audio/elevenlabs_voces.py):
+## con los sonidos nuevos sustituyen a las de Kokoro (canto_NN). En _chants van como «arenga» y
+## se eligen al sonar, por turno, para que el interruptor de la pausa valga a mitad de partida.
+var _arengas_kokoro: Array = []
+var _arengas_eleven: Array = []
+var _arenga_i: int = 0
 var _chant_i: int = 0
 var _chant_tw: Tween
 var _chant_fading: bool = false
@@ -165,7 +171,14 @@ func _ready() -> void:
 		var path: String = "res://assets/audio/canto_%02d.ogg" % k
 		if not ResourceLoader.exists(path):
 			break
-		arengas.append(load(path))
+		_arengas_kokoro.append(load(path))
+	for k in range(1, 41):
+		var pe: String = "res://assets/audio/arenga_%02d.ogg" % k
+		if not ResourceLoader.exists(pe):
+			break
+		_arengas_eleven.append(load(pe))
+	for k in max(_arengas_kokoro.size(), _arengas_eleven.size()):
+		arengas.append("arenga")
 	for k in range(1, 10):
 		var path2: String = "res://assets/audio/marcha_%d.ogg" % k
 		if not ResourceLoader.exists(path2):
@@ -505,8 +518,12 @@ func say(ev: String, prio: int = 1, vol_db: float = 0.0) -> bool:
 		i = own + randi() % (lines.size() - own)
 		if lines.size() - own > 1 and i == int(_say_last.get(ev, -1)):
 			i = own + (i - own + 1) % (lines.size() - own)
-	elif own > 0 and not _say_fresh.has(ev):
+	elif own > 0 and ((eleven and own > 1) or not _say_fresh.has(ev)):
+		# 5 dic: con varias voces de ElevenLabs (Leónidas y Juanjo, como si hablasen soldados
+		# distintos) solo suenan esas; Kokoro queda para «anteriores» y para lo que no tiene
 		i = randi() % own
+		if own > 1 and i == int(_say_last.get(ev, -1)):
+			i = (i + 1) % own
 	_say_fresh[ev] = true
 	_say_last[ev] = i
 	talk.stream = lines[i]
@@ -549,8 +566,23 @@ func chant_start() -> bool:
 		return false
 	var st = _chants[_chant_i % _chants.size()]
 	_chant_i += 1
+	if st is String and st == "arenga":
+		st = _next_arenga()
+		if st == null:
+			return false
 	_chant_play(next_coro() if st is String else st)
 	return true
+
+
+## Siguiente arenga del sargento: las gritadas de ElevenLabs si están puestos los sonidos nuevos.
+func _next_arenga() -> AudioStream:
+	var src: Array = _arengas_eleven if eleven and not _arengas_eleven.is_empty() else _arengas_kokoro
+	if src.is_empty():
+		src = _arengas_eleven
+	if src.is_empty():
+		return null
+	_arenga_i += 1
+	return src[(_arenga_i - 1) % src.size()]
 
 
 func _chant_play(st: AudioStream) -> void:
