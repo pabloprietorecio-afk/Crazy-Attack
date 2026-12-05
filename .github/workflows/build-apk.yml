@@ -81,6 +81,7 @@ jobs:
           ls -la shots || true
 
       - name: Publicar capturas en la rama capturas
+        if: github.ref == 'refs/heads/main'
         continue-on-error: true
         run: |
           [ -d shots ] && ls shots/*.png >/dev/null 2>&1 || exit 0
@@ -116,5 +117,19 @@ jobs:
           prerelease: true
           make_latest: false
           body: "APK de depuración (versión 0.1.${{ github.run_number }}, commit ${{ github.sha }})."
+          files: build/android/CrazyAttack-debug.apk
+          overwrite_files: true
+
+      - name: APK de prueba de la intro (rama de la intro)
+        if: github.ref == 'refs/heads/claude/project-thread-efuv2o'
+        uses: softprops/action-gh-release@v2
+        with:
+          # una versión nueva por compilación: Actions no puede retocar la de antes
+          tag_name: prueba-intro-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: "Crazy Attack · PRUEBA intro de los villanos (${{ github.run_number }})"
+          prerelease: true
+          make_latest: false
+          body: "APK de prueba de la intro (no es la versión normal). Commit ${{ github.sha }}."
           files: build/android/CrazyAttack-debug.apk
           overwrite_files: true

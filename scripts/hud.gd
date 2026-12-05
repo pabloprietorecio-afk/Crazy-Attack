@@ -28,6 +28,7 @@ signal volumes_changed(music: float, fx: float)   # ronda 15: opciones (0..1)
 signal shop_opened
 signal shop_buy(key: String)
 signal special_pressed(key: String)
+signal intro_pressed   # 5 dic: VER INTRO en Opciones
 
 const NAVY := Color("#1B2A4A")
 const C_YELLOW := Color("#FFE23B")
@@ -2094,6 +2095,12 @@ func _build_options() -> void:
 	cv.add_child(_vol_row("Música", "music"))
 	cv.add_child(_vol_row("Efectos y voces", "fx"))
 	v.add_child(_gfx_row())
+	var intro_btn := btn("VER INTRO", C_BLUE, 30)
+	intro_btn.custom_minimum_size = Vector2(0, 100)
+	intro_btn.pressed.connect(func() -> void:
+		_click()
+		intro_pressed.emit())
+	v.add_child(intro_btn)
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -322,6 +322,7 @@ var sound_on: bool = true
 var vibration_on: bool = true
 var eleven_on: bool = true   # sonidos de ElevenLabs retocados (false: los anteriores, sintetizados)
 var toon_on: bool = true   # osos de dibujos animados en 3D (false: los de vídeo de PixVerse)
+var intro_seen: bool = false   # 5 dic: la intro de los villanos se ve sola la primera vez
 var gfx_high: bool = true   # gráficos ALTOS: antialiasing 4x, sombras suaves y con más detalle, filtrado 16x
 var show_fps: bool = false  # contador de imágenes por segundo en la esquina (para medir en el móvil)
 var ui_font: Font
@@ -422,6 +423,22 @@ func _ready() -> void:
 	_refresh_menu()
 	setup_level()
 	hud.show_menu(level)
+	hud.intro_pressed.connect(play_intro)
+	if not intro_seen and not skip_save:
+		play_intro()
+
+
+## Intro de los villanos riendo (scripts/intro.gd): sola en el primer arranque y con VER INTRO
+## en Opciones. Va por encima del menú y se salta tocando.
+func play_intro() -> void:
+	if get_node_or_null("Intro"):
+		return
+	var it := Intro.new()
+	it.name = "Intro"
+	it.finished.connect(func() -> void:
+		intro_seen = true
+		_save())
+	add_child(it)
 
 
 # ------------------------------------------------------------ guardado
@@ -478,6 +495,7 @@ func _load() -> void:
 		toon_on = bool(cf.get_value("s", "toon", true))
 		eleven_on = bool(cf.get_value("s", "eleven", true))
 		gfx_high = bool(cf.get_value("s", "gfx_high", true))
+		intro_seen = bool(cf.get_value("s", "intro_seen", false))
 		show_fps = bool(cf.get_value("s", "fps", false))
 		vol_music = clamp(float(cf.get_value("s", "vol_music", 1.0)), 0.0, 1.0)
 		vol_fx = clamp(float(cf.get_value("s", "vol_fx", 1.0)), 0.0, 1.0)
@@ -510,6 +528,7 @@ func _save() -> void:
 	cf.set_value("s", "toon", toon_on)
 	cf.set_value("s", "eleven", eleven_on)
 	cf.set_value("s", "gfx_high", gfx_high)
+	cf.set_value("s", "intro_seen", intro_seen)
 	cf.set_value("s", "fps", show_fps)
 	cf.set_value("s", "vol_music", vol_music)
 	cf.set_value("s", "vol_fx", vol_fx)
