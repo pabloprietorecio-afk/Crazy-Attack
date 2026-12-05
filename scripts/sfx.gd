@@ -332,6 +332,14 @@ func _build_streams() -> void:
 	_streams["rocket"] = _make(0.35, _rocket)
 	_streams["flame"] = _make(0.3, _flame)
 	_streams["agua"] = _make(0.32, _water)
+	_streams["bola"] = _make(1.3, _bowl_roll)
+	_pins_t = []
+	var pr := RandomNumberGenerator.new()
+	pr.seed = 77
+	for k in 14:
+		_pins_t.append([0.02 + pow(pr.randf(), 1.6) * 0.75, pr.randf_range(620.0, 1500.0), pr.randf_range(0.5, 1.0)])
+	_streams["pleno"] = _make(1.0, _pins)
+	_streams["fw_pop"] = _make(0.8, _fw_pop)
 	_streams["chof"] = _make(0.28, _splash)
 	_streams["grito_muneca"] = _make(1.7, _scream)
 	_streams["pickup"] = _make(0.6, _pickup)
@@ -918,6 +926,37 @@ func _water(t: float, d: float) -> float:
 	var gurgle: float = 0.7 + 0.3 * sin(TAU * 19.0 * t + 2.0 * sin(TAU * 6.0 * t))
 	var env: float = min(t / 0.03, 1.0) * (1.0 - t / d)
 	return (0.6 * (n - _wa_lp) * gurgle + 0.7 * _wa_lp2) * env
+
+
+## Bola de bolos rodando: rumor grave que late con cada vuelta
+var _bo_lp: float = 0.0
+func _bowl_roll(t: float, d: float) -> float:
+	_bo_lp = lerp(_bo_lp, randf_range(-1, 1), 0.04)
+	var beat: float = 0.65 + 0.35 * sin(TAU * 6.5 * t)
+	var env: float = min(t / 0.08, 1.0) * min((d - t) / 0.3, 1.0)
+	return (1.6 * _bo_lp * beat + 0.3 * sin(TAU * 52.0 * t) * beat) * env
+
+
+## Pleno: los bolos de madera chocando y cayendo (golpes cortos de madera en desorden)
+var _pins_t: Array = []
+func _pins(t: float, _d: float) -> float:
+	var s: float = 0.0
+	for c in _pins_t:
+		var dt: float = t - float(c[0])
+		if dt < 0.0 or dt > 0.12:
+			continue
+		var e: float = exp(-dt * 45.0) * float(c[2])
+		s += 0.32 * e * (sin(TAU * float(c[1]) * dt) + 0.5 * sin(TAU * float(c[1]) * 2.7 * dt)) + 0.25 * e * randf_range(-1, 1)
+	return s
+
+
+## Fuegos artificiales: el estallido y el chisporroteo que le sigue
+func _fw_pop(t: float, d: float) -> float:
+	var pop: float = 0.85 * randf_range(-1, 1) * exp(-t * 28.0) + 0.4 * sin(TAU * 70.0 * t) * exp(-t * 18.0)
+	var crackle: float = 0.0
+	if t > 0.08 and randf() < 0.012 * (1.0 - t / d):
+		crackle = randf_range(0.4, 0.9) * (1.0 if randf() < 0.5 else -1.0)
+	return pop + crackle
 
 
 ## Salpicón del agua al dar en un peluche: chapoteo de ruido y un «bloop» de gota

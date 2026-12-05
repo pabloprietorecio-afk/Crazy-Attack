@@ -2225,24 +2225,55 @@ static func toy_bomb() -> ArrayMesh:
 static func bowling_ball() -> ArrayMesh:
 	if _toon_bear_cache.has("bowling_ball"):
 		return _toon_bear_cache["bowling_ball"]
+	# esfera propia con el color por vértice: vetas jaspeadas moradas y azules (con piezas
+	# superpuestas salían rayas finas y parecía un ovillo de lana)
+	var base := Color("#4426A8")
+	var lilac := Color("#9A6BF2")
+	var blue := Color("#2F7BFF")
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	var rings: int = 28
+	var segs: int = 48
+	for i in rings + 1:
+		var phi: float = PI * float(i) / rings
+		for j in segs + 1:
+			var th: float = TAU * float(j) / segs
+			var v := Vector3(sin(phi) * cos(th), cos(phi), sin(phi) * sin(th))
+			verts.append(v)
+			norms.append(v)
+			var m1: float = sin(3.2 * v.x + 2.6 * sin(2.4 * v.y + 1.7 * v.z) + 1.4 * sin(3.1 * v.z))
+			var m2: float = sin(2.7 * v.z - 2.2 * sin(2.9 * v.x - 1.1 * v.y) + 1.9 * v.y)
+			var c: Color = base.lerp(lilac, smoothstep(0.55, 0.95, m1) * 0.85)
+			c = c.lerp(blue, smoothstep(0.7, 1.0, m2) * 0.7)
+			c.a = T_HARD / 10.0
+			cols.append(c)
+	for i in rings:
+		for j in segs:
+			var a: int = i * (segs + 1) + j
+			var b: int = a + segs + 1
+			idx.append_array([a, b, a + 1, a + 1, b, b + 1])
+	var arr: Array = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_INDEX] = idx
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	am.surface_set_material(0, toon_mat(0.035))
+	# agujeros para los dedos (dos juntos y el del pulgar): discos oscuros pegados a la superficie
 	var p: Array = []
-	var base := Color("#4B2BB5")
-	p.append(ellip(Vector3.ZERO, Vector3.ONE, base, Vector3.ZERO, T_HARD, 32))
-	# vetas: bandas finas de colores alrededor de la bola, giradas al azar (siempre las mismas)
-	var r := RandomNumberGenerator.new()
-	r.seed = 1205
-	var veins: Array = [Color("#8E5CF0"), Color("#2FA8FF"), Color("#D96CFF"), Color("#6A3FD8")]
-	for k in 9:
-		var rot := Vector3(r.randf_range(0, 180), r.randf_range(0, 180), r.randf_range(0, 180))
-		p.append(ellip(Vector3.ZERO, Vector3(1.006 + k * 0.001, 1.006 + k * 0.001, r.randf_range(0.04, 0.16)), veins[k % veins.size()], rot, T_HARD, 32))
-	# agujeros para los dedos (dos juntos y el del pulgar)
 	var holes: Array = [Vector3(-0.22, 0.9, -0.3), Vector3(0.22, 0.9, -0.3), Vector3(0.0, 0.78, 0.55)]
 	for h in holes:
 		var d: Vector3 = (h as Vector3).normalized()
-		p.append(ellip(d * 0.965, Vector3(0.13, 0.13, 0.13), Color("#140A26"), Vector3.ZERO, T_MATTE, 14))
-	var m := merge([[p, T_HARD, toon_mat(0.035)]])
-	_toon_bear_cache["bowling_ball"] = m
-	return m
+		var e: Vector3 = Basis.looking_at(d).get_euler()
+		p.append(ellip(d * 0.985, Vector3(0.14, 0.14, 0.03), Color("#140A26"), Vector3(rad_to_deg(e.x), rad_to_deg(e.y), rad_to_deg(e.z)), T_MATTE, 16))
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _arrays_for(p, T_MATTE))
+	am.surface_set_material(1, toon_mat(0.0))
+	_toon_bear_cache["bowling_ball"] = am
+	return am
 
 
 ## Batería de fuegos artificiales: caja de cartón roja con estrellas amarillas y 9 tubos de

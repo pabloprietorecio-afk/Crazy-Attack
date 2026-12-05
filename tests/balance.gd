@@ -38,7 +38,11 @@ func _initialize() -> void:
 			seed_offset = int(a.substr(5))
 		elif a.begins_with("especiales="):
 			var q: PackedStringArray = a.substr(11).split(",")
-			specials = {"misil": int(q[0]), "tanque": int(q[1]), "super": int(q[2])}
+			specials = {"misil": int(q[0]), "tanque": int(q[1]), "super": int(q[2]), "bolos": 0, "bombardero": 0, "fuegos": 0}
+			if q.size() >= 6:
+				specials["bolos"] = int(q[3])
+				specials["bombardero"] = int(q[4])
+				specials["fuegos"] = int(q[5])
 		elif a.begins_with("cuerpo="):
 			corps = a.substr(7)
 		elif a.begins_with("arma="):
@@ -94,7 +98,11 @@ func _on_finished(won: bool) -> void:
 	var names := ["Siesta", "Recreo", "Pesadilla"]
 	var st: Dictionary = main.get("last_stats")
 	var sp_left: Dictionary = main.get("specials")
-	var used: String = "" if specials.is_empty() else " gastados=%d/%d/%d" % [int(specials["misil"]) - int(sp_left["misil"]), int(specials["tanque"]) - int(sp_left["tanque"]), int(specials["super"]) - int(sp_left["super"])]
+	var used: String = ""
+	if not specials.is_empty():
+		used = " gastados="
+		for k in ["misil", "tanque", "super", "bolos", "bombardero", "fuegos"]:
+			used += ("" if k == "misil" else "/") + str(int(specials.get(k, 0)) - int(sp_left.get(k, 0)))
 	var line: String = "BAL nivel=%d dif=%s %s soldados=%d max=%d estrellas=%d peluches=%d/%d perdidos=%d/%d t=%.1fs" % [cur[0], names[cur[1]], "GANA" if won else "PIERDE", main.get("count"), int(st.get("peak", 0)), int(st.get("stars", 0)), main.get("kills"), int(st.get("total", 0)), int(st.get("lost", 0)), int(st.get("gained", 0)), timer] + used
 	print(line)
 	var key: String = names[cur[1]]
