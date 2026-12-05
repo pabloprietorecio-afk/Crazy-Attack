@@ -1837,7 +1837,8 @@ func _ammo_col(icon: String, c: Color) -> Dictionary:
 	return {"box": box, "bar": bar, "lbl": lb, "icon": ic}
 
 
-## Munición del arma pesada (ametralladora: balas; lanzallamas y pistola de agua: depósito en %)
+## Munición del arma pesada (ametralladora: balas; mortero: bombas; lanzacohetes: ráfagas;
+## lanzallamas y pistola de agua: depósito en %)
 func set_heavy(kind: String, n: int, mx: int) -> void:
 	heavy_box.visible = kind != "" and n > 0 and not menu.visible
 	if not heavy_box.visible:
@@ -1847,12 +1848,13 @@ func set_heavy(kind: String, n: int, mx: int) -> void:
 		var path: String = "res://assets/ui/icon_%s.png" % kind
 		if ResourceLoader.exists(path):
 			heavy_icon.texture = load(path)
-		var c: Color = {"ametralladora": Color("#FFB03B"), "agua": Color("#3FC8FF")}.get(kind, Color("#FF6A2B"))
+		var c: Color = {"ametralladora": Color("#FFB03B"), "agua": Color("#3FC8FF"), "mortero": Color("#D9C24A"),
+			"lanzacohetes": Color("#B57BFF")}.get(kind, Color("#FF6A2B"))
 		(heavy_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = c
 		heavy_lbl.add_theme_color_override("font_color", c)
 	heavy_bar.max_value = max(mx, 1)
 	heavy_bar.value = n
-	heavy_lbl.text = str(n) if kind == "ametralladora" else "%d%%" % int(round(100.0 * n / max(mx, 1)))
+	heavy_lbl.text = str(n) if kind in ["ametralladora", "mortero", "lanzacohetes"] else "%d%%" % int(round(100.0 * n / max(mx, 1)))
 
 
 ## Granadas que quedan (la barra se vacía de arriba abajo); sin munición no se ve

@@ -486,6 +486,105 @@ static func _water_tank(o: Vector3, hose_to: Vector3) -> Array:
 	return p
 
 
+## Mortero de juguete (cuartel, entrega 3): tubo verde oliva inclinado hacia arriba con aros y boca
+## amarillos, placa base redonda detrás, bípode delante y asa abajo. La boca mira hacia -z y arriba.
+const MORTAR_OLIVE := Color("#6B7A2E")
+const MORTAR_A := Vector3(0, -0.03, 0.09)    # culata (relativa a o)
+const MORTAR_B := Vector3(0, 0.17, -0.2)     # boca
+static func _mortar_tube(o: Vector3) -> Array:
+	var p: Array = []
+	var dark := Color("#2A2E35")
+	var a: Vector3 = o + MORTAR_A
+	var b: Vector3 = o + MORTAR_B
+	var d: Vector3 = (b - a).normalized()
+	var rot := Vector3(rad_to_deg(atan2(d.y, -d.z)), 0, 0)
+	p.append(limb(a, b, 0.043, MORTAR_OLIVE, T_HARD))
+	for u in [0.34, 0.6]:
+		p.append(ellip(a.lerp(b, u), Vector3(0.05, 0.05, 0.011), TOY_YELLOW, rot, T_HARD, 16))
+	p.append(ellip(b, Vector3(0.054, 0.054, 0.02), TOY_YELLOW, rot, T_HARD, 18))
+	p.append(ellip(b + d * 0.012, Vector3(0.034, 0.034, 0.008), Color("#141018"), rot, T_MATTE, 14))
+	# placa base redonda con un tornillo amarillo
+	p.append(ellip(a - d * 0.012, Vector3(0.09, 0.09, 0.016), GUNMETAL, rot, T_HARD, 20))
+	p.append(ellip(a - d * 0.03, Vector3(0.025, 0.025, 0.012), TOY_YELLOW, rot, T_HARD, 10))
+	# bípode (las patas terminan en la mano izquierda del artillero) y tornillo de elevación
+	var c: Vector3 = a.lerp(b, 0.62)
+	for sx in [-1.0, 1.0]:
+		p.append(limb(c, o + Vector3(sx * 0.055, 0.04, -0.2), 0.011, dark, T_HARD))
+		p.append(ellip(o + Vector3(sx * 0.055, 0.04, -0.2), Vector3(0.016, 0.01, 0.016), TOY_YELLOW, Vector3.ZERO, T_HARD, 10))
+	p.append(limb(c, o + Vector3(0, 0.02, -0.15), 0.012, STEEL, T_HARD))
+	# asa (mano derecha)
+	p.append(limb(a.lerp(b, 0.5), o + Vector3(0, -0.035, -0.07), 0.016, dark, T_HARD))
+	return p
+
+
+## Caja de bombas de mortero a la espalda: tres colas con aletas asomando
+static func _mortar_pack(o: Vector3) -> Array:
+	var p: Array = []
+	p.append(part(box(Vector3(0.17, 0.14, 0.09)), o, Color("#4E5A22"), Vector3.ONE, Vector3(-8, 0, 0), T_HARD))
+	p.append(part(box(Vector3(0.172, 0.022, 0.092)), o + Vector3(0, 0.03, 0.0), TOY_YELLOW, Vector3.ONE, Vector3(-8, 0, 0), T_HARD))
+	for k in 3:
+		var q: Vector3 = o + Vector3(-0.05 + k * 0.05, 0.1, 0.008 - k * 0.002)
+		p.append(ellip(q, Vector3(0.026, 0.045, 0.026), MORTAR_OLIVE, Vector3.ZERO, T_HARD, 12))
+		p.append(ellip(q + Vector3(0, 0.012, 0), Vector3(0.028, 0.007, 0.028), TOY_YELLOW, Vector3.ZERO, T_HARD, 12))
+		p.append(limb(q + Vector3(0, 0.03, 0), q + Vector3(0, 0.07, 0), 0.01, GUNMETAL, T_HARD))
+		for fa in [0.0, 90.0]:
+			p.append(part(box(Vector3(0.04, 0.03, 0.006)), q + Vector3(0, 0.065, 0), GUNMETAL, Vector3.ONE, Vector3(0, fa, 0), T_HARD))
+	return p
+
+
+## Lanzacohetes de juguete: caja verde oliva con seis tubos (2 x 3) y las puntas rojas de los cohetes
+## asomando, marco amarillo, mira encima y empuñadura. Apunta hacia -z desde o.
+static func _rocket_pod(o: Vector3) -> Array:
+	var p: Array = []
+	var dark := Color("#2A2E35")
+	var c: Vector3 = o + Vector3(0, 0.05, -0.15)
+	p.append(part(box(Vector3(0.17, 0.125, 0.33)), c, Color("#5A6B2A"), Vector3.ONE, Vector3.ZERO, T_HARD))
+	# franjas amarillas y moradas (el color del arma en el marcador)
+	p.append(part(box(Vector3(0.174, 0.129, 0.03)), c + Vector3(0, 0, 0.11), TOY_YELLOW, Vector3.ONE, Vector3.ZERO, T_HARD))
+	p.append(part(box(Vector3(0.174, 0.129, 0.018)), c + Vector3(0, 0, 0.075), Color("#9B59E8"), Vector3.ONE, Vector3.ZERO, T_HARD))
+	# marco de la boca
+	p.append(part(box(Vector3(0.182, 0.137, 0.022)), c + Vector3(0, 0, -0.16), TOY_YELLOW, Vector3.ONE, Vector3.ZERO, T_HARD))
+	for row in 2:
+		for col in 3:
+			var q: Vector3 = c + Vector3(-0.052 + col * 0.052, -0.028 + row * 0.056, -0.172)
+			p.append(ellip(q, Vector3(0.023, 0.023, 0.006), Color("#141018"), Vector3.ZERO, T_MATTE, 12))
+			p.append(ellip(q + Vector3(0, 0, 0.004), Vector3(0.016, 0.016, 0.022), Color("#E8344E"), Vector3.ZERO, T_HARD, 10))
+	# mira con lente y empuñadura
+	p.append(part(box(Vector3(0.03, 0.03, 0.08)), c + Vector3(-0.05, 0.08, -0.02), dark, Vector3.ONE, Vector3.ZERO, T_HARD))
+	p.append(ellip(c + Vector3(-0.05, 0.08, -0.062), Vector3(0.012, 0.012, 0.004), Color(0.6, 1.6, 2.4), Vector3.ZERO, T_GLOW, 8))
+	p.append(limb(o + Vector3(0, -0.01, -0.07), o + Vector3(0, -0.09, -0.05), 0.019, dark, T_HARD))
+	p.append(limb(o + Vector3(0, -0.01, -0.2), o + Vector3(0, -0.07, -0.2), 0.016, dark, T_HARD))
+	return p
+
+
+## Caja de cohetes de repuesto a la espalda: cuatro cohetes de pie con las puntas rojas
+static func _rocket_pack(o: Vector3) -> Array:
+	var p: Array = []
+	p.append(part(box(Vector3(0.17, 0.13, 0.09)), o, Color("#4E5A22"), Vector3.ONE, Vector3(-8, 0, 0), T_HARD))
+	p.append(part(box(Vector3(0.172, 0.02, 0.092)), o + Vector3(0, 0.035, 0), Color("#9B59E8"), Vector3.ONE, Vector3(-8, 0, 0), T_HARD))
+	for k in 4:
+		var q: Vector3 = o + Vector3(-0.06 + k * 0.04, 0.08, 0.006)
+		p.append(limb(q, q + Vector3(0, 0.07, 0), 0.014, Color("#D8D2C4"), T_HARD))
+		p.append(ellip(q + Vector3(0, 0.08, 0), Vector3(0.015, 0.025, 0.015), Color("#E8344E"), Vector3.ZERO, T_HARD, 10))
+	return p
+
+
+## Bomba de mortero en vuelo: gota verde oliva con aro amarillo, cola y cuatro aletas; la punta mira a -z
+static func mortar_shell() -> ArrayMesh:
+	if _toon_bear_cache.has("mortar_shell"):
+		return _toon_bear_cache["mortar_shell"]
+	var p: Array = []
+	p.append(ellip(Vector3(0, 0, -0.02), Vector3(0.12, 0.12, 0.2), MORTAR_OLIVE, Vector3.ZERO, T_HARD, 18))
+	p.append(ellip(Vector3(0, 0, -0.17), Vector3(0.05, 0.05, 0.06), TOY_YELLOW, Vector3.ZERO, T_HARD, 12))
+	p.append(ellip(Vector3(0, 0, -0.06), Vector3(0.124, 0.124, 0.03), TOY_YELLOW, Vector3.ZERO, T_HARD, 18))
+	p.append(limb(Vector3(0, 0, 0.12), Vector3(0, 0, 0.34), 0.04, GUNMETAL, T_HARD))
+	for k in 4:
+		p.append(part(box(Vector3(0.2, 0.012, 0.12)), Vector3(0, 0, 0.3), GUNMETAL, Vector3.ONE, Vector3(0, 0, 45 + k * 90), T_HARD))
+	var m := merge([[p, T_HARD, toon_mat(0.03)]])
+	_toon_bear_cache["mortar_shell"] = m
+	return m
+
+
 ## Arma tal como se ve en la puerta (expositor): "body" fija y "spin" lo que gira
 static func heavy_display(kind: String) -> Dictionary:
 	var line := toon_mat(0.02)
@@ -495,6 +594,14 @@ static func heavy_display(kind: String) -> Dictionary:
 		var w: Array = _water_gun(Vector3(0, 0, 0.22))
 		w.append_array(_water_tank(Vector3(0, -0.01, 0.31), Vector3(0, -0.08, 0.2)))
 		return {"body": merge([[w, T_HARD, line]]), "spin": null, "spin_at": Vector3.ZERO}
+	if kind == "mortero":
+		var mo: Array = _mortar_tube(Vector3(0, -0.04, 0.06))
+		mo.append_array(_mortar_pack(Vector3(0, -0.06, 0.26)))
+		return {"body": merge([[mo, T_HARD, line]]), "spin": null, "spin_at": Vector3.ZERO}
+	if kind == "lanzacohetes":
+		var rp: Array = _rocket_pod(Vector3(0, -0.04, 0.17))
+		rp.append_array(_rocket_pack(Vector3(0, -0.07, 0.33)))
+		return {"body": merge([[rp, T_HARD, line]]), "spin": null, "spin_at": Vector3.ZERO}
 	var p: Array = _flamer_wand(Vector3(0, 0, 0.22))
 	p.append_array(_flamer_tanks(Vector3(0, -0.02, 0.33), Vector3(0, -0.09, 0.18)))
 	return {"body": merge([[p, T_HARD, line]]), "spin": null, "spin_at": Vector3.ZERO}
@@ -539,6 +646,12 @@ static func toon_gunner_rig(kind: String) -> Dictionary:
 		elif kind == "agua":
 			gun = _water_gun(o + Vector3(0, -0.005, -0.01))
 			gun.append_array(_water_tank(Vector3(0, 0.15, 0.17), o + Vector3(0, -0.09, -0.05)))
+		elif kind == "mortero":
+			gun = _mortar_tube(o)
+			gun.append_array(_mortar_pack(Vector3(0, 0.14, 0.15)))
+		elif kind == "lanzacohetes":
+			gun = _rocket_pod(o)
+			gun.append_array(_rocket_pack(Vector3(0, 0.14, 0.15)))
 		else:
 			gun = _flamer_wand(o + Vector3(0, -0.01, -0.02))
 			gun.append_array(_flamer_tanks(Vector3(0, 0.16, 0.16), o + Vector3(0, -0.09, -0.06)))
@@ -565,6 +678,10 @@ static func toon_gunner_rig(kind: String) -> Dictionary:
 		rig["muzzle"] = (m["spin_at"] as Vector3) + Vector3(0, 0, -0.36)
 	elif kind == "agua":
 		rig["muzzle"] = Vector3(0.1, 0.081, -0.47)
+	elif kind == "mortero":
+		rig["muzzle"] = Vector3(0.1, 0.07, 0) + MORTAR_B + (MORTAR_B - MORTAR_A).normalized() * 0.03
+	elif kind == "lanzacohetes":
+		rig["muzzle"] = Vector3(0.1, 0.12, -0.34)
 	else:
 		rig["muzzle"] = Vector3(0.1, 0.08, -0.5)
 	return rig

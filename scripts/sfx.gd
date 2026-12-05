@@ -340,6 +340,7 @@ func _build_streams() -> void:
 		_pins_t.append([0.02 + pow(pr.randf(), 1.6) * 0.75, pr.randf_range(620.0, 1500.0), pr.randf_range(0.5, 1.0)])
 	_streams["pleno"] = _make(1.0, _pins)
 	_streams["fw_pop"] = _make(0.8, _fw_pop)
+	_streams["mortero"] = _make(0.55, _mortar)
 	_streams["chof"] = _make(0.28, _splash)
 	_streams["grito_muneca"] = _make(1.7, _scream)
 	_streams["pickup"] = _make(0.6, _pickup)
@@ -957,6 +958,18 @@ func _fw_pop(t: float, d: float) -> float:
 	if t > 0.08 and randf() < 0.012 * (1.0 - t / d):
 		crackle = randf_range(0.4, 0.9) * (1.0 if randf() < 0.5 else -1.0)
 	return pop + crackle
+
+
+## Mortero: «tonc» hueco del tubo al salir la bomba (tono que cae de 165 a 55 Hz), un golpe
+## metálico corto y el soplido de los gases
+var _mo_lp: float = 0.0
+func _mortar(t: float, _d: float) -> float:
+	var ph: float = TAU * (55.0 * t + 110.0 * (1.0 - exp(-t * 12.0)) / 12.0)
+	var s: float = 0.95 * sin(ph) * exp(-t * 8.0) * min(t / 0.004, 1.0)
+	s += 0.3 * sin(TAU * 430.0 * t) * exp(-t * 32.0)
+	_mo_lp = lerp(_mo_lp, randf_range(-1, 1), 0.12)
+	s += 0.9 * _mo_lp * exp(-t * 12.0)
+	return s
 
 
 ## Salpicón del agua al dar en un peluche: chapoteo de ruido y un «bloop» de gota

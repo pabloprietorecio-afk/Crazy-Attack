@@ -10,7 +10,7 @@ const SS := 2
 var vp: SubViewport
 var cam: Camera3D
 var holder: Node3D
-var jobs: Array = ["misil", "tanque", "super", "soldado", "sargento", "capitan", "granada", "ametralladora", "lanzallamas", "agua", "bombardero", "bolos", "fuegos"]
+var jobs: Array = ["misil", "tanque", "super", "soldado", "sargento", "capitan", "granada", "ametralladora", "lanzallamas", "agua", "mortero", "lanzacohetes", "bombardero", "bolos", "fuegos"]
 var job: int = -1
 var wait: int = 0
 
@@ -59,7 +59,7 @@ func _next() -> void:
 			gm.rotation_degrees = Vector3(0, 30, -14)
 			holder.add_child(gm)
 			cam.look_at_from_position(Vector3(0, 0.9, 2.55), Vector3(0, 0.47, 0), Vector3.UP)
-		"ametralladora", "lanzallamas", "agua":
+		"ametralladora", "lanzallamas", "agua", "mortero", "lanzacohetes":
 			var dsp: Dictionary = MeshKit.heavy_display(String(jobs[job]))
 			var bm := MeshInstance3D.new()
 			bm.mesh = dsp["body"]
@@ -71,6 +71,10 @@ func _next() -> void:
 			holder.rotation_degrees = Vector3(10, 70, 0)
 			if String(jobs[job]) == "agua":
 				cam.look_at_from_position(Vector3(0, 0.27, 1.5), Vector3(0, 0, -0.02), Vector3.UP)
+			elif String(jobs[job]) in ["mortero", "lanzacohetes"]:
+				# de tres cuartos por delante: que se vean la boca del mortero y las puntas de los cohetes
+				holder.rotation_degrees = Vector3(0, 140, 0)
+				cam.look_at_from_position(Vector3(0, 0.36, 1.0), Vector3(0, 0.02, 0.06), Vector3.UP)
 			else:
 				cam.look_at_from_position(Vector3(0, 0.25, 1.35), Vector3(0, 0, -0.08), Vector3.UP)
 		"bombardero":

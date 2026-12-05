@@ -145,7 +145,7 @@ const HQ_UNLOCK := {
 	"co_marina": 1, "co_rangers": 1, "co_lanceros": 1, "co_bersaglieri": 2, "co_blackwatch": 2,
 	"co_seal": 3, "co_gurkhas": 3, "co_extranjera": 4, "co_avispas": 4, "co_sas": 5,
 	"co_desembarco": 6, "co_legion": 6,
-	"ar_ametralladora": 2, "ar_agua": 3, "ar_lanzallamas": 4,
+	"ar_ametralladora": 2, "ar_agua": 3, "ar_lanzallamas": 4, "ar_mortero": 4, "ar_lanzacohetes": 5,
 }
 const HQ_LOOK := ["", "", "barracón, torre de vigía, campo de tiro y camión",
 	"valla con garita y barrera, patio de armas asfaltado, segundo barracón, pista de obstáculos y parque de vehículos",
@@ -163,8 +163,10 @@ const START_ARMS := [
 	{"key": "ametralladora", "price": 300, "desc": "Sales con el artillero de la ametralladora: 300 balas en ráfaga hacia delante."},
 	{"key": "agua", "price": 400, "desc": "Chorro largo que empuja a los peluches hacia atrás y los deja empapados y lentos. Va muy bien contra las hordas que paran al pelotón."},
 	{"key": "lanzallamas", "price": 400, "desc": "Fuego de corto alcance en cono: quema a todo lo que tenga delante."},
+	{"key": "mortero", "price": 500, "desc": "12 bombas que caen donde marca la diana, unos 15 m por delante, y revientan en círculo. Solo dispara si la diana pilla peluches."},
+	{"key": "lanzacohetes", "price": 600, "desc": "8 ráfagas de 6 cohetes en abanico. Hacen mucho daño a brutos, osos grandes y jefes."},
 ]
-var arms: Dictionary = {"ametralladora": 0, "agua": 0, "lanzallamas": 0}
+var arms: Dictionary = {"ametralladora": 0, "agua": 0, "lanzallamas": 0, "mortero": 0, "lanzacohetes": 0}
 var arm_pick: String = ""     # la que se lleva a la próxima misión ("" = ninguna)
 var _arm_key: String = ""
 var _arm_wait: float = -1.0
@@ -185,10 +187,12 @@ var nades: Array = []              # granadas en el aire
 ## Puertas de arma (ronda 10): a un lado de la puerta un arma que hay que abrir a tiros antes
 ## de cruzarla; al otro, soldados. Las pesadas las lleva un artillero delante del pelotón.
 const WEAPONS := {
-	"ametralladora": {"name": "AMETRALLADORA", "ammo": 300, "color": Color("#FFB03B")},
-	"lanzallamas": {"name": "LANZALLAMAS", "ammo": 100, "color": Color("#FF6A2B")},
-	"granadas": {"name": "GRANADAS", "ammo": 10, "color": Color("#B6FF3B")},
-	"agua": {"name": "PISTOLA DE AGUA", "ammo": 120, "color": Color("#3FC8FF")},
+	"ametralladora": {"name": "AMETRALLADORA", "ammo": 300, "color": Color("#FFB03B"), "ready": "LISTA"},
+	"lanzallamas": {"name": "LANZALLAMAS", "ammo": 100, "color": Color("#FF6A2B"), "ready": "LISTO"},
+	"granadas": {"name": "GRANADAS", "ammo": 10, "color": Color("#B6FF3B"), "ready": "LISTAS"},
+	"agua": {"name": "PISTOLA DE AGUA", "ammo": 120, "color": Color("#3FC8FF"), "ready": "LISTA"},
+	"mortero": {"name": "MORTERO", "ammo": 12, "color": Color("#D9C24A"), "ready": "LISTO"},
+	"lanzacohetes": {"name": "LANZACOHETES", "ammo": 8, "color": Color("#B57BFF"), "ready": "LISTO"},
 }
 const GUNNER_SCALE := 3.8
 const MG_RATE := 20.0          # balas por segundo de la ametralladora
@@ -902,6 +906,7 @@ func setup_level() -> void:
 	grenades_max = 0
 	gren_cd = 0.0
 	nades.clear()
+	shells.clear()
 	giants.clear()
 	road_bits.clear()
 	heavy = {}
@@ -1385,6 +1390,11 @@ func _weapon_op(d: Dictionary) -> Dictionary:
 	# la pistola de agua sale en las puertas cuando el cuartel llega a Base cercada (nivel 3)
 	if hq_level >= 3 and level >= 2:
 		opts.append("agua")
+	# mortero (Base con helipuerto, nivel 4) y lanzacohetes (Fortaleza, nivel 5): cuartel, entrega 3
+	if hq_level >= 4 and level >= 3:
+		opts.append("mortero")
+	if hq_level >= 5 and level >= 3:
+		opts.append("lanzacohetes")
 	var key: String = opts[wrng.randi() % opts.size()]
 	var sdps: float = 1.25 * (1.0 + 0.15 * int(upgrades["taller"]))
 	var hp: float = max(5.0, _exp * sdps * [1.35, 1.7, 2.0, 2.3][_dl()] * (1.0 + 0.03 * level))
@@ -1450,7 +1460,7 @@ func _make_gate_node(x: float, z: float, g: Dictionary) -> Dictionary:
 
 
 ## Puerta de arma: cristal ámbar con el arma de juguete dentro y la vida que le queda.
-## Al abrirla a tiros se pone verde, el arma gira y pone ¡LISTA!; cruzándola se coge.
+## Al abrirla a tiros se pone verde, el arma gira y pone ¡LISTA! (o ¡LISTO!); cruzándola se coge.
 func _make_weapon_gate_node(x: float, z: float, g: Dictionary) -> Dictionary:
 	var key: String = g["w"]
 	var n := Node3D.new()
@@ -1492,7 +1502,7 @@ func _make_weapon_gate_node(x: float, z: float, g: Dictionary) -> Dictionary:
 			_wdisplay[key] = MeshKit.heavy_display(key)
 		var dsp: Dictionary = _wdisplay[key]
 		var holder := Node3D.new()
-		holder.scale = Vector3.ONE * {"ametralladora": 5.6, "agua": 4.4}.get(key, 5.2)
+		holder.scale = Vector3.ONE * {"ametralladora": 5.6, "agua": 4.4, "mortero": 4.6, "lanzacohetes": 4.6}.get(key, 5.2)
 		holder.rotation_degrees = Vector3(0, 90, 0)
 		wp.add_child(holder)
 		var bm := MeshInstance3D.new()
@@ -1545,7 +1555,7 @@ func _shoot_weapon_gate(g: Dictionary, side: int, dmg: float, p: Vector3) -> voi
 		return
 	# abierta: el cristal salta en pedazos y el arma queda girando, lista para cogerla
 	op["open"] = true
-	l.text = "¡LISTA!"
+	l.text = "¡%s!" % String(WEAPONS[op["w"]].get("ready", "LISTA"))
 	l.font_size = 110
 	l.modulate = Color("#B6FF3B")
 	vis["pulse"] = 1.0
@@ -1562,7 +1572,7 @@ func _shoot_weapon_gate(g: Dictionary, side: int, dmg: float, p: Vector3) -> voi
 	sfx.play("gate_good", -4.0, 1.4)
 	var sp: Vector2 = _screen(np)
 	if sp.x >= 0.0:
-		hud.float_text("¡%s LISTA!" % String(WEAPONS[op["w"]]["name"]), sp + Vector2(0, -90), Hud.C_LIME, Hud.F_H2)
+		hud.float_text("¡%s %s!" % [String(WEAPONS[op["w"]]["name"]), String(WEAPONS[op["w"]].get("ready", "LISTA"))], sp + Vector2(0, -90), Hud.C_LIME, Hud.F_H2)
 
 
 ## Coste en daño de subir un punto una puerta; cada punto cuesta un poco más.
@@ -2069,6 +2079,7 @@ func _process(delta: float) -> void:
 		_step_bullets(delta)
 		_step_rockets(delta)
 		_step_grenades(delta)
+		_step_shells(delta)
 		if _arm_wait >= 0.0:
 			_arm_wait -= delta
 			if _arm_wait < 0.0:
@@ -5273,6 +5284,8 @@ func _give_weapon(key: String, at: Vector3) -> void:
 	else:
 		if not heavy.is_empty():
 			(heavy["node"] as Node3D).queue_free()
+			if heavy.has("aim"):
+				(heavy["aim"] as Node3D).queue_free()
 		var rig: Dictionary = MeshKit.toon_gunner_rig(key)
 		var holder := Node3D.new()
 		holder.add_child(rig["root"])
@@ -5286,6 +5299,13 @@ func _give_weapon(key: String, at: Vector3) -> void:
 			heavy["jet"] = _make_water_jet(holder)
 			heavy["jet_on"] = 0.0
 			heavy["splash_snd"] = 0.0
+		elif key == "mortero":
+			heavy["cd"] = 0.6
+			heavy["aim"] = _make_mortar_aim()
+		elif key == "lanzacohetes":
+			heavy["cd"] = 0.4
+			heavy["salvo"] = 0
+			heavy["salvo_t"] = 0.0
 	hud.shout_text("¡%s!" % String(WEAPONS[key]["name"]), Color(WEAPONS[key]["color"]), 76)
 	sfx.voice("hurra", -1.0)
 
@@ -5323,6 +5343,10 @@ func _step_heavy(delta: float) -> void:
 		firing = _enemy_ahead()
 	elif kind == "agua":
 		firing = not _water_targets(p).is_empty()
+	elif kind == "mortero":
+		firing = _mortar_worth(p)
+	elif kind == "lanzacohetes":
+		firing = _heavy_has_targets(p, 3.0, RANGE + 4.0, 4.5)
 	else:
 		firing = not _flame_targets(p).is_empty()
 	heavy["u"] = fmod(float(heavy["u"]) + delta * (1.6 if running else 0.9), 1.0)
@@ -5337,13 +5361,20 @@ func _step_heavy(delta: float) -> void:
 		_heavy_minigun(delta, firing)
 	elif kind == "agua":
 		_heavy_water(delta, firing)
+	elif kind == "mortero":
+		_heavy_mortar(delta, firing)
+	elif kind == "lanzacohetes":
+		_heavy_rockets(delta, firing)
 	else:
 		_heavy_flamer(delta, firing)
-	if float(heavy["ammo"]) <= 0.0:
+	if float(heavy["ammo"]) <= 0.0 and int(heavy.get("salvo", 0)) <= 0:
 		heavy["ammo"] = 0.0
 		heavy["out"] = 0.0
 		if heavy.has("jet"):
 			(heavy["jet"] as Node3D).visible = false
+		if heavy.has("aim"):
+			(heavy["aim"] as Node3D).queue_free()
+			heavy.erase("aim")
 		var sp: Vector2 = _screen(p + Vector3(0, 2.6, 0))
 		if sp.x >= 0.0:
 			hud.float_text("¡SIN MUNICIÓN!", sp, Hud.C_LOSS, 64)
@@ -6243,7 +6274,9 @@ func _hq_opens(lv: int) -> String:
 				names.append(_corps_short(key))
 			"ar_":
 				var wn: String = String(WEAPONS[key]["name"])
-				names.append(wn.substr(0, 1) + wn.substr(1).to_lower() + " para empezar")
+				# las armas nuevas del cuartel salen además en las puertas de arma
+				var new_arm: bool = key in ["agua", "mortero", "lanzacohetes"]
+				names.append(wn.substr(0, 1) + wn.substr(1).to_lower() + (" en puertas y armería" if new_arm else " para empezar"))
 	var txt: String = ""
 	for i in names.size():
 		txt += ("" if i == 0 else (" y " if i == names.size() - 1 else ", ")) + String(names[i])
@@ -7452,8 +7485,216 @@ func _step_hero(delta: float) -> void:
 	_crush_small(p, 1.0, 1.2, "fump")
 
 
+# ------------------------------------------------------------ mortero y lanzacohetes (cuartel, entrega 3)
+# Como el resto del pelotón, solo tiran hacia delante: se apunta moviéndose de lado.
+
+const MORTAR_EVERY := 2.0      # una bomba cada 2 s
+const MORTAR_DIST := 15.0      # cae unos 15 m por delante del artillero, donde marca la diana
+const MORTAR_FLIGHT := 1.1     # s en el aire (mientras, el pelotón sigue avanzando)
+const MORTAR_R := 3.8
+const SALVO_EVERY := 2.4
+const SALVO_N := 6
+const SALVO_FAN := 0.26        # medio abanico (rad): unos 15 grados a cada lado
+var shells: Array = []
+var shell_aim_mat: ShaderMaterial
+
+
+## ¿Hay a quién tirar entre zmin y zmax por delante y no más lejos que half_w de lado?
+func _heavy_has_targets(p: Vector3, zmin: float, zmax: float, half_w: float) -> bool:
+	for tg in _targets():
+		if tg["dead"] or tg.has("reward") or tg.has("balloon"):
+			continue
+		var tp: Vector3 = tg["pos"]
+		var dz: float = p.z - tp.z
+		var rr: float = float(tg["r"])
+		if dz > zmin - rr and dz < zmax + rr and absf(tp.x - p.x) < half_w + rr:
+			return true
+	return false
+
+
+## Donde caería una bomba disparada ahora: MORTAR_DIST por delante del artillero cuando llegue al
+## suelo (se suma lo que el pelotón avanza mientras vuela)
+## El mortero no gasta bombas en un peluche suelto: dispara cuando la diana pilla a 3 o más, a uno
+## grande o a un gigante o jefe. Cuenta también a los que están algo más allá, porque mientras la
+## bomba vuela siguen andando hacia el pelotón.
+func _mortar_worth(p: Vector3) -> bool:
+	var spot: Vector3 = _mortar_spot(p)
+	var n: float = 0.0
+	for tg in _targets():
+		if tg["dead"] or tg.has("reward") or tg.has("balloon"):
+			continue
+		var tp: Vector3 = tg["pos"]
+		var rr: float = float(tg["r"])
+		var dz: float = tp.z - spot.z
+		if absf(tp.x - spot.x) > MORTAR_R + rr * 0.3 or dz < -MORTAR_R - 2.5 - rr or dz > MORTAR_R + rr:
+			continue
+		n += 3.0 if (bool(tg.get("big", false)) or not tg.has("lunged")) else 1.0
+		if n >= 3.0:
+			return true
+	return false
+
+
+func _mortar_spot(p: Vector3) -> Vector3:
+	return Vector3(clamp(p.x, -TRACK_HALF + 0.6, TRACK_HALF - 0.6), 0.0, p.z - MORTAR_DIST - RUN_SPEED * march * MORTAR_FLIGHT)
+
+
+## Diana del mortero: anillo amarillo en el suelo donde caerá la próxima bomba (va con el artillero)
+func _make_mortar_aim() -> MeshInstance3D:
+	if shell_aim_mat == null:
+		shell_aim_mat = ShaderMaterial.new()
+		shell_aim_mat.shader = load("res://shaders/shockwave.gdshader")
+		shell_aim_mat.set_shader_parameter("wall", false)
+		shell_aim_mat.set_shader_parameter("tint", Color(1.0, 0.85, 0.25))
+	var ring := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(MORTAR_R * 2.0, MORTAR_R * 2.0)
+	ring.mesh = pm
+	ring.material_override = shell_aim_mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(ring)
+	ring.position = _mortar_spot(heavy["pos"]) + Vector3(0, 0.06, 0)
+	return ring
+
+
+func _heavy_mortar(delta: float, firing: bool) -> void:
+	var p: Vector3 = heavy["pos"]
+	var aim: MeshInstance3D = heavy.get("aim")
+	heavy["cd"] = float(heavy["cd"]) - delta
+	var cd: float = float(heavy["cd"])
+	if aim != null:
+		aim.position = _mortar_spot(p) + Vector3(0, 0.06, 0)
+		# late más fuerte justo antes de disparar
+		var k: float = 1.0 - clamp(cd / MORTAR_EVERY, 0.0, 1.0)
+		aim.set_instance_shader_parameter("fade", (0.28 + 0.4 * k * k) * (1.0 if firing else 0.55))
+		aim.scale = Vector3.ONE * (1.0 + 0.08 * sin(t * 9.0))
+	if not firing or cd > 0.0 or float(heavy["ammo"]) < 1.0:
+		return
+	heavy["cd"] = MORTAR_EVERY
+	heavy["ammo"] = float(heavy["ammo"]) - 1.0
+	heavy["kick"] = 1.6
+	var muzzle: Vector3 = _heavy_muzzle()
+	_fire_shell(muzzle, _mortar_spot(p))
+
+
+func _fire_shell(from: Vector3, to: Vector3) -> void:
+	if nade_mat == null:
+		nade_mat = ShaderMaterial.new()
+		nade_mat.shader = load("res://shaders/shockwave.gdshader")
+		nade_mat.set_shader_parameter("wall", false)
+		nade_mat.set_shader_parameter("tint", Color(1.0, 0.18, 0.12))
+	var node := MeshInstance3D.new()
+	node.mesh = MeshKit.mortar_shell()
+	node.scale = Vector3.ONE * 2.2
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(node)
+	node.position = from
+	# círculo rojo fijo donde va a caer (de este no se apartan: la gracia es apuntar bien)
+	var ring := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(MORTAR_R * 2.0, MORTAR_R * 2.0)
+	ring.mesh = pm
+	ring.material_override = nade_mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(ring)
+	ring.position = Vector3(to.x, 0.07, to.z)
+	shells.append({"node": node, "ring": ring, "from": from, "to": to, "t": 0.0, "dur": MORTAR_FLIGHT, "apex": 9.0, "whistle": false})
+	# fogonazo y humo por la boca del tubo
+	fx.emit(from, Fx.K_SPARK, [Color(3.4, 2.4, 0.9), Color(3.0, 1.6, 0.5)], 8, 1.0, 4.0, 0.14, 0.0, 0.8, 1.6, 2.0)
+	fx.emit(from, Fx.K_PUFF, [Color("#F2EEE8"), Color("#C9C2B8"), Color("#B0A898")], 5, 0.6, 2.4, 0.7, 0.6, 0.8, 1.2, 2.2)
+	sfx.play("mortero", 0.0, rng.randf_range(0.92, 1.06), 0.05)
+	shake = max(shake, 0.12)
+	_vibrate(20)
+
+
+func _step_shells(delta: float) -> void:
+	var i: int = shells.size() - 1
+	while i >= 0:
+		var g: Dictionary = shells[i]
+		g["t"] = float(g["t"]) + delta
+		var u: float = clamp(float(g["t"]) / float(g["dur"]), 0.0, 1.0)
+		var from: Vector3 = g["from"]
+		var to: Vector3 = g["to"]
+		var p: Vector3 = from.lerp(to, u)
+		p.y = lerp(from.y, 0.2, u) + sin(u * PI) * float(g["apex"])
+		var node: Node3D = g["node"]
+		var prev: Vector3 = node.position
+		node.position = p
+		if (p - prev).length() > 0.001:
+			node.look_at(p + (p - prev), Vector3.UP)
+		fx.emit(p, Fx.K_PUFF, [Color("#EDEAE4"), Color("#D5D0C8")], 1, 0.1, 0.4, 0.5, 0.4, 0.2, 0.9, 2.0)
+		if not bool(g["whistle"]) and u > 0.4:
+			g["whistle"] = true
+			sfx.play("silbido", -6.0, rng.randf_range(1.15, 1.3), 0.05)
+		var ring: MeshInstance3D = g["ring"]
+		ring.set_instance_shader_parameter("fade", 0.55 + 0.45 * sin(float(g["t"]) * 18.0))
+		ring.scale = Vector3.ONE * lerp(1.2, 1.0, u)
+		if u >= 1.0:
+			_mortar_blast(to)
+			node.queue_free()
+			ring.queue_free()
+			shells.remove_at(i)
+		i -= 1
+
+
+## Revienta en círculo: bola de fuego grande, socavón en el suelo, onda y tierra por los aires.
+## Mata de un golpe a los peluches pequeños que pille; a los grandes les quita bastante; al jefe, poco.
+func _mortar_blast(p: Vector3) -> void:
+	Fx.sparks(level_root, p + Vector3(0, 0.5, 0), Color("#FFB03B"), 55)
+	fx.emit(p + Vector3(0, 0.8, 0), Fx.K_PUFF, [Color(3.0, 1.5, 0.4), Color(2.6, 0.9, 0.2), Color(3.0, 2.2, 0.8)], 16, 2.5, 7.5, 0.55, -1.5, 0.9, 2.8, 3.0)
+	fx.emit(p + Vector3(0, 0.3, 0), Fx.K_CONFETTI, [Color("#6B4A2E"), Color("#8A6A44"), Color("#4A3420")], 16, 3.0, 8.0, 1.0, -14.0, 0.8, 0.9, 1.2)
+	Fx.smoke(level_root, p, 12)
+	sfx.play("boom", 1.0, rng.randf_range(0.7, 0.85), 0.05)
+	shake = max(shake, 0.45)
+	fov_kick = max(fov_kick, 2.0)
+	_vibrate(40)
+	_spawn_wave(p + Vector3(0, 0.05, 0), MORTAR_R + 0.6, true, 0.7)
+	var lk: Dictionary = _road_look()
+	_road_decal("socavon", 2, Color(1, 1, 1).lerp(lk["tint"], 0.4), Vector2(3.0, 3.0), Vector3(p.x, 0.036, p.z), rng.randf() * TAU, 0.12)
+	var dmg: float = max(40.0 + level * 10.0, dps() * 0.3) * (1.0 + gun_bonus)
+	for tg in _targets():
+		if tg["dead"] or tg.has("reward"):
+			continue
+		var tp: Vector3 = tg["pos"]
+		if Vector2(tp.x - p.x, tp.z - p.z).length() < MORTAR_R + float(tg["r"]) * 0.3:
+			if tg.has("lunged") and not bool(tg.get("big", false)):
+				_damage(tg, max(dmg, float(tg["hp"]) + 1.0))
+			elif bool(tg.get("big", false)):
+				_damage(tg, max(dmg * 2.5, float(tg["max"]) * 0.15))
+			else:
+				_damage(tg, dmg)
+
+
+## Lanzacohetes: cada SALVO_EVERY s suelta una ráfaga de 6 cohetes en abanico, uno tras otro
+func _heavy_rockets(delta: float, firing: bool) -> void:
+	if rocket_mesh == null:
+		rocket_mesh = MeshKit.rocket()
+	heavy["cd"] = float(heavy["cd"]) - delta
+	var n: int = int(heavy["salvo"])
+	if n > 0:
+		heavy["salvo_t"] = float(heavy["salvo_t"]) - delta
+		if float(heavy["salvo_t"]) <= 0.0:
+			heavy["salvo_t"] = 0.075
+			heavy["salvo"] = n - 1
+			var k: int = SALVO_N - n
+			# de fuera hacia dentro, alternando lados: -15, +15, -9, +9, -3, +3 grados
+			var side: float = -1.0 if k % 2 == 0 else 1.0
+			var a: float = side * SALVO_FAN * (1.0 - float(k / 2) / 2.5)
+			var muzzle: Vector3 = _heavy_muzzle() + Vector3(side * 0.2, 0.0, 0.0)
+			var v := Vector3(sin(a) * 20.0, 1.6, -cos(a) * 20.0)
+			var rdmg: float = max(16.0 + level * 4.5, dps() * 0.09) * (1.0 + gun_bonus)
+			_fire_rocket(muzzle, v, rdmg, 1.5, 3.5)
+			heavy["kick"] = 1.0
+		return
+	if not firing or float(heavy["cd"]) > 0.0 or float(heavy["ammo"]) < 1.0:
+		return
+	heavy["cd"] = SALVO_EVERY
+	heavy["ammo"] = float(heavy["ammo"]) - 1.0
+	heavy["salvo"] = SALVO_N
+	heavy["salvo_t"] = 0.0
+
+
 ## vel / dmg / sc: el tanque los usa para sus obuses (apuntados y más fuertes)
-func _fire_rocket(from: Vector3, vel: Vector3 = Vector3.ZERO, dmg: float = -1.0, sc: float = 1.8) -> void:
+func _fire_rocket(from: Vector3, vel: Vector3 = Vector3.ZERO, dmg: float = -1.0, sc: float = 1.8, big_k: float = 1.0) -> void:
 	var node := MeshInstance3D.new()
 	node.mesh = rocket_mesh
 	level_root.add_child(node)
@@ -7465,7 +7706,7 @@ func _fire_rocket(from: Vector3, vel: Vector3 = Vector3.ZERO, dmg: float = -1.0,
 	# recto hacia delante, con un pequeño arco
 	var v := Vector3(rng.randf_range(-0.4, 0.4), 2.2, -17.0) if vel == Vector3.ZERO else vel
 	var life: float = RANGE / 17.0 + 0.2 if vel == Vector3.ZERO else RANGE / max(-v.z, 4.0) + 0.3
-	rockets.append({"node": node, "pos": from, "vel": v, "life": life, "dmg": (8.0 + level * 3.0) * (1.0 + gun_bonus) if dmg < 0.0 else dmg})
+	rockets.append({"node": node, "pos": from, "vel": v, "life": life, "dmg": (8.0 + level * 3.0) * (1.0 + gun_bonus) if dmg < 0.0 else dmg, "big_k": big_k})
 	sfx.play("rocket", -3.0, rng.randf_range(0.85, 1.0), 0.08)
 
 
@@ -7493,13 +7734,13 @@ func _step_rockets(delta: float) -> void:
 				close = true
 				break
 		if close or p.y < 0.1 or float(rk["life"]) <= 0.0:
-			_explode(p, float(rk["dmg"]))
+			_explode(p, float(rk["dmg"]), float(rk.get("big_k", 1.0)))
 			node.queue_free()
 			rockets.remove_at(i)
 		i -= 1
 
 
-func _explode(p: Vector3, dmg: float) -> void:
+func _explode(p: Vector3, dmg: float, big_k: float = 1.0) -> void:
 	# explosión de bazuca: bola de fuego, chispas y humo, bastante más que un balazo
 	Fx.sparks(level_root, p, Color("#FFB03B"), 46)
 	Fx.confetti(level_root, p, Color("#FFE23B"), 24, 1.4)
@@ -7512,7 +7753,8 @@ func _explode(p: Vector3, dmg: float) -> void:
 			continue
 		var tp: Vector3 = tg["pos"]
 		if Vector2(tp.x - p.x, tp.z - p.z).length() < 2.4 + float(tg["r"]):
-			_damage(tg, dmg)
+			var hard: bool = tg.get("big", false) or is_same(tg, boss) or tg.has("giant")
+			_damage(tg, dmg * (big_k if hard else 1.0))
 
 
 func _damage(tg: Dictionary, dmg: float) -> void:
