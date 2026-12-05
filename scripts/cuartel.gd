@@ -38,6 +38,22 @@ var _flames: Array = []        # [llamas, material del resplandor] de la hoguera
 var _sparks: Array = []        # chispas de los fuegos artificiales
 var _spark_mesh: SphereMesh
 var _rocket_cd: float = 0.0
+# 5 dic (Pablo: «un pequeño vuelo de cámara de un par de segundos hasta llegar a esa altura del
+# cuartel», soldados marchando, el helicóptero y los tiradores disparando a las dianas)
+const INTRO_TIME := 2.4
+var _intro_t: float = INTRO_TIME   # tiempo desde que se abre el cuartel (vuelo de cámara)
+var _heli: Node3D = null           # helicóptero: despega, vuela un rato y aterriza
+var _heli_rotor: Array = []        # su entrada en _spin, para cambiar la velocidad del rotor
+var _targets: Array = []           # dianas del campo de tiro: [nodo, tiempo desde el último impacto]
+var _fx: Array = []                # fogonazos, trazadoras, chispas y humo: {n, life, v, k}
+var _smoke_at: Vector3 = Vector3.INF
+var _smoke_cd: float = 0.0
+var _route: PackedVector3Array = PackedVector3Array()   # recorrido de la marcha (cerrado)
+var _route_len: PackedFloat32Array = PackedFloat32Array()
+var _fx_mats: Dictionary = {}
+var _flash_mesh: SphereMesh = MeshKit.sphere(0.075, 8, 5)
+var _tracer_mesh: BoxMesh = MeshKit.box(Vector3(0.028, 0.028, 0.32))
+var _puff_mesh: SphereMesh = MeshKit.sphere(0.07, 10, 6)
 
 
 func _init() -> void:
@@ -55,6 +71,8 @@ func _ready() -> void:
 
 ## Lo llama la interfaz al enseñar u ocultar el cuartel: solo se dibuja mientras se ve.
 func set_active(on: bool) -> void:
+	if on and render_target_update_mode == SubViewport.UPDATE_DISABLED:
+		_intro_t = 0.0
 	render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 
 
@@ -173,7 +191,18 @@ func _place_cam() -> void:
 	# una foto aérea, y lo bastante lejos para que quepan las torres de las esquinas de delante
 	var yaw: float = sin(_t * 0.25) * 0.09
 	var target := Vector3(0, 0.2, -0.3)
-	var off := Vector3(0, 9.4, 8.0).rotated(Vector3.UP, yaw)
+	var dist: float = 12.34
+	var elev: float = 0.866       # unos 50 grados
+	if _intro_t < INTRO_TIME:
+		# al entrar: arranca a ras de suelo delante de la puerta, por la derecha, y sube girando
+		# hasta la vista aérea (suave al salir y al llegar)
+		var u: float = clampf(_intro_t / INTRO_TIME, 0.0, 1.0)
+		var e: float = u * u * u * (u * (u * 6.0 - 15.0) + 10.0)
+		target = Vector3(0, 0.4, 1.5).lerp(target, e)
+		dist = lerpf(4.2, dist, e)
+		elev = lerpf(0.3, elev, e)
+		yaw = lerpf(0.85, yaw, e)
+	var off := Vector3(0, sin(elev), cos(elev)).rotated(Vector3.UP, yaw) * dist
 	_cam.look_at_from_position(target + off, target, Vector3.UP)
 
 
@@ -181,7 +210,10 @@ func _process(delta: float) -> void:
 	if render_target_update_mode == SubViewport.UPDATE_DISABLED:
 		return
 	_t += delta
+	_intro_t += delta
 	_place_cam()
+	_step_heli()
+	_step_fx(delta)
 	for s in _spin:
 		(s[0] as Node3D).rotate_y(float(s[1]) * delta)
 	for i in _waves.size():
@@ -225,18 +257,31 @@ func _animate(a: Dictionary) -> void:
 			(rig["hip"] as Node3D).rotation = Vector3.ZERO
 			root.rotation = Vector3(-1.32 - k * 0.12, float(a["yaw"]), 0)
 			root.position = (a["base"] as Vector3) + Vector3(0, 0.05 + k * 0.07, 0)
-		"parade":
-			# desfile en óvalo por el patio
-			var u: float = fmod(_t * 0.09 + ph, 1.0)
-			var ang: float = u * TAU
-			var c := Vector3(0, 0, 0.3)
-			var p := c + Vector3(cos(ang) * 2.0, 0, sin(ang) * 0.5)
-			var d := Vector3(-sin(ang) * 2.0, 0, cos(ang) * 0.5)
-			root.position = p
-			root.rotation = Vector3(0, atan2(-d.x, -d.z), 0)
-			ToonPoses.pose(rig, "soldado", "run", fmod(_t * 1.4 + ph, 1.0))
 		"shoot":
-			ToonPoses.pose(rig, "soldado", "shoot", fmod(_t * 0.8 + ph, 1.0))
+			# tiradores del campo de tiro: cada culatazo es un disparo con fogonazo y trazadora
+			var u: float = fmod(_t * 0.55 + ph, 1.0)
+			ToonPoses.pose(rig, "soldado", "shoot", u)
+			var k: float = fmod(u * 2.0, 1.0)
+			if k < float(a.get("k", 1.0)):
+				_fire(root)
+			a["k"] = k
+		"march":
+			# en columna por el borde del patio, con el paso marcado
+			if _route_len.is_empty():
+				return
+			var total: float = _route_len[_route_len.size() - 1]
+			var d: float = fposmod(_t * 0.42 - ph, total)
+			var i: int = _route_len.bsearch(d)
+			i = clampi(i, 1, _route.size() - 1)
+			var a0: Vector3 = _route[i - 1]
+			var a1: Vector3 = _route[i]
+			var seg: float = maxf(_route_len[i] - _route_len[i - 1], 0.001)
+			var q: Vector3 = a0.lerp(a1, (d - _route_len[i - 1]) / seg)
+			var dir: Vector3 = (a1 - a0).normalized()
+			var side := Vector3(-dir.z, 0, dir.x)
+			root.position = q + side * float(a.get("file", 0.0)) + Vector3(0, 0.02, 0)
+			root.rotation = Vector3(0, atan2(-dir.x, -dir.z), 0)
+			ToonPoses.pose(rig, "soldado", "run", fmod(_t * 1.05, 1.0))
 		"lookout":
 			ToonPoses.pose(rig, "soldado", "shoot", 0.6)
 			root.rotation.y = float(a["yaw"]) + sin(_t * 0.6 + ph) * 0.9
@@ -257,6 +302,11 @@ func rebuild() -> void:
 	_spin.clear()
 	_waves.clear()
 	_flames.clear()
+	_targets.clear()
+	_fx.clear()
+	_heli = null
+	_heli_rotor = []
+	_smoke_at = Vector3.INF
 	_new.clear()
 	var L: int = level
 	# 5 dic (Pablo: «extremadamente simple y muy alejado del resto del juego; hay que darle
@@ -307,7 +357,7 @@ func rebuild() -> void:
 		_radar(Vector3(-3.75, 0.88, -1.2))
 		for lp in [Vector3(-2.42, 0, 1.85), Vector3(2.42, 0, 1.85), Vector3(-2.42, 0, -1.85), Vector3(2.42, 0, -1.85)]:
 			_lamp(lp)
-		_jeep(Vector3(-2.05, 0, 0.95), 160.0)
+		_jeep(Vector3(-2.12, 0, 1.0), 165.0)
 	_since = 5
 	if L >= 5:
 		_watchtower(Vector3(4.6, 0, 2.42), true)
@@ -879,7 +929,8 @@ func _range() -> void:
 		var rings: Array = [[0.22, Color("#E8344E")], [0.16, Color("#FFFFFF")], [0.1, Color("#E8344E")], [0.045, Color("#FFD23F")]]
 		for i in rings.size():
 			p.append(P(MeshKit.cylinder(float(rings[i][0]), 0.025 + i * 0.006, 20), Vector3(-0.02 - i * 0.003, 0.52, 0), rings[i][1], Vector3.ONE, Vector3(0, 0, 90)))
-		_toy_node(p, Vector3(4.5, 0, 1.0 + k * 0.48))
+		var tg := _toy_node(p, Vector3(4.5, 0, 1.0 + k * 0.48))
+		_targets.append([tg, 9.0])
 	var bags: Array = []
 	_bag_row(bags, Vector3(4.72, 0, 0.75), Vector3(4.72, 0, 2.05), 3)
 	_bag_row(bags, Vector3(3.3, 0, 1.0), Vector3(3.3, 0, 1.9), 1)
@@ -1218,6 +1269,7 @@ func _campfire(pos: Vector3) -> void:
 	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_add(glow)
 	_flames.append([fl, gm])
+	_smoke_at = pos + Vector3(0, 0.3, 0)
 	# troncos para sentarse alrededor
 	for k in 2:
 		var a3: float = PI * 0.25 + k * PI * 0.6
@@ -1310,7 +1362,8 @@ func _helipad(pos: Vector3, k: float = 1.0) -> void:
 		P(MeshKit.box(Vector3(0.09, 0.02, 1.5)), Vector3.ZERO, Color("#3C424C"))])
 	rot.add_child(rm)
 	heli.add_child(rot)
-	_spin.append([rot, 9.0])
+	_heli_rotor = [rot, 4.0]
+	_spin.append(_heli_rotor)
 	var tr := Node3D.new()
 	tr.position = Vector3(-0.95, 0.56, 0.04)
 	var trm := MeshInstance3D.new()
@@ -1318,6 +1371,8 @@ func _helipad(pos: Vector3, k: float = 1.0) -> void:
 	tr.add_child(trm)
 	tr.rotation.x = PI * 0.5
 	heli.add_child(tr)
+	_spin.append([tr, 26.0])
+	_heli = heli
 	root.add_child(heli)
 	_add(root)
 
@@ -1368,12 +1423,163 @@ func _troops(L: int) -> void:
 		var rig: Dictionary = _soldier(Vector3(x, 0.02, z), PI, "attention", i * 0.7, ck, int(line[i][1]))
 		# los que forman, algo más grandes que el resto para que se distingan sus gorros
 		(rig["root"] as Node3D).scale = Vector3.ONE * 1.25
-	if L >= 5:
-		for i in 7:
-			_soldier(Vector3.ZERO, 0.0, "parade", i / 7.0, "")
+	for i in 4:
+		_soldier(Vector3(-1.05 + i * 0.7, 0.0, 0.42), PI * 0.5, "pushup", i * 0.8, "")
+	# una columna marcha por el borde del patio con su sargento delante; en la fortaleza son dos
+	# filas y más soldados
+	_make_route()
+	var n_m: int = 5 if L < 5 else 9
+	for i in n_m:
+		var two: bool = L >= 5 and i > 0
+		var row: int = 0 if i == 0 else ((i - 1) / 2 + 1 if two else i)
+		var file: float = 0.0 if not two else (0.16 if i % 2 == 1 else -0.16)
+		var rig: Dictionary = _soldier(Vector3.ZERO, 0.0, "march", row * 0.44, "", 1 if i == 0 else 0)
+		_anims[_anims.size() - 1]["file"] = file
+		_animate(_anims[_anims.size() - 1])
+
+
+## Rectángulo de esquinas redondeadas por delante de los que forman y por dentro de las líneas
+func _make_route() -> void:
+	_route = PackedVector3Array()
+	var hx := 1.8
+	var z0 := -0.12
+	var z1 := 1.36
+	var r := 0.32
+	var corners: Array = [[Vector3(hx - r, 0, z1 - r), 0.0], [Vector3(hx - r, 0, z0 + r), -PI * 0.5],
+		[Vector3(-hx + r, 0, z0 + r), PI], [Vector3(-hx + r, 0, z1 - r), PI * 0.5]]
+	# sentido contrario a las agujas del reloj visto desde arriba: por delante va de izquierda a derecha
+	for c in corners:
+		var ctr: Vector3 = c[0]
+		var a0: float = c[1]
+		for k in 7:
+			var a: float = a0 + (k / 6.0) * PI * 0.5
+			_route.append(ctr + Vector3(cos(a), 0, -sin(a)) * r)
+	_route.append(_route[0])
+	_route_len = PackedFloat32Array()
+	var acc: float = 0.0
+	_route_len.append(0.0)
+	for i in range(1, _route.size()):
+		acc += _route[i].distance_to(_route[i - 1])
+		_route_len.append(acc)
+
+
+func _fx_mat(c: Color, energy: float) -> StandardMaterial3D:
+	var key: String = "%s_%s" % [c.to_html(), energy]
+	if not _fx_mats.has(key):
+		_fx_mats[key] = MeshKit.glow_mat(c, energy)
+	return _fx_mats[key]
+
+
+func _fx_node(mesh: Mesh, mat: Material, pos: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = pos
+	_fort.add_child(mi)
+	return mi
+
+
+## Disparo de un tirador del campo de tiro: fogonazo en la boca del fusil, trazadora hasta la diana
+## más cercana, chispas y la diana que se tambalea al llegar
+func _fire(root: Node3D) -> void:
+	if _targets.is_empty():
+		return
+	var muzzle: Vector3 = root.transform * Vector3(0.09, 0.47, -0.4)
+	var best: int = 0
+	for i in _targets.size():
+		if absf((_targets[i][0] as Node3D).position.z - muzzle.z) < absf((_targets[best][0] as Node3D).position.z - muzzle.z):
+			best = i
+	var tg: Node3D = _targets[best][0]
+	var hit: Vector3 = tg.position + Vector3(-0.04, 0.52 + randf_range(-0.08, 0.08), randf_range(-0.08, 0.08))
+	var fl := _fx_node(_flash_mesh, _fx_mat(Color("#FFD86A"), 6.0), muzzle)
+	_fx.append({"n": fl, "life": 0.08, "k": "flash"})
+	var tr := _fx_node(_tracer_mesh, _fx_mat(Color("#FFE9A0"), 6.0), muzzle)
+	tr.look_at_from_position(muzzle, hit, Vector3.UP)
+	var t_fly: float = muzzle.distance_to(hit) / 9.0
+	_fx.append({"n": tr, "life": t_fly, "k": "tracer", "a": muzzle, "b": hit, "t0": t_fly, "tg": best})
+
+
+func _step_fx(delta: float) -> void:
+	for t in _targets:
+		t[1] = float(t[1]) + delta
+		var e: float = float(t[1])
+		(t[0] as Node3D).rotation.z = -0.22 * exp(-e * 5.0) * sin(e * 26.0) if e < 1.5 else 0.0
+	for i in range(_fx.size() - 1, -1, -1):
+		var f: Dictionary = _fx[i]
+		var nd: MeshInstance3D = f["n"]
+		f["life"] = float(f["life"]) - delta
+		match String(f["k"]):
+			"tracer":
+				var u: float = 1.0 - clampf(float(f["life"]) / float(f["t0"]), 0.0, 1.0)
+				nd.position = (f["a"] as Vector3).lerp(f["b"], u)
+				if float(f["life"]) <= 0.0:
+					var tg: Array = _targets[int(f["tg"])]
+					tg[1] = 0.0
+					for k in 4:
+						var sp := _fx_node(_spark_mesh, _fx_mat(Color("#FFC24A"), 4.0), f["b"])
+						sp.scale = Vector3.ONE * 0.45
+						_fx.append({"n": sp, "life": 0.3, "k": "spark",
+							"v": Vector3(randf_range(-1.6, -0.6), randf_range(0.2, 1.4), randf_range(-0.8, 0.8))})
+			"spark":
+				f["v"] = (f["v"] as Vector3) + Vector3(0, -4.0, 0) * delta
+				nd.position += (f["v"] as Vector3) * delta
+				nd.scale = Vector3.ONE * maxf(float(f["life"]) / 0.3, 0.01) * 0.45
+			"smoke":
+				nd.position += Vector3(0.05, 0.32, 0.02) * delta
+				var lf: float = clampf(float(f["life"]) / 2.2, 0.0, 1.0)
+				nd.scale = Vector3.ONE * (1.0 + (1.0 - lf) * 2.2)
+				var sm: StandardMaterial3D = nd.material_override
+				var sc: Color = sm.albedo_color
+				sc.a = 0.42 * lf * minf(1.0, (1.0 - lf) * 8.0)
+				sm.albedo_color = sc
+		if float(f["life"]) <= 0.0:
+			nd.queue_free()
+			_fx.remove_at(i)
+	# humo de la hoguera
+	if _smoke_at != Vector3.INF:
+		_smoke_cd -= delta
+		if _smoke_cd <= 0.0:
+			_smoke_cd = 0.32
+			var m := StandardMaterial3D.new()
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.albedo_color = Color(0.82, 0.8, 0.78, 0.0)
+			m.roughness = 1.0
+			var pf := _fx_node(_puff_mesh, m, _smoke_at + Vector3(randf_range(-0.04, 0.04), 0, randf_range(-0.04, 0.04)))
+			_fx.append({"n": pf, "life": 2.2, "k": "smoke"})
+
+
+## Ciclo del helicóptero (16 s): en tierra con el rotor al ralentí, despega, vuela un poco sobre
+## el helipuerto girando despacio y vuelve a posarse
+func _step_heli() -> void:
+	if _heli == null or not is_instance_valid(_heli):
+		return
+	var p: float = fmod(_t + 2.0, 16.0)
+	var h: float = 0.0
+	var rot_v: float = 5.0
+	var tilt: float = 0.0
+	if p < 3.0:
+		rot_v = lerpf(5.0, 24.0, p / 3.0)
+	elif p < 5.0:
+		var u: float = (p - 3.0) / 2.0
+		h = 1.0 * u * u * (3.0 - 2.0 * u)
+		rot_v = 24.0
+		tilt = sin(u * PI) * 0.08
+	elif p < 10.0:
+		h = 1.0 + sin((p - 5.0) * 2.2) * 0.05
+		rot_v = 24.0
+		tilt = sin((p - 5.0) * 1.3) * 0.06
+	elif p < 12.0:
+		var u2: float = (p - 10.0) / 2.0
+		h = 1.0 - u2 * u2 * (3.0 - 2.0 * u2)
+		rot_v = 24.0
 	else:
-		for i in 4:
-			_soldier(Vector3(-1.05 + i * 0.7, 0.0, 0.42), PI * 0.5, "pushup", i * 0.8, "")
+		rot_v = lerpf(24.0, 5.0, (p - 12.0) / 4.0)
+	_heli.position = Vector3(0.05, 0.07 + h, 0.0)
+	var yaw_fly: float = 0.0 if p < 5.0 or p > 10.0 else sin((p - 5.0) / 5.0 * PI) * 1.1
+	_heli.rotation = Vector3(tilt * 0.5, deg_to_rad(-35.0) + yaw_fly, tilt)
+	if not _heli_rotor.is_empty():
+		_heli_rotor[1] = rot_v
 
 
 func _burst(pos: Vector3) -> void:

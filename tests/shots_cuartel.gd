@@ -54,6 +54,8 @@ func _process(_delta: float) -> bool:
 		6:
 			_snap("menu")
 			main.call("_on_shop_open")
+			# sin el vuelo de cámara de entrada, para que las capturas salgan con la vista final
+			(hud.get("cuartel") as Node).set("_intro_t", 99.0)
 		16:
 			_snap("cuartel_nv1_armeria")
 			_tab(hud, 1)

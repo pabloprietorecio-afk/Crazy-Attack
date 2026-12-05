@@ -4,7 +4,7 @@ extends SceneTree
 ##   godot --path . --rendering-method mobile -s tools/toon/icons.gd
 ## (en la nube: xvfb-run -a y lavapipe). Escribe assets/ui/icon_*.png.
 
-const SIZE := 192
+const SIZE := 256   # 5 dic: de 192 a 256 (en el Xiaomi el botón de 112 se ve a unos 190 px)
 const SS := 2
 
 var vp: SubViewport
