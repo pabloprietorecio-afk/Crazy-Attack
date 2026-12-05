@@ -5373,7 +5373,8 @@ func _build_ring() -> void:
 	var ring := Node3D.new()
 	level_root.add_child(ring)
 	# lona clara con borde azul y un gran escudo pintado en el centro
-	var mat_canvas := _mat(Color("#E9EDF4"), 0.85)
+	# 5 dic: algo menos blanca para que las balas se vean encima
+	var mat_canvas := _mat(Color("#D5DDEA"), 0.85)
 	var lona := BoxMesh.new()
 	lona.size = Vector3(half_x * 2.0 + 1.6, 0.12, len_z + 1.6)
 	_mesh_inst(lona, mat_canvas, Vector3(0, 0.0, (near_z + far_z) * 0.5), ring, false)

@@ -8,6 +8,10 @@ extends SceneTree
 ## Escribe en assets/toon/ (png + json, mismo formato que los de vídeo).
 
 const SS := 2   # supermuestreo
+# 5 dic (Pablo: «mucho detalle y definición»): los peluches se hornean 1,5 veces más grandes; las
+# hojas sueltas se reparten en filas para no pasar de 4096 píxeles de ancho (límite seguro en móviles)
+const PLUSH_K := 1.5
+const MAX_W := 4096
 
 # nombre, pose, animaciones [nombre, fotogramas, fps], ancho, alto, inclinación de la cámara,
 # borde de abajo y de arriba del fotograma (unidades del modelo) y si se juntan en una hoja.
@@ -82,6 +86,27 @@ func _make_rig(name: String) -> Dictionary:
 	return MeshKit.toon_bear_rig(0)
 
 
+static func _plush(j: Array) -> bool:
+	return not bool(j[8])
+
+
+func _w(j: Array) -> int:
+	return int(round(float(j[3]) * (PLUSH_K if _plush(j) else 1.0)))
+
+
+func _h(j: Array) -> int:
+	return int(round(float(j[4]) * (PLUSH_K if _plush(j) else 1.0)))
+
+
+## Columnas de una hoja suelta: en una fila si cabe; si no, en filas iguales
+func _cols(j: Array, n: int) -> int:
+	var per: int = maxi(MAX_W / _w(j), 1)
+	if n <= per:
+		return n
+	var rows: int = int(ceil(float(n) / float(per)))
+	return int(ceil(float(n) / float(rows)))
+
+
 func _next_job() -> void:
 	job += 1
 	while job < JOBS.size() and only != "" and not String(JOBS[job][0]).begins_with(only):
@@ -94,7 +119,7 @@ func _next_job() -> void:
 		(rig["root"] as Node3D).queue_free()
 	rig = _make_rig(j[0])
 	vp.add_child(rig["root"])
-	vp.size = Vector2i(int(j[3]) * SS, int(j[4]) * SS)
+	vp.size = Vector2i(_w(j) * SS, _h(j) * SS)
 	var u0: float = j[6]
 	var u1: float = j[7]
 	cam.size = u1 - u0
@@ -112,9 +137,10 @@ func _start_anim() -> void:
 	var a: Array = anims[anim_i]
 	if j[8]:
 		if anim_i == 0:
-			atlas = Image.create(int(j[3]) * int(a[1]), int(j[4]) * anims.size(), false, Image.FORMAT_RGBA8)
+			atlas = Image.create(_w(j) * int(a[1]), _h(j) * anims.size(), false, Image.FORMAT_RGBA8)
 	else:
-		atlas = Image.create(int(j[3]) * int(a[1]), int(j[4]), false, Image.FORMAT_RGBA8)
+		var cols: int = _cols(j, int(a[1]))
+		atlas = Image.create(_w(j) * cols, _h(j) * int(ceil(float(a[1]) / float(cols))), false, Image.FORMAT_RGBA8)
 	frame = 0
 	_pose_frame()
 
@@ -136,14 +162,17 @@ func _process(_d: float) -> bool:
 	if wait > 0:
 		return false
 	var j: Array = JOBS[job]
-	var w: int = j[3]
-	var h: int = j[4]
+	var w: int = _w(j)
+	var h: int = _h(j)
 	var a: Array = j[2][anim_i]
 	var img: Image = vp.get_texture().get_image()
 	img.convert(Image.FORMAT_RGBA8)
 	img.resize(w, h, Image.INTERPOLATE_LANCZOS)
-	var row: int = anim_i if j[8] else 0
-	atlas.blit_rect(img, Rect2i(0, 0, w, h), Vector2i(frame * w, row * h))
+	if j[8]:
+		atlas.blit_rect(img, Rect2i(0, 0, w, h), Vector2i(frame * w, anim_i * h))
+	else:
+		var cols: int = _cols(j, int(a[1]))
+		atlas.blit_rect(img, Rect2i(0, 0, w, h), Vector2i((frame % cols) * w, (frame / cols) * h))
 	frame += 1
 	if frame < int(a[1]):
 		_pose_frame()
@@ -153,8 +182,9 @@ func _process(_d: float) -> bool:
 		# hoja conjunta (una fila por animación): se llama como la primera animación
 		var base: String = "res://assets/toon/%s_%s" % [j[0], anims[0][0] if j[8] else a[0]]
 		atlas.save_png(ProjectSettings.globalize_path(base + ".png"))
-		var rows: int = anims.size() if j[8] else 1
-		var meta := {"frames": int(a[1]) * rows, "cols": int(a[1]), "rows": rows, "w": w, "h": h, "fps": float(a[2])}
+		var cols2: int = int(a[1]) if j[8] else _cols(j, int(a[1]))
+		var rows: int = anims.size() if j[8] else int(ceil(float(a[1]) / float(cols2)))
+		var meta := {"frames": int(a[1]) * (rows if j[8] else 1), "cols": cols2, "rows": rows, "w": w, "h": h, "fps": float(a[2])}
 		var f := FileAccess.open(base + ".json", FileAccess.WRITE)
 		f.store_string(JSON.stringify(meta))
 		f.close()
