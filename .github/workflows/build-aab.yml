@@ -1,0 +1,254 @@
+name: AAB para Google Play (prueba cerrada)
+
+# Paquete para subir a Google Play (AAB), compilado con Gradle y firmado con la CLAVE DE SUBIDA de Pablo.
+# Mismo esquema que en A Chess Way: la clave va en los secretos del repositorio, nunca en el repositorio.
+#   UPLOAD_KEYSTORE_B64       el almacén (.keystore / .jks) en base64, en una sola línea
+#   UPLOAD_KEYSTORE_PASSWORD  su contraseña (la misma para el almacén y la clave)
+#   UPLOAD_KEY_ALIAS          el alias de la clave
+# Si faltan, se crea una clave NUEVA y se deja en un artefacto «CLAVE-DE-SUBIDA» (3 días) con los tres valores para
+# guardarlos como secretos. El AAB de esa misma ejecución va firmado con ella: es el que hay que subir.
+# No toca el APK de pruebas (build-apk.yml), que sigue con su clave de pruebas.
+#
+# Cuándo corre: a mano (Actions > «AAB para Google Play» > Run workflow), al subir una etiqueta play-* y cuando
+# cambia este archivo. versionCode = 1000 + número de ejecución (siempre creciente, que Play no acepta repetidos).
+on:
+  workflow_dispatch:
+  push:
+    branches: ['**']
+    tags: ['play-*']
+    paths: ['.github/workflows/build-aab.yml']
+
+env:
+  GODOT_VERSION: "4.7.2"
+  TARGET_SDK: "36"   # Play exige Android 16 (API 36) para apps nuevas y actualizaciones desde el 31 ago 2026
+
+concurrency:
+  group: aab-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Caché de Godot y plantillas (con el código fuente de Android para Gradle)
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-dl
+          key: godot-${{ env.GODOT_VERSION }}-android-gradle-v1
+
+      - name: Descargar Godot y plantillas (comprobando las sumas SHA-512 oficiales)
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ~/godot-dl/templates && cd ~/godot-dl
+          BASE=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          ED=Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          TPZ=Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          W="wget -nv --tries=6 --waitretry=15 --retry-connrefused --retry-on-http-error=429,500,502,503,504"
+          $W $BASE/SHA512-SUMS.txt
+          $W $BASE/$ED
+          $W $BASE/$TPZ
+          grep -E "  ($ED|$TPZ)$" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q $ED && rm $ED
+          unzip -q -j $TPZ templates/android_debug.apk templates/android_release.apk templates/android_source.zip templates/version.txt -d templates/
+          rm $TPZ
+          ls -la ~/godot-dl ~/godot-dl/templates
+
+      - name: Android SDK (las piezas que pide la compilación con Gradle)
+        run: |
+          set -uo pipefail
+          SDKM=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+          yes | $SDKM --licenses > /dev/null 2>&1 || true
+          $SDKM "platform-tools" "platforms;android-35" "platforms;android-36" "build-tools;35.0.1" "build-tools;36.0.0" "cmake;3.10.2.4988404" "ndk;28.1.13356709" 2>&1 | tail -5 || true
+          ls $ANDROID_HOME/build-tools $ANDROID_HOME/platforms
+
+      - name: Plantilla de Gradle, preset de Play y ajustes del editor
+        run: |
+          set -euo pipefail
+          T=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p $T ~/.config/godot
+          cp ~/godot-dl/templates/* $T/
+          # Lo mismo que «Proyecto > Instalar plantilla de compilación de Android» (solo en esta copia, no se sube).
+          mkdir -p android/build
+          unzip -q -o ~/godot-dl/templates/android_source.zip -d android/build
+          echo -n "${GODOT_VERSION}.stable" > android/.build_version
+          touch android/build/.gdignore
+          # Play bloqueó en A Chess Way una versión vertical porque la pantalla vertical quedaba como función
+          # obligatoria: se declara opcional para que el juego no excluya dispositivos.
+          python3 - <<'PY'
+          import re
+          p = "android/build/AndroidManifest.xml"
+          s = open(p, encoding="utf-8").read()
+          if "android.hardware.screen.portrait" not in s:
+              s = s.replace("<application", '<uses-feature android:name="android.hardware.screen.portrait" android:required="false" />\n\n    <application', 1)
+              open(p, "w", encoding="utf-8").write(s)
+          print([l.strip() for l in s.splitlines() if "uses-feature" in l])
+          PY
+          # El preset «Android Debug» del repositorio se convierte aquí en el de Play: Gradle + AAB + API 36.
+          RUN=${{ github.run_number }}
+          sed -i "s/^name=\"Android Debug\"/name=\"Android Play\"/" export_presets.cfg
+          sed -i "s/^gradle_build\/use_gradle_build=.*/gradle_build\/use_gradle_build=true/; s/^gradle_build\/export_format=.*/gradle_build\/export_format=1/; s/^gradle_build\/target_sdk=.*/gradle_build\/target_sdk=\"${TARGET_SDK}\"/" export_presets.cfg
+          sed -i "s/^version\/code=.*/version\/code=$((1000 + RUN))/; s/^version\/name=.*/version\/name=\"0.9.${RUN}\"/" export_presets.cfg
+          grep -E "^(name|gradle_build/|version/|package/unique_name)" export_presets.cfg
+          echo "VERSION_NAME=0.9.${RUN}" >> $GITHUB_ENV
+          echo "VERSION_CODE=$((1000 + RUN))" >> $GITHUB_ENV
+          cp android_firma/debug.keystore ~/debug.keystore
+          V=$(echo $GODOT_VERSION | cut -d. -f1,2)
+          for F in editor_settings-$V.tres editor_settings-4.tres; do
+          cat > ~/.config/godot/$F <<EOT
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$HOME/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOT
+          done
+          echo "GODOT=$HOME/godot-dl/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> $GITHUB_ENV
+
+      - name: Clave de subida (la de los secretos o una nueva)
+        env:
+          UPLOAD_KEYSTORE_B64: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+        run: |
+          set -uo pipefail
+          KS=$RUNNER_TEMP/subida.keystore
+          if [ -n "$UPLOAD_KEYSTORE_B64" ] && [ -n "$UPLOAD_KEYSTORE_PASSWORD" ] && [ -n "$UPLOAD_KEY_ALIAS" ]; then
+            # Al pegar los secretos a mano se cuelan espacios y saltos de línea: se quitan (ninguno de los tres los lleva).
+            B64=$(printf %s "$UPLOAD_KEYSTORE_B64" | tr -d '[:space:]')
+            PASS=$(printf %s "$UPLOAD_KEYSTORE_PASSWORD" | tr -d '[:space:]')
+            ALIAS=$(printf %s "$UPLOAD_KEY_ALIAS" | tr -d '[:space:]')
+            echo "$B64" | base64 -d > $KS 2>/dev/null || { echo "::error::UPLOAD_KEYSTORE_B64 no es base64 válido"; exit 1; }
+            keytool -list -keystore $KS -storepass "$PASS" > /dev/null 2>&1 || { echo "::error::El almacén NO se abre con UPLOAD_KEYSTORE_PASSWORD"; exit 1; }
+            keytool -list -keystore $KS -storepass "$PASS" -alias "$ALIAS" > /dev/null 2>&1 || { echo "::error::El alias UPLOAD_KEY_ALIAS no existe en el almacén"; exit 1; }
+            echo "Clave de subida: la guardada en los secretos del repositorio"
+            echo "NUEVA=0" >> $GITHUB_ENV
+          else
+            PASS=$(openssl rand -hex 16)
+            ALIAS=crazyattack
+            keytool -genkeypair -keystore $KS -storetype PKCS12 -alias $ALIAS -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PASS" -keypass "$PASS" -dname "CN=Crazy Attack, O=Pablo Prieto, L=Madrid, C=ES" 2>&1 | tail -2
+            echo "::warning::No hay secretos de firma: se ha creado una clave de subida NUEVA (artefacto CLAVE-DE-SUBIDA). Guárdala como secretos y sube el AAB de ESTA ejecución."
+            echo "NUEVA=1" >> $GITHUB_ENV
+            mkdir -p $RUNNER_TEMP/clave
+            cp $KS $RUNNER_TEMP/clave/crazyattack-subida.keystore
+            {
+              echo "CLAVE DE SUBIDA DE CRAZY ATTACK (Google Play)"
+              echo "=============================================="
+              echo
+              echo "Google Play exige que todas las versiones vayan firmadas con esta misma clave."
+              echo "Guárdala YA como secretos del repositorio:"
+              echo "  GitHub > Crazy-Attack > Settings > Secrets and variables > Actions > New repository secret"
+              echo
+              echo "  1) Nombre: UPLOAD_KEY_ALIAS          Valor: $ALIAS"
+              echo "  2) Nombre: UPLOAD_KEYSTORE_PASSWORD  Valor: $PASS"
+              echo "  3) Nombre: UPLOAD_KEYSTORE_B64       Valor: la línea larga de debajo, entera"
+              echo
+              echo "Guarda también crazyattack-subida.keystore y este archivo fuera de GitHub (por ejemplo en tu Drive)."
+              echo "Después borra este artefacto en la página de la ejecución."
+              echo "----------------------------------------------"
+              base64 -w0 $KS
+              echo
+            } > $RUNNER_TEMP/clave/CLAVE-DE-SUBIDA-LEEME.txt
+          fi
+          echo "::add-mask::$PASS"
+          FP=$(keytool -list -v -keystore $KS -storepass "$PASS" -alias "$ALIAS" | grep -m1 'SHA256:' | sed 's/.*SHA256: *//')
+          echo "Huella SHA-256 del certificado de subida: $FP"
+          {
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$KS"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=$ALIAS"
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$PASS"
+            echo "HUELLA=$FP"
+          } >> $GITHUB_ENV
+
+      - name: Clave nueva (artefacto privado, 3 días)
+        if: env.NUEVA == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: CLAVE-DE-SUBIDA
+          path: ${{ runner.temp }}/clave/
+          retention-days: 3
+
+      - name: Importar el proyecto
+        run: $GODOT --headless --path . --import 2>&1 | tail -20 || true
+
+      # Las dependencias de Gradle se guardan entre ejecuciones: Maven Central limita las descargas (429).
+      - name: Caché de Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-aab-${{ hashFiles('android/build/build.gradle', 'android/build/config.gradle') }}
+          restore-keys: gradle-aab-
+
+      - name: Exportar el AAB (Gradle, firmado con la clave de subida)
+        run: |
+          set -uo pipefail
+          mkdir -p build/android build/aab-log
+          B=$GITHUB_WORKSPACE/build/android/CrazyAttack-${VERSION_NAME}.aab
+          for i in 1 2 3; do
+            $GODOT --headless --path . --export-release "Android Play" $B > build/aab-log/export.log 2>&1 || true
+            [ -f $B ] && break
+            echo "Intento $i sin AAB"; grep -m5 -E "ERROR|status code|What went wrong" build/aab-log/export.log || true
+            sleep $((i * 45))
+          done
+          tail -40 build/aab-log/export.log
+          [ -f $B ] || { echo "::error::No se generó el AAB"; exit 1; }
+          rm -f $GODOT_ANDROID_KEYSTORE_RELEASE_PATH
+          echo "AAB=$B" >> $GITHUB_ENV
+
+      - name: Comprobar el AAB (firma, paquete, API, pantalla vertical, tamaño)
+        run: |
+          set -uo pipefail
+          unzip -l $AAB > build/aab-log/aab-contenido.txt
+          unzip -l $AAB | grep -E "META-INF/.*\.(RSA|SF|EC)" || { echo "AAB sin firma"; exit 1; }
+          grep -q "base/manifest/AndroidManifest.xml" build/aab-log/aab-contenido.txt || { echo "AAB sin manifiesto"; exit 1; }
+          grep -q "base/lib/arm64-v8a/" build/aab-log/aab-contenido.txt && echo "OK arm64-v8a" || { echo "FALTA la librería arm64-v8a"; exit 1; }
+          unzip -p $AAB base/manifest/AndroidManifest.xml | grep -a -q "com.pabloprieto.crazyattack" && echo "OK paquete com.pabloprieto.crazyattack" || { echo "paquete distinto en el AAB"; exit 1; }
+          unzip -p $AAB base/manifest/AndroidManifest.xml | grep -a -q "android.hardware.screen.portrait" && echo "OK screen.portrait declarada (opcional)" || { echo "FALTA uses-feature screen.portrait"; exit 1; }
+          # bundletool lee el manifiesto compilado: API de destino real del paquete.
+          URL=$(curl -sL -o /dev/null -w '%{url_effective}' https://github.com/google/bundletool/releases/latest)
+          TAG=${URL##*/}
+          if wget -q -O /tmp/bundletool.jar "https://github.com/google/bundletool/releases/download/$TAG/bundletool-all-$TAG.jar"; then
+            for X in targetSdkVersion minSdkVersion; do
+              echo "$X: $(java -jar /tmp/bundletool.jar dump manifest --bundle $AAB --xpath /manifest/uses-sdk/@android:$X)"
+            done
+            T=$(java -jar /tmp/bundletool.jar dump manifest --bundle $AAB --xpath /manifest/uses-sdk/@android:targetSdkVersion | tr -d '[:space:]')
+            [ "$T" -ge "$TARGET_SDK" ] || { echo "targetSdkVersion=$T: Play exige $TARGET_SDK o más"; exit 1; }
+            java -jar /tmp/bundletool.jar dump manifest --bundle $AAB --xpath /manifest/@android:versionCode
+          else
+            echo "::warning::No se pudo bajar bundletool: API de destino sin comprobar"
+          fi
+          SIZE=$(stat -c %s $AAB); echo "AAB: $((SIZE/1024/1024)) MB"
+          [ $SIZE -lt 200000000 ] || echo "::warning::El AAB supera 200 MB: Play pedirá Play Asset Delivery."
+          {
+            echo "### AAB para Google Play"
+            echo "- Versión **${VERSION_NAME}** (versionCode ${VERSION_CODE}), $((SIZE/1024/1024)) MB"
+            echo "- Huella SHA-256 de la clave de subida: \`${HUELLA}\`"
+            if [ "$NUEVA" = "1" ]; then echo "- **Clave de subida NUEVA**: descarga el artefacto CLAVE-DE-SUBIDA y guarda sus 3 valores como secretos antes de nada."; fi
+          } >> $GITHUB_STEP_SUMMARY
+
+      - name: Subir el AAB (artefacto privado; hay que iniciar sesión en GitHub)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CrazyAttack-play-aab-${{ env.VERSION_NAME }}
+          path: |
+            build/android/*.aab
+            build/aab-log/
+          if-no-files-found: warn
+          retention-days: 30
