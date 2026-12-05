@@ -1,28 +1,23 @@
 class_name Cuartel
 extends SubViewport
 ## Cuartel entre misiones (5 dic: Pablo aprobó la propuesta con «Adelante con el cuartel»).
-## Un fuerte de juguete en el suelo del cuarto, en 3D y en su propio mundo, que se ve en la parte
-## de arriba de la pantalla del cuartel (hud.gd). Seis niveles: cada uno añade edificios y adornos
-## y los cuerpos de élite que tienes forman en el patio. Todo hecho por código a escala de
-## soldadito (un soldadito mide unos 0,65). Sin escudos, banderas ni emblemas reales: los
-## banderines son de un color y la enfermería lleva una tirita, no una cruz.
+## Una maqueta de base militar sobre un tablero en el suelo del cuarto, en 3D y en su propio
+## mundo, que se ve en la parte de arriba de la pantalla del cuartel (hud.gd). Seis niveles: cada
+## uno añade su parte de la base y los cuerpos de élite que tienes forman en el patio. Todo hecho
+## por código a escala de soldadito (un soldadito mide unos 0,65), con las texturas de
+## tools/gen_cuartel.py. Sin escudos, banderas ni emblemas reales: los banderines son de un color.
 
 const LEVELS := [
 	{"name": "CAMPAMENTO", "price": 0},
 	{"name": "BARRACÓN", "price": 600},
-	{"name": "FUERTE DE BLOQUES", "price": 1200},
+	{"name": "BASE CERCADA", "price": 1200},
 	{"name": "BASE CON HELIPUERTO", "price": 2000},
 	{"name": "FORTALEZA", "price": 3000},
 	{"name": "CUARTEL GENERAL", "price": 4500},
 ]
 const MAX_LEVEL := 6
-# interior del fuerte (las murallas del nivel 3 van por este borde)
-const WX := 4.55
-const WZ0 := -3.3
-const WZ1 := 2.35
 const FOV_W := 56.0          # campo de visión horizontal
 const FIT_ASPECT := 1.45     # más apaisado que esto, se encaja por el alto
-const BRICK_COLS := [Color("#E8344E"), Color("#FFD23F"), Color("#2FA8FF"), Color("#3FBF3F")]
 
 var level: int = 1
 var corps_have: Array = []
@@ -39,7 +34,7 @@ var _new: Array = []
 var _anims: Array = []         # soldados que se mueven
 var _spin: Array = []          # [nodo, velocidad] que giran sobre Y (rotor, radar)
 var _waves: Array = []         # banderines que ondean
-var _flames: Array = []        # [nodo, luz] de la hoguera
+var _flames: Array = []        # [llamas, material del resplandor] de la hoguera
 var _sparks: Array = []        # chispas de los fuegos artificiales
 var _spark_mesh: SphereMesh
 var _rocket_cd: float = 0.0
@@ -143,20 +138,21 @@ func _build_world() -> void:
 	pm.size = Vector2(60, 40)
 	floor_mi.mesh = pm
 	floor_mi.material_override = Scenery.tex("madera", 1.0 / 4.0, 0.55)
+	floor_mi.position.y = -0.18
 	add_child(floor_mi)
 	var wall := MeshInstance3D.new()
 	var wb := BoxMesh.new()
 	wb.size = Vector3(60, 3.6, 0.3)
 	wall.mesh = wb
 	wall.material_override = Scenery.tex("friso", 1.0 / 5.4, 0.75)
-	wall.position = Vector3(0, 1.8, -5.6)
+	wall.position = Vector3(0, 1.62, -5.6)
 	add_child(wall)
 	var paper := MeshInstance3D.new()
 	var pb := BoxMesh.new()
 	pb.size = Vector3(60, 14, 0.3)
 	paper.mesh = pb
 	paper.material_override = Scenery.tex("papel_infantil", 1.0 / 10.0, 0.92)
-	paper.position = Vector3(0, 10.6, -5.65)
+	paper.position = Vector3(0, 10.42, -5.65)
 	add_child(paper)
 	_fort = Node3D.new()
 	add_child(_fort)
@@ -173,10 +169,11 @@ func _place_cam() -> void:
 	else:
 		_cam.keep_aspect = Camera3D.KEEP_WIDTH
 		_cam.fov = FOV_W
-	# vaivén lento alrededor del fuerte para que se note que es 3D
-	var yaw: float = sin(_t * 0.25) * 0.11
-	var target := Vector3(0, 0.3, -0.5)
-	var off := Vector3(0, 6.0, 8.6).rotated(Vector3.UP, yaw)
+	# vaivén lento alrededor de la base para que se note que es 3D; desde bastante arriba, como
+	# una foto aérea, y lo bastante lejos para que quepan las torres de las esquinas de delante
+	var yaw: float = sin(_t * 0.25) * 0.09
+	var target := Vector3(0, 0.2, -0.3)
+	var off := Vector3(0, 9.4, 8.0).rotated(Vector3.UP, yaw)
 	_cam.look_at_from_position(target + off, target, Vector3.UP)
 
 
@@ -194,7 +191,7 @@ func _process(delta: float) -> void:
 		var fl: Node3D = f[0]
 		var k: float = 1.0 + sin(_t * 17.0) * 0.08 + sin(_t * 29.0 + 1.0) * 0.06
 		fl.scale = Vector3(1.0, k * 1.1, 1.0)
-		(f[1] as OmniLight3D).light_energy = 1.2 * k
+		(f[1] as StandardMaterial3D).albedo_color = Color(1, 1, 1, clampf(0.75 + (k - 1.0) * 2.5, 0.0, 1.0))
 	for a in _anims:
 		_animate(a)
 	if level >= MAX_LEVEL:
@@ -262,46 +259,67 @@ func rebuild() -> void:
 	_flames.clear()
 	_new.clear()
 	var L: int = level
+	# 5 dic (Pablo: «extremadamente simple y muy alejado del resto del juego; hay que darle
+	# textura, complejidad y más parecido a una vista aérea de un cuartel de verdad»): maqueta de
+	# una base militar sobre un tablero en el suelo del cuarto, con texturas como las de los
+	# escenarios (tools/gen_cuartel.py). Cada nivel añade su parte de la base.
 	_since = 1
-	_ground(L)
-	_since = 1
-	_crates(Vector3(4.0, 0, 1.95))
-	if L <= 1:
-		_tent(Vector3(-2.9, 0, -2.3), Color("#7C8A4A"))
-		_tent(Vector3(2.9, 0, -2.3), Color("#8A7C4A"))
+	_board(L)
+	_trees()
+	_crates(Vector3(-1.75, 0, 2.3))
+	_drums(Vector3(4.45, 0, -1.55), 3)
+	if L <= 4:
+		_jeep(Vector3(1.75, 0, 2.15), -25.0)
 	if L <= 2:
+		_tent(Vector3(2.9, 0, -2.5), Color("#7E8452"))
 		_sandbags()
-		_campfire(Vector3(-3.1, 0, 1.2))
+		_campfire(Vector3(-3.3, 0, 1.25))
+		# tiendas individuales en fila al otro lado del fuego
+		for k in 3:
+			_pup_tent(Vector3(-4.25 + k * 0.72, 0, -0.85), 0.0)
+	if L <= 1:
+		_tent(Vector3(-2.9, 0, -2.5), Color("#8A845A"))
+		_mess(Vector3(3.55, 0, 0.55))
 	if L < 6:
-		_flag(Vector3(0, 0, -2.8), 2.4, Color("#FF8A1F"))
+		_flag(Vector3(0, 0, -2.75), 2.2, Color("#FF8A1F"))
 	_since = 2
 	if L >= 2:
-		_barracks(Vector3(-2.85, 0, -2.35))
-		_tower(Vector3(3.35, 0, -2.4))
+		_barracks(Vector3(-2.9, 0, -2.8))
+		_watchtower(Vector3(-4.6, 0, 2.42), false)
 		_range()
+		_truck(Vector3(3.4, 0, -0.85), 0.0)
 	_since = 3
 	if L >= 3:
-		_walls()
-		_garage(Vector3(-3.4, 0, -0.45))
-		_infirmary(Vector3(1.95, 0, -2.55))
+		_barracks(Vector3(2.9, 0, -2.8))
+		_fence(L)
+		_booth(Vector3(-1.0, 0, 2.38))
+		if L < 5:
+			_truck(Vector3(4.3, 0, -0.85), 0.0)
+		_jersey(Vector3(-0.95, 0, 2.9))
+		_jersey(Vector3(0.95, 0, 2.9))
+		if L == 3:
+			# la pista de obstáculos ocupa el lado izquierdo hasta que llegan el hangar y el helipuerto
+			_obstacles(Vector3(-3.65, 0, 0.3))
 	_since = 4
 	if L >= 4:
-		_helipad(Vector3(-3.0, 0, 1.25))
-		_radar(Vector3(3.35, 2.3, -2.4))
-		for sx in [-1.0, 1.0]:
-			_floodlight(Vector3(sx * 3.75, 0, 2.15), sx)
+		_hangar(Vector3(-3.75, 0, -0.85))
+		_helipad(Vector3(-3.55, 0.016, 1.3), 0.78)
+		_radar(Vector3(-3.75, 0.88, -1.2))
+		for lp in [Vector3(-2.42, 0, 1.85), Vector3(2.42, 0, 1.85), Vector3(-2.42, 0, -1.85), Vector3(2.42, 0, -1.85)]:
+			_lamp(lp)
+		_jeep(Vector3(-2.05, 0, 0.95), 160.0)
 	_since = 5
 	if L >= 5:
-		for cx in [-WX, WX]:
-			for cz in [WZ0, WZ1]:
-				_corner_tower(Vector3(cx, 0, cz))
-		for sx in [-1.0, 1.0]:
-			_cannon(Vector3(sx * 1.45, 0.42, WZ1))
+		_watchtower(Vector3(4.6, 0, 2.42), true)
+		_watchtower(Vector3(-4.6, 0, -3.6), true)
+		_watchtower(Vector3(4.6, 0, -3.6), true)
+		_concertina(Vector3(-4.2, 0, 2.86), Vector3(-1.3, 0, 2.86))
+		_concertina(Vector3(1.3, 0, 2.86), Vector3(4.2, 0, 2.86))
+		_bunker(Vector3(1.75, 0, 2.2))
+		_tank_net(Vector3(4.3, 0, -0.62))
 	_since = 6
 	if L >= 6:
-		_hq(Vector3(0, 0, -2.55))
-		_showcase(Vector3(1.4, 0, -1.55))
-		_garland()
+		_hq(Vector3(0, 0, -2.85))
 	_since = 0   # la tropa no crece al comprar: ya estaba
 	_troops(L)
 
@@ -342,25 +360,800 @@ static func P(mesh: PrimitiveMesh, pos: Vector3, c: Color, sc: Vector3 = Vector3
 	return MeshKit.part(mesh, pos, c, sc, rot, kind)
 
 
-func _ground(L: int) -> void:
-	if L <= 2:
-		# campamento sobre un arenero: mancha de arena ovalada
-		var mi := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 5.4
-		cm.bottom_radius = 5.5
-		cm.height = 0.06
-		cm.radial_segments = 48
-		mi.mesh = cm
-		mi.scale = Vector3(1.0, 1.0, 0.7)
-		mi.position = Vector3(0, 0.03, -0.45)
-		mi.material_override = Scenery.tex("arena", 1.0 / 1.8, 0.95)
-		_fort.add_child(mi)
+static func B(sz: Vector3, pos: Vector3, c: Color, rot: Vector3 = Vector3.ZERO, kind: int = MeshKit.MATTE) -> Dictionary:
+	return MeshKit.part(MeshKit.box(sz), pos, c, Vector3.ONE, rot, kind)
+
+
+# ------------------------------------------------------------ materiales
+
+const CONCRETE := Color("#CDBE96")
+const OLIVE := Color("#56603A")
+const DARK := Color("#2B2E2A")
+const GLASS := Color("#2C4257")
+const FRAME := Color("#E9E6DC")
+var _mats: Dictionary = {}
+
+
+func _tm(name: String, per_m: float, rough: float = 0.85, tint: Color = Color.WHITE) -> StandardMaterial3D:
+	return Scenery.tex(name, per_m, rough, tint)
+
+
+## Malla y red con huecos (recorte por transparencia, las dos caras)
+func _alpha_mat(name: String, per_m: float, tint: Color = Color.WHITE) -> StandardMaterial3D:
+	var key: String = "a_%s_%s" % [name, per_m]
+	if not _mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = load("res://assets/tex/%s.png" % name)
+		m.albedo_color = tint
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.alpha_scissor_threshold = 0.35
+		m.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3.ONE * per_m
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		m.roughness = 0.6
+		_mats[key] = m
+	return _mats[key]
+
+
+## Arpillera de los sacos terreros: textura y, encima, el tono de cada saco (color del vértice)
+func _bag_mat() -> StandardMaterial3D:
+	if not _mats.has("bag"):
+		var m: StandardMaterial3D = _tm("arpillera", 1.0 / 0.32, 0.95).duplicate()
+		m.vertex_color_use_as_albedo = true
+		m.uv1_world_triplanar = false
+		_mats["bag"] = m
+	return _mats["bag"]
+
+
+func _bag_node(parts: Array) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = MeshKit.merge([[parts, MeshKit.MATTE, _bag_mat()]])
+	_add(mi)
+	return mi
+
+
+## Hilera de sacos terreros de a a b, `rows` de alto y al tresbolillo
+func _bag_row(p: Array, a: Vector3, b: Vector3, rows: int, size: float = 1.0) -> void:
+	var d: Vector3 = b - a
+	var n: int = maxi(1, int(round(d.length() / (0.29 * size))))
+	var yaw: float = rad_to_deg(atan2(-d.z, d.x))
+	for r in rows:
+		var odd: bool = r % 2 == 1
+		for i in n - (1 if odd else 0):
+			var u: float = (float(i) + (1.0 if odd else 0.5)) / float(n)
+			var c: Vector3 = a.lerp(b, u) + Vector3(0, (0.06 + r * 0.1) * size, 0)
+			var tone: float = 0.86 + 0.24 * fposmod(sin(float(i * 7 + r * 13) + a.x * 3.1) * 437.58, 1.0)
+			p.append(MeshKit.ellip(c, Vector3(0.155, 0.062, 0.1) * size, Color(tone, tone * 0.97, tone * 0.9),
+				Vector3(0, yaw + (fposmod(float(i * 31 + r), 7.0) - 3.0) * 2.0, 0), MeshKit.MATTE, 10))
+
+
+## Ventana en una fachada que mira a +Z: marco, cristal oscuro con reflejo, travesaño y alféizar
+func _win(p: Array, c: Vector3, w: float, h: float) -> void:
+	p.append(B(Vector3(w + 0.05, h + 0.05, 0.02), c, FRAME))
+	p.append(B(Vector3(w, h, 0.03), c + Vector3(0, 0, 0.005), GLASS, Vector3.ZERO, MeshKit.PLASTIC))
+	p.append(B(Vector3(w * 0.32, h * 0.55, 0.032), c + Vector3(-w * 0.22, h * 0.12, 0.006), Color("#7C9AB4"), Vector3.ZERO, MeshKit.PLASTIC))
+	p.append(B(Vector3(0.014, h, 0.036), c + Vector3(0, 0, 0.008), FRAME))
+	p.append(B(Vector3(w, 0.014, 0.036), c + Vector3(0, h * 0.18, 0.008), FRAME))
+	p.append(B(Vector3(w + 0.09, 0.022, 0.06), c + Vector3(0, -h * 0.5 - 0.03, 0.02), Color("#B5AE9C")))
+
+
+## Rueda tumbada de lado (eje X) con su llanta
+func _wheel(p: Array, c: Vector3, r: float, w: float) -> void:
+	p.append(P(MeshKit.cylinder(r, w, 14), c, Color("#232526"), Vector3.ONE, Vector3(0, 0, 90), MeshKit.MATTE))
+	p.append(P(MeshKit.cylinder(r * 0.55, w + 0.01, 10), c, Color("#4B5232"), Vector3.ONE, Vector3(0, 0, 90), MeshKit.MATTE))
+	p.append(P(MeshKit.cylinder(r * 0.18, w + 0.02, 8), c, Color("#8E949C"), Vector3.ONE, Vector3(0, 0, 90)))
+
+
+# ------------------------------------------------------------ suelo
+
+func _board(L: int) -> void:
+	# tablero de la maqueta: madera pintada de verde oscuro, con el césped encima
+	var bd := _tex_box(Vector3(10.3, 0.18, 7.1), Vector3(0, -0.09, -0.48), _tm("tablas", 1.0 / 0.7, 0.8, Color("#4A5634")), _fort)
+	bd.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var gr := _tex_box(Vector3(10.1, 0.01, 6.9), Vector3(0, -0.005, -0.48), _tm("cesped", 1.0 / 1.1, 0.95, Color("#C8D8A8")), _fort)
+	gr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# placa de latón en el canto de delante
+	_fort.add_child(_static_toy([B(Vector3(1.1, 0.09, 0.02), Vector3(0, -0.09, 3.08), Color("#C9A44A"), Vector3.ZERO, MeshKit.PLASTIC),
+		B(Vector3(1.0, 0.06, 0.022), Vector3(0, -0.09, 3.085), Color("#B08A34"), Vector3.ZERO, MeshKit.PLASTIC)]))
+	var asphalt: Material = _tm("asfalto", 1.0 / 1.3, 0.9, Color("#B9B9B9"))
+	var dirt: Material = _tm("tierra", 1.0 / 1.0, 0.95)
+	var gravel: Material = _tm("grava", 1.0 / 0.55, 0.95)
+	var lines: Array = []
+	if L >= 3:
+		# patio de armas asfaltado con bordillo y marcas blancas, y el camino de la entrada
+		_flat(Vector3(4.6, 0.012, 3.5), Vector3(0, 0.006, 0.0), asphalt)
+		_flat(Vector3(1.1, 0.012, 1.32), Vector3(0, 0.006, 2.4), asphalt)
+		var curb: Material = _tm("hormigon", 1.0 / 0.8, 0.9, Color("#D8D4C8"))
+		for s in [-1.0, 1.0]:
+			_flat(Vector3(4.7, 0.035, 0.05), Vector3(0, 0.017, s * 1.775), curb)
+			_flat(Vector3(0.05, 0.035, 3.5), Vector3(s * 2.325, 0.017, 0.0), curb)
+			_flat(Vector3(0.05, 0.035, 1.25), Vector3(s * 0.575, 0.017, 2.42), curb)
+		var wl := Color("#F2F0E8")
+		for s in [-1.0, 1.0]:
+			lines.append(B(Vector3(4.3, 0.004, 0.035), Vector3(0, 0.013, s * 1.6), wl))
+			lines.append(B(Vector3(0.035, 0.004, 3.2), Vector3(s * 2.15, 0.013, 0.0), wl))
+		# marcas de formación: una cruz por puesto en la fila de delante del edificio
+		for i in 9:
+			var x: float = -2.0 + i * 0.5
+			lines.append(B(Vector3(0.14, 0.004, 0.025), Vector3(x, 0.013, -0.62), wl))
+			lines.append(B(Vector3(0.025, 0.004, 0.14), Vector3(x, 0.013, -0.62), wl))
+		# círculo del centro (anillo de segmentos)
+		for i in 24:
+			var a: float = i * TAU / 24.0
+			lines.append(B(Vector3(0.13, 0.004, 0.03), Vector3(cos(a) * 0.62, 0.013, 0.55 + sin(a) * 0.62), wl, Vector3(0, -rad_to_deg(a) + 90.0, 0)))
+		# línea discontinua del camino y línea de parada en la barrera
+		for i in 4:
+			lines.append(B(Vector3(0.03, 0.004, 0.16), Vector3(0, 0.013, 1.95 + i * 0.28), wl))
+		lines.append(B(Vector3(1.0, 0.004, 0.05), Vector3(0, 0.013, 2.2), wl))
+		# parque de vehículos: asfalto con plazas pintadas
+		_flat(Vector3(1.8, 0.012, 2.65), Vector3(3.85, 0.007, -0.58), asphalt)
+		for i in 3:
+			lines.append(B(Vector3(0.03, 0.004, 1.9), Vector3(2.98 + i * 0.88, 0.014, -0.9), Color("#F2D23C")))
+		# manchas de aceite
+		for q in [Vector3(3.4, 0.0135, -0.5), Vector3(4.25, 0.0135, -1.2), Vector3(0.2, 0.0135, 2.6)]:
+			lines.append(P(MeshKit.cylinder(0.12, 0.002, 12), q, Color("#3A3A3A"), Vector3(1.0, 1.0, 0.7)))
 	else:
-		# placa de construcción verde con sus tetones
-		var pl := _tex_box(Vector3(WX * 2 + 0.9, 0.08, WZ1 - WZ0 + 0.9), Vector3(0, 0.04, (WZ0 + WZ1) * 0.5),
-			Scenery.tex("placa", 1.0 / 0.72, 0.4, Color("#5CC34F")), _fort)
-		pl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# campamento: explanada de tierra pisada y un camino de tierra hasta la entrada
+		_flat(Vector3(4.6, 0.012, 3.5), Vector3(0, 0.006, 0.0), dirt)
+		_flat(Vector3(1.0, 0.012, 1.32), Vector3(0, 0.006, 2.4), dirt)
+	if L >= 2:
+		# caminos de grava: por detrás, junto a los barracones, y por los dos lados del patio
+		_flat(Vector3(9.0, 0.01, 0.36), Vector3(0, 0.005, -2.08), gravel)
+		for s in [-1.0, 1.0]:
+			_flat(Vector3(0.4, 0.01, 4.3), Vector3(s * 2.6, 0.005, 0.1), gravel)
+	if not lines.is_empty():
+		_fort.add_child(_static_toy(lines, false))
+
+
+func _flat(sz: Vector3, pos: Vector3, mat: Material) -> void:
+	var mi := _tex_box(sz, pos, mat, _fort)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _static_toy(parts: Array, shadow: bool = true) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = Scenery.toy(parts)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+## Árboles de copa redonda detrás de la valla del fondo
+func _trees() -> void:
+	var p: Array = []
+	var greens := [Color("#3F7A35"), Color("#4E8C3E"), Color("#356B2E"), Color("#5A9446")]
+	for i in 8:
+		var x: float = -4.55 + i * 1.3 + sin(i * 2.3) * 0.15
+		var z: float = -3.86 + cos(i * 1.7) * 0.06
+		var h: float = 0.42 + 0.12 * fposmod(i * 0.37, 1.0)
+		p.append(P(MeshKit.cylinder(0.05, h, 8), Vector3(x, h * 0.5, z), Color("#6B4A2E"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE))
+		for k in 4:
+			var a: float = k * 2.1 + i
+			var r: float = 0.3 - k * 0.03
+			p.append(MeshKit.ellip(Vector3(x + cos(a) * 0.17, h + 0.22 + k * 0.1, z + sin(a) * 0.12), Vector3(r, r * 0.9, r), greens[(i + k) % 4], Vector3.ZERO, MeshKit.MATTE, 14))
+	_toy_node(p, Vector3.ZERO)
+
+
+# ------------------------------------------------------------ edificios
+
+func _barracks(pos: Vector3) -> void:
+	var w := 2.5
+	var d := 0.95
+	var h := 0.6
+	var wall := _tex_box(Vector3(w, h, d), pos + Vector3(0, h * 0.5, 0), _tm("hormigon", 1.0 / 1.1, 0.9, CONCRETE))
+	wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_tex_box(Vector3(w + 0.05, 0.09, d + 0.05), pos + Vector3(0, 0.045, 0), _tm("hormigon", 1.0 / 1.1, 0.9, Color("#8E8A7E")))
+	# tejado de chapa ondulada a dos aguas
+	var roof := MeshInstance3D.new()
+	var pr := PrismMesh.new()
+	pr.size = Vector3(d + 0.26, 0.34, w + 0.18)
+	roof.mesh = pr
+	roof.rotation_degrees.y = 90.0
+	roof.position = pos + Vector3(0, h + 0.17, 0)
+	roof.material_override = _tm("chapa", 1.0 / 0.75, 0.55, Color("#7C875A"))
+	roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_add(roof)
+	var p: Array = []
+	var fz: float = d * 0.5 + 0.01
+	for k in 6:
+		var x: float = -1.05 + k * 0.42
+		if k == 1 or k == 4:
+			# puertas con tejadillo, escalón y luz
+			p.append(B(Vector3(0.22, 0.38, 0.03), Vector3(x, 0.27, fz), Color("#4A5230")))
+			p.append(B(Vector3(0.025, 0.025, 0.04), Vector3(x + 0.07, 0.27, fz + 0.01), Color("#C9A44A"), Vector3.ZERO, MeshKit.PLASTIC))
+			p.append(B(Vector3(0.34, 0.03, 0.18), Vector3(x, 0.5, fz + 0.08), Color("#3E4530")))
+			p.append(B(Vector3(0.36, 0.06, 0.16), Vector3(x, 0.03, fz + 0.08), Color("#A8A396")))
+			p.append(B(Vector3(0.05, 0.03, 0.03), Vector3(x, 0.47, fz + 0.03), Color("#FFF2B0"), Vector3.ZERO, MeshKit.GLOW))
+			# letrero encima de la puerta (sin letras)
+			p.append(B(Vector3(0.24, 0.06, 0.02), Vector3(x, 0.55, fz + 0.005), Color("#2F4A2A")))
+		else:
+			_win(p, Vector3(x, 0.36, fz), 0.22, 0.2)
+	# canalón, bajantes, aire acondicionado, extintor y un banco
+	p.append(B(Vector3(w + 0.16, 0.03, 0.04), Vector3(0, h + 0.02, d * 0.5 + 0.13), Color("#6E7568")))
+	for sx in [-1.0, 1.0]:
+		p.append(B(Vector3(0.03, h, 0.03), Vector3(sx * (w * 0.5 + 0.02), h * 0.5, d * 0.5 + 0.1), Color("#6E7568")))
+	p.append(B(Vector3(0.2, 0.16, 0.14), Vector3(w * 0.5 + 0.1, 0.12, 0.0), Color("#D8D8D0")))
+	p.append(P(MeshKit.cylinder(0.055, 0.005, 12), Vector3(w * 0.5 + 0.201, 0.12, 0.0), Color("#5A5E62"), Vector3.ONE, Vector3(0, 0, 90)))
+	p.append(P(MeshKit.cylinder(0.025, 0.1, 8), Vector3(-0.42, 0.1, fz + 0.03), Color("#D8262E"), Vector3.ONE, Vector3.ZERO, MeshKit.PLASTIC))
+	p.append(B(Vector3(0.36, 0.03, 0.1), Vector3(0.21, 0.12, fz + 0.2), Color("#8A5A34")))
+	for sx in [-0.15, 0.15]:
+		p.append(B(Vector3(0.03, 0.1, 0.08), Vector3(0.21 + sx, 0.05, fz + 0.2), Color("#3C3C3C")))
+	_toy_node(p, pos)
+
+
+## Nave de medio cilindro de chapa (la chapa va girada: las ondas dan la vuelta al arco)
+func _hangar(pos: Vector3) -> void:
+	var r := 0.9
+	var ln := 1.9
+	if not _mats.has("hangar"):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = load("res://assets/tex/chapa_t.png")
+		m.albedo_color = Color("#A3A99A")
+		m.normal_enabled = true
+		m.normal_texture = load("res://assets/tex/chapa_t_n.png")
+		m.uv1_scale = Vector3(6.0, 2.0, 1.0)
+		m.roughness = 0.5
+		m.metallic = 0.25
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		_mats["hangar"] = m
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = ln
+	cm.radial_segments = 40
+	cm.rings = 1
+	mi.mesh = cm
+	mi.rotation_degrees.x = 90.0
+	mi.position = pos
+	mi.material_override = _mats["hangar"]
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_add(mi)
+	var p: Array = []
+	var fz: float = ln * 0.5 + 0.005
+	# fachada de delante: portón oscuro con marco a rayas amarillas y negras, y un ventanuco
+	p.append(B(Vector3(1.12, 0.66, 0.02), Vector3(0, 0.33, fz), Color("#1E2124")))
+	p.append(B(Vector3(1.1, 0.02, 0.03), Vector3(0, 0.45, fz + 0.005), Color("#3A3E42")))
+	for k in 9:
+		var x: float = -0.56 + k * 0.14
+		p.append(B(Vector3(0.07, 0.05, 0.03), Vector3(x, 0.685, fz + 0.005), Color("#F2C230") if k % 2 == 0 else Color("#222222")))
+	for sx in [-1.0, 1.0]:
+		for k in 5:
+			p.append(B(Vector3(0.05, 0.07, 0.03), Vector3(sx * 0.585, 0.05 + k * 0.14, fz + 0.005), Color("#F2C230") if k % 2 == 0 else Color("#222222")))
+	p.append(B(Vector3(0.36, 0.08, 0.02), Vector3(0, 0.79, fz), Color("#2F4A2A")))
+	# nervios de la nave
+	for k in 5:
+		var z: float = -ln * 0.5 + 0.1 + k * (ln - 0.2) / 4.0
+		var tm := TorusMesh.new()
+		tm.inner_radius = r - 0.005
+		tm.outer_radius = r + 0.025
+		tm.rings = 32
+		tm.ring_segments = 4
+		p.append(P(tm, Vector3(0, 0, z), Color("#8C9286"), Vector3.ONE, Vector3(90, 0, 0), MeshKit.MATTE))
+	# ojos de buey en el costado que mira al patio
+	for k in 3:
+		var z2: float = -0.55 + k * 0.5
+		p.append(P(MeshKit.cylinder(0.06, 0.02, 12), Vector3(r * 0.74 + 0.01, r * 0.67, z2), GLASS, Vector3.ONE, Vector3(0, 0, 48), MeshKit.PLASTIC))
+	_toy_node(p, pos)
+
+
+func _booth(pos: Vector3) -> void:
+	_tex_box(Vector3(0.5, 0.5, 0.48), pos + Vector3(0, 0.26, 0), _tm("hormigon", 1.0 / 0.8, 0.9, Color("#E0DCCF")))
+	var p: Array = []
+	p.append(B(Vector3(0.66, 0.05, 0.64), Vector3(0, 0.535, 0), Color("#3E4530")))
+	p.append(B(Vector3(0.5, 0.06, 0.02), Vector3(0, 0.505, 0.33), Color("#C9262E")))
+	for s in [-1.0, 1.0]:
+		p.append(B(Vector3(0.38, 0.2, 0.02), Vector3(0, 0.36, s * 0.245), GLASS, Vector3.ZERO, MeshKit.PLASTIC))
+		p.append(B(Vector3(0.02, 0.2, 0.34), Vector3(s * 0.255, 0.36, 0), GLASS, Vector3.ZERO, MeshKit.PLASTIC))
+	# barrera a rayas rojas y blancas que corta el camino
+	p.append(B(Vector3(0.07, 0.32, 0.07), Vector3(0.36, 0.16, 0.1), Color("#5A5E62")))
+	p.append(B(Vector3(0.12, 0.1, 0.1), Vector3(0.36, 0.3, 0.1), Color("#C9262E")))
+	for k in 8:
+		p.append(B(Vector3(0.16, 0.035, 0.035), Vector3(0.48 + k * 0.155, 0.3, 0.1), Color("#E8344E") if k % 2 == 0 else Color("#FFFFFF"), Vector3.ZERO, MeshKit.PLASTIC))
+	# señal de alto (disco rojo liso) en su poste
+	p.append(P(MeshKit.cylinder(0.012, 0.5, 6), Vector3(-0.35, 0.25, 0.3), Color("#8E949C")))
+	p.append(P(MeshKit.cylinder(0.09, 0.012, 16), Vector3(-0.35, 0.5, 0.31), Color("#D8262E"), Vector3.ONE, Vector3(90, 0, 0), MeshKit.PLASTIC))
+	_toy_node(p, pos)
+
+
+func _jersey(pos: Vector3) -> void:
+	var p: Array = []
+	for k in 2:
+		var x: float = (k - 0.5) * 0.52
+		p.append(B(Vector3(0.48, 0.06, 0.18), Vector3(x, 0.03, 0), Color("#B9B5A8")))
+		p.append(B(Vector3(0.48, 0.14, 0.08), Vector3(x, 0.13, 0), Color("#C4C0B4")))
+		p.append(B(Vector3(0.12, 0.05, 0.085), Vector3(x - 0.12, 0.17, 0), Color("#E8344E")))
+		p.append(B(Vector3(0.12, 0.05, 0.085), Vector3(x + 0.12, 0.17, 0), Color("#FFFFFF")))
+	_toy_node(p, pos)
+
+
+func _hq(pos: Vector3) -> void:
+	var w := 2.3
+	var d := 1.0
+	var h := 1.0
+	var wall := _tex_box(Vector3(w, h, d), pos + Vector3(0, h * 0.5 + 0.08, 0), _tm("hormigon", 1.0 / 1.2, 0.9, Color("#E6DCC0")))
+	wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_tex_box(Vector3(w + 0.1, 0.1, d + 0.1), pos + Vector3(0, 0.05, 0), _tm("hormigon", 1.0 / 1.2, 0.9, Color("#9C978A")))
+	_tex_box(Vector3(w + 0.1, 0.07, d + 0.1), pos + Vector3(0, h + 0.115, 0), _tm("hormigon", 1.0 / 1.2, 0.9, Color("#BDB6A4")))
+	var tower := _tex_box(Vector3(0.72, h + 0.3, 0.34), pos + Vector3(0, (h + 0.3) * 0.5 + 0.08, d * 0.5 + 0.12), _tm("hormigon", 1.0 / 1.2, 0.9, Color("#D6C9A8")))
+	tower.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var p: Array = []
+	var fz: float = d * 0.5 + 0.01
+	for row in 2:
+		for x in [-1.0, -0.76, -0.52, 0.52, 0.76, 1.0]:
+			_win(p, Vector3(x, 0.38 + row * 0.4, fz), 0.16, 0.22)
+	# torre de la entrada: ventanal alto, pórtico con dos pilares, puertas de cristal y escalones
+	var tz: float = d * 0.5 + 0.3
+	p.append(B(Vector3(0.4, 0.5, 0.02), Vector3(0, 0.9, tz), FRAME))
+	p.append(B(Vector3(0.36, 0.46, 0.025), Vector3(0, 0.9, tz + 0.004), GLASS, Vector3.ZERO, MeshKit.PLASTIC))
+	for k in 3:
+		p.append(B(Vector3(0.36, 0.012, 0.03), Vector3(0, 0.75 + k * 0.15, tz + 0.006), FRAME))
+	p.append(B(Vector3(0.9, 0.05, 0.42), Vector3(0, 0.56, tz + 0.2), Color("#BDB6A4")))
+	for sx in [-0.38, 0.38]:
+		p.append(B(Vector3(0.06, 0.48, 0.06), Vector3(sx, 0.3, tz + 0.36), Color("#E6DCC0")))
+	p.append(B(Vector3(0.36, 0.4, 0.02), Vector3(0, 0.3, tz + 0.003), GLASS, Vector3.ZERO, MeshKit.PLASTIC))
+	p.append(B(Vector3(0.012, 0.4, 0.025), Vector3(0, 0.3, tz + 0.006), FRAME))
+	for k in 3:
+		p.append(B(Vector3(0.7 - k * 0.08, 0.035, 0.12), Vector3(0, 0.0175 + k * 0.035, tz + 0.5 - k * 0.08), Color("#C9C3B2")))
+	p.append(B(Vector3(0.5, 0.09, 0.02), Vector3(0, 1.28, tz), Color("#2F4A2A")))
+	for k in 3:
+		p.append(B(Vector3(0.09, 0.05, 0.01), Vector3(-0.15 + k * 0.15, 1.28, tz + 0.012), Color("#C9A44A"), Vector3.ZERO, MeshKit.PLASTIC))
+	# pretil y cosas del tejado: aire acondicionado, depósito, parabólica y antena con luz roja
+	var ry: float = h + 0.15
+	for s in [-1.0, 1.0]:
+		p.append(B(Vector3(w + 0.1, 0.06, 0.04), Vector3(0, ry + 0.03, s * (d * 0.5 + 0.03)), Color("#BDB6A4")))
+		p.append(B(Vector3(0.04, 0.06, d + 0.1), Vector3(s * (w * 0.5 + 0.03), ry + 0.03, 0), Color("#BDB6A4")))
+	for k in 3:
+		p.append(B(Vector3(0.22, 0.12, 0.16), Vector3(-0.85 + k * 0.3, ry + 0.06, -0.2), Color("#D8D8D0")))
+		p.append(P(MeshKit.cylinder(0.05, 0.005, 12), Vector3(-0.85 + k * 0.3, ry + 0.121, -0.2), Color("#5A5E62")))
+	p.append(P(MeshKit.cylinder(0.14, 0.26, 16), Vector3(0.75, ry + 0.2, -0.15), Color("#C9CDD2")))
+	p.append(P(MeshKit.cylinder(0.15, 0.03, 16), Vector3(0.75, ry + 0.34, -0.15), Color("#9EA4AA")))
+	for sx in [-0.09, 0.09]:
+		for sz in [-0.09, 0.09]:
+			p.append(P(MeshKit.cylinder(0.012, 0.08, 6), Vector3(0.75 + sx, ry + 0.04, -0.15 + sz), Color("#6E7278")))
+	p.append(P(MeshKit.cylinder(0.17, 0.05, 18, 0.03), Vector3(0.25, ry + 0.2, 0.2), Color("#F2F2EE"), Vector3.ONE, Vector3(-50, 25, 0)))
+	p.append(P(MeshKit.cylinder(0.015, 0.16, 6), Vector3(0.25, ry + 0.08, 0.2), Color("#8E949C")))
+	var mx: float = -0.3
+	var mh: float = 1.15
+	for k in 3:
+		var a: float = k * TAU / 3.0
+		p.append(MeshKit.limb(Vector3(mx + cos(a) * 0.06, ry, 0.1 + sin(a) * 0.06), Vector3(mx + cos(a) * 0.02, ry + mh, 0.1 + sin(a) * 0.02), 0.008, Color("#C8CCD2")))
+		p.append(MeshKit.limb(Vector3(mx, ry + mh * 0.6, 0.1), Vector3(mx + cos(a) * 0.45, ry + 0.01, 0.1 + sin(a) * 0.3), 0.003, Color("#9EA4AA")))
+	for k in 6:
+		var y: float = ry + 0.1 + k * mh / 6.0
+		p.append(P(MeshKit.cylinder(0.05 - k * 0.006, 0.006, 3), Vector3(mx, y, 0.1), Color("#C8CCD2")))
+	p.append(P(MeshKit.sphere(0.03, 8, 5), Vector3(mx, ry + mh + 0.02, 0.1), Color("#FF3030"), Vector3.ONE, Vector3.ZERO, MeshKit.GLOW))
+	# jardineras con arbustos a los lados del pórtico
+	for sx in [-1.0, 1.0]:
+		p.append(B(Vector3(0.5, 0.08, 0.18), Vector3(sx * 0.72, 0.04, tz + 0.15), Color("#9C978A")))
+		for k in 3:
+			p.append(MeshKit.ellip(Vector3(sx * 0.72 + (k - 1) * 0.15, 0.12, tz + 0.15), Vector3(0.09, 0.08, 0.08), Color("#3F7A35").lightened(k * 0.06), Vector3.ZERO, MeshKit.MATTE, 10))
+	_toy_node(p, pos)
+	# tres mástiles con banderas lisas delante del edificio
+	var fc := [Color("#2FA8FF"), Color("#FF8A1F"), Color("#3FBF3F")]
+	for k in 3:
+		_flag(pos + Vector3(-0.55 + k * 0.55, 0, 1.38), 1.55 + (0.25 if k == 1 else 0.0), fc[k])
+
+
+# ------------------------------------------------------------ defensas
+
+func _fence(L: int) -> void:
+	var p: Array = []
+	var x0 := -4.85
+	var x1 := 4.85
+	var z0 := -3.55
+	var z1 := 2.7
+	var h := 0.5
+	var post := Color("#8C9096")
+	var segs: Array = [[Vector3(x0, 0, z0), Vector3(x1, 0, z0), Vector3(0, 0, -1)], [Vector3(x0, 0, z0), Vector3(x0, 0, z1), Vector3(-1, 0, 0)],
+		[Vector3(x1, 0, z0), Vector3(x1, 0, z1), Vector3(1, 0, 0)], [Vector3(x0, 0, z1), Vector3(-0.78, 0, z1), Vector3(0, 0, 1)],
+		[Vector3(0.78, 0, z1), Vector3(x1, 0, z1), Vector3(0, 0, 1)]]
+	for sg in segs:
+		var a: Vector3 = sg[0]
+		var b: Vector3 = sg[1]
+		var out: Vector3 = sg[2]
+		var n: int = int(ceil(a.distance_to(b) / 0.7))
+		for i in n + 1:
+			var q: Vector3 = a.lerp(b, float(i) / float(n))
+			p.append(P(MeshKit.cylinder(0.018, h + 0.06, 6), q + Vector3(0, (h + 0.06) * 0.5, 0), post))
+			if L >= 5:
+				p.append(MeshKit.limb(q + Vector3(0, h + 0.05, 0), q + Vector3(0, h + 0.16, 0) + out * 0.1, 0.008, post))
+		p.append(MeshKit.limb(a + Vector3(0, h, 0), b + Vector3(0, h, 0), 0.01, post))
+		p.append(MeshKit.limb(a + Vector3(0, 0.03, 0), b + Vector3(0, 0.03, 0), 0.006, post))
+		if L >= 5:
+			# tres hilos de espino en los brazos inclinados
+			for k in 3:
+				var off: Vector3 = Vector3(0, h + 0.075 + k * 0.035, 0) + out * (0.025 + k * 0.03)
+				p.append(MeshKit.limb(a + off, b + off, 0.0035, Color("#B4B9BE")))
+		var mid: Vector3 = (a + b) * 0.5
+		var along_x: bool = absf(b.x - a.x) > absf(b.z - a.z)
+		var len: float = a.distance_to(b)
+		var sz := Vector3(len, h - 0.02, 0.004) if along_x else Vector3(0.004, h - 0.02, len)
+		var panel := _tex_box(sz, mid + Vector3(0, h * 0.5 + 0.02, 0), _alpha_mat("valla", 1.0 / 0.3))
+		panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# pilares de la entrada
+	for sx in [-1.0, 1.0]:
+		p.append(B(Vector3(0.14, 0.72, 0.14), Vector3(sx * 0.82, 0.36, z1), Color("#C4C0B4")))
+		p.append(B(Vector3(0.18, 0.04, 0.18), Vector3(sx * 0.82, 0.74, z1), Color("#9C978A")))
+		p.append(P(MeshKit.sphere(0.035, 8, 5), Vector3(sx * 0.82, 0.79, z1), Color("#FFF2B0"), Vector3.ONE, Vector3.ZERO, MeshKit.GLOW))
+	_toy_node(p, Vector3.ZERO)
+
+
+## Rollos de alambre de espino (concertina) en el suelo, por fuera de la valla
+func _concertina(a: Vector3, b: Vector3) -> void:
+	var p: Array = []
+	var n: int = int(a.distance_to(b) / 0.085)
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.1
+	tm.outer_radius = 0.108
+	tm.rings = 14
+	tm.ring_segments = 3
+	for i in n:
+		var q: Vector3 = a.lerp(b, (float(i) + 0.5) / float(n)) + Vector3(0, 0.105, 0)
+		p.append(P(tm, q, Color("#AEB3B8"), Vector3.ONE, Vector3(0, 18.0 if i % 2 == 0 else -18.0, 90)))
+	var mi := _toy_node(p, Vector3.ZERO)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _sandbags() -> void:
+	# campamento: dos medias lunas de sacos a los lados de la entrada
+	var p: Array = []
+	for sx in [-1.0, 1.0]:
+		var pts: Array = []
+		for k in 6:
+			var a: float = deg_to_rad(-70.0 + k * 28.0)
+			pts.append(Vector3(sx * (1.65 + cos(a) * 0.7), 0, 2.05 + sin(a) * 0.42))
+		for k in pts.size() - 1:
+			_bag_row(p, pts[k], pts[k + 1], 2)
+	_bag_node(p)
+
+
+## Búnker de sacos terreros en U junto a la entrada, con su ametralladora
+func _bunker(pos: Vector3) -> void:
+	var p: Array = []
+	_bag_row(p, pos + Vector3(-0.45, 0, 0.3), pos + Vector3(0.45, 0, 0.3), 3)
+	_bag_row(p, pos + Vector3(-0.5, 0, 0.28), pos + Vector3(-0.5, 0, -0.3), 3)
+	_bag_row(p, pos + Vector3(0.5, 0, 0.28), pos + Vector3(0.5, 0, -0.3), 3)
+	_bag_node(p)
+	var g: Array = []
+	g.append(MeshKit.limb(Vector3(0, 0.38, 0.1), Vector3(0, 0.4, 0.5), 0.02, Color("#2B2E2A")))
+	g.append(B(Vector3(0.08, 0.08, 0.2), Vector3(0, 0.37, 0.05), Color("#2B2E2A")))
+	g.append(MeshKit.limb(Vector3(0, 0.33, 0.05), Vector3(0, 0.0, 0.05), 0.015, Color("#3C424C")))
+	_toy_node(g, pos)
+	_soldier(pos + Vector3(0, 0.02, -0.12), 0.0, "lookout", 1.3, "")
+
+
+func _watchtower(pos: Vector3, metal: bool) -> void:
+	var p: Array = []
+	var col := Color("#70757C") if metal else Color("#7A5232")
+	var kind: int = MeshKit.PLASTIC if metal else MeshKit.MATTE
+	var top := 1.35
+	var sp := 0.33
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			p.append(MeshKit.limb(Vector3(sx * sp * 1.12, 0, sz * sp * 1.12), Vector3(sx * sp * 0.88, top, sz * sp * 0.88), 0.03, col, kind))
+	for k in 2:
+		var y0: float = 0.12 + k * 0.6
+		var y1: float = y0 + 0.55
+		var e0: float = sp * lerpf(1.12, 0.88, y0 / top)
+		var e1: float = sp * lerpf(1.12, 0.88, y1 / top)
+		for s in [-1.0, 1.0]:
+			p.append(MeshKit.limb(Vector3(-e0, y0, s * e0), Vector3(e1, y1, s * e1), 0.012, col.lightened(0.1), kind))
+			p.append(MeshKit.limb(Vector3(e0, y0, s * e0), Vector3(-e1, y1, s * e1), 0.012, col.lightened(0.1), kind))
+			p.append(MeshKit.limb(Vector3(s * e0, y0, -e0), Vector3(s * e1, y1, e1), 0.012, col.lightened(0.1), kind))
+			p.append(MeshKit.limb(Vector3(s * e0, y0, e0), Vector3(s * e1, y1, -e1), 0.012, col.lightened(0.1), kind))
+	p.append(B(Vector3(0.86, 0.05, 0.86), Vector3(0, top, 0), Color("#8A6A44") if not metal else Color("#5A5E62")))
+	# tejadillo de chapa sobre cuatro postes
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			p.append(P(MeshKit.cylinder(0.014, 0.62, 6), Vector3(sx * 0.38, top + 0.31, sz * 0.38), col, Vector3.ONE, Vector3.ZERO, kind))
+	# escalera
+	for s in [-0.12, 0.12]:
+		p.append(MeshKit.limb(Vector3(s, 0, 0.78), Vector3(s, top, 0.45), 0.014, col, kind))
+	for k in 7:
+		var u: float = (k + 0.5) / 7.0
+		p.append(MeshKit.limb(Vector3(-0.12, u * top, 0.78 - u * 0.33), Vector3(0.12, u * top, 0.78 - u * 0.33), 0.008, col.lightened(0.2), kind))
+	# foco en una esquina
+	p.append(B(Vector3(0.12, 0.1, 0.12), Vector3(0.33, top + 0.28, 0.33), Color("#3C424C"), Vector3(-20, 45, 0)))
+	p.append(B(Vector3(0.09, 0.07, 0.02), Vector3(0.37, top + 0.27, 0.37), Color("#FFF4B0"), Vector3(-20, 45, 0), MeshKit.GLOW))
+	_toy_node(p, pos)
+	var roof := _tex_box(Vector3(0.98, 0.04, 0.98), pos + Vector3(0, top + 0.64, 0), _tm("chapa", 1.0 / 0.6, 0.55, Color("#7C875A")))
+	roof.rotation_degrees.x = 6.0
+	roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# nido de sacos terreros en la plataforma
+	var bags: Array = []
+	var y := Vector3(0, top + 0.025, 0)
+	for s in [-1.0, 1.0]:
+		_bag_row(bags, pos + y + Vector3(-0.36, 0, s * 0.36), pos + y + Vector3(0.36, 0, s * 0.36), 2, 0.62)
+		_bag_row(bags, pos + y + Vector3(s * 0.36, 0, -0.3), pos + y + Vector3(s * 0.36, 0, 0.3), 2, 0.62)
+	_bag_node(bags)
+	_soldier(pos + Vector3(0, top + 0.03, 0.05), PI, "lookout", pos.x, "")
+
+
+func _range() -> void:
+	# campo de tiro a la derecha: dianas sobre un talud de sacos y dos tiradores tumbados detrás
+	for k in 3:
+		var p: Array = [B(Vector3(0.05, 0.42, 0.05), Vector3(0, 0.21, 0), Color("#8A5A34"))]
+		var rings: Array = [[0.22, Color("#E8344E")], [0.16, Color("#FFFFFF")], [0.1, Color("#E8344E")], [0.045, Color("#FFD23F")]]
+		for i in rings.size():
+			p.append(P(MeshKit.cylinder(float(rings[i][0]), 0.025 + i * 0.006, 20), Vector3(-0.02 - i * 0.003, 0.52, 0), rings[i][1], Vector3.ONE, Vector3(0, 0, 90)))
+		_toy_node(p, Vector3(4.5, 0, 1.0 + k * 0.48))
+	var bags: Array = []
+	_bag_row(bags, Vector3(4.72, 0, 0.75), Vector3(4.72, 0, 2.05), 3)
+	_bag_row(bags, Vector3(3.3, 0, 1.0), Vector3(3.3, 0, 1.9), 1)
+	_bag_node(bags)
+	for k in 2:
+		_soldier(Vector3(3.05, 0.02, 1.2 + k * 0.5), -PI * 0.5, "shoot", k * 0.37, "")
+
+
+# ------------------------------------------------------------ vehículos y cosas
+
+func _truck(pos: Vector3, yaw: float) -> void:
+	var p: Array = []
+	var od := OLIVE
+	p.append(B(Vector3(0.46, 0.08, 1.5), Vector3(0, 0.2, 0.0), DARK))
+	p.append(B(Vector3(0.56, 0.34, 0.4), Vector3(0, 0.43, 0.48), od))
+	p.append(B(Vector3(0.52, 0.2, 0.3), Vector3(0, 0.33, 0.82), od))
+	p.append(B(Vector3(0.44, 0.13, 0.02), Vector3(0, 0.32, 0.975), DARK))
+	for k in 5:
+		p.append(B(Vector3(0.012, 0.12, 0.024), Vector3(-0.16 + k * 0.08, 0.32, 0.98), Color("#4A4E48")))
+	for sx in [-0.17, 0.17]:
+		p.append(P(MeshKit.cylinder(0.035, 0.02, 10), Vector3(sx, 0.38, 0.975), Color("#FFF2C0"), Vector3.ONE, Vector3(90, 0, 0), MeshKit.GLOW))
+	p.append(B(Vector3(0.5, 0.15, 0.02), Vector3(0, 0.53, 0.685), GLASS, Vector3(-12, 0, 0), MeshKit.PLASTIC))
+	for sx in [-1.0, 1.0]:
+		p.append(B(Vector3(0.02, 0.13, 0.22), Vector3(sx * 0.285, 0.52, 0.5), GLASS, Vector3.ZERO, MeshKit.PLASTIC))
+		p.append(B(Vector3(0.04, 0.06, 0.02), Vector3(sx * 0.31, 0.5, 0.7), DARK))
+		# guardabarros, depósito y bidones colgados
+		p.append(B(Vector3(0.1, 0.03, 0.32), Vector3(sx * 0.27, 0.29, 0.72), od.darkened(0.1)))
+		p.append(P(MeshKit.cylinder(0.05, 0.22, 10), Vector3(sx * 0.27, 0.22, 0.2), od.darkened(0.15), Vector3.ONE, Vector3(90, 0, 0)))
+	p.append(B(Vector3(0.6, 0.05, 0.05), Vector3(0, 0.22, 1.0), DARK))
+	# caja de carga con laterales de tablas
+	p.append(B(Vector3(0.58, 0.05, 0.95), Vector3(0, 0.28, -0.27), od.darkened(0.08)))
+	for sx in [-1.0, 1.0]:
+		p.append(B(Vector3(0.02, 0.12, 0.95), Vector3(sx * 0.29, 0.36, -0.27), od.darkened(0.12)))
+	p.append(B(Vector3(0.58, 0.12, 0.02), Vector3(0, 0.36, -0.745), od.darkened(0.12)))
+	for z in [0.72, -0.18, -0.5]:
+		for sx in [-1.0, 1.0]:
+			_wheel(p, Vector3(sx * 0.27, 0.13, z), 0.13, 0.09)
+	var mi := _toy_node(p, pos, yaw)
+	# toldo de lona sobre la caja
+	var cov := Node3D.new()
+	cov.position = pos
+	cov.rotation_degrees.y = yaw
+	var lona: Material = _tm("lona", 1.0 / 0.5, 0.95, Color("#7D8455"))
+	var bx := _tex_box(Vector3(0.6, 0.28, 0.93), Vector3(0, 0.47, -0.27), lona, cov)
+	bx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var arc := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.3
+	cm.bottom_radius = 0.3
+	cm.height = 0.93
+	cm.radial_segments = 20
+	cm.rings = 1
+	arc.mesh = cm
+	arc.material_override = lona
+	arc.rotation_degrees.x = 90.0
+	arc.scale = Vector3(1.0, 1.0, 0.5)
+	arc.position = Vector3(0, 0.6, -0.27)
+	arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	cov.add_child(arc)
+	_add(cov)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
+func _jeep(pos: Vector3, yaw: float) -> void:
+	var p: Array = []
+	var od := Color("#5E683F")
+	p.append(B(Vector3(0.42, 0.14, 0.82), Vector3(0, 0.2, 0), od))
+	p.append(B(Vector3(0.4, 0.06, 0.28), Vector3(0, 0.29, 0.26), od.lightened(0.04)))
+	p.append(B(Vector3(0.36, 0.1, 0.02), Vector3(0, 0.22, 0.415), DARK))
+	for sx in [-0.13, 0.13]:
+		p.append(P(MeshKit.cylinder(0.03, 0.02, 10), Vector3(sx, 0.25, 0.42), Color("#FFF2C0"), Vector3.ONE, Vector3(90, 0, 0), MeshKit.GLOW))
+	p.append(B(Vector3(0.4, 0.15, 0.015), Vector3(0, 0.37, 0.1), Color("#9FBFD6"), Vector3(-15, 0, 0), MeshKit.PLASTIC))
+	p.append(B(Vector3(0.42, 0.17, 0.025), Vector3(0, 0.37, 0.1), od.darkened(0.2), Vector3(-15, 0, 0)))
+	for z in [-0.05, -0.25]:
+		for sx in [-0.1, 0.1]:
+			p.append(B(Vector3(0.14, 0.04, 0.13), Vector3(sx, 0.29, z), Color("#3B3226")))
+			p.append(B(Vector3(0.14, 0.12, 0.03), Vector3(sx, 0.35, z - 0.065), Color("#3B3226")))
+	p.append(MeshKit.limb(Vector3(-0.19, 0.27, -0.15), Vector3(-0.19, 0.48, -0.15), 0.012, Color("#3C424C")))
+	p.append(MeshKit.limb(Vector3(0.19, 0.27, -0.15), Vector3(0.19, 0.48, -0.15), 0.012, Color("#3C424C")))
+	p.append(MeshKit.limb(Vector3(-0.19, 0.48, -0.15), Vector3(0.19, 0.48, -0.15), 0.012, Color("#3C424C")))
+	p.append(MeshKit.limb(Vector3(0.17, 0.27, -0.38), Vector3(0.21, 0.8, -0.42), 0.005, Color("#3C424C")))
+	_wheel(p, Vector3(0, 0.25, -0.44), 0.1, 0.07)
+	for z in [0.26, -0.27]:
+		for sx in [-1.0, 1.0]:
+			_wheel(p, Vector3(sx * 0.22, 0.1, z), 0.1, 0.08)
+	_toy_node(p, pos, yaw)
+
+
+## El tanque de juguete (el especial de la armería) aparcado en su plaza bajo una red de camuflaje
+## colgada de cuatro postes y un mástil, que cae por los lados; asoman el morro y el cañón
+func _tank_net(pos: Vector3) -> void:
+	var tk: Dictionary = MeshKit.toy_tank()
+	var tn := Node3D.new()
+	tn.position = pos
+	tn.rotation.y = PI
+	tn.scale = Vector3.ONE * 0.29
+	for k in ["hull", "turret"]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = tk[k]
+		if k == "turret":
+			mi.position = Vector3(0, 0.87, 0)
+			mi.rotation.y = 0.25
+		tn.add_child(mi)
+	_add(tn)
+	var hw := 0.46
+	var z0 := -0.62
+	var z1 := 0.2
+	var hp := 0.5
+	var p: Array = []
+	for sx in [-1.0, 1.0]:
+		for sz in [z0, z1]:
+			p.append(P(MeshKit.cylinder(0.012, hp, 6), Vector3(sx * hw, hp * 0.5, sz), Color("#6B4A2E"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE))
+	_toy_node(p, pos)
+	# la red: rejilla que se apoya en los postes y en un mástil en medio, combada entre ellos y
+	# cayendo por fuera hasta casi el suelo, con arrugas
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nu := 22
+	var nv := 22
+	var m := 0.22
+	var pts: Array = []
+	for j in nv + 1:
+		for i in nu + 1:
+			var u: float = lerpf(-m, 1.0 + m, float(i) / nu)
+			var v: float = lerpf(-m, 1.0 + m, float(j) / nv)
+			var uc: float = clampf(u, 0.0, 1.0)
+			var vc: float = clampf(v, 0.0, 1.0)
+			var y: float = hp - 0.06 * sin(PI * uc) * sin(PI * vc) * 2.0
+			y += 0.14 * exp(-((uc - 0.5) * (uc - 0.5) + (vc - 0.5) * (vc - 0.5)) / 0.03)
+			var out: float = Vector2(u - uc, v - vc).length()
+			y -= out * 1.9
+			y += 0.012 * sin(u * 23.0 + v * 7.0) + 0.01 * sin(v * 19.0 - u * 5.0)
+			var x: float = lerpf(-hw, hw, u) + (u - uc) * -0.25
+			var z: float = lerpf(z0, z1, v) + (v - vc) * -0.25
+			pts.append(Vector3(x, maxf(y, 0.03), z))
+	for j in nv:
+		for i in nu:
+			var a0: int = j * (nu + 1) + i
+			var a1: int = a0 + 1
+			var a2: int = a0 + nu + 1
+			var a3: int = a2 + 1
+			for q in [a0, a2, a1, a1, a2, a3]:
+				st.add_vertex(pts[q])
+	st.generate_normals()
+	var net := MeshInstance3D.new()
+	net.mesh = st.commit()
+	net.material_override = _alpha_mat("camuflaje", 1.0 / 0.55)
+	net.position = pos
+	net.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_add(net)
+
+
+## Tienda individual de lona, baja, con su entrada oscura y estacas
+func _pup_tent(pos: Vector3, yaw: float) -> void:
+	var mi := MeshInstance3D.new()
+	var pr := PrismMesh.new()
+	pr.size = Vector3(0.52, 0.34, 0.72)
+	mi.mesh = pr
+	mi.material_override = _tm("lona", 1.0 / 0.45, 0.95, Color("#8C915E"))
+	mi.position = pos + Vector3(0, 0.17, 0)
+	mi.rotation_degrees.y = yaw
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_add(mi)
+	var p: Array = []
+	var op := PrismMesh.new()
+	op.size = Vector3(0.24, 0.24, 0.02)
+	p.append(P(op, Vector3(0, 0.12, 0.362), Color("#2E2F24"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE))
+	p.append(MeshKit.limb(Vector3(0, 0.34, -0.38), Vector3(0, 0.34, 0.38), 0.012, Color("#6B4A2E"), MeshKit.MATTE))
+	for sx in [-1.0, 1.0]:
+		for sz in [-0.3, 0.3]:
+			p.append(MeshKit.limb(Vector3(sx * 0.2, 0.1, sz), Vector3(sx * 0.4, 0.0, sz), 0.005, Color("#EDE3C8"), MeshKit.MATTE))
+	_toy_node(p, pos, yaw)
+
+
+## Comedor de campaña: toldo de lona sobre cuatro palos, mesa larga con bancos y la olla
+func _mess(pos: Vector3) -> void:
+	var p: Array = []
+	var wood := Color("#9A7148")
+	p.append(B(Vector3(0.95, 0.03, 0.34), Vector3(0, 0.22, 0), wood))
+	for sx in [-0.4, 0.4]:
+		p.append(B(Vector3(0.04, 0.21, 0.28), Vector3(sx, 0.105, 0), wood.darkened(0.2)))
+	for sz in [-0.3, 0.3]:
+		p.append(B(Vector3(0.9, 0.025, 0.1), Vector3(0, 0.13, sz), wood.lightened(0.06)))
+		for sx in [-0.38, 0.38]:
+			p.append(B(Vector3(0.03, 0.12, 0.08), Vector3(sx, 0.06, sz), wood.darkened(0.2)))
+	# platos y cantimploras sobre la mesa
+	for k in 4:
+		p.append(P(MeshKit.cylinder(0.04, 0.012, 10), Vector3(-0.33 + k * 0.22, 0.24, 0.08 * (1 if k % 2 == 0 else -1)), Color("#C8CCD2")))
+	p.append(P(MeshKit.cylinder(0.028, 0.07, 8), Vector3(0.05, 0.27, 0.0), Color("#4E5A34")))
+	# palos del toldo y la olla en su trípode
+	for sx in [-0.55, 0.55]:
+		for sz in [-0.42, 0.42]:
+			p.append(P(MeshKit.cylinder(0.014, 0.62, 6), Vector3(sx, 0.31, sz), Color("#6B4A2E"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE))
+	for k in 3:
+		var a: float = k * TAU / 3.0
+		p.append(MeshKit.limb(Vector3(0.85 + cos(a) * 0.14, 0, 0.55 + sin(a) * 0.14), Vector3(0.85, 0.32, 0.55), 0.01, Color("#3C424C")))
+	p.append(P(MeshKit.cylinder(0.09, 0.12, 14), Vector3(0.85, 0.2, 0.55), Color("#5A5E62")))
+	p.append(P(MeshKit.cylinder(0.08, 0.01, 14), Vector3(0.85, 0.262, 0.55), Color("#C9B48A")))
+	_toy_node(p, pos)
+	var top := _tex_box(Vector3(1.22, 0.02, 0.98), pos + Vector3(0, 0.62, 0), _tm("lona", 1.0 / 0.45, 0.95, Color("#7D8455")))
+	top.rotation_degrees.x = 4.0
+	top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
+## Pista de obstáculos sobre tierra: neumáticos, muro de tablas, viga de equilibrio, red para trepar
+## y alambre bajo para arrastrarse
+func _obstacles(pos: Vector3) -> void:
+	_flat(Vector3(1.45, 0.012, 3.5), pos + Vector3(0, 0.006, 0), _tm("tierra", 1.0 / 1.0, 0.95))
+	var p: Array = []
+	var tire := TorusMesh.new()
+	tire.inner_radius = 0.045
+	tire.outer_radius = 0.105
+	tire.rings = 14
+	tire.ring_segments = 8
+	for r in 4:
+		for c in 2:
+			p.append(P(tire, Vector3(-0.15 + c * 0.3 + (r % 2) * 0.04, 0.03, -1.45 + r * 0.22), Color("#262829"), Vector3(1, 1.4, 1), Vector3.ZERO, MeshKit.MATTE))
+	# muro de tablas con sus dos puntales
+	var wood := Color("#9A7148")
+	for k in 4:
+		p.append(B(Vector3(0.9, 0.09, 0.05), Vector3(0, 0.05 + k * 0.1, -0.35), wood.lightened(0.05 * (k % 2))))
+	for sx in [-0.47, 0.47]:
+		p.append(B(Vector3(0.06, 0.46, 0.07), Vector3(sx, 0.23, -0.35), wood.darkened(0.25)))
+		p.append(MeshKit.limb(Vector3(sx, 0.35, -0.35), Vector3(sx, 0.0, -0.62), 0.018, wood.darkened(0.25), MeshKit.MATTE))
+	# viga de equilibrio en zigzag
+	p.append(MeshKit.limb(Vector3(-0.45, 0.2, 0.05), Vector3(0.1, 0.2, 0.3), 0.035, Color("#7A5636"), MeshKit.MATTE))
+	p.append(MeshKit.limb(Vector3(0.1, 0.2, 0.3), Vector3(-0.3, 0.2, 0.6), 0.035, Color("#7A5636"), MeshKit.MATTE))
+	for q in [Vector3(-0.45, 0, 0.05), Vector3(0.1, 0, 0.3), Vector3(-0.3, 0, 0.6)]:
+		p.append(P(MeshKit.cylinder(0.03, 0.2, 8), q + Vector3(0, 0.1, 0), Color("#6B4A2E"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE))
+	# pórtico con red de cuerda para trepar
+	var fz: float = 0.95
+	for sx in [-0.45, 0.45]:
+		p.append(P(MeshKit.cylinder(0.025, 0.9, 8), Vector3(sx, 0.45, fz), Color("#6B4A2E"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE))
+	p.append(MeshKit.limb(Vector3(-0.47, 0.88, fz), Vector3(0.47, 0.88, fz), 0.022, Color("#6B4A2E"), MeshKit.MATTE))
+	for k in 7:
+		var x: float = -0.39 + k * 0.13
+		p.append(MeshKit.limb(Vector3(x, 0.86, fz), Vector3(x, 0.0, fz + 0.32), 0.006, Color("#D8C89A"), MeshKit.MATTE))
+	for k in 6:
+		var u: float = (k + 0.5) / 6.0
+		p.append(MeshKit.limb(Vector3(-0.42, 0.86 * (1.0 - u), fz + 0.32 * u), Vector3(0.42, 0.86 * (1.0 - u), fz + 0.32 * u), 0.006, Color("#D8C89A"), MeshKit.MATTE))
+	# alambre bajo sobre estacas para pasar arrastrándose
+	for r in 3:
+		for c in 2:
+			p.append(P(MeshKit.cylinder(0.008, 0.16, 5), Vector3(-0.35 + c * 0.7, 0.08, 1.45 + r * 0.17), Color("#8E949C")))
+		p.append(MeshKit.limb(Vector3(-0.35, 0.15, 1.45 + r * 0.17), Vector3(0.35, 0.15, 1.45 + r * 0.17), 0.004, Color("#B4B9BE")))
+	_toy_node(p, pos)
+	# un recluta pasando la viga y otro esperando
+	_soldier(pos + Vector3(-0.2, 0.24, 0.17), deg_to_rad(65.0), "attention", 0.3, "")
+	_soldier(pos + Vector3(0.4, 0.02, -0.9), 0.0, "attention", 1.1, "")
+
+
+func _drums(pos: Vector3, n: int) -> void:
+	var p: Array = []
+	var cols := [Color("#4E5A34"), Color("#2F5F8A"), Color("#A8322E"), Color("#4E5A34")]
+	for i in n:
+		var q: Vector3 = Vector3((i % 2) * 0.19, 0, (i / 2) * 0.19 + (i % 2) * 0.08)
+		var c: Color = cols[i % cols.size()]
+		p.append(P(MeshKit.cylinder(0.085, 0.25, 14), q + Vector3(0, 0.125, 0), c))
+		for y in [0.07, 0.18]:
+			p.append(P(MeshKit.cylinder(0.088, 0.012, 14), q + Vector3(0, y, 0), c.darkened(0.2)))
+		p.append(P(MeshKit.cylinder(0.02, 0.01, 8), q + Vector3(0.04, 0.255, 0.02), Color("#8E949C")))
+	# uno tumbado
+	p.append(P(MeshKit.cylinder(0.085, 0.25, 14), Vector3(-0.22, 0.085, 0.1), cols[1], Vector3.ONE, Vector3(90, 30, 0)))
+	_toy_node(p, pos)
+
+
+func _lamp(pos: Vector3) -> void:
+	var p: Array = [P(MeshKit.cylinder(0.05, 0.04, 10), Vector3(0, 0.02, 0), Color("#5A5E62")),
+		P(MeshKit.cylinder(0.016, 0.95, 8), Vector3(0, 0.48, 0), Color("#6E7278")),
+		MeshKit.limb(Vector3(0, 0.93, 0), Vector3(0, 0.98, 0.16), 0.012, Color("#6E7278")),
+		B(Vector3(0.1, 0.035, 0.16), Vector3(0, 0.975, 0.2), Color("#3C424C"), Vector3.ZERO, MeshKit.PLASTIC),
+		B(Vector3(0.07, 0.01, 0.12), Vector3(0, 0.955, 0.2), Color("#FFF2B0"), Vector3.ZERO, MeshKit.GLOW)]
+	var yaw: float = rad_to_deg(atan2(-pos.x, -pos.z))
+	_toy_node(p, pos, yaw)
 
 
 func _tent(pos: Vector3, c: Color) -> void:
@@ -383,20 +1176,6 @@ func _tent(pos: Vector3, c: Color) -> void:
 	_toy_node(p, pos)
 
 
-func _sandbags() -> void:
-	var p: Array = []
-	var bag := Color("#CDB57E")
-	# dos medias lunas de sacos a los lados de la entrada del campamento
-	for sx in [-1.0, 1.0]:
-		for row in 2:
-			for k in 6:
-				var a: float = deg_to_rad(-60.0 + k * 22.0 + row * 11.0)
-				var cx: float = sx * (1.7 + cos(a) * 0.9)
-				var cz: float = 2.0 + sin(a) * 0.5
-				p.append(MeshKit.ellip(Vector3(cx, 0.09 + row * 0.15, cz), Vector3(0.2, 0.09, 0.12), bag.darkened(0.06 * ((k + row) % 2)),
-					Vector3(0, rad_to_deg(-a) * sx, 0), MeshKit.MATTE, 10))
-	_toy_node(p, Vector3.ZERO)
-
 
 func _campfire(pos: Vector3) -> void:
 	var p: Array = []
@@ -414,12 +1193,31 @@ func _campfire(pos: Vector3) -> void:
 	fl.position = pos + Vector3(0, 0.08, 0)
 	fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_add(fl)
-	var lt := OmniLight3D.new()
-	lt.light_color = Color(1.0, 0.6, 0.25)
-	lt.omni_range = 2.2
-	lt.position = pos + Vector3(0, 0.5, 0)
-	_add(lt)
-	_flames.append([fl, lt])
+	# resplandor en el suelo: un disco que suma luz, en vez de una luz de verdad (con la luz
+	# puntual, el renderizador móvil oscurecía todo el tablero que tocaba)
+	var gm := StandardMaterial3D.new()
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var gt := GradientTexture2D.new()
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	var gg := Gradient.new()
+	gg.set_color(0, Color(1.0, 0.62, 0.25, 0.55))
+	gg.set_color(1, Color(1.0, 0.5, 0.2, 0.0))
+	gt.gradient = gg
+	gm.albedo_texture = gt
+	var glow := MeshInstance3D.new()
+	var qm := PlaneMesh.new()
+	qm.size = Vector2(2.2, 2.2)
+	glow.mesh = qm
+	glow.material_override = gm
+	glow.position = pos + Vector3(0, 0.02, 0)
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_add(glow)
+	_flames.append([fl, gm])
 	# troncos para sentarse alrededor
 	for k in 2:
 		var a3: float = PI * 0.25 + k * PI * 0.6
@@ -427,15 +1225,31 @@ func _campfire(pos: Vector3) -> void:
 		_toy_node(lg, pos + Vector3(cos(a3) * 0.7, 0, sin(a3) * 0.7), rad_to_deg(-a3) + 90.0)
 
 
+## Palé con cajas de munición verdes (tapa más oscura, cierres y asas de cuerda)
 func _crates(pos: Vector3) -> void:
-	var cm: ArrayMesh = MeshKit.crate()
-	for i in 3:
-		var mi := MeshInstance3D.new()
-		mi.mesh = cm
-		mi.scale = Vector3.ONE * 0.3
-		mi.position = pos + [Vector3(0, 0, 0), Vector3(-0.36, 0, 0.05), Vector3(-0.17, 0.33, 0.02)][i]
-		mi.rotation.y = [0.1, -0.25, 0.4][i]
-		_add(mi)
+	var p: Array = []
+	var wood := Color("#B08A5A")
+	for k in 3:
+		p.append(B(Vector3(0.62, 0.025, 0.08), Vector3(0, 0.0125, -0.18 + k * 0.18), wood))
+	for k in 5:
+		p.append(B(Vector3(0.1, 0.02, 0.48), Vector3(-0.26 + k * 0.13, 0.035, 0), wood.lightened(0.08)))
+	var spots: Array = [[Vector3(-0.15, 0.045, -0.12), 0.0], [Vector3(0.15, 0.045, -0.12), 0.0], [Vector3(-0.15, 0.045, 0.12), 0.0],
+		[Vector3(0.15, 0.045, 0.12), 0.0], [Vector3(0.0, 0.205, -0.02), 12.0], [Vector3(-0.42, 0.0, 0.3), -28.0]]
+	for i in spots.size():
+		var c: Vector3 = spots[i][0]
+		var yaw: float = spots[i][1]
+		var col: Color = Color("#55603A").lightened(0.05 * (i % 3))
+		var r := Vector3(0, yaw, 0)
+		var bx := Basis.from_euler(Vector3(0, deg_to_rad(yaw), 0))
+		p.append(B(Vector3(0.28, 0.13, 0.22), c + Vector3(0, 0.065, 0), col, r))
+		p.append(B(Vector3(0.29, 0.035, 0.23), c + Vector3(0, 0.14, 0), col.darkened(0.18), r))
+		for sx in [-0.09, 0.09]:
+			p.append(B(Vector3(0.03, 0.03, 0.012), c + bx * Vector3(sx, 0.11, 0.113), Color("#9EA4AA"), r, MeshKit.PLASTIC))
+		for sx in [-1.0, 1.0]:
+			p.append(B(Vector3(0.012, 0.02, 0.08), c + bx * Vector3(sx * 0.145, 0.08, 0), Color("#D8C89A"), r))
+		# franja amarilla de munición
+		p.append(B(Vector3(0.12, 0.022, 0.012), c + bx * Vector3(0, 0.06, 0.113), Color("#E8C23A"), r))
+	_toy_node(p, pos, 8.0)
 
 
 func _flag(pos: Vector3, h: float, c: Color) -> void:
@@ -455,166 +1269,14 @@ func _flag(pos: Vector3, h: float, c: Color) -> void:
 	_waves.append(piv)
 
 
-func _barracks(pos: Vector3) -> void:
-	var w := 2.6
-	var d := 1.5
-	var h := 0.95
-	var body := _tex_box(Vector3(w, h, d), pos + Vector3(0, h * 0.5, 0), Scenery.tex("tablas", 1.0 / 0.9, 0.8, Color("#D9A86C")))
-	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	var p: Array = []
-	var roof := PrismMesh.new()
-	roof.size = Vector3(d + 0.35, 0.6, w + 0.3)
-	p.append(P(roof, Vector3(0, h + 0.3, 0), Color("#B5523B"), Vector3.ONE, Vector3(0, 90, 0)))
-	p.append(P(MeshKit.box(Vector3(0.44, 0.64, 0.05)), Vector3(0, 0.32, d * 0.5 + 0.02), Color("#6B4024"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE))
-	p.append(P(MeshKit.sphere(0.03, 6, 4), Vector3(0.14, 0.32, d * 0.5 + 0.06), Color("#FFD23F")))
-	p.append(P(MeshKit.box(Vector3(0.7, 0.08, 0.3)), Vector3(0, 0.04, d * 0.5 + 0.15), Color("#9A9A92"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE))
-	for sx in [-0.85, 0.85]:
-		p.append(P(MeshKit.box(Vector3(0.5, 0.38, 0.04)), Vector3(sx, 0.56, d * 0.5 + 0.01), Color("#FFFFFF")))
-		p.append(P(MeshKit.box(Vector3(0.42, 0.3, 0.05)), Vector3(sx, 0.56, d * 0.5 + 0.02), Color("#9FD8FF")))
-		p.append(P(MeshKit.box(Vector3(0.04, 0.3, 0.06)), Vector3(sx, 0.56, d * 0.5 + 0.03), Color("#FFFFFF")))
-	# chimenea
-	p.append(P(MeshKit.box(Vector3(0.22, 0.45, 0.22)), Vector3(0.8, h + 0.45, -0.25), Color("#C9673F")))
-	_toy_node(p, pos)
 
-
-func _tower(pos: Vector3) -> void:
-	var p: Array = []
-	var wood := Color("#8A5A34")
-	var top := 1.5
-	for sx in [-0.34, 0.34]:
-		for sz in [-0.34, 0.34]:
-			p.append(MeshKit.limb(Vector3(sx * 1.25, 0, sz * 1.25), Vector3(sx, top, sz), 0.045, wood, MeshKit.MATTE))
-	for k in 2:
-		var y0: float = 0.35 + k * 0.55
-		for s in [-1.0, 1.0]:
-			p.append(MeshKit.limb(Vector3(-0.38, y0, s * 0.38), Vector3(0.38, y0 + 0.4, s * 0.38), 0.025, wood.lightened(0.1), MeshKit.MATTE))
-			p.append(MeshKit.limb(Vector3(s * 0.38, y0, -0.38), Vector3(s * 0.38, y0 + 0.4, 0.38), 0.025, wood.lightened(0.1), MeshKit.MATTE))
-	p.append(P(MeshKit.box(Vector3(1.05, 0.08, 1.05)), Vector3(0, top, 0), Color("#A8723F"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE))
-	for s in [-1.0, 1.0]:
-		p.append(P(MeshKit.box(Vector3(1.05, 0.3, 0.05)), Vector3(0, top + 0.18, s * 0.5), Color("#B98451"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE))
-		p.append(P(MeshKit.box(Vector3(0.05, 0.3, 1.05)), Vector3(s * 0.5, top + 0.18, 0), Color("#B98451"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE))
-		p.append(MeshKit.limb(Vector3(s * 0.48, top, 0.48), Vector3(s * 0.48, top + 0.62, 0.48), 0.03, wood, MeshKit.MATTE))
-		p.append(MeshKit.limb(Vector3(s * 0.48, top, -0.48), Vector3(s * 0.48, top + 0.62, -0.48), 0.03, wood, MeshKit.MATTE))
-	var roof := MeshKit.cylinder(0.82, 0.42, 4, 0.0)
-	p.append(P(roof, Vector3(0, top + 0.83, 0), Color("#3D7A3A"), Vector3.ONE, Vector3(0, 45, 0)))
-	# escalera
-	for s in [-0.16, 0.16]:
-		p.append(MeshKit.limb(Vector3(s, 0, 0.85), Vector3(s, top, 0.52), 0.02, wood, MeshKit.MATTE))
-	for k in 6:
-		var u: float = (k + 0.5) / 6.0
-		p.append(MeshKit.limb(Vector3(-0.16, u * top, 0.85 - u * 0.33), Vector3(0.16, u * top, 0.85 - u * 0.33), 0.014, wood.lightened(0.2), MeshKit.MATTE))
-	_toy_node(p, pos)
-	# vigía que mira a un lado y a otro
-	_soldier(pos + Vector3(0, top + 0.04, 0.1), PI, "lookout", 0.0, "")
-
-
-func _range() -> void:
-	# campo de tiro: tres dianas en la derecha y dos tiradores
-	for k in 3:
-		var p: Array = [P(MeshKit.box(Vector3(0.06, 0.5, 0.06)), Vector3(0, 0.25, 0), Color("#8A5A34"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE)]
-		var rings: Array = [[0.27, Color("#E8344E")], [0.2, Color("#FFFFFF")], [0.13, Color("#E8344E")], [0.06, Color("#FFD23F")]]
-		for i in rings.size():
-			p.append(P(MeshKit.cylinder(float(rings[i][0]), 0.03 + i * 0.008, 20), Vector3(-0.02 - i * 0.004, 0.62, 0), rings[i][1], Vector3.ONE, Vector3(0, 0, 90)))
-		_toy_node(p, Vector3(4.15, 0, -0.15 + k * 0.7))
-	for k in 2:
-		_soldier(Vector3(2.45, 0.02, 0.2 + k * 0.7), -PI * 0.5, "shoot", k * 0.37, "")
-	var sb: Array = []
-	for k in 6:
-		sb.append(MeshKit.ellip(Vector3(4.45, 0.08 + (k % 2) * 0.13, -0.45 + (k / 2) * 0.75), Vector3(0.12, 0.08, 0.24), Color("#CDB57E"), Vector3.ZERO, MeshKit.MATTE, 10))
-	_toy_node(sb, Vector3.ZERO)
-
-
-func _brick(p: Array, pos: Vector3, len_x: float, c: Color, along_z: bool) -> void:
-	var sz := Vector3(len_x, 0.38, 0.3) if not along_z else Vector3(0.3, 0.38, len_x)
-	p.append(P(MeshKit.box(sz), pos, c))
-	var n: int = int(round(len_x / 0.3))
-	for i in n:
-		var o: float = -len_x * 0.5 + 0.15 + i * 0.3
-		var sp := pos + (Vector3(o, 0.21, 0) if not along_z else Vector3(0, 0.21, o))
-		p.append(P(MeshKit.cylinder(0.085, 0.05, 10), sp, c.lightened(0.06)))
-
-
-func _walls() -> void:
-	# muralla de piezas de construcción: dos hiladas atrás y a los lados, una delante con la puerta
-	var p: Array = []
-	var ci: int = 0
-	for row in 2:
-		var off: float = 0.3 * row
-		# fondo y frente (a lo largo de X)
-		var x: float = -WX + off
-		while x < WX - 0.05:
-			var ln: float = min(1.2, WX - x)
-			_brick(p, Vector3(x + ln * 0.5, 0.19 + row * 0.38, WZ0), ln, BRICK_COLS[ci % 4], false)
-			if row == 0 and (x + ln < -0.9 or x > 0.9):
-				var l2: float = ln
-				var x2: float = x
-				if x2 < -0.9 and x2 + l2 > -0.9:
-					l2 = -0.9 - x2
-				if x2 < 0.9 and x2 + l2 > 0.9:
-					l2 = x2 + l2 - 0.9
-					x2 = 0.9
-				_brick(p, Vector3(x2 + l2 * 0.5, 0.19, WZ1), l2, BRICK_COLS[(ci + 2) % 4], false)
-			x += ln
-			ci += 1
-		# lados (a lo largo de Z)
-		var z: float = WZ0 + 0.3 + off
-		while z < WZ1 - 0.05:
-			var lz: float = min(1.2, WZ1 - z)
-			for sx in [-WX, WX]:
-				_brick(p, Vector3(sx, 0.19 + row * 0.38, z + lz * 0.5), lz, BRICK_COLS[(ci + 1) % 4], true)
-			z += lz
-			ci += 1
-	# postes de la puerta
-	for sx in [-1.0, 1.0]:
-		p.append(P(MeshKit.box(Vector3(0.36, 1.05, 0.36)), Vector3(sx * 1.05, 0.525, WZ1), Color("#FFFFFF")))
-		p.append(P(MeshKit.cylinder(0.1, 0.06, 10), Vector3(sx * 1.05, 1.08, WZ1), Color("#FFFFFF")))
-	p.append(P(MeshKit.box(Vector3(2.46, 0.24, 0.32)), Vector3(0, 1.17, WZ1), Color("#E8344E")))
-	_toy_node(p, Vector3.ZERO)
-
-
-func _garage(pos: Vector3) -> void:
-	var p: Array = []
-	var w := 1.55
-	var d := 1.45
-	var h := 0.8
-	p.append(P(MeshKit.box(Vector3(w, h, 0.12)), Vector3(0, h * 0.5, -d * 0.5), Color("#FFD23F")))
-	for sx in [-1.0, 1.0]:
-		p.append(P(MeshKit.box(Vector3(0.12, h, d)), Vector3(sx * w * 0.5, h * 0.5, 0), Color("#FFD23F")))
-	p.append(P(MeshKit.box(Vector3(w + 0.16, 0.12, d + 0.12)), Vector3(0, h + 0.06, 0), Color("#2FA8FF")))
-	for k in 5:
-		p.append(P(MeshKit.box(Vector3(w + 0.1, 0.03, 0.06)), Vector3(0, h - 0.03 - k * 0.04, d * 0.5 - 0.02), Color("#E8344E") if k % 2 == 0 else Color("#FFFFFF")))
-	_toy_node(p, pos)
-	# el tanque de juguete aparcado dentro (el especial de la armería)
-	var tk: Dictionary = MeshKit.toy_tank()
-	var tn := Node3D.new()
-	tn.position = pos + Vector3(0, 0, 0.05)
-	tn.rotation.y = PI
-	tn.scale = Vector3.ONE * 0.4
-	for k in ["hull", "turret"]:
-		var mi := MeshInstance3D.new()
-		mi.mesh = tk[k]
-		if k == "turret":
-			mi.position = Vector3(0, 0.87, 0)
-		tn.add_child(mi)
-	_add(tn)
-
-
-func _infirmary(pos: Vector3) -> void:
-	var p: Array = []
-	p.append(P(MeshKit.box(Vector3(1.2, 0.8, 1.0)), Vector3(0, 0.4, 0), Color("#F4F4F0")))
-	p.append(P(MeshKit.box(Vector3(1.32, 0.1, 1.12)), Vector3(0, 0.85, 0), Color("#7CC8FF")))
-	p.append(P(MeshKit.box(Vector3(0.36, 0.55, 0.05)), Vector3(0, 0.275, 0.51), Color("#7CC8FF")))
-	# letrero con una tirita (no una cruz: es un emblema protegido)
-	p.append(P(MeshKit.capsule(0.09, 0.62), Vector3(0, 0.67, 0.53), Color("#F2C7A0"), Vector3(1, 1, 0.3), Vector3(0, 0, 90)))
-	p.append(P(MeshKit.box(Vector3(0.18, 0.12, 0.04)), Vector3(0, 0.67, 0.56), Color("#E8B48A")))
-	for k in 4:
-		p.append(P(MeshKit.sphere(0.012, 5, 3), Vector3(-0.2 + (k % 2) * 0.4 + (k / 2) * 0.04 - 0.02, 0.67 + (k / 2) * 0.04 - 0.02, 0.565), Color("#C98A6A")))
-	for sx in [-0.4, 0.4]:
-		p.append(P(MeshKit.box(Vector3(0.24, 0.22, 0.05)), Vector3(sx, 0.45, 0.51), Color("#BFE6FF")))
-	_toy_node(p, pos)
-
-
-func _helipad(pos: Vector3) -> void:
+## Helipuerto sobre una losa de hormigón, con su helicóptero de juguete; k lo escala entero
+func _helipad(pos: Vector3, k: float = 1.0) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.scale = Vector3.ONE * k
+	var slab := _tex_box(Vector3(2.15, 0.03, 2.15), Vector3(0, -0.004, 0), _tm("hormigon", 1.0 / 1.0, 0.9, Color("#C9C6BC")), root)
+	slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var p: Array = []
 	p.append(P(MeshKit.cylinder(0.98, 0.05, 32), Vector3(0, 0.025, 0), Color("#4A4F57"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE))
 	p.append(P(MeshKit.cylinder(0.88, 0.055, 32), Vector3(0, 0.026, 0), Color("#FFFFFF"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE))
@@ -622,10 +1284,11 @@ func _helipad(pos: Vector3) -> void:
 	for sx in [-0.22, 0.22]:
 		p.append(P(MeshKit.box(Vector3(0.09, 0.02, 0.62)), Vector3(sx, 0.065, 0), Color("#FFD23F"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE))
 	p.append(P(MeshKit.box(Vector3(0.44, 0.02, 0.09)), Vector3(0, 0.065, 0), Color("#FFD23F"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE))
-	_toy_node(p, pos, 0.0, false)
+	var pad := _static_toy(p, false)
+	root.add_child(pad)
 	# helicóptero de juguete con el rotor girando
 	var heli := Node3D.new()
-	heli.position = pos + Vector3(0.05, 0.07, 0.0)
+	heli.position = Vector3(0.05, 0.07, 0.0)
 	heli.rotation.y = deg_to_rad(-35.0)
 	var b: Array = []
 	var yel := Color("#FFC83A")
@@ -655,7 +1318,10 @@ func _helipad(pos: Vector3) -> void:
 	tr.add_child(trm)
 	tr.rotation.x = PI * 0.5
 	heli.add_child(tr)
-	_add(heli)
+	root.add_child(heli)
+	_add(root)
+
+
 
 
 func _radar(pos: Vector3) -> void:
@@ -669,101 +1335,6 @@ func _radar(pos: Vector3) -> void:
 	_add(piv)
 	_spin.append([piv, 1.6])
 
-
-func _floodlight(pos: Vector3, side: float) -> void:
-	var p: Array = [P(MeshKit.cylinder(0.035, 1.6, 8), Vector3(0, 0.8, 0), Color("#8E949C")),
-		P(MeshKit.cylinder(0.16, 0.06, 12), Vector3(0, 0.03, 0), Color("#5A6068")),
-		P(MeshKit.box(Vector3(0.32, 0.22, 0.16)), Vector3(0, 1.66, 0), Color("#3C424C"), Vector3.ONE, Vector3(-25, 0, 0)),
-		P(MeshKit.box(Vector3(0.26, 0.16, 0.04)), Vector3(0, 1.62, -0.09), Color("#FFF4B0"), Vector3.ONE, Vector3(-25, 0, 0), MeshKit.GLOW)]
-	_toy_node(p, pos, 180.0 + side * 25.0)
-
-
-func _corner_tower(pos: Vector3) -> void:
-	var p: Array = []
-	var h := 1.45
-	for k in 4:
-		p.append(P(MeshKit.cylinder(0.5, h / 4.0, 20), Vector3(0, h / 8.0 + k * h / 4.0, 0), BRICK_COLS[k]))
-	for k in 8:
-		var a: float = k * TAU / 8.0
-		p.append(P(MeshKit.box(Vector3(0.18, 0.2, 0.16)), Vector3(cos(a) * 0.42, h + 0.1, sin(a) * 0.42), Color("#FFFFFF"), Vector3.ONE, Vector3(0, -rad_to_deg(a), 0)))
-	p.append(P(MeshKit.cylinder(0.42, 0.06, 20), Vector3(0, h + 0.01, 0), Color("#DDDDDD")))
-	_toy_node(p, pos)
-	_flag(pos + Vector3(0, h, 0), 0.75, [Color("#2FA8FF"), Color("#FF5FA2"), Color("#B6FF3B"), Color("#FFD23F")][int(pos.x > 0) * 2 + int(pos.z > 0)])
-
-
-func _cannon(pos: Vector3) -> void:
-	var p: Array = []
-	p.append(MeshKit.limb(Vector3(0, 0.22, -0.2), Vector3(0, 0.3, 0.45), 0.09, Color("#2F3328"), MeshKit.PLASTIC))
-	p.append(P(MeshKit.sphere(0.11, 10, 6), Vector3(0, 0.22, -0.24), Color("#2F3328")))
-	p.append(P(MeshKit.box(Vector3(0.26, 0.12, 0.42)), Vector3(0, 0.12, -0.05), Color("#8A5A34"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE))
-	for sx in [-0.17, 0.17]:
-		p.append(P(MeshKit.cylinder(0.14, 0.05, 14), Vector3(sx, 0.14, 0.02), Color("#6B4024"), Vector3.ONE, Vector3(0, 0, 90), MeshKit.MATTE))
-	_toy_node(p, pos)
-
-
-func _hq(pos: Vector3) -> void:
-	var p: Array = []
-	var w := 2.3
-	var d := 1.15
-	var h := 1.3
-	p.append(P(MeshKit.box(Vector3(w, h, d)), Vector3(0, h * 0.5 + 0.18, 0), Color("#F3E6C8")))
-	p.append(P(MeshKit.box(Vector3(w + 0.3, 0.12, d + 0.5)), Vector3(0, 0.06, 0.12), Color("#D8CBB0")))
-	p.append(P(MeshKit.box(Vector3(w + 0.1, 0.1, d + 0.3)), Vector3(0, 0.15, 0.08), Color("#E4D8BE")))
-	p.append(P(MeshKit.box(Vector3(w + 0.2, 0.12, d + 0.2)), Vector3(0, h + 0.24, 0.02), Color("#C9B98F")))
-	var ped := PrismMesh.new()
-	ped.size = Vector3(w + 0.1, 0.42, 0.2)
-	p.append(P(ped, Vector3(0, h + 0.51, d * 0.5 + 0.02), Color("#E8344E")))
-	for k in 4:
-		var cx: float = -0.84 + k * 0.56
-		p.append(P(MeshKit.cylinder(0.08, h - 0.05, 12), Vector3(cx, h * 0.5 + 0.2, d * 0.5 + 0.18), Color("#FFFFFF")))
-	p.append(P(MeshKit.box(Vector3(0.5, 0.72, 0.05)), Vector3(0, 0.56, d * 0.5 + 0.01), Color("#6B4024"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE))
-	for row in 2:
-		for sx in [-0.86, -0.56, 0.56, 0.86]:
-			p.append(P(MeshKit.box(Vector3(0.2, 0.26, 0.04)), Vector3(sx, 0.62 + row * 0.42, d * 0.5 + 0.01), Color("#9FD8FF")))
-	for sx in [-0.28, 0.28]:
-		p.append(P(MeshKit.box(Vector3(0.2, 0.26, 0.04)), Vector3(sx, 1.04, d * 0.5 + 0.01), Color("#9FD8FF")))
-	_toy_node(p, pos)
-	_flag(pos + Vector3(0, h + 0.3, -0.2), 1.3, Color("#FF8A1F"))
-
-
-func _showcase(pos: Vector3) -> void:
-	# vitrina de medallas (las de los ascensos), brillando
-	var p: Array = [P(MeshKit.box(Vector3(0.6, 0.36, 0.34)), Vector3(0, 0.18, 0), Color("#8A5A34"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE)]
-	var cols := [Color("#FFD23F"), Color("#D8DCE2"), Color("#E0905A")]
-	for k in 3:
-		p.append(P(MeshKit.cylinder(0.075, 0.03, 14), Vector3(-0.18 + k * 0.18, 0.47, 0.0), cols[k], Vector3.ONE, Vector3(90, 0, 0), MeshKit.GLOW))
-		p.append(P(MeshKit.box(Vector3(0.06, 0.12, 0.02)), Vector3(-0.18 + k * 0.18, 0.6, 0.0), [Color("#E8344E"), Color("#2FA8FF"), Color("#3FBF3F")][k]))
-	_toy_node(p, pos)
-	var g := MeshInstance3D.new()
-	var gb := BoxMesh.new()
-	gb.size = Vector3(0.62, 0.42, 0.36)
-	g.mesh = gb
-	var gm := StandardMaterial3D.new()
-	gm.albedo_color = Color(0.75, 0.9, 1.0, 0.22)
-	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	gm.roughness = 0.05
-	gm.metallic_specular = 1.0
-	g.material_override = gm
-	g.position = pos + Vector3(0, 0.57, 0)
-	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_add(g)
-
-
-func _garland() -> void:
-	# guirnaldas de banderines de colores entre las torres (sin escudos)
-	var p: Array = []
-	var cols := [Color("#E8344E"), Color("#FFD23F"), Color("#2FA8FF"), Color("#3FBF3F"), Color("#FF5FA2")]
-	for line in [[Vector3(-WX, 1.62, WZ0), Vector3(WX, 1.62, WZ0)], [Vector3(-WX, 1.62, WZ1), Vector3(-1.05, 1.15, WZ1)], [Vector3(1.05, 1.15, WZ1), Vector3(WX, 1.62, WZ1)]]:
-		var a: Vector3 = line[0]
-		var b: Vector3 = line[1]
-		var n: int = int(a.distance_to(b) / 0.32)
-		for i in n:
-			var u: float = (i + 0.5) / float(n)
-			var q: Vector3 = a.lerp(b, u) - Vector3(0, sin(u * PI) * 0.35, 0)
-			var tri := PrismMesh.new()
-			tri.size = Vector3(0.2, 0.22, 0.01)
-			p.append(P(tri, q - Vector3(0, 0.12, 0), cols[i % cols.size()], Vector3.ONE, Vector3(180, 0, 0), MeshKit.MATTE))
-	_toy_node(p, Vector3.ZERO, 0.0, false)
 
 
 # ------------------------------------------------------------ tropa

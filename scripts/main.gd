@@ -142,9 +142,11 @@ const HQ_UNLOCK := {
 	"co_seal": 3, "co_gurkhas": 3, "co_extranjera": 4, "co_avispas": 4, "co_sas": 5,
 	"co_desembarco": 6, "co_legion": 6,
 }
-const HQ_LOOK := ["", "", "barracón, torre de vigía y campo de tiro", "muralla de bloques, garaje con tanque y enfermería",
-	"helipuerto con helicóptero, radar y focos", "torreones, cañones y desfile por el patio",
-	"edificio de mando, vitrina de medallas y fuegos artificiales"]
+const HQ_LOOK := ["", "", "barracón, torre de vigía, campo de tiro y camión",
+	"valla con garita y barrera, patio de armas asfaltado, segundo barracón, pista de obstáculos y parque de vehículos",
+	"hangar, helipuerto con helicóptero, radar y farolas",
+	"torres de vigía, alambre de espino, búnker de sacos, tanque bajo red de camuflaje y desfile por el patio",
+	"edificio de mando con antena y parabólica, banderas y fuegos artificiales"]
 const MEJORAS_PER_HQ := 3
 const TANK_TIME := 12.0
 const HERO_TIME := 15.0
@@ -6043,7 +6045,7 @@ func _hq_opens(lv: int) -> String:
 	var txt: String = ""
 	for i in names.size():
 		txt += ("" if i == 0 else (" y " if i == names.size() - 1 else ", ")) + String(names[i])
-	return txt + ".\nEl fuerte gana " + String(HQ_LOOK[lv]) + "."
+	return txt + ".\nLa base gana " + String(HQ_LOOK[lv]) + "."
 
 
 func _corps_short(key: String) -> String:
