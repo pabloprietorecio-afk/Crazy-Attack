@@ -28,4 +28,5 @@ jobs:
           git add modelos_ia
           git diff --cached --quiet && exit 0
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Modelos 3D de personajes (IA)"
+          git pull -q --rebase origin ${{ github.ref_name }}
           git push origin HEAD:${{ github.ref_name }}
