@@ -34,10 +34,11 @@ def trellis2():
 
 def trellis1():
     c = Client("trellis-community/TRELLIS", token=token, verbose=False)
-    c.view_api()
     img = _path(c.predict(handle_file(src), api_name="/preprocess_image"))
     shutil.copy(img, dst.replace(".glb", "_sin_fondo.png"))
-    r = c.predict(handle_file(img), [], False, seed, 7.5, 12, 3.0, 12, "stochastic", 0.9, 2048,
+    r = c.predict(image=handle_file(img), multiimages=[], seed=seed, ss_guidance_strength=7.5,
+                  ss_sampling_steps=12, slat_guidance_strength=3.0, slat_sampling_steps=12,
+                  multiimage_algo="stochastic", mesh_simplify=0.9, texture_size=2048,
                   api_name="/generate_and_extract_glb")
     print("respuesta:", r, flush=True)
     # (estado, vídeo, modelo, descarga): el .glb es el último que acaba en .glb
@@ -49,7 +50,8 @@ def trellis1():
 
 
 last = None
-for nombre, fn in (("TRELLIS.2", trellis2), ("TRELLIS", trellis1)):
+orden = (("TRELLIS.2", trellis2), ("TRELLIS", trellis1)) if token else (("TRELLIS", trellis1),)
+for nombre, fn in orden:
     for intento in range(2):
         try:
             print(f"== {nombre}, intento {intento + 1}", flush=True)
