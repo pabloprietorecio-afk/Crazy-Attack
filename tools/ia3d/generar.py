@@ -25,7 +25,7 @@ def _path(x):
 
 
 def trellis2():
-    c = Client("microsoft/TRELLIS.2", hf_token=token, verbose=False)
+    c = Client("microsoft/TRELLIS.2", token=token, verbose=False)
     img = _path(c.predict(handle_file(src), api_name="/preprocess_image"))
     shutil.copy(img, dst.replace(".glb", "_sin_fondo.png"))
     return _path(c.predict(handle_file(img), seed, "1024", 7.5, 0.7, 12, 5.0, 7.5, 0.5, 12, 3.0,
@@ -33,7 +33,7 @@ def trellis2():
 
 
 def trellis1():
-    c = Client("trellis-community/TRELLIS", hf_token=token, verbose=False)
+    c = Client("trellis-community/TRELLIS", token=token, verbose=False)
     c.view_api()
     img = _path(c.predict(handle_file(src), api_name="/preprocess_image"))
     shutil.copy(img, dst.replace(".glb", "_sin_fondo.png"))
