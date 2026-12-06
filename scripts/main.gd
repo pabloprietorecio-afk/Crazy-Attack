@@ -4256,10 +4256,10 @@ func _place_giants() -> void:
 ## Tanda 4: en la playa, un pulpo; en la montaña de cojines, un dragón de peluche; en el
 ## jardín, un topo minero; en el espacio, un marciano (scripts/gigantes_nuevos.gd).
 const GIANT_LOOKS := {"arenero": "cangrejo", "ciudad": "robot", "selva": "gorila",
-	"playa": "pulpo", "cojines": "dragon", "jardin": "topo", "espacio": "marciano"}
+	"playa": "pulpo", "cojines": "dragon", "jardin": "topo", "espacio": "marciano", "hamburgueseria": "hamburguesa"}
 # escala de la malla y altura del modelo (para que asome lo mismo por el borde de la pista)
 const GIANT_FIT := {"oso": [10.0, 1.55], "muneca": [8.8, 1.85], "cangrejo": [10.5, 1.05], "robot": [9.0, 1.6], "gorila": [9.5, 1.55],
-	"pulpo": [10.0, 1.3], "dragon": [9.5, 1.6], "topo": [10.0, 1.5], "marciano": [9.0, 1.7]}
+	"pulpo": [10.0, 1.3], "dragon": [9.5, 1.6], "topo": [10.0, 1.5], "marciano": [9.0, 1.7], "hamburguesa": [10.0, 1.45]}
 
 
 func _giant_look(k: int) -> String:
@@ -4362,6 +4362,8 @@ func _giant_rise(g: Dictionary) -> void:
 			rig = GigantesNuevos.topo_rig()
 		"marciano":
 			rig = GigantesNuevos.marciano_rig()
+		"hamburguesa":
+			rig = GigantesNuevos.hamburguesa_rig()
 		_:
 			rig = MeshKit.toon_bear_rig(2)
 	var node: Node3D = rig["root"]
@@ -4418,6 +4420,9 @@ func _giant_rise(g: Dictionary) -> void:
 			sfx.play("clac", 0.0, 1.4)
 		"dragon", "topo":
 			sfx.play("rugido", 0.0, 0.85)
+		"hamburguesa":
+			sfx.play("rugido", 0.0, 0.95)
+			sfx.play("clac", -2.0, 0.8)
 		_:
 			sfx.play("rugido", 0.0, 0.72)
 	sfx.say("gigante", 2)
@@ -4532,6 +4537,10 @@ func _road_look() -> Dictionary:
 			return {"top": Scenery.tex("piedras", 1.0 / 6.5, 0.9), "under": Scenery.tex("tierra", 1.0 / 6.0, 0.95),
 				"edge": Scenery.flat_mat(Color("#B9B3A6"), 0.8), "tint": Color(0.4, 0.32, 0.22),
 				"dust": [Color("#C9B79A"), Color("#8A6A3E"), Color("#6E9E4A")]}
+		"hamburgueseria":
+			return {"top": Scenery.tex("formica", 1.0 / 7.0, 0.3), "under": Scenery.tex("vinilo", 1.0 / 3.2, 0.45),
+				"edge": Scenery.flat_mat(Color("#DCE3EC"), 0.12), "tint": Color(0.3, 0.45, 0.45),
+				"dust": [Color("#6FD6CE"), Color("#D81E33"), Color("#FFF3DA")]}
 		"espacio":
 			return {"top": Scenery.tex("panel", 1.0 / 4.0, 0.4), "under": Scenery.flat_mat(Color("#2A2E44"), 0.5),
 				"edge": Scenery.flat_mat(Color("#FFC21A"), 0.45), "tint": Color(0.2, 0.22, 0.3),

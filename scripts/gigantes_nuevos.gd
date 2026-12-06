@@ -325,3 +325,77 @@ static func marciano_rig() -> Dictionary:
 		l.append(_ellip(Vector3(0, -0.22, 0.06), Vector3(0.13, 0.08, 0.17), suit_d, Vector3.ZERO, MeshKit.T_HARD, 14))
 		_pack(key, {"torso": [t, tf, tl], "head": [h, hf, hl], "jaw": [j, jf], "arm": [a2, af], "leg": [l, []]})
 	return MeshKit._rig_from(MeshKit._toon_bear_cache[key], 0.3, 0.62, Vector3(0.4, 0.5, 0.02), 0.18, Vector3(0, 0.08, 0.16))
+
+
+# ------------------------------------------------------------ hamburguesa (hamburguesería)
+
+## Hamburguesa de peluche zombi (6 dic 2026, hamburguesería de los 60): la mascota del local
+## echada a perder. El cuerpo es el pan de abajo con la carne, el queso que gotea y la lechuga;
+## la cabeza es el pan de arriba con sésamo, un ojo de botón y otro que brilla; la boca, entre
+## los dos panes, con dientes y lengua de kétchup. Brazos de fieltro con guantes blancos de
+## dibujos animados y zapatillas rojas.
+static func hamburguesa_rig() -> Dictionary:
+	var key: String = "hamburguesa"
+	if not MeshKit._toon_bear_cache.has(key):
+		var bun := Color("#E9A24C")
+		var bun_d := Color("#B8702C")
+		var patty := Color("#6B3A22")
+		var cheese := Color("#FFC531")
+		var lettuce := Color("#7CCB4A")
+		var t: Array = []
+		var tf: Array = []
+		var tl: Array = []
+		t.append(_ellip(Vector3(0, 0.16, 0), Vector3(0.48, 0.22, 0.44), bun, Vector3.ZERO, -1, 26))
+		t.append(_part(MeshKit.cylinder(0.5, 0.15, 26), Vector3(0, 0.4, 0), patty, Vector3.ONE, Vector3.ZERO, MeshKit.T_MATTE))
+		t.append(_part(MeshKit.box(Vector3(0.86, 0.035, 0.86)), Vector3(0, 0.49, 0), cheese, Vector3.ONE, Vector3(0, 45, 0), MeshKit.T_HARD))
+		for q in 4:
+			var a: float = PI * 0.25 + q * PI * 0.5 + PI * 0.25
+			tf.append(_ellip(Vector3(cos(a) * 0.58, 0.42, sin(a) * 0.58), Vector3(0.06, 0.1, 0.06), cheese, Vector3.ZERO, MeshKit.T_HARD, 10))
+		t.append(_ellip(Vector3(0, 0.54, 0), Vector3(0.54, 0.045, 0.52), lettuce, Vector3.ZERO, -1, 22))
+		for q in 10:
+			var a2: float = q * TAU / 10.0
+			tf.append(_ellip(Vector3(cos(a2) * 0.52, 0.52, sin(a2) * 0.5), Vector3(0.12, 0.04, 0.09), lettuce.darkened(0.1 * (q % 2)), Vector3(0, -rad_to_deg(a2), 18), -1, 8))
+		# costura del pan y herida con el relleno saliendo
+		for k in 6:
+			tl.append(_part(MeshKit.box(Vector3(0.09, 0.014, 0.02)), Vector3(-0.3 + k * 0.12, 0.2, 0.43), THREAD, Vector3.ONE, Vector3(0, 0, 25 if k % 2 == 0 else -25), MeshKit.T_MATTE))
+		_wound(tf, tl, Vector3(0.24, 0.12, 0.36), Vector3(0, 30, 10))
+		# cabeza: el pan de arriba con sésamo, rodaja de tomate debajo
+		var h: Array = []
+		var hf: Array = []
+		var hl: Array = []
+		h.append(_ellip(Vector3(0, 0.18, 0), Vector3(0.52, 0.38, 0.48), bun, Vector3.ZERO, -1, 28))
+		h.append(_part(MeshKit.cylinder(0.47, 0.06, 24), Vector3(0, -0.02, 0), Color("#E8343E"), Vector3.ONE, Vector3.ZERO, MeshKit.T_HARD))
+		for q in 14:
+			var a3: float = q * 2.39996
+			var rr: float = 0.1 + 0.3 * sqrt(float(q) / 14.0)
+			var yy: float = 0.18 + 0.38 * sqrt(maxf(0.0, 1.0 - (rr / 0.5) * (rr / 0.5)))
+			if sin(a3) * rr > 0.15 and absf(cos(a3) * rr) < 0.3:
+				continue   # sin semillas sobre los ojos
+			hf.append(_ellip(Vector3(cos(a3) * rr, yy, -absf(sin(a3)) * rr * 0.6 + sin(a3) * rr * 0.4), Vector3(0.035, 0.018, 0.055), Color("#FFF4D8"), Vector3(0, rad_to_deg(a3), 0), MeshKit.T_HARD, 8))
+		for q in [Vector3(-0.32, 0.36, 0.18), Vector3(0.3, 0.42, -0.1)]:
+			hf.append(_ellip(q, Vector3(0.06, 0.04, 0.025), bun_d, Vector3(0, rad_to_deg(atan2(q.x, q.z)), 0), -1, 10))
+		_eyes(h, hf, hl, Vector3(-0.17, 0.26, 0.42), Vector3(0.17, 0.26, 0.42), 0.09)
+		for s in [-1.0, 1.0]:
+			hl.append(_part(MeshKit.capsule(0.022, 0.17), Vector3(s * 0.17, 0.39, 0.43), THREAD, Vector3.ONE, Vector3(-15, 0, -s * 62), MeshKit.T_MATTE))
+		# boca: labio de lechuga, boca oscura, dientes y lengua de kétchup
+		var j: Array = []
+		var jf: Array = []
+		j.append(_ellip(Vector3(0, -0.03, 0.02), Vector3(0.3, 0.05, 0.1), lettuce, Vector3.ZERO, -1, 16))
+		jf.append(_ellip(Vector3(0, 0.0, 0.05), Vector3(0.25, 0.035, 0.07), Color("#4A0A14"), Vector3.ZERO, MeshKit.T_MATTE, 12))
+		jf.append(_ellip(Vector3(0.04, 0.01, 0.08), Vector3(0.1, 0.02, 0.06), Color("#E8263E"), Vector3.ZERO, MeshKit.T_HARD, 10))
+		_teeth(jf, 0.02, 0.1, 0.38, 7, 0.09)
+		# brazo de fieltro con guante blanco de cuatro dedos
+		var a4: Array = []
+		var af: Array = []
+		a4.append(_part(MeshKit.capsule(0.075, 0.46), Vector3(0, -0.22, 0), bun_d))
+		a4.append(_ellip(Vector3(0, -0.5, 0.02), Vector3(0.1, 0.06, 0.1), Color("#FFFFFF"), Vector3.ZERO, -1, 12))
+		a4.append(_ellip(Vector3(0, -0.62, 0.03), Vector3(0.12, 0.1, 0.09), Color("#FFFFFF"), Vector3.ZERO, -1, 14))
+		for k in 3:
+			af.append(MeshKit.limb(Vector3(-0.06 + k * 0.06, -0.68, 0.05), Vector3(-0.08 + k * 0.08, -0.82, 0.08), 0.03, Color("#FFFFFF")))
+		af.append(MeshKit.limb(Vector3(0.1, -0.6, 0.06), Vector3(0.16, -0.66, 0.1), 0.03, Color("#FFFFFF")))
+		var l: Array = []
+		l.append(_part(MeshKit.capsule(0.08, 0.26), Vector3(0, -0.1, 0), bun_d))
+		l.append(_ellip(Vector3(0, -0.22, 0.07), Vector3(0.12, 0.08, 0.18), Color("#E8263E"), Vector3.ZERO, MeshKit.T_HARD, 14))
+		l.append(_ellip(Vector3(0, -0.28, 0.07), Vector3(0.125, 0.03, 0.185), Color("#FFFFFF"), Vector3.ZERO, MeshKit.T_HARD, 14))
+		_pack(key, {"torso": [t, tf, tl], "head": [h, hf, hl], "jaw": [j, jf], "arm": [a4, af], "leg": [l, []]})
+	return MeshKit._rig_from(MeshKit._toon_bear_cache[key], 0.3, 0.6, Vector3(0.5, 0.36, 0.02), 0.2, Vector3(0, -0.01, 0.4))
