@@ -399,3 +399,247 @@ static func hamburguesa_rig() -> Dictionary:
 		l.append(_ellip(Vector3(0, -0.28, 0.07), Vector3(0.125, 0.03, 0.185), Color("#FFFFFF"), Vector3.ZERO, MeshKit.T_HARD, 14))
 		_pack(key, {"torso": [t, tf, tl], "head": [h, hf, hl], "jaw": [j, jf], "arm": [a4, af], "leg": [l, []]})
 	return MeshKit._rig_from(MeshKit._toon_bear_cache[key], 0.3, 0.6, Vector3(0.5, 0.36, 0.02), 0.2, Vector3(0, -0.01, 0.4))
+
+
+# ------------------------------------------------------------ momia (hospital)
+
+## Momia de peluche zombi (6 dic 2026, hospital): un osito envuelto en vendas sucias, con tiras
+## sueltas, una tirita en la frente, un ojo de botón y otro que brilla asomando entre las vendas,
+## y una jeringa clavada en el hombro.
+static func momia_rig() -> Dictionary:
+	var key: String = "momia"
+	if not MeshKit._toon_bear_cache.has(key):
+		var band := Color("#E8E0CC")
+		var band_d := Color("#C9BC9C")
+		var stain := Color("#A8884E")
+		var t: Array = []
+		var tf: Array = []
+		var tl: Array = []
+		t.append(_ellip(Vector3(0, 0.3, 0), Vector3(0.44, 0.48, 0.36), band, Vector3.ZERO, -1, 26))
+		# vueltas de venda (anillos aplastados algo inclinados)
+		for k in 7:
+			var y: float = -0.05 + k * 0.11
+			var rr: float = 0.44 * sqrt(maxf(0.05, 1.0 - pow((y - 0.3) / 0.5, 2)))
+			tf.append(_ellip(Vector3(0, y, 0.0), Vector3(rr + 0.025, 0.035, rr * 0.82 + 0.025), band_d if k % 2 else band, Vector3(0, 0, -12 + (k % 3) * 10), -1, 20))
+		for q in [Vector3(0.22, 0.15, 0.3), Vector3(-0.25, 0.45, 0.26), Vector3(0.05, 0.55, 0.33)]:
+			tl.append(_ellip(q, Vector3(0.08, 0.06, 0.02), stain, Vector3(0, rad_to_deg(atan2(q.x, q.z)), 0), MeshKit.T_MATTE, 10))
+		# tiras sueltas que cuelgan
+		tf.append(_part(MeshKit.box(Vector3(0.1, 0.5, 0.02)), Vector3(0.3, -0.05, 0.22), band, Vector3.ONE, Vector3(10, 30, 12)))
+		tf.append(_part(MeshKit.box(Vector3(0.09, 0.42, 0.02)), Vector3(-0.2, 0.0, -0.3), band_d, Vector3.ONE, Vector3(-8, 0, -10)))
+		_wound(tf, tl, Vector3(-0.15, 0.25, 0.33), Vector3(0, -20, 10))
+		# jeringa clavada en el hombro
+		tl.append(_part(MeshKit.cylinder(0.05, 0.3, 10), Vector3(0.32, 0.72, -0.05), Color("#DDF2FF"), Vector3.ONE, Vector3(0, 0, -40), MeshKit.T_HARD))
+		tl.append(_part(MeshKit.cylinder(0.04, 0.18, 8), Vector3(0.3, 0.72, -0.05), Color("#B6FF3B"), Vector3.ONE, Vector3(0, 0, -40), MeshKit.T_GLOW))
+		tl.append(_part(MeshKit.cylinder(0.008, 0.16, 6), Vector3(0.23, 0.65, -0.05), Color("#DCE3EC"), Vector3.ONE, Vector3(0, 0, -40), MeshKit.T_HARD))
+		var h: Array = []
+		var hf: Array = []
+		var hl: Array = []
+		h.append(_ellip(Vector3(0, 0.2, 0), Vector3(0.32, 0.29, 0.29), band, Vector3.ZERO, -1, 24))
+		for s in [-1.0, 1.0]:
+			h.append(_ellip(Vector3(s * 0.23, 0.44, 0), Vector3(0.1, 0.1, 0.06), band, Vector3.ZERO, -1, 14))
+			hf.append(_ellip(Vector3(s * 0.23, 0.44, 0.04), Vector3(0.05, 0.05, 0.03), band_d, Vector3.ZERO, -1, 10))
+		for k in 5:
+			hf.append(_ellip(Vector3(0, 0.04 + k * 0.08, 0), Vector3(0.33 - absf(k - 2) * 0.03, 0.025, 0.3 - absf(k - 2) * 0.03), band_d if k % 2 else band, Vector3(0, 0, -15 + k * 8), -1, 18))
+		# hueco oscuro de los ojos entre las vendas
+		hl.append(_ellip(Vector3(0, 0.25, 0.24), Vector3(0.24, 0.07, 0.06), Color("#2A1A22"), Vector3.ZERO, MeshKit.T_MATTE, 14))
+		_eyes(h, hf, hl, Vector3(-0.11, 0.25, 0.26), Vector3(0.11, 0.25, 0.26), 0.06)
+		# tirita en la frente
+		hl.append(_part(MeshKit.box(Vector3(0.2, 0.06, 0.02)), Vector3(0.1, 0.4, 0.27), Color("#F2C49A"), Vector3.ONE, Vector3(-20, 0, 25), MeshKit.T_MATTE))
+		var j: Array = []
+		var jf: Array = []
+		j.append(_ellip(Vector3(0, -0.02, 0.1), Vector3(0.18, 0.06, 0.12), band, Vector3.ZERO, -1, 14))
+		jf.append(_ellip(Vector3(0, 0.02, 0.14), Vector3(0.13, 0.03, 0.08), Color("#4A0A14"), Vector3.ZERO, MeshKit.T_MATTE, 12))
+		_teeth(jf, 0.02, 0.2, 0.2, 5, 0.07)
+		var a2: Array = []
+		var af: Array = []
+		a2.append(_part(MeshKit.capsule(0.1, 0.6), Vector3(0, -0.28, 0), band))
+		for k in 4:
+			af.append(_ellip(Vector3(0, -0.1 - k * 0.13, 0), Vector3(0.115, 0.03, 0.115), band_d, Vector3(0, 0, 15 - k * 10), -1, 12))
+		a2.append(_ellip(Vector3(0, -0.62, 0.02), Vector3(0.12, 0.1, 0.09), band, Vector3.ZERO, -1, 14))
+		af.append(_part(MeshKit.box(Vector3(0.07, 0.4, 0.015)), Vector3(0.06, -0.8, 0.04), band, Vector3.ONE, Vector3(0, 0, 12)))
+		var l: Array = []
+		l.append(_part(MeshKit.capsule(0.12, 0.28), Vector3(0, -0.1, 0), band))
+		l.append(_ellip(Vector3(0, -0.22, 0.06), Vector3(0.13, 0.07, 0.17), band_d, Vector3.ZERO, -1, 14))
+		_pack(key, {"torso": [t, tf, tl], "head": [h, hf, hl], "jaw": [j, jf], "arm": [a2, af], "leg": [l, []]})
+	return MeshKit._rig_from(MeshKit._toon_bear_cache[key], 0.3, 0.7, Vector3(0.44, 0.52, 0.0), 0.2, Vector3(0, 0.05, 0.18))
+
+
+# ------------------------------------------------------------ libro (librería)
+
+## Libro monstruo zombi (6 dic 2026, librería): un tomo gordo de tapas de piel con cantoneras
+## doradas; la cabeza es la tapa de arriba, con un ojo de botón y otro que brilla, y la boca son las
+## hojas, con dientes de papel y una cinta de marcapáginas por lengua. Brazos y piernas de fieltro.
+static func libro_rig() -> Dictionary:
+	var key: String = "libro"
+	if not MeshKit._toon_bear_cache.has(key):
+		var cover := Color("#8E1E2A")
+		var cover_d := Color("#5E121C")
+		var pages := Color("#F2E6C8")
+		var gold := Color("#E2B44C")
+		var t: Array = []
+		var tf: Array = []
+		var tl: Array = []
+		t.append(_part(MeshKit.box(Vector3(0.9, 0.78, 0.4)), Vector3(0, 0.32, 0), cover, Vector3.ONE, Vector3.ZERO, MeshKit.T_HARD))
+		tf.append(_part(MeshKit.box(Vector3(0.84, 0.72, 0.36)), Vector3(0.04, 0.32, 0.03), pages, Vector3(1, 1, 1.02), Vector3.ZERO, MeshKit.T_MATTE))
+		tf.append(_part(MeshKit.box(Vector3(0.9, 0.78, 0.04)), Vector3(0, 0.32, 0.2), cover, Vector3.ONE, Vector3.ZERO, MeshKit.T_HARD))
+		for sx in [-1.0, 1.0]:
+			tl.append(_part(MeshKit.box(Vector3(0.14, 0.14, 0.05)), Vector3(sx * 0.39, -0.02, 0.21), gold, Vector3.ONE, Vector3(0, 0, 45), MeshKit.T_HARD))
+		for k in 3:
+			tl.append(_part(MeshKit.box(Vector3(0.5, 0.03, 0.02)), Vector3(0, 0.15 + k * 0.08, 0.225), gold, Vector3.ONE, Vector3.ZERO, MeshKit.T_HARD))
+		# lomo con nervios dorados (a un lado)
+		tf.append(_part(MeshKit.cylinder(0.2, 0.78, 14), Vector3(-0.45, 0.32, 0), cover_d, Vector3(0.5, 1, 1), Vector3.ZERO, MeshKit.T_HARD))
+		_wound(tf, tl, Vector3(0.18, 0.38, 0.23), Vector3(0, 0, -10))
+		var h: Array = []
+		var hf: Array = []
+		var hl: Array = []
+		# cabeza: la tapa de arriba con hojas debajo, algo abierta
+		h.append(_part(MeshKit.box(Vector3(0.94, 0.08, 0.6)), Vector3(0, 0.12, 0.08), cover, Vector3.ONE, Vector3(-8, 0, 0), MeshKit.T_HARD))
+		hf.append(_part(MeshKit.box(Vector3(0.88, 0.12, 0.55)), Vector3(0.02, 0.04, 0.08), pages, Vector3.ONE, Vector3(-8, 0, 0), MeshKit.T_MATTE))
+		hl.append(_part(MeshKit.box(Vector3(0.3, 0.02, 0.18)), Vector3(0, 0.17, 0.0), gold, Vector3.ONE, Vector3(-8, 0, 0), MeshKit.T_HARD))
+		# dientes de papel en el borde de las hojas de arriba
+		for k in 7:
+			hf.append(MeshKit.cone(Vector3(-0.36 + k * 0.12, -0.03, 0.34), 0.035, 0.1, Color("#FFF8E8"), Vector3(180, 0, 0), MeshKit.T_HARD))
+		# ojos sobre la tapa (asomando por arriba)
+		for s in [-1.0, 1.0]:
+			h.append(_ellip(Vector3(s * 0.18, 0.24, 0.24), Vector3(0.11, 0.1, 0.08), cover, Vector3.ZERO, -1, 14))
+		_eyes(h, hf, hl, Vector3(-0.18, 0.27, 0.3), Vector3(0.18, 0.27, 0.3), 0.07)
+		for s in [-1.0, 1.0]:
+			hl.append(_part(MeshKit.capsule(0.02, 0.14), Vector3(s * 0.18, 0.38, 0.3), Color("#2A1A22"), Vector3.ONE, Vector3(-10, 0, -s * 60), MeshKit.T_MATTE))
+		var j: Array = []
+		var jf: Array = []
+		j.append(_part(MeshKit.box(Vector3(0.86, 0.1, 0.42)), Vector3(0, -0.02, 0.08), pages, Vector3.ONE, Vector3.ZERO, MeshKit.T_MATTE))
+		jf.append(_part(MeshKit.box(Vector3(0.7, 0.04, 0.3)), Vector3(0, 0.035, 0.1), Color("#4A0A14"), Vector3.ONE, Vector3.ZERO, MeshKit.T_MATTE))
+		_teeth(jf, 0.03, 0.27, 0.72, 7, 0.1)
+		# cinta del marcapáginas colgando como una lengua
+		jf.append(_part(MeshKit.box(Vector3(0.07, 0.02, 0.36)), Vector3(0.05, 0.0, 0.38), Color("#C8203A"), Vector3.ONE, Vector3(30, 0, 0), MeshKit.T_MATTE))
+		var a2: Array = []
+		var af: Array = []
+		a2.append(_part(MeshKit.capsule(0.07, 0.48), Vector3(0, -0.22, 0), cover_d))
+		a2.append(_ellip(Vector3(0, -0.52, 0.02), Vector3(0.1, 0.06, 0.1), Color("#FFFFFF"), Vector3.ZERO, -1, 12))
+		a2.append(_ellip(Vector3(0, -0.63, 0.03), Vector3(0.12, 0.1, 0.09), Color("#FFFFFF"), Vector3.ZERO, -1, 14))
+		for k in 3:
+			af.append(MeshKit.limb(Vector3(-0.06 + k * 0.06, -0.69, 0.05), Vector3(-0.08 + k * 0.08, -0.83, 0.08), 0.03, Color("#FFFFFF")))
+		var l: Array = []
+		l.append(_part(MeshKit.capsule(0.08, 0.26), Vector3(0, -0.1, 0), cover_d))
+		l.append(_ellip(Vector3(0, -0.22, 0.07), Vector3(0.12, 0.08, 0.18), Color("#2A1A22"), Vector3.ZERO, MeshKit.T_HARD, 14))
+		_pack(key, {"torso": [t, tf, tl], "head": [h, hf, hl], "jaw": [j, jf], "arm": [a2, af], "leg": [l, []]})
+	return MeshKit._rig_from(MeshKit._toon_bear_cache[key], 0.3, 0.74, Vector3(0.52, 0.5, 0.0), 0.22, Vector3(0, 0.0, 0.0))
+
+
+# ------------------------------------------------------------ palomitas (cine)
+
+## Cubo de palomitas zombi (6 dic 2026, cine): cubo de cartón a rayas rojas y blancas, rebosante;
+## la cabeza es el montón de palomitas con un ojo de botón y otro que brilla, boca con dientes de
+## palomita y mantequilla que gotea. Brazos de fieltro rojo con guantes blancos.
+static func palomitas_rig() -> Dictionary:
+	var key: String = "palomitas"
+	if not MeshKit._toon_bear_cache.has(key):
+		var red := Color("#E2242F")
+		var white := Color("#F8F4EC")
+		var corn := Color("#FFF1C8")
+		var butter := Color("#FFC531")
+		var t: Array = []
+		var tf: Array = []
+		var tl: Array = []
+		t.append(_part(MeshKit.cylinder(0.42, 0.85, 24, 0.5), Vector3(0, 0.33, 0), white, Vector3.ONE, Vector3.ZERO, MeshKit.T_MATTE))
+		for q in 8:
+			var a: float = q * TAU / 8.0
+			tf.append(_part(MeshKit.box(Vector3(0.17, 0.86, 0.03)), Vector3(cos(a) * 0.455, 0.33, sin(a) * 0.455), red, Vector3.ONE, Vector3(sin(a) * 2.7, -rad_to_deg(a) + 90, -cos(a) * 2.7), MeshKit.T_MATTE))
+		tf.append(_part(MeshKit.cylinder(0.53, 0.06, 24), Vector3(0, 0.76, 0), white, Vector3.ONE, Vector3.ZERO, MeshKit.T_MATTE))
+		# chorretones de mantequilla por el cubo
+		for q in [Vector3(0.25, 0.6, 0.38), Vector3(-0.3, 0.55, 0.33), Vector3(0.0, 0.62, 0.47)]:
+			tl.append(_ellip(q, Vector3(0.05, 0.12, 0.03), butter, Vector3(0, rad_to_deg(atan2(q.x, q.z)), 0), MeshKit.T_HARD, 10))
+		_wound(tf, tl, Vector3(-0.12, 0.25, 0.44), Vector3(0, -10, 5))
+		var h: Array = []
+		var hf: Array = []
+		var hl: Array = []
+		h.append(_ellip(Vector3(0, 0.14, 0), Vector3(0.5, 0.3, 0.48), corn, Vector3.ZERO, -1, 22))
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 13
+		for q in 26:
+			var a2: float = rng.randf() * TAU
+			var up: float = rng.randf_range(0.1, 1.0)
+			var p := Vector3(cos(a2) * 0.48 * sqrt(1.0 - up * up * 0.7), 0.14 + up * 0.3, sin(a2) * 0.46 * sqrt(1.0 - up * up * 0.7))
+			if p.z > 0.2 and absf(p.x) < 0.3 and p.y < 0.36:
+				continue   # sin palomitas sobre la cara
+			hf.append(_ellip(p, Vector3.ONE * rng.randf_range(0.08, 0.12), corn.darkened(rng.randf() * 0.08), Vector3(rng.randf() * 90, rng.randf() * 90, 0), -1, 9))
+		_eyes(h, hf, hl, Vector3(-0.14, 0.24, 0.4), Vector3(0.14, 0.24, 0.4), 0.075)
+		for s in [-1.0, 1.0]:
+			hl.append(_part(MeshKit.capsule(0.02, 0.15), Vector3(s * 0.14, 0.36, 0.42), Color("#2A1A22"), Vector3.ONE, Vector3(-10, 0, -s * 60), MeshKit.T_MATTE))
+		hl.append(_ellip(Vector3(0.28, 0.4, 0.3), Vector3(0.06, 0.03, 0.04), butter, Vector3.ZERO, MeshKit.T_HARD, 8))
+		var j: Array = []
+		var jf: Array = []
+		j.append(_ellip(Vector3(0, -0.02, 0.18), Vector3(0.24, 0.06, 0.12), corn, Vector3.ZERO, -1, 14))
+		jf.append(_ellip(Vector3(0, 0.01, 0.22), Vector3(0.2, 0.035, 0.08), Color("#4A0A14"), Vector3.ZERO, MeshKit.T_MATTE, 12))
+		_teeth(jf, 0.02, 0.28, 0.32, 6, 0.09)
+		jf.append(_ellip(Vector3(0.1, -0.06, 0.28), Vector3(0.03, 0.08, 0.03), butter, Vector3.ZERO, MeshKit.T_HARD, 8))
+		var a3: Array = []
+		var af: Array = []
+		a3.append(_part(MeshKit.capsule(0.075, 0.46), Vector3(0, -0.22, 0), red))
+		a3.append(_ellip(Vector3(0, -0.5, 0.02), Vector3(0.1, 0.06, 0.1), Color("#FFFFFF"), Vector3.ZERO, -1, 12))
+		a3.append(_ellip(Vector3(0, -0.62, 0.03), Vector3(0.12, 0.1, 0.09), Color("#FFFFFF"), Vector3.ZERO, -1, 14))
+		for k in 3:
+			af.append(MeshKit.limb(Vector3(-0.06 + k * 0.06, -0.68, 0.05), Vector3(-0.08 + k * 0.08, -0.82, 0.08), 0.03, Color("#FFFFFF")))
+		af.append(_ellip(Vector3(0.12, -0.6, 0.06), Vector3(0.06, 0.06, 0.06), corn, Vector3.ZERO, -1, 8))
+		var l: Array = []
+		l.append(_part(MeshKit.capsule(0.08, 0.26), Vector3(0, -0.1, 0), red))
+		l.append(_ellip(Vector3(0, -0.22, 0.07), Vector3(0.12, 0.08, 0.18), Color("#2A1A22"), Vector3.ZERO, MeshKit.T_HARD, 14))
+		_pack(key, {"torso": [t, tf, tl], "head": [h, hf, hl], "jaw": [j, jf], "arm": [a3, af], "leg": [l, []]})
+	return MeshKit._rig_from(MeshKit._toon_bear_cache[key], 0.3, 0.8, Vector3(0.5, 0.5, 0.0), 0.2, Vector3(0, 0.02, 0.1))
+
+
+# ------------------------------------------------------------ grapadora (despacho)
+
+## Grapadora zombi (6 dic 2026, despacho): cuerpo de plástico rojo con la placa cromada; la cabeza
+## es el brazo de la grapadora, que se abre como una boca de cocodrilo con una fila de grapas por
+## dientes. Ojo de botón y ojo que brilla encima, patas de goma y brazos de clip.
+static func grapadora_rig() -> Dictionary:
+	var key: String = "grapadora"
+	if not MeshKit._toon_bear_cache.has(key):
+		var red := Color("#C81E36")
+		var dark := Color("#2E3038")
+		var chrome := Color("#DCE3EC")
+		var t: Array = []
+		var tf: Array = []
+		var tl: Array = []
+		t.append(_ellip(Vector3(0, 0.3, 0), Vector3(0.4, 0.44, 0.34), red, Vector3.ZERO, MeshKit.T_HARD, 24))
+		tf.append(_ellip(Vector3(0, 0.26, 0.2), Vector3(0.26, 0.3, 0.16), chrome, Vector3.ZERO, MeshKit.T_HARD, 18))
+		for k in 4:
+			tl.append(_part(MeshKit.box(Vector3(0.3, 0.02, 0.02)), Vector3(0, 0.12 + k * 0.08, 0.35), Color("#8A8E9A"), Vector3.ONE, Vector3.ZERO, MeshKit.T_HARD))
+		tl.append(_part(MeshKit.box(Vector3(0.22, 0.1, 0.02)), Vector3(0.1, 0.55, 0.3), Color("#FFE84A"), Vector3.ONE, Vector3(0, 0, -12), MeshKit.T_MATTE))   # pósit pegado
+		_wound(tf, tl, Vector3(-0.2, 0.42, 0.26), Vector3(0, -25, 10))
+		var h: Array = []
+		var hf: Array = []
+		var hl: Array = []
+		# brazo de arriba: largo hacia delante, con la tapa cromada
+		h.append(_part(MeshKit.box(Vector3(0.44, 0.2, 0.86)), Vector3(0, 0.1, 0.22), red, Vector3.ONE, Vector3(-6, 0, 0), MeshKit.T_HARD))
+		hf.append(_part(MeshKit.box(Vector3(0.36, 0.06, 0.7)), Vector3(0, 0.22, 0.24), chrome, Vector3.ONE, Vector3(-6, 0, 0), MeshKit.T_HARD))
+		hf.append(_part(MeshKit.cylinder(0.12, 0.5, 14), Vector3(0, 0.08, -0.18), dark, Vector3.ONE, Vector3(0, 0, 90), MeshKit.T_HARD))
+		# grapas en fila por dientes (de arriba)
+		for k in 6:
+			hf.append(_part(MeshKit.box(Vector3(0.035, 0.09, 0.02)), Vector3(-0.15 + k * 0.06, -0.03, 0.6), chrome, Vector3.ONE, Vector3.ZERO, MeshKit.T_HARD))
+		for s in [-1.0, 1.0]:
+			h.append(_ellip(Vector3(s * 0.13, 0.3, 0.32), Vector3(0.09, 0.09, 0.07), red, Vector3.ZERO, -1, 14))
+		_eyes(h, hf, hl, Vector3(-0.13, 0.33, 0.37), Vector3(0.13, 0.33, 0.37), 0.065)
+		for s in [-1.0, 1.0]:
+			hl.append(_part(MeshKit.capsule(0.02, 0.14), Vector3(s * 0.13, 0.44, 0.37), Color("#2A1A22"), Vector3.ONE, Vector3(-10, 0, -s * 60), MeshKit.T_MATTE))
+		var j: Array = []
+		var jf: Array = []
+		j.append(_part(MeshKit.box(Vector3(0.42, 0.08, 0.72)), Vector3(0, -0.04, 0.18), dark, Vector3.ONE, Vector3.ZERO, MeshKit.T_HARD))
+		jf.append(_part(MeshKit.box(Vector3(0.3, 0.03, 0.5)), Vector3(0, 0.01, 0.22), chrome, Vector3.ONE, Vector3.ZERO, MeshKit.T_HARD))
+		for k in 5:
+			jf.append(_part(MeshKit.box(Vector3(0.035, 0.08, 0.02)), Vector3(-0.12 + k * 0.06, 0.05, 0.52), chrome, Vector3.ONE, Vector3.ZERO, MeshKit.T_HARD))
+		jf.append(_ellip(Vector3(0, 0.03, 0.3), Vector3(0.12, 0.02, 0.15), Color("#4A0A14"), Vector3.ZERO, MeshKit.T_MATTE, 10))
+		# brazos de clip metálico doblado con pinza al final
+		var a2: Array = []
+		var af: Array = []
+		a2.append(MeshKit.limb(Vector3(0, 0, 0), Vector3(0, -0.5, 0.02), 0.04, chrome, MeshKit.T_HARD))
+		a2.append(MeshKit.limb(Vector3(0.06, -0.05, 0), Vector3(0.06, -0.45, 0.02), 0.035, chrome, MeshKit.T_HARD))
+		a2.append(_ellip(Vector3(0.03, -0.55, 0.02), Vector3(0.1, 0.08, 0.08), red, Vector3.ZERO, MeshKit.T_HARD, 12))
+		for s in [-1.0, 1.0]:
+			af.append(MeshKit.cone(Vector3(0.03 + s * 0.05, -0.7, 0.03), 0.035, 0.18, chrome, Vector3(180, 0, s * 10), MeshKit.T_HARD))
+		var l: Array = []
+		l.append(_part(MeshKit.capsule(0.09, 0.26), Vector3(0, -0.1, 0), dark))
+		l.append(_ellip(Vector3(0, -0.24, 0.06), Vector3(0.13, 0.06, 0.18), Color("#22242C"), Vector3.ZERO, MeshKit.T_MATTE, 14))
+		_pack(key, {"torso": [t, tf, tl], "head": [h, hf, hl], "jaw": [j, jf], "arm": [a2, af], "leg": [l, []]})
+	return MeshKit._rig_from(MeshKit._toon_bear_cache[key], 0.3, 0.72, Vector3(0.44, 0.5, 0.0), 0.2, Vector3(0, -0.02, 0.0))

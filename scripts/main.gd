@@ -4256,10 +4256,12 @@ func _place_giants() -> void:
 ## Tanda 4: en la playa, un pulpo; en la montaña de cojines, un dragón de peluche; en el
 ## jardín, un topo minero; en el espacio, un marciano (scripts/gigantes_nuevos.gd).
 const GIANT_LOOKS := {"arenero": "cangrejo", "ciudad": "robot", "selva": "gorila",
-	"playa": "pulpo", "cojines": "dragon", "jardin": "topo", "espacio": "marciano", "hamburgueseria": "hamburguesa"}
+	"playa": "pulpo", "cojines": "dragon", "jardin": "topo", "espacio": "marciano", "hamburgueseria": "hamburguesa",
+	"hospital": "momia", "libreria": "libro", "cine": "palomitas", "despacho": "grapadora"}
 # escala de la malla y altura del modelo (para que asome lo mismo por el borde de la pista)
 const GIANT_FIT := {"oso": [10.0, 1.55], "muneca": [8.8, 1.85], "cangrejo": [10.5, 1.05], "robot": [9.0, 1.6], "gorila": [9.5, 1.55],
-	"pulpo": [10.0, 1.3], "dragon": [9.5, 1.6], "topo": [10.0, 1.5], "marciano": [9.0, 1.7], "hamburguesa": [10.0, 1.45]}
+	"pulpo": [10.0, 1.3], "dragon": [9.5, 1.6], "topo": [10.0, 1.5], "marciano": [9.0, 1.7], "hamburguesa": [10.0, 1.45],
+	"momia": [9.5, 1.55], "libro": [9.5, 1.5], "palomitas": [9.5, 1.6], "grapadora": [10.0, 1.45]}
 
 
 func _giant_look(k: int) -> String:
@@ -4364,6 +4366,14 @@ func _giant_rise(g: Dictionary) -> void:
 			rig = GigantesNuevos.marciano_rig()
 		"hamburguesa":
 			rig = GigantesNuevos.hamburguesa_rig()
+		"momia":
+			rig = GigantesNuevos.momia_rig()
+		"libro":
+			rig = GigantesNuevos.libro_rig()
+		"palomitas":
+			rig = GigantesNuevos.palomitas_rig()
+		"grapadora":
+			rig = GigantesNuevos.grapadora_rig()
 		_:
 			rig = MeshKit.toon_bear_rig(2)
 	var node: Node3D = rig["root"]
@@ -4423,6 +4433,11 @@ func _giant_rise(g: Dictionary) -> void:
 		"hamburguesa":
 			sfx.play("rugido", 0.0, 0.95)
 			sfx.play("clac", -2.0, 0.8)
+		"momia", "palomitas":
+			sfx.play("rugido", 0.0, 0.8)
+		"libro", "grapadora":
+			sfx.play("rugido", 0.0, 0.9)
+			sfx.play("clac", -1.0, 0.7 if String(g["look"]) == "libro" else 1.2)
 		_:
 			sfx.play("rugido", 0.0, 0.72)
 	sfx.say("gigante", 2)
@@ -4541,6 +4556,22 @@ func _road_look() -> Dictionary:
 			return {"top": Scenery.tex("formica", 1.0 / 7.0, 0.3), "under": Scenery.tex("vinilo", 1.0 / 3.2, 0.45),
 				"edge": Scenery.flat_mat(Color("#DCE3EC"), 0.12), "tint": Color(0.3, 0.45, 0.45),
 				"dust": [Color("#6FD6CE"), Color("#D81E33"), Color("#FFF3DA")]}
+		"hospital":
+			return {"top": Scenery.tex("gasa", 1.0 / 8.6, 0.95, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("colchon", 1.0 / 2.4, 0.4),
+				"edge": Scenery.flat_mat(Color("#F8F8F4"), 0.9), "tint": Color(0.45, 0.6, 0.75),
+				"dust": [Color("#FBFAF6"), Color("#7FC4F2"), Color("#E8E0CC")]}
+		"libreria":
+			return {"top": Scenery.tex("lomos", 1.0 / 8.6, 0.55, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("cantos", 1.0 / 3.0, 0.8),
+				"edge": Scenery.flat_mat(Color("#E2B44C"), 0.35), "tint": Color(0.5, 0.35, 0.25),
+				"dust": [Color("#F2E6C8"), Color("#8E1E2A"), Color("#E2B44C")]}
+		"cine":
+			return {"top": Scenery.tex("pelicula", 1.0 / 8.6, 0.5, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("terciopelo", 1.0 / 6.0, 0.8),
+				"edge": Scenery.flat_mat(Color("#E2B44C"), 0.3), "tint": Color(0.3, 0.2, 0.2),
+				"dust": [Color("#2A1E18"), Color("#B0122A"), Color("#FFF1C8")]}
+		"despacho":
+			return {"top": Scenery.tex("teclado", 1.0 / 8.6, 0.5, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("folios", 1.0 / 3.0, 0.85),
+				"edge": Scenery.flat_mat(Color("#2E3038"), 0.4), "tint": Color(0.4, 0.42, 0.48),
+				"dust": [Color("#F6F4EE"), Color("#C8CCD6"), Color("#3A7BD5")]}
 		"espacio":
 			return {"top": Scenery.tex("panel", 1.0 / 4.0, 0.4), "under": Scenery.flat_mat(Color("#2A2E44"), 0.5),
 				"edge": Scenery.flat_mat(Color("#FFC21A"), 0.45), "tint": Color(0.2, 0.22, 0.3),
