@@ -230,6 +230,8 @@ const BRUTES := {
 	"cascanueces": {"name": "CASCANUECES GIGANTE", "scale": 4.6},
 }
 var nut_shout: bool = false   # el aviso de los cascanueces sale una vez por nivel
+var _local_n: int = 0   # turno de los enemigos propios del rincón (Locales)
+var _local_shout: Dictionary = {}   # avisos ya dados en esta misión
 var xrng := RandomNumberGenerator.new()   # dado propio de brutos y gigantes
 var giants: Array = []
 var room_toys: Array = []   # ronda 13: peluches sentados contra las paredes del cuarto (Plush)
@@ -985,6 +987,8 @@ func setup_level() -> void:
 		Flames.inst.clear()
 	_corpse_reset()
 	nut_shout = false
+	_local_n = 0
+	_local_shout.clear()
 	_build_track()
 	# secuencia del nivel: puertas alternadas con acciones (hordas, barriles, obstáculos, casillas, cajas)
 	var z: float = -26.0
@@ -1750,6 +1754,13 @@ func _make_group(z: float, d: Dictionary) -> void:
 		# ronda 11: la mitad de las tandas de muñecas pasan a ser de cascanueces (desde el nivel 2);
 		# sale del mismo dado, así que el resto del nivel no cambia
 		look = "cascanueces" if level >= 2 and roll > 0.825 else "muneca"
+		# 6 dic (Pablo: «más personajes pequeños acordes al paisaje»): en los rincones con enemigos
+		# propios (scripts/locales.gd), estas tandas son de los del rincón, por turnos. Sin dados
+		# nuevos: el trazado del nivel no cambia
+		var locs: Array = Locales.for_theme(theme)
+		if not locs.is_empty():
+			look = locs[_local_n % locs.size()]
+			_local_n += 1
 	if look == "conejo":
 		# una tanda entera de conejos rabiosos llega mucho antes: menos conejos (misma vida
 		# cada uno), para que no sea una trampa con un pelotón pequeño
@@ -1787,7 +1798,9 @@ func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi
 	elif rabid and _has_set("conejo"):
 		set_name = "conejo"
 	elif kind == "small":
-		if look == "cascanueces" and _has_set("cascanueces3d"):
+		if Locales.has(look) and _has_set(look + "3d"):
+			set_name = look + "3d"
+		elif look == "cascanueces" and _has_set("cascanueces3d"):
 			set_name = "cascanueces3d"
 		elif look == "muneca" and toon_on and _has_set("muneca3d"):
 			set_name = "muneca3d"
@@ -1827,6 +1840,8 @@ func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi
 		"color": MeshKit.STUFFING,
 	}
 	node.rotation.y = rng.randf_range(-0.4, 0.4)
+	if Locales.has(look):
+		zb["speed"] = float(zb["speed"]) * float(Locales.def(look).get("speed", 1.0))
 	zombies.append(zb)
 	return zb
 
@@ -2371,6 +2386,13 @@ func _step_zombies(delta: float) -> void:
 						if not nut_shout:
 							nut_shout = true
 							hud.shout_text("¡CASCANUECES!", Color("#FF5A4E"), 64)
+					elif Locales.has(look):
+						var ld: Dictionary = Locales.def(look)
+						var snd: String = String(ld.get("sound", ""))
+						sfx.play(snd if snd != "" and sfx.has(snd) else "horda", -2.0, rng.randf_range(0.95, 1.05), 1.5)
+						if not _local_shout.has(look):
+							_local_shout[look] = true
+							hud.shout_text(String(ld.get("shout", "")), Color("#FF5A4E"), 64)
 					else:
 						sfx.play("muneca" if look == "muneca" else "conejos", -3.0, rng.randf_range(0.95, 1.05), 1.5)
 			else:
@@ -4056,19 +4078,30 @@ func _place_brutes(d: Dictionary) -> void:
 		placed += 1
 
 
+## Nombre y escala del bruto de cada tanda (los enemigos propios de cada rincón, en Locales)
+func _brute_info(look: String) -> Dictionary:
+	if Locales.has(look):
+		var ld: Dictionary = Locales.def(look)
+		return {"name": String(ld.get("name", "GIGANTE")), "scale": float(ld.get("brute", 5.0))}
+	return BRUTES.get(look, BRUTES["oso"])
+
+
 func _spawn_brute(pos: Vector3, look: String, d: Dictionary) -> void:
 	var parts: Dictionary
-	match look:
-		"muneca":
-			parts = MeshKit.toon_doll_rig()
-		"conejo":
-			parts = MeshKit.toon_bunny_rig()
-		"cascanueces":
-			parts = MeshKit.toon_nutcracker_rig()
-		_:
-			parts = MeshKit.toon_bear_rig(0)
-			look = "oso"
-	var info: Dictionary = BRUTES[look]
+	if Locales.has(look):
+		parts = Locales.rig(look)
+	else:
+		match look:
+			"muneca":
+				parts = MeshKit.toon_doll_rig()
+			"conejo":
+				parts = MeshKit.toon_bunny_rig()
+			"cascanueces":
+				parts = MeshKit.toon_nutcracker_rig()
+			_:
+				parts = MeshKit.toon_bear_rig(0)
+				look = "oso"
+	var info: Dictionary = _brute_info(look)
 	var node: Node3D = parts["root"]
 	level_root.add_child(node)
 	node.position = pos
@@ -4111,7 +4144,7 @@ func _animate_brute(zb: Dictionary, delta: float, move: float) -> void:
 		for mi in p["meshes"]:
 			(mi as MeshInstance3D).set_instance_shader_parameter("flash", fl * 0.08)
 	zb["flash"] = fl
-	var base: float = float(zb.get("base_scale", BRUTES[kind]["scale"]))
+	var base: float = float(zb.get("base_scale", _brute_info(kind)["scale"]))
 	var sq: float = zb["squash"]
 	(zb["node"] as Node3D).scale = Vector3(base * (1.0 + sq * 0.05), base * (1.0 - sq * 0.07), base * (1.0 + sq * 0.05))
 	zb["squash"] = max(sq - delta * 6.0, 0.0)
@@ -9571,9 +9604,21 @@ const SPRITE_SETS := {
 }
 
 
+## Definición de un conjunto de sprites: los de SPRITE_SETS y los de los enemigos propios de
+## cada rincón ("<tipo>3d", hojas en assets/toon/<tipo>_walk y _die)
+func _set_def(set_name: String) -> Dictionary:
+	if SPRITE_SETS.has(set_name):
+		return SPRITE_SETS[set_name]
+	var k: String = set_name.trim_suffix("3d")
+	return {"dir": "res://assets/toon/" + k + "_%s", "anims": ["walk", "die"], "height": float(Locales.def(k).get("height", 1.6))}
+
+
 func _load_bear_sprites() -> void:
-	for set_name in SPRITE_SETS:
-		var def: Dictionary = SPRITE_SETS[set_name]
+	var names: Array = SPRITE_SETS.keys()
+	for k in Locales.all():
+		names.append(String(k) + "3d")
+	for set_name in names:
+		var def: Dictionary = _set_def(set_name)
 		var anims: Dictionary = {}
 		for anim in def["anims"]:
 			var base: String = String(def["dir"]) % anim
@@ -9668,7 +9713,7 @@ func _apply_anim(sp: Sprite3D, set_name: String, anim: String) -> void:
 	sp.hframes = int(m["cols"])
 	sp.vframes = int(m["rows"])
 	# altura fija por personaje (el nodo lleva además su escala); los pies en el suelo
-	sp.pixel_size = float(SPRITE_SETS[set_name]["height"]) / float(m["h"])
+	sp.pixel_size = float(_set_def(set_name)["height"]) / float(m["h"])
 	sp.offset = Vector2(0, float(m["h"]) * 0.5)
 
 
