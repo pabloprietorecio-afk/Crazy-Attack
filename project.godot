@@ -2,10 +2,10 @@
 config_version=5
 
 [application]
-config/name="Crazy Attack"
+config/name="Toy War Z"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
-config/icon="res://icon.svg"
+config/icon="res://assets/icono/icono_512.png"
 config/quit_on_go_back=false
 boot_splash/bg_color=Color(0.98, 0.976, 0.969, 1)
 boot_splash/show_image=false
@@ -39,3 +39,20 @@ renderer/rendering_method.mobile="mobile"
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=1
 environment/defaults/default_clear_color=Color(0.99, 0.86, 0.7, 1)
+
+[internationalization]
+
+locale/translations=PackedStringArray("res://idiomas/textos.es.translation", "res://idiomas/textos.en.translation", "res://idiomas/textos.fr.translation", "res://idiomas/textos.de.translation", "res://idiomas/textos.it.translation", "res://idiomas/textos.pt.translation")
+locale/fallback="es"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/GodotGooglePlayBilling/plugin.cfg", "res://addons/crazy_anuncios/plugin.cfg")
+
+[monetizacion]
+
+; 6 dic: anuncios con recompensa y compra de botones (scripts/monetizacion.gd). Vacíos = IDs de PRUEBA de Google.
+admob_app_id=""
+admob_rewarded_id=""
+admob_interstitial_id=""
+simular=true

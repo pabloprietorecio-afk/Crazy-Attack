@@ -28,7 +28,11 @@ signal volumes_changed(music: float, fx: float)   # ronda 15: opciones (0..1)
 signal shop_opened
 signal shop_buy(key: String)
 signal special_pressed(key: String)
+signal lang_pressed   # 6 dic: botón IDIOMA de OPCIONES (abre el selector de banderas)
 signal maneuver_pressed(kind: String)   # 5 dic: esquivas, separar («abrir») o juntar el pelotón
+signal training_pressed                  # 6 dic: minijuegos de entrenamiento del cuartel
+signal shop_ad(tag: String)              # 6 dic: botón de anuncio con premio en el cuartel
+signal result_ad_pressed                 # 6 dic: anuncio con premio en la pantalla de resultado
 
 const NAVY := Color("#1B2A4A")
 const C_YELLOW := Color("#FFE23B")
@@ -85,6 +89,7 @@ var menu_mission: Button
 var menu_mission_stars: Array = []
 var menu_scene: Label
 var diff_buttons: Array = []
+var lang_btn: Button
 var pause_layer: Control
 var sound_btn: Button
 var vib_btn: Button
@@ -127,10 +132,14 @@ const MIS_PAGE := 16
 const THEME_COLS := {"cuarto": Color("#2FA8FF"), "arenero": Color("#F2A93B"), "ciudad": Color("#E8344E"), "selva": Color("#3FBF3F"),
 	"playa": Color("#1FB8D8"), "cojines": Color("#E0609E"), "jardin": Color("#6FAE2E"), "espacio": Color("#5B4BD8"), "hamburgueseria": Color("#FF4F7E"),
 	"hospital": Color("#2FB89A"), "libreria": Color("#A0522D"), "cine": Color("#C8203A"), "despacho": Color("#3A7BD5"),
+	"cocina": Color("#E8743A"), "feria": Color("#D8287A"), "encantada": Color("#7A3AC8"), "fabrica": Color("#E8A21A"),
+	"castillo": Color("#8E8478"), "barco": Color("#2A3A5A"), "volcan": Color("#E2541E"), "polo": Color("#5FB8E8"),
 	"hielo": Color("#5FB8F0"), "caverna": Color("#7A5AC8"), "fondo_marino": Color("#1E8EC8")}
 const THEME_SHORT := {"cuarto": "Cuarto", "arenero": "Arenero", "ciudad": "Ciudad", "selva": "Selva",
 	"playa": "Playa", "cojines": "Cojines", "jardin": "Jardín", "espacio": "Espacio", "hamburgueseria": "Burger",
 	"hospital": "Hospital", "libreria": "Librería", "cine": "Cine", "despacho": "Despacho",
+	"cocina": "Cocina", "feria": "Feria", "encantada": "Encantada", "fabrica": "Fábrica",
+	"castillo": "Castillo", "barco": "Barco", "volcan": "Volcán", "polo": "Polo Norte",
 	"hielo": "Hielo", "caverna": "Caverna", "fondo_marino": "Mar"}
 # opciones (ronda 15): misión y volúmenes de música y de efectos (también en la pausa)
 var options: Control
@@ -165,7 +174,11 @@ var _count_tw: Tween
 var _floats: Array = []
 var _prog_boss_on: bool = false
 # cuartel con la tienda dentro: pestañas que rellena main con set_shop
-const SHOP_TABS := [["armeria", "ARMERÍA"], ["reclutas", "RECLUTAS"], ["sastre", "SASTRE"], ["mejoras", "MEJORAS"]]
+const SHOP_TABS := [["armeria", "ARMERÍA"], ["reclutas", "RECLUTAS"], ["sastre", "SASTRE"], ["mejoras", "MEJORAS"], ["botones", "BOTONES"]]
+const C_AD := Color("#B04BE0")   # morado de los botones de anuncio con premio (6 dic)
+var result_ad: Button
+var _toast: Label
+var _toast_tw: Tween
 var cuartel: Cuartel
 var _result_tw: Tween
 var cq_view: TextureRect
@@ -417,7 +430,7 @@ func _coin_icon(s: int) -> Control:
 
 
 func set_top(level: int, diff: int, coins: int) -> void:
-	prog_label.text = "MISIÓN %d · %s" % [level, DIFF_NAMES[diff]]
+	prog_label.text = tr("MISIÓN %d · %s") % [level, tr(DIFF_NAMES[diff])]
 	top_coins.text = str(coins)
 
 
@@ -569,11 +582,15 @@ func _build_menu() -> void:
 	v.offset_bottom = -80
 	v.add_theme_constant_override("separation", 22)
 	menu.add_child(v)
-	var t1 := lbl("CRAZY", F_HERO + 10, C_GREEN, 22)
-	var t2 := lbl("ATTACK", F_HERO + 10, C_YELLOW, 22)
-	t1.rotation_degrees = -3
-	v.add_child(t1)
-	v.add_child(t2)
+	# logo del título (6 dic): «TOY WAR» de juguete con relieve y la Z de tela cosida del icono
+	# (assets/ui/logo_toywarz.png, generado con tools/gen_logo.py)
+	var logo := TextureRect.new()
+	logo.texture = load("res://assets/ui/logo_toywarz.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.custom_minimum_size = Vector2(0, 300)
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(logo)
 	v.add_child(lbl("La Plaga de Peluche", F_H2, C_PINK))
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -624,7 +641,7 @@ func _build_menu() -> void:
 	dh.add_theme_constant_override("separation", 12)
 	v.add_child(dh)
 	for i in 3:
-		var b := btn(DIFF_NAMES[i] + "\n" + DIFF_DESC[i], C_BLUE, 30)
+		var b := btn(Idioma.t(DIFF_NAMES[i]) + "\n" + Idioma.t(DIFF_DESC[i]), C_BLUE, 30)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(_on_diff.bind(i))
 		dh.add_child(b)
@@ -719,12 +736,12 @@ func _next_text(merits: int) -> String:
 	var i: int = Grados.index_for(merits)
 	if int(pr[1]) <= 0:
 		return "¡Lo más alto del escalafón!"
-	return "%d / %d méritos para %s" % [int(pr[0]), int(pr[1]), Grados.rank_name(i + 1)]
+	return tr("%d / %d méritos para %s") % [int(pr[0]), int(pr[1]), tr(Grados.rank_name(i + 1))]
 
 
 func set_rank(i: int, merits: int) -> void:
 	rank_divisa.rank = i
-	rank_name_lbl.text = Grados.rank_name(i).to_upper()
+	rank_name_lbl.text = tr(Grados.rank_name(i)).to_upper()
 	var pr: Array = Grados.progress(merits)
 	rank_bar.value = 1.0 if int(pr[1]) <= 0 else float(pr[0]) / float(pr[1])
 	rank_info.text = _next_text(merits)
@@ -816,8 +833,8 @@ func show_promotion(i: int, coins: int) -> void:
 	promo.visible = true
 	promo.modulate.a = 0.0
 	promo_divisa.rank = i
-	promo_name.text = Grados.rank_name(i).to_upper()
-	promo_coins.text = "+%d botones de paga" % coins
+	promo_name.text = tr(Grados.rank_name(i)).to_upper()
+	promo_coins.text = tr("+%d botones de paga") % coins
 	promo_divisa.pivot_offset = promo_divisa.custom_minimum_size * 0.5
 	promo_divisa.scale = Vector2.ONE * 0.1
 	promo_name.pivot_offset = Vector2(310, 40)
@@ -953,20 +970,33 @@ func _build_pause() -> void:
 	_refresh_toggles()
 
 
+## Textos montados a trozos que no se traducen solos al cambiar de idioma
+func _relang() -> void:
+	if lang_btn:
+		# auto_translate apagado: «ENGLISH» no debe pasar por la tabla
+		lang_btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		lang_btn.text = tr("IDIOMA") + "\n" + Idioma.name_of(Idioma.current())
+	for i in diff_buttons.size():
+		(diff_buttons[i] as Button).text = tr(DIFF_NAMES[i]) + "\n" + tr(DIFF_DESC[i])
+	_refresh_toggles()
+	if opt_mission:
+		opt_mission.text = tr("ELEGIR MISIÓN") + "\n" + tr("(ahora la %d)") % _mis_level
+
+
 func _refresh_toggles() -> void:
 	if gfx_btn:
-		gfx_btn.text = "GRÁFICOS\n%s" % ("ALTOS" if _gfx_high else "NORMALES")
+		gfx_btn.text = tr("GRÁFICOS") + "\n" + tr("ALTOS" if _gfx_high else "NORMALES")
 		_style_btn(gfx_btn, C_PINK if _gfx_high else C_OFF)
-		fps_btn.text = "VER FPS\n%s" % ("SÍ" if _fps_on else "NO")
+		fps_btn.text = tr("VER FPS") + "\n" + tr("SÍ" if _fps_on else "NO")
 		_style_btn(fps_btn, C_BLUE if _fps_on else C_OFF)
 	if sound_btn == null:
 		return
-	sound_btn.text = "SONIDO\n%s" % ("SÍ" if _sound_on else "NO")
-	vib_btn.text = "VIBRACIÓN\n%s" % ("SÍ" if _vib_on else "NO")
-	toon_btn.text = "PERSONAJES: %s\n(al reiniciar)" % ("DIBUJO 3D" if _toon_on else "VÍDEO")
+	sound_btn.text = tr("SONIDO") + "\n" + tr("SÍ" if _sound_on else "NO")
+	vib_btn.text = tr("VIBRACIÓN") + "\n" + tr("SÍ" if _vib_on else "NO")
+	toon_btn.text = tr("PERSONAJES: %s") % tr("DIBUJO 3D" if _toon_on else "VÍDEO") + "\n" + tr("(al reiniciar)")
 	_style_btn(toon_btn, C_PINK if _toon_on else C_OFF)
 	if eleven_btn:
-		eleven_btn.text = "RUGIDOS Y GRITOS\n%s" % ("NUEVOS" if _eleven_on else "ANTERIORES")
+		eleven_btn.text = tr("RUGIDOS Y GRITOS") + "\n" + tr("NUEVOS" if _eleven_on else "ANTERIORES")
 		_style_btn(eleven_btn, C_PINK if _eleven_on else C_OFF)
 	_style_btn(sound_btn, C_BLUE if _sound_on else C_OFF)
 	_style_btn(vib_btn, C_BLUE if _vib_on else C_OFF)
@@ -1103,6 +1133,14 @@ func _build_result() -> void:
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(sp)
+	# 6 dic: anuncio con premio (doblar botones al ganar; reintentar con más soldados al perder)
+	result_ad = btn("▶ DOBLAR BOTONES", C_AD, F_BODY)
+	result_ad.custom_minimum_size = Vector2(0, 96)
+	result_ad.visible = false
+	result_ad.pressed.connect(func() -> void:
+		_click()
+		result_ad_pressed.emit())
+	v.add_child(result_ad)
 	result_next = btn("SIGUIENTE", C_GREEN, F_H1 - 4)
 	result_next.custom_minimum_size = Vector2(0, 130)
 	result_next.pressed.connect(_on_result_main)
@@ -1142,7 +1180,7 @@ func show_menu(level: int) -> void:
 	promo.visible = false
 	missions.visible = false
 	options.visible = false
-	menu_mission.text = "MISIÓN %d" % level
+	menu_mission.text = tr("MISIÓN %d") % level
 	menu.visible = true
 	shop.visible = false
 	spec_box.visible = false
@@ -1175,6 +1213,44 @@ func show_play() -> void:
 ## Pantalla final: estrellas según los soldados que llegan vivos, cifras de la
 ## partida y botones ganados contando hacia arriba.
 ## stats: kills, alive, gain, stars (0..3), progress (0..100)
+## Botón de anuncio de la pantalla de resultado ("" = escondido)
+func set_result_ad(text: String) -> void:
+	result_ad.visible = text != ""
+	result_ad.text = text
+
+
+## Aviso corto abajo (anuncios y compras)
+func toast(text: String) -> void:
+	if _toast == null:
+		# píldora oscura arriba, bajo la barra de botones, para que no tape los botones de abajo
+		var pc := PanelContainer.new()
+		var ps := flat(Color(0.09, 0.13, 0.24, 0.92), 30, C_YELLOW, 4)
+		ps.content_margin_top = 10
+		ps.content_margin_bottom = 12
+		pc.add_theme_stylebox_override("panel", ps)
+		pc.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		pc.offset_left = S4
+		pc.offset_right = -S4
+		pc.offset_top = _safe_top + 96
+		pc.z_index = 20
+		pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(pc)
+		_toast = lbl("", F_SMALL + 2, Color.WHITE, 8)
+		_toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_toast.custom_minimum_size = Vector2(1, 0)
+		pc.add_child(_toast)
+	var box: Control = _toast.get_parent()
+	_toast.text = text
+	box.modulate.a = 1.0
+	box.visible = true
+	if _toast_tw:
+		_toast_tw.kill()
+	_toast_tw = create_tween()
+	_toast_tw.tween_interval(2.6)
+	_toast_tw.tween_property(box, "modulate:a", 0.0, 0.5)
+	_toast_tw.tween_callback(func() -> void: box.visible = false)
+
+
 func show_result(won: bool, stats: Dictionary) -> void:
 	_result_won = won
 	hint.visible = false
@@ -1219,7 +1295,7 @@ func show_result(won: bool, stats: Dictionary) -> void:
 	rv.alignment = BoxContainer.ALIGNMENT_CENTER
 	rv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rh.add_child(rv)
-	var rn := lbl(Grados.rank_name(r_before).to_upper(), F_SMALL + 4, C_YELLOW, 8)
+	var rn := lbl(tr(Grados.rank_name(r_before)).to_upper(), F_SMALL + 4, C_YELLOW, 8)
 	rn.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	rv.add_child(rn)
 	var rb := _rank_bar(22)
@@ -1232,8 +1308,8 @@ func show_result(won: bool, stats: Dictionary) -> void:
 	result_tip.visible = _tip_level > 0
 	(result_stars[0] as Control).get_parent().visible = not result_tip.visible
 	if result_tip.visible:
-		tip_text.text = "Esta misión se resiste. Gana botones en la misión %d y compra refuerzos en el cuartel." % _tip_level
-		tip_btn.text = "JUGAR\nMISIÓN %d" % _tip_level
+		tip_text.text = tr("Esta misión se resiste. Gana botones en la misión %d y compra refuerzos en el cuartel.") % _tip_level
+		tip_btn.text = tr("JUGAR") + "\n" + tr("MISIÓN %d") % _tip_level
 	var stars: int = int(stats.get("stars", 0))
 	for i in 3:
 		var s: Star = result_stars[i]
@@ -1284,7 +1360,7 @@ func show_result(won: bool, stats: Dictionary) -> void:
 				bt.mouse_filter = Control.MOUSE_FILTER_STOP
 				bt.modulate.a = 1.0
 			dv.rank = r_after
-			rn.text = Grados.rank_name(r_after).to_upper()
+			rn.text = tr(Grados.rank_name(r_after)).to_upper()
 			rb.value = 0.0 if int(pr1[1]) <= 0 else float(pr1[0]) / float(pr1[1])
 			show_promotion(r_after, promo_c))
 
@@ -1427,6 +1503,15 @@ func _build_shop() -> void:
 	shop_coins = lbl("0", F_H1, C_YELLOW)
 	shop_coins.custom_minimum_size = Vector2(90, 0)
 	head.add_child(shop_coins)
+	# 6 dic: «+» junto a los botones: lleva a la pestaña BOTONES (comprar o ver anuncio)
+	var plus := btn("+", C_GREEN, 40)
+	plus.custom_minimum_size = Vector2(64, 64)
+	plus.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	plus.pressed.connect(func() -> void:
+		_click()
+		_shop_tab = SHOP_TABS.size() - 1
+		_fill_shop())
+	head.add_child(plus)
 	# nombre del nivel, abajo a la izquierda del fuerte
 	cq_level_lbl = lbl("NIVEL 1 · CAMPAMENTO", F_SMALL + 2, Color.WHITE, 8)
 	var lp := PanelContainer.new()
@@ -1444,6 +1529,21 @@ func _build_shop() -> void:
 	lp.offset_bottom = -S2
 	lp.offset_top = -S2
 	cq_view.add_child(lp)
+	# 6 dic: minijuegos de entrenamiento (scripts/entrenamiento.gd), abajo a la derecha del fuerte
+	var tr := btn("ENTRENAR", C_PINK, F_SMALL + 4)
+	tr.custom_minimum_size = Vector2(196, 76)
+	tr.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	tr.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	tr.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	tr.offset_right = -S3
+	tr.offset_left = -S3 - 196
+	tr.offset_bottom = -S2
+	tr.offset_top = -S2 - 76
+	tr.mouse_filter = Control.MOUSE_FILTER_STOP
+	tr.pressed.connect(func() -> void:
+		_click()
+		training_pressed.emit())
+	cq_view.add_child(tr)
 	shop_box = VBoxContainer.new()
 	var v := shop_box
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1494,7 +1594,7 @@ func _build_shop() -> void:
 	tabs.add_theme_constant_override("separation", S1)
 	v.add_child(tabs)
 	for i in SHOP_TABS.size():
-		var tb := btn(String(SHOP_TABS[i][1]), C_BLUE, 23)
+		var tb := btn(String(SHOP_TABS[i][1]), C_BLUE, 21)   # 6 dic: cinco pestañas
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.custom_minimum_size = Vector2(0, 76)
 		tb.clip_text = true   # cuatro pestañas: el texto no debe ensanchar la pantalla
@@ -1586,16 +1686,16 @@ func is_shop_shown() -> bool:
 ## Nivel del cuartel y la tarjeta de mejorar. next: {} si está al máximo; si no, name, price,
 ## opens (qué se abre) y enabled (alcanza el dinero)
 func set_hq(lv: int, lv_name: String, next: Dictionary) -> void:
-	cq_level_lbl.text = "NIVEL %d · %s" % [lv, lv_name]
+	cq_level_lbl.text = tr("NIVEL %d · %s") % [lv, tr(lv_name)]
 	if next.is_empty():
 		cq_up_title.text = "CUARTEL AL MÁXIMO"
 		cq_up_desc.text = "Ya lo tienes todo abierto. ¡A por los peluches!"
 		cq_up_btn.visible = false
 	else:
 		cq_up_title.text = String(next["name"])
-		cq_up_desc.text = "Abre: " + String(next.get("opens", ""))
+		cq_up_desc.text = tr("Abre: %s") % String(next.get("opens", ""))
 		cq_up_btn.visible = true
-		cq_up_btn.text = "MEJORAR\n%d" % int(next["price"])
+		cq_up_btn.text = tr("MEJORAR") + "\n%d" % int(next["price"])
 		cq_up_btn.modulate = Color.WHITE if bool(next.get("enabled", false)) else Color(1, 1, 1, 0.5)
 
 
@@ -1612,6 +1712,11 @@ func _fill_shop() -> void:
 	for i in shop_tab_btns.size():
 		var tb: Button = shop_tab_btns[i]
 		_style_btn(tb, C_PINK if i == _shop_tab else C_CARD, Color.WHITE if i == _shop_tab else NAVY, 6)
+		# 6 dic: con cinco pestañas el texto necesita casi todo el ancho del botón
+		for sn in ["normal", "hover", "pressed", "hover_pressed"]:
+			var sb: StyleBox = tb.get_theme_stylebox(sn)
+			sb.content_margin_left = 2
+			sb.content_margin_right = 2
 	for c in shop_list.get_children():
 		shop_list.remove_child(c)
 		c.queue_free()
@@ -1619,7 +1724,8 @@ func _fill_shop() -> void:
 	var sub: String = ["Todo es de un solo uso: los especiales se lanzan en partida con su icono y el arma elegida sale con el pelotón",
 		"Soldados de rango con los que empiezas y cuerpos de élite para todo el pelotón",
 		"El color de tus soldaditos de plástico",
-		"Mejoras para siempre. Cada nivel del cuartel deja subir 3 niveles más"][_shop_tab]
+		"Mejoras para siempre. Cada nivel del cuartel deja subir 3 niveles más",
+		"Más botones para el cuartel: un anuncio corto o un paquete de la tienda de Google Play"][_shop_tab]
 	var sl := lbl(sub, F_SMALL, Color("#C9D6F2"), 6)
 	sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sl.custom_minimum_size = Vector2(1, 0)
@@ -1677,6 +1783,13 @@ func _shop_row(it: Dictionary) -> Control:
 		pl.position = Vector2(33, 29)
 		pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ic.add_child(pl)
+	if bool(it.get("coin_icon", false)):
+		# 6 dic: paquetes de botones: un montón de botones dibujados
+		ic.texture = null
+		for j in 3:
+			var cn := _coin_icon(64 - j * 6)
+			cn.position = Vector2(8 + j * 26, 40 - j * 18 + (j % 2) * 30)
+			ic.add_child(cn)
 	h.add_child(ic)
 	var mid := VBoxContainer.new()
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1691,7 +1804,7 @@ func _shop_row(it: Dictionary) -> Control:
 	mid.add_child(t)
 	if String(it.get("desc", "")) != "":
 		# espacio duro antes de «%» para que «15 %» no se parta entre dos líneas
-		var d := lbl(String(it["desc"]).replace(" %", " %"), 22, Color("#C9D6F2") if lock == 0 else Color("#8E9AB8"), 5)
+		var d := lbl(tr(String(it["desc"])).replace(" %", " %"), 22, Color("#C9D6F2") if lock == 0 else Color("#8E9AB8"), 5)
 		d.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		d.custom_minimum_size = Vector2(1, 0)
@@ -1700,7 +1813,7 @@ func _shop_row(it: Dictionary) -> Control:
 		var bd := lbl(String(it["badge"]), F_SMALL, C_YELLOW, 7)
 		bd.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		mid.add_child(bd)
-	var b := btn(String(it.get("btn", "")) if lock == 0 else "CUARTEL\nNIVEL %d" % lock, it.get("color", C_GREEN) if lock == 0 else C_OFF, 26 if lock == 0 else 23)
+	var b := btn(String(it.get("btn", "")) if lock == 0 else tr("CUARTEL") + "\n" + tr("NIVEL %d") % lock, it.get("color", C_GREEN) if lock == 0 else C_OFF, 26 if lock == 0 else 23)
 	b.custom_minimum_size = Vector2(170, 104)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var enabled: bool = bool(it.get("enabled", true)) and lock == 0
@@ -1709,8 +1822,30 @@ func _shop_row(it: Dictionary) -> Control:
 	var key: String = String(it.get("key", ""))
 	b.pressed.connect(func() -> void:
 		_click()
-		shop_buy.emit(key))
-	h.add_child(b)
+		if key.begins_with("ad:"):
+			shop_ad.emit(key.substr(3))
+		else:
+			shop_buy.emit(key))
+	if key.begins_with("ad:"):
+		_style_btn(b, C_AD)
+	# 6 dic: segundo botón morado para llevárselo (o probarlo) viendo un anuncio
+	var ad_tag: String = String(it.get("ad", ""))
+	if ad_tag == "":
+		h.add_child(b)
+		return row
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", S1)
+	bv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(bv)
+	bv.add_child(b)
+	var ab := btn(String(it.get("ad_btn", "▶ GRATIS")), C_AD, 22)
+	ab.custom_minimum_size = Vector2(170, 64)
+	ab.mouse_filter = Control.MOUSE_FILTER_PASS
+	ab.pressed.connect(func() -> void:
+		_click()
+		shop_ad.emit(ad_tag))
+	bv.add_child(ab)
 	return row
 
 
@@ -2059,7 +2194,7 @@ func set_missions(level: int, top: int, stars: Dictionary) -> void:
 	_mis_level = level
 	_mis_top = maxi(top, 1)
 	_mis_stars = stars
-	menu_mission.text = "MISIÓN %d" % level
+	menu_mission.text = tr("MISIÓN %d") % level
 	var n: int = int(stars.get(level, 0))
 	for i in 3:
 		var st: Star = menu_mission_stars[i]
@@ -2095,7 +2230,7 @@ func _fill_missions() -> void:
 	var first: int = _mis_page * MIS_PAGE + 1
 	for lv in range(first, first + MIS_PAGE):
 		mis_grid.add_child(_mission_tile(lv))
-	mis_page_lbl.text = "Misiones %d a %d" % [first, first + MIS_PAGE - 1]
+	mis_page_lbl.text = tr("Misiones %d a %d") % [first, first + MIS_PAGE - 1]
 	for b in [mis_prev, mis_next]:
 		var on: bool = (_mis_page > 0) if b == mis_prev else (_mis_page < pages - 1)
 		var bt: Button = b
@@ -2105,7 +2240,7 @@ func _fill_missions() -> void:
 	for k in _mis_stars:
 		if int(k) < _mis_top:
 			got += int(_mis_stars[k])
-	mis_total.text = "%d de %d estrellas" % [got, (_mis_top - 1) * 3]
+	mis_total.text = tr("%d de %d estrellas") % [got, (_mis_top - 1) * 3]
 
 
 func _mission_tile(lv: int) -> Control:
@@ -2223,6 +2358,14 @@ func _build_options() -> void:
 	cv.add_child(_vol_row("Música", "music"))
 	cv.add_child(_vol_row("Efectos y voces", "fx"))
 	v.add_child(_gfx_row())
+	# 6 dic: idioma (cada pulsación pasa al siguiente; el nombre va en su propio idioma)
+	lang_btn = btn("", C_BLUE, 30)
+	lang_btn.custom_minimum_size = Vector2(0, 110)
+	lang_btn.pressed.connect(func() -> void:
+		_click()
+		lang_pressed.emit())
+	v.add_child(lang_btn)
+	_relang()
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2333,7 +2476,7 @@ func set_volumes(music_v: float, fx_v: float) -> void:
 
 
 func show_options() -> void:
-	opt_mission.text = "ELEGIR MISIÓN\n(ahora la %d)" % _mis_level
+	opt_mission.text = tr("ELEGIR MISIÓN") + "\n" + tr("(ahora la %d)") % _mis_level
 	options.visible = true
 	options.modulate.a = 0.0
 	var tw := create_tween()

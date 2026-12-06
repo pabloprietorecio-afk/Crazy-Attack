@@ -1,4 +1,4 @@
-# Crazy Attack
+# Toy War Z (antes Crazy Attack)
 
 Corredor para móvil vertical: un pelotón de soldaditos de plástico cruza puertas que suman, multiplican o restan
 tropas y revienta peluches zombis en un dormitorio gigante. Prototipo en **Godot 4.7.2** (renderizador Mobile).

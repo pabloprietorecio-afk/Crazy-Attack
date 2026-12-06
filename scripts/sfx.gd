@@ -83,6 +83,9 @@ const FILES := {
 	"v_hurra": "voz_hurra", "v_yeah": "voz_yeah", "v_grito": "voz_grito",
 	"v_huh": "voz_huh", "v_dolor": "voz_dolor", "v_victoria": "voz_victoria",
 	"v_oh": "voz_oh",
+	# 6 dic: «¡hurra!» del pelotón en cada idioma (selector de idioma, tools/audio/hurras_idiomas.py)
+	"hurra_es": "hurra_es", "hurra_en": "hurra_en", "hurra_fr": "hurra_fr", "hurra_de": "hurra_de",
+	"hurra_it": "hurra_it", "hurra_pt": "hurra_pt",
 	# explosión y salida de la bazuca grabadas (Freedoom, BSD; ver assets/audio/LICENCIAS.md)
 	"boom": "explosion", "rocket": "bazuca",
 	# llegada de cada tanda: caja de música de la muñeca, gemido en masa de los peluches
@@ -95,6 +98,9 @@ const FILES := {
 	"arenosos": "arenosos", "obreros": "obreros", "exploradores": "exploradores", "banistas": "banistas",
 	"ovejas": "ovejas", "gnomos": "gnomos", "astronautas": "astronautas", "camareras": "camareras",
 	"bibliotecarias": "bibliotecarias", "acomodadores": "acomodadores", "oficinistas": "oficinistas",
+	# castillo, barco pirata, volcán y Polo Norte (tools/gen_audio_tanda7.py)
+	"esqueletos": "esqueletos", "fantasmas": "fantasmas", "piratas": "piratas", "loros": "loros",
+	"crias": "crias", "duendes": "duendes",
 	"esquiadores": "esquiadores", "mineros": "mineros", "buzos": "buzos",
 	# ronda 12: la pista se rompe bajo el manotazo de un gigante
 	"derrumbe": "derrumbe",
@@ -129,6 +135,9 @@ const OLD_FILES := {
 	"rugido": "antes/rugido", "roar": "antes/rugido_corto", "grito_muneca": "antes/grito_muneca",
 	"growl": "antes/grunido1", "growl2": "antes/grunido2", "gr1": "antes/grunido1",
 	"gr2": "antes/grunido2", "gr3": "antes/grunido3", "osos": "antes/osos", "v_dolor": "antes/voz_dolor",
+	# 6 dic: conejos rehechos con las tomas originales de Pablo (tools/audio/conejos.py)
+	"conejos": "antes/conejos", "jc1": "antes/jefe_conejo_1", "jc2": "antes/jefe_conejo_2",
+	"jc3": "antes/jefe_conejo_3", "jc4": "antes/jefe_conejo_4",
 }
 var eleven: bool = true
 var _new_set: Dictionary = {}

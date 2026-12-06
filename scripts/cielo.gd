@@ -30,11 +30,19 @@ const SKIES := {
 	# tanda 4: rincones nuevos
 	"playa": {"top": "#1C86E8", "low": "#CFF1FF", "lit": "#FFFFFF", "shade": "#C6E2F6"},
 	"jardin": {"top": "#3296EC", "low": "#DDF2FF", "lit": "#FFFFFF", "shade": "#CCDDF0"},
+	# 6 dic: castillo y barco pirata con cielo de día; el volcán, rojo y con nubes de ceniza
+	"castillo": {"top": "#2E7FD8", "low": "#E8E0D4", "lit": "#FFFFFF", "shade": "#C8CCE0"},
+	"barco": {"top": "#1C86E8", "low": "#CFEBFF", "lit": "#FFFFFF", "shade": "#C6E2F6"},
+	"volcan": {"top": "#3A1418", "low": "#7A3E30", "lit": "#8A6E68", "shade": "#4A3A3C", "cloud_lit": "#9A8A86", "sun": false},
 	# 6 dic: cielo de alta montaña, azul intenso arriba y blanquecino abajo
 	"hielo": {"top": "#2F86E0", "low": "#E6F2FF", "lit": "#FFFFFF", "shade": "#D2E2F6"},
 	# el cuarto de los astronautas: cielo de noche con estrellas, planetas y estrellas fugaces
 	# (sin sol, sin nubes y sin tormentas)
 	"espacio": {"top": "#070A26", "low": "#1E1F5E", "lit": "#FFFFFF", "shade": "#FFFFFF", "night": true},
+	# 6 dic: el Polo Norte, de noche con estrellas y aurora boreal (sin planetas)
+	"polo": {"top": "#06102E", "low": "#3A5088", "lit": "#FFFFFF", "shade": "#FFFFFF", "night": true, "planets": false, "aurora": true},
+	# la feria nocturna (6 dic): noche estrellada con la luna llena (sin planetas)
+	"feria": {"top": "#0A0C30", "low": "#2A2060", "lit": "#FFFFFF", "shade": "#FFFFFF", "night": true, "moon_only": true},
 }
 
 var cam: Camera3D
@@ -93,10 +101,14 @@ func setup(camera: Camera3D, environment: Environment, light: DirectionalLight3D
 	_build_dome(pal)
 	if _night:
 		_dome_mat.set_shader_parameter("stars", 1.0)
-		_build_planets()
+		_dome_mat.set_shader_parameter("aurora", 1.0 if pal.get("aurora", false) else 0.0)
+		if pal.get("planets", true):
+			_build_planets(bool(pal.get("moon_only", false)))
 		_shoot_cd = rng.randf_range(2.0, 5.0)
 		return
 	_build_sun()
+	# el volcán: sin sol (el cielo es de ceniza) y nubes grises
+	_sun.visible = bool(pal.get("sun", true))
 	_build_clouds(pal)
 	_build_veil()
 	# la primera tormenta llega pronto (para que se vea en casi todas las misiones)
@@ -157,6 +169,7 @@ uniform float tan_v = 0.9;
 uniform float storm = 0.0;
 uniform float flash = 0.0;
 uniform float stars = 0.0;
+uniform float aurora = 0.0;
 uniform float time = 0.0;
 varying vec3 ldir;
 void vertex() { ldir = VERTEX; }
@@ -203,8 +216,28 @@ void fragment() {
 		float st = (1.0 - smoothstep(0.02, 0.06 + big * 0.06, dd)) * step(0.72, r1) * tw;
 		vec3 scol = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.95, 0.7), hh(cell + 1.7));
 		float neb = smoothstep(0.35, 1.0, sin(sp.x * 0.05 + sp.y * 0.03) * 0.5 + sin(sp.x * 0.021 - sp.y * 0.05 + 1.3) * 0.5);
-		c += vec3(0.32, 0.12, 0.45) * neb * 0.45 * k;
+		c += vec3(0.32, 0.12, 0.45) * neb * 0.45 * k * (1.0 - aurora);
 		c += scol * st * (1.4 + big * 1.6) * smoothstep(-0.2, 0.4, f);
+	}
+	if (aurora > 0.0) {
+		// aurora boreal (Polo Norte): cortinas verdes y turquesa que ondulan, con rayos verticales
+		// y el borde de arriba morado
+		float ax = d.x / max(-d.z, 0.05);
+		float band = 0.0;
+		vec3 ac = vec3(0.0);
+		for (int i = 0; i < 3; i++) {
+			float fi = float(i);
+			float y0 = 0.12 + fi * 0.16 + 0.1 * sin(ax * (1.6 + fi * 0.7) + time * (0.12 + fi * 0.05) + fi * 2.0);
+			float h = f - y0;
+			float curtain = smoothstep(-0.02, 0.03, h) * (1.0 - smoothstep(0.03, 0.28 - fi * 0.05, h));
+			float rays = 0.55 + 0.45 * sin(ax * 38.0 + fbm2(vec2(ax * 3.0, time * 0.2 + fi)) * 9.0);
+			float amt = curtain * rays * (0.7 - fi * 0.15);
+			vec3 col1 = mix(vec3(0.2, 1.0, 0.55), vec3(0.2, 0.85, 0.95), fi * 0.5);
+			vec3 col2 = vec3(0.7, 0.3, 0.9);
+			ac += mix(col1, col2, smoothstep(0.08, 0.25, h)) * amt;
+			band += amt;
+		}
+		c += ac * aurora * 1.1;
 	}
 	ALBEDO = c;
 }
@@ -478,7 +511,7 @@ static func _cumulus(seed_v: int, w: float, h: float, storm: bool) -> ArrayMesh:
 static func _white_cloud_mat(pal: Dictionary) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	var sh := Color(pal["shade"])
-	m.set_shader_parameter("lit", Color("#FFFDF7"))
+	m.set_shader_parameter("lit", Color(pal.get("cloud_lit", "#FFFDF7")))
 	m.set_shader_parameter("shade", sh.darkened(0.06))
 	m.set_shader_parameter("deep", sh.darkened(0.3).lerp(Color("#7D8DB4"), 0.35))
 	m.set_shader_parameter("gain", 1.45)
@@ -1012,7 +1045,7 @@ static func _bolt_strip(st: SurfaceTool, pts: Array, w0: float, w1: float, pw: f
 # ------------------------------------------------------------ noche (rincón del espacio)
 
 ## Planetas pintados en el telón: uno grande con anillos, una luna con cráteres y uno pequeño
-func _build_planets() -> void:
+func _build_planets(moon_only: bool = false) -> void:
 	var sh := _shader("planet", """
 shader_type spatial;
 render_mode unshaded, fog_disabled, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
@@ -1066,6 +1099,13 @@ void fragment() {
 	]
 	defs[1]["fx"] = -float(defs[0]["fx"]) * 0.9
 	defs[2]["fx"] = float(defs[0]["fx"]) * -0.2
+	if moon_only:
+		# solo la luna llena, más grande y amarilla clara
+		defs = [defs[1]]
+		defs[0]["size"] = 90.0
+		defs[0]["a"] = "#FFF6D8"
+		defs[0]["b"] = "#E8DCB0"
+		defs[0]["fy"] = 0.8
 	for dd in defs:
 		var m := ShaderMaterial.new()
 		m.shader = sh
