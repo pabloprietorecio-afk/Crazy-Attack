@@ -146,9 +146,14 @@ jobs:
           $GODOT --headless --path . --import 2>&1 | tail -5 || true
           $GODOT --headless --path . --export-release "Android Debug" build/android/CrazyAttack-debug.apk 2>&1 | tail -80
           test -s build/android/CrazyAttack-debug.apk
-          # comprobación: el APK lleva los dos plugins y el ID de AdMob
-          unzip -l build/android/CrazyAttack-debug.apk | grep -c "classes" || true
           ls -lh build/android/CrazyAttack-debug.apk
+          # comprobación: el manifiesto lleva los dos plugins y el ID de AdMob (si no, al respaldo)
+          AAPT=$(ls $ANDROID_HOME/build-tools/*/aapt2 | tail -1)
+          $AAPT dump xmltree --file AndroidManifest.xml build/android/CrazyAttack-debug.apk > /tmp/manifest.txt
+          grep -E "plugin.v2|APPLICATION_ID|BILLING|ca-app-pub" /tmp/manifest.txt | sed 's/^ *//' | sort -u
+          grep -q "org.godotengine.plugin.v2.CrazyAnuncios" /tmp/manifest.txt
+          grep -q "org.godotengine.plugin.v2.GodotGooglePlayBilling" /tmp/manifest.txt
+          grep -q "com.google.android.gms.ads.APPLICATION_ID" /tmp/manifest.txt
 
       - name: Sin Gradle (respaldo, anuncios y compras simulados)
         if: steps.gradle_export.outcome != 'success'
