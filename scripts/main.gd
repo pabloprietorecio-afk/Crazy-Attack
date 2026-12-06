@@ -3180,9 +3180,9 @@ func _add_corpse(p: Vector3) -> void:
 	mm.visible_instance_count = mini(mm.visible_instance_count + 1, CORPSE_MAX)
 
 
-func _vibrate(ms: int) -> void:
+func _vibrate(ms: int, amplitude: float = -1.0) -> void:
 	if vibration_on and OS.has_feature("mobile"):
-		Input.vibrate_handheld(ms)
+		Input.vibrate_handheld(ms, amplitude)
 
 
 # ------------------------------------------------------------ dibujo

@@ -268,9 +268,9 @@ func arrive() -> void:
 	node.visible = true
 	m.sfx.stop_music()
 	m.hud.hide_boss()
-	_sound("titan_retumbo", 0.0, 1.0)
+	# Pablo: el retumbo lejano es su propia pisada, muy baja (las siguientes van subiendo)
+	_sound("titan_paso", -18.0, 0.9)
 	m.shake = 0.35
-	m._vibrate(60)
 	m.hud.shout_text("¿QUÉ ES ESO...?", Color("#FFFFFF"), 54)
 	_start_step()
 
@@ -350,8 +350,13 @@ func _footfall(leg: int) -> void:
 	var k: float = clamp(1.3 - dist / 150.0, 0.3, 1.2)
 	m.shake = max(m.shake, k)
 	m.fov_kick = max(m.fov_kick, 2.5 * k)
-	m._vibrate(int(60 + 140 * k))
-	_sound("titan_paso", -3.0 + 5.0 * k, randf_range(0.94, 1.04))
+	# Pablo: la pisada empieza baja a lo lejos y sube según se acerca; cuando ya suena fuerte,
+	# vibra el móvil (cada vez más largo y más fuerte), en vez de graves que hagan zumbar el altavoz
+	var near: float = clamp((170.0 - dist) / 135.0, 0.0, 1.0)
+	_sound("titan_paso", lerpf(-18.0, 3.0, near), randf_range(0.94, 1.04))
+	if near > 0.45:
+		var vk: float = (near - 0.45) / 0.55
+		m._vibrate(int(90 + 260 * vk), lerpf(0.45, 1.0, vk))
 	# nube de polvo en el suelo del rincón y cascotes
 	var sz: float = S / 13.0
 	Flames.smoke(fp, 12, 2.2 * sz, Color("#CDB894"))
