@@ -1254,6 +1254,43 @@ def render_casa():
     out("oficinistas", m)
 
 
+def render_extremos():
+    """Llegada de esquiadores (viento helado y castañeteo de dientes), mineros (picos contra la
+    roca con eco) y buzos (burbujas de escafandra y gemido ahogado) (6 dic)."""
+    def out(name, mix):
+        write_ogg(name + ".ogg", master(reverb(mix, 1.2, 5000, 0.22), drive=1.2))
+
+    def new(d=2.6):
+        return np.zeros((int(d * SR) + SR, 2))
+
+    m = new()
+    wind = _noise(2.0, 400, 2400, 0.3, 0.4, 0.6)
+    wind *= 0.6 + 0.4 * np.sin(np.linspace(0, 9, len(wind)))
+    place(m, stereo(wind, -0.2), 0.0)
+    for k in range(24):
+        place(m, stereo(wood_clack(rng.uniform(1800, 2600), 0.35), rng.uniform(-0.6, 0.6)), 0.2 + k * 0.05 + rng.uniform(0, 0.02))
+    place(m, _moan(["u", "o"], 6, (110, 160)), 0.5)
+    out("esquiadores", m)
+    m = new()
+    for k in range(6):
+        hit = wood_clack(rng.uniform(700, 900), 1.0) + _noise(0.06, 1500, 8000, 0.5, 0.001, 0.05)
+        place(m, stereo(hit, rng.uniform(-0.5, 0.5)), k * 0.3)
+        place(m, stereo(hit * 0.3, rng.uniform(-0.5, 0.5)), k * 0.3 + 0.17)
+    place(m, _moan(["o", "a"], 6, (95, 150)), 0.6)
+    write_ogg("mineros.ogg", master(reverb(m, 2.4, 3000, 0.4), drive=1.2))
+    m = new()
+    for k in range(30):
+        d = rng.uniform(0.05, 0.12)
+        n = int(d * SR)
+        t = np.arange(n) / SR
+        f = rng.uniform(150, 500) * (1 + 2.5 * t / d)
+        b = 0.35 * np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 20)
+        place(m, stereo(b, rng.uniform(-0.5, 0.5)), rng.uniform(0, 1.8))
+    mo = _moan(["o", "u"], 5, (85, 130))
+    place(m, lowpass(mo.T, 700).T * 1.6, 0.3)
+    out("buzos", m)
+
+
 if __name__ == "__main__":
     import sys
     if len(sys.argv) > 1 and sys.argv[1] == "nuevos":
@@ -1277,6 +1314,9 @@ if __name__ == "__main__":
         raise SystemExit
     if len(sys.argv) > 1 and sys.argv[1] == "trueno":
         render_trueno()
+        raise SystemExit
+    if len(sys.argv) > 1 and sys.argv[1] == "extremos":
+        render_extremos()
         raise SystemExit
     if len(sys.argv) > 1 and sys.argv[1] == "casa":
         render_casa()
