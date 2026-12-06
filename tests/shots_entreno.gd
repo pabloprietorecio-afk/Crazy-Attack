@@ -2,7 +2,7 @@ extends SceneTree
 ## Capturas de los minijuegos de entrenamiento del cuartel (6 dic): el botón ENTRENAR en el
 ## cuartel, la lista de minijuegos y cada minijuego a media partida y al acabar, jugado por un
 ## bot sencillo (toca dianas, busca huecos, se aparta, toca a tiempo y frota manchas).
-## Uso: godot --path . --resolution 720x1520 --fixed-fps 30 -s tests/shots_entreno.gd -- out=carpeta [solo=tiro]
+## Uso: godot --path . --resolution 720x1520 --fixed-fps 30 -s tests/shots_entreno.gd -- out=carpeta [solo=tiro] [lang=en]
 ## (crear antes la carpeta out=)
 
 var main: Node
@@ -14,12 +14,15 @@ var order: Array = ["tiro", "obstaculos", "esquivar", "marcha", "limpiar"]
 var gi: int = -1
 var gf: int = 0
 var errors: int = 0
+var lang: String = ""
 
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("out="):
 			out_dir = a.substr(4)
+		elif a.begins_with("lang="):
+			lang = a.substr(5)
 		elif a.begins_with("solo="):
 			order = [a.substr(5)]
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir) if out_dir.begins_with("res://") else out_dir)
@@ -30,6 +33,8 @@ func _setup() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	main.set("skip_save", true)
 	root.add_child(main)
+	if lang != "":
+		TranslationServer.set_locale(lang)
 	main.set("coins", 1850)
 	main.set("hq_level", 3)
 	main.set("level", 4)

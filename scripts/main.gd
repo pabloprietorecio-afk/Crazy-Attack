@@ -430,6 +430,7 @@ var zshadow_mat: StandardMaterial3D
 
 
 func _ready() -> void:
+	Idioma.start()
 	_load()
 	MeshKit.seg_k = 1.5 if gfx_high else 1.0
 	ui_font = load("res://assets/fonts/LilitaOne-Regular.ttf")
@@ -490,6 +491,7 @@ func _ready() -> void:
 	hud.shop_buy.connect(_on_shop_buy)
 	hud.special_pressed.connect(use_special)
 	hud.maneuver_pressed.connect(maneuver)
+	hud.lang_pressed.connect(func() -> void: open_lang_selector(false))
 	monet = Monetizacion.new()
 	monet.skip_save = skip_save   # las pruebas no gastan el cupo de anuncios del día
 	add_child(monet)
@@ -524,21 +526,62 @@ func _ready() -> void:
 	_refresh_menu()
 	setup_level()
 	hud.show_menu(level)
-	_show_oso_splash()
+	var splash: Node = _show_oso_splash()
+	# 6 dic: la primera vez, el selector de idioma (carta de presentación) con el paracaidista del
+	# idioma del móvil cayendo en cuanto se va el sello de OsoStudio
+	if not Idioma.chosen() and get_tree().current_scene == self:
+		var sel := open_lang_selector(false)
+		if splash:
+			splash.finished.connect(func() -> void:
+				if is_instance_valid(sel):
+					sel.drop_now())
+		else:
+			sel.drop_now()
+
+
+## Selector de idioma con el paracaidista (scripts/selector_idioma.gd). Desde OPCIONES se abre
+## encima; al cerrarlo se vuelve a OPCIONES. La caída del primer arranque la lanza drop_now().
+var lang_sel: SelectorIdioma
+
+
+func open_lang_selector(auto: bool) -> SelectorIdioma:
+	if is_instance_valid(lang_sel):
+		return lang_sel
+	var was_opt: bool = hud.is_options_shown()
+	hud.options.visible = false
+	# el selector lleva su propio logo: el menú de detrás se esconde mientras está abierto
+	hud.visible = false
+	lang_sel = SelectorIdioma.new(self)
+	add_child(lang_sel)
+	lang_sel.closed.connect(func() -> void:
+		hud.visible = true
+		_on_lang_changed()
+		if was_opt:
+			hud.show_options())
+	lang_sel.open(auto)
+	return lang_sel
+
+
+## Textos montados a trozos que hay que rehacer al cambiar de idioma
+func _on_lang_changed() -> void:
+	hud.call("_relang")
+	hud.menu_mission.text = tr("MISIÓN %d") % level
+	_refresh_menu()
 
 
 ## Sello de OsoStudio al arrancar, el mismo de A Chess Way (Pablo, 6 dic). Va en una capa por encima de todo; debajo
 ## ya está el menú montado, así que al fundirse se ve el menú. Solo cuando el juego arranca de verdad (escena
 ## principal): las pruebas que cargan main.tscn a mano no lo ven.
-func _show_oso_splash() -> void:
+func _show_oso_splash() -> Node:
 	if get_tree().current_scene != self:
-		return
+		return null
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	add_child(layer)
 	var splash := OsoSplash.new()
 	layer.add_child(splash)
 	splash.finished.connect(layer.queue_free)
+	return splash
 
 
 # ------------------------------------------------------------ guardado
@@ -1638,7 +1681,7 @@ func _make_weapon_gate_node(x: float, z: float, g: Dictionary) -> Dictionary:
 			holder.add_child(spin)
 	var title := Label3D.new()
 	title.font = ui_font
-	title.text = String(WEAPONS[key]["name"]) + (" x%d" % GRENADE_AMMO if key == "granadas" else "")
+	title.text = tr(String(WEAPONS[key]["name"])) + (" x%d" % GRENADE_AMMO if key == "granadas" else "")
 	title.font_size = 50
 	title.outline_size = 18
 	title.modulate = Color("#FFE9A8")
@@ -1677,7 +1720,7 @@ func _shoot_weapon_gate(g: Dictionary, side: int, dmg: float, p: Vector3) -> voi
 		return
 	# abierta: el cristal salta en pedazos y el arma queda girando, lista para cogerla
 	op["open"] = true
-	l.text = "¡%s!" % String(WEAPONS[op["w"]].get("ready", "LISTA"))
+	l.text = tr("¡%s!") % tr(String(WEAPONS[op["w"]].get("ready", "LISTA")))
 	l.font_size = 110
 	l.modulate = Color("#B6FF3B")
 	vis["pulse"] = 1.0
@@ -1694,7 +1737,7 @@ func _shoot_weapon_gate(g: Dictionary, side: int, dmg: float, p: Vector3) -> voi
 	sfx.play("gate_good", -4.0, 1.4)
 	var sp: Vector2 = _screen(np)
 	if sp.x >= 0.0:
-		hud.float_text("¡%s %s!" % [String(WEAPONS[op["w"]]["name"]), String(WEAPONS[op["w"]].get("ready", "LISTA"))], sp + Vector2(0, -90), Hud.C_LIME, Hud.F_H2)
+		hud.float_text(tr("¡%s %s!") % [tr(String(WEAPONS[op["w"]]["name"])), tr(String(WEAPONS[op["w"]].get("ready", "LISTA")))], sp + Vector2(0, -90), Hud.C_LIME, Hud.F_H2)
 
 
 ## Coste en daño de subir un punto una puerta; cada punto cuesta un poco más.
@@ -1974,7 +2017,7 @@ func start_run() -> void:
 	if ad_soldiers > 0:
 		count += ad_soldiers
 		peak_count = maxi(peak_count, count)
-		hud.shout_text("¡+%d SOLDADOS DE REFUERZO!" % ad_soldiers, Hud.C_GAIN, 52)
+		hud.shout_text(tr("¡+%d SOLDADOS DE REFUERZO!") % ad_soldiers, Hud.C_GAIN, 52)
 		ad_soldiers = 0
 	# arma para empezar (armería): se gasta ahora y el artillero sale al poco de arrancar
 	_arm_wait = -1.0
@@ -2204,7 +2247,7 @@ func show_result_now() -> void:
 			_result_ad = "double"
 		elif not result_won:
 			_result_ad = "soldiers"
-	hud.set_result_ad("" if _result_ad == "" else ("▶ DOBLAR BOTONES (+%d)" % g if _result_ad == "double" else "▶ REINTENTAR CON +%d SOLDADOS" % Monetizacion.AD_SOLDIERS))
+	hud.set_result_ad("" if _result_ad == "" else (tr("▶ DOBLAR BOTONES (+%d)") % g if _result_ad == "double" else tr("▶ REINTENTAR CON +%d SOLDADOS") % Monetizacion.AD_SOLDIERS))
 
 
 # ------------------------------------------------------------ entrada
@@ -3063,7 +3106,7 @@ func _kill_zombie(zb: Dictionary, by_bullet: bool) -> void:
 		combo_timer = 0.7
 		sfx.play("pop", -3.0, 1.0 + min(combo, 12) * 0.0595)
 		if combo >= 5 and combo % 5 == 0:
-			hud.shout_text("¡COMBO x%d!" % combo)
+			hud.shout_text(tr("¡COMBO x%d!") % combo)
 			if combo % 10 == 0:
 				sfx.voice("hurra", -4.0)
 			_vibrate(40)
@@ -3589,7 +3632,7 @@ func _make_barrel(z: float, d: Dictionary) -> void:
 		l.modulate = Color("#FFD23F") if reward == "sargento" else Color("#9CC3FF")
 	node.add_child(l)
 	var names := {"bazuca": "BAZUCA", "fusil": "FUSIL +25%", "tropas": "+%d" % (8 + level * 2),
-		"sargento": "+%d SARGENTOS" % _rank_gift(0), "capitan": "+%d CAPITÁN" % _rank_gift(1), "granadas": "GRANADAS x%d" % GRENADE_AMMO}
+		"sargento": tr("+%d SARGENTOS") % _rank_gift(0), "capitan": tr("+%d CAPITÁN") % _rank_gift(1), "granadas": tr("GRANADAS x%d") % GRENADE_AMMO}
 	var b := {"node": node, "mesh": mi, "label": l, "pos": node.position, "hp": hp, "max": hp, "r": 1.1 if reward in ["sargento", "capitan"] else 0.85,
 		"reward": reward, "title": names[reward], "dead": false, "squash": 0.0, "flash": 0.0}
 	_barrel_label(b)
@@ -3598,7 +3641,7 @@ func _make_barrel(z: float, d: Dictionary) -> void:
 
 func _barrel_label(b: Dictionary) -> void:
 	var lb: Label3D = b["label"]
-	lb.text = "%s\n%d" % [b["title"], int(ceil(max(float(b["hp"]), 0.0)))]
+	lb.text = "%s\n%d" % [tr(String(b["title"])), int(ceil(max(float(b["hp"]), 0.0)))]
 
 
 func _make_crate(z: float) -> void:
@@ -3721,14 +3764,14 @@ func _update_weapons_hud() -> void:
 		return
 	var parts: Array = []
 	if bazooka_lv > 0:
-		parts.append("BAZUCA nv.%d" % bazooka_lv)
+		parts.append(tr("BAZUCA nv.%d") % bazooka_lv)
 	if gun_bonus > 0.0:
-		parts.append("FUSIL +%d%%" % int(round(gun_bonus * 100.0)))
+		parts.append(tr("FUSIL +%d%%") % int(round(gun_bonus * 100.0)))
 	if super_timer > 0.0:
-		parts.append("SUPERDISPARO %ds" % int(ceil(super_timer)))
+		parts.append(tr("SUPERDISPARO %ds") % int(ceil(super_timer)))
 	for ri in 2:
 		if int(ranks[ri]) > 0:
-			parts.append("%d %s" % [ranks[ri], "SARG." if ri == 0 else "CAP."])
+			parts.append("%d %s" % [ranks[ri], tr("SARG." if ri == 0 else "CAP.")])
 	hud.set_weapons("   ".join(parts))
 	hud.set_ammo(grenades, grenades_max)
 	if heavy.is_empty():
@@ -4099,14 +4142,14 @@ func _grant_barrel(b: Dictionary) -> void:
 	match String(b["reward"]):
 		"bazuca":
 			bazooka_lv += 1
-			hud.shout_text("¡BAZUCA!" if bazooka_lv == 1 else "¡BAZUCA NV.%d!" % bazooka_lv, Color("#FF9A1F"), 76)
+			hud.shout_text("¡BAZUCA!" if bazooka_lv == 1 else tr("¡BAZUCA NV.%d!") % bazooka_lv, Color("#FF9A1F"), 76)
 		"fusil":
 			gun_bonus += 0.25
 			hud.shout_text("¡FUSIL +25%!", Color("#7DF9FF"), 76)
 		"tropas":
 			var n: int = 8 + level * 2
 			count += n
-			hud.shout_text("+%d SOLDADOS" % n, Color("#7DFF8A"), 70)
+			hud.shout_text(tr("+%d SOLDADOS") % n, Color("#7DFF8A"), 70)
 		"sargento", "capitan":
 			var ri: int = 0 if String(b["reward"]) == "sargento" else 1
 			var ng: int = _rank_gift(ri)
@@ -4114,7 +4157,7 @@ func _grant_barrel(b: Dictionary) -> void:
 			count += ng
 			_rank_seen = count
 			var rk: Dictionary = RANKS[ri]
-			hud.shout_text("¡+%d %s!" % [ng, rk["plural"] if ng > 1 else rk["name"]], Color("#FFD23F") if ri == 0 else Color("#7FB2FF"), 70)
+			hud.shout_text(tr("¡+%d %s!") % [ng, tr(rk["plural"] if ng > 1 else rk["name"])], Color("#FFD23F") if ri == 0 else Color("#7FB2FF"), 70)
 			sfx.voice("hurra", -2.0)
 		"granadas":
 			_add_grenades()
@@ -5382,7 +5425,7 @@ func _ball_land(dr: Dictionary) -> void:
 		print("  plaf t=", snappedf(t, 0.1), " perdidos=", lost, " quedan=", count, " x=", snappedf(float(dr["x"]), 0.1), " pelotón_x=", snappedf(squad_x, 0.1))
 	var sp: Vector2 = _screen(c + Vector3(0, 1.6, 0))
 	if sp.x >= 0.0:
-		hud.float_text("¡PLAF!" if lost == 0 else "¡PLAF! -%d" % lost, sp, Hud.C_LOSS, Hud.F_H2, 70.0)
+		hud.float_text("¡PLAF!" if lost == 0 else tr("¡PLAF! -%d") % lost, sp, Hud.C_LOSS, Hud.F_H2, 70.0)
 	# se levanta como un oso zombi más
 	var d: Dictionary = DIFF[_dl()]
 	# poca vida: un oso con mucha vida muerde a muchos soldados al llegar
@@ -5485,7 +5528,7 @@ func _roller_hit(ro: Dictionary) -> void:
 	var sp: Vector2 = _screen(p + Vector3(0, 1.6, 0))
 	if sp.x >= 0.0:
 		if lost > 0:
-			hud.float_text("¡ARROLLADOS! -%d" % lost, sp, Hud.C_LOSS, Hud.F_H2, 70.0)
+			hud.float_text(tr("¡ARROLLADOS! -%d") % lost, sp, Hud.C_LOSS, Hud.F_H2, 70.0)
 		else:
 			hud.float_text("¡ESQUIVADO!", sp, Hud.C_CYAN, Hud.F_BODY, 70.0)
 
@@ -5953,7 +5996,7 @@ func _give_weapon(key: String, at: Vector3) -> void:
 			heavy["cd"] = 0.4
 			heavy["salvo"] = 0
 			heavy["salvo_t"] = 0.0
-	hud.shout_text("¡%s!" % String(WEAPONS[key]["name"]), Color(WEAPONS[key]["color"]), 76)
+	hud.shout_text(tr("¡%s!") % tr(String(WEAPONS[key]["name"])), Color(WEAPONS[key]["color"]), 76)
 	sfx.voice("hurra", -1.0)
 
 
@@ -6944,21 +6987,25 @@ func _hq_opens(lv: int) -> String:
 		var key: String = String(k).substr(3)
 		match kind:
 			"sp_":
-				var sn: String = String(SPECIALS[key]["name"])
-				names.append(sn.substr(0, 1) + sn.substr(1).to_lower())
+				names.append(_cap1(tr(String(SPECIALS[key]["name"]))))
 			"in_":
-				names.append("sargentos de salida" if key == "sarg" else "capitanes de salida")
+				names.append(tr("sargentos de salida" if key == "sarg" else "capitanes de salida"))
 			"co_":
-				names.append(_corps_short(key))
+				names.append(tr(_corps_short(key)))
 			"ar_":
-				var wn: String = String(WEAPONS[key]["name"])
+				var wn: String = _cap1(tr(String(WEAPONS[key]["name"])))
 				# las armas nuevas del cuartel salen además en las puertas de arma
 				var new_arm: bool = key in ["agua", "mortero", "lanzacohetes"]
-				names.append(wn.substr(0, 1) + wn.substr(1).to_lower() + (" en puertas y armería" if new_arm else " para empezar"))
+				names.append(tr("%s en puertas y armería" if new_arm else "%s para empezar") % wn)
 	var txt: String = ""
 	for i in names.size():
-		txt += ("" if i == 0 else (" y " if i == names.size() - 1 else ", ")) + String(names[i])
-	return txt + ".\nLa base gana " + String(HQ_LOOK[lv]) + "."
+		txt += ("" if i == 0 else (" %s " % tr("y") if i == names.size() - 1 else ", ")) + String(names[i])
+	return txt + ".\n" + tr("La base gana %s.") % tr(String(HQ_LOOK[lv]))
+
+
+## «MISIL» -> «Misil» (los nombres de la tienda van en mayúsculas)
+static func _cap1(s: String) -> String:
+	return s.substr(0, 1) + s.substr(1).to_lower()
 
 
 func _corps_short(key: String) -> String:
@@ -7017,8 +7064,8 @@ func _refresh_shop() -> void:
 		var take: bool = an > 0 and not picked
 		esp.append({"key": "ar_" + ak, "title": WEAPONS[ak]["name"], "desc": a["desc"], "icon": _icon(ak),
 			"lock": 0 if an > 0 else hq_lock("ar_" + ak),
-			"badge": ("La llevas · tienes %d" % an) if picked else ("Tienes %d" % an),
-			"btn": "LLEVAR" if take else "COMPRAR\n%d" % ap, "color": Hud.C_BLUE if take else Hud.C_GREEN,
+			"badge": (tr("La llevas · tienes %d") % an) if picked else (tr("Tienes %d") % an),
+			"btn": "LLEVAR" if take else tr("COMPRAR") + "\n%d" % ap, "color": Hud.C_BLUE if take else Hud.C_GREEN,
 			"enabled": take or coins >= ap, "selected": picked,
 			"ad": "ar_" + ak if ads else "", "ad_btn": "▶ PROBAR" if hq_lock("ar_" + ak) > 0 else "▶ GRATIS"})
 	# reclutas: rangos de salida y cuerpos de élite
@@ -7030,7 +7077,7 @@ func _refresh_shop() -> void:
 		var full: bool = have >= int(INSIGNIA_MAX[k])
 		rec.append({"key": "in_" + k, "title": e2["name"], "desc": e2["desc"], "icon": _icon("sargento" if k == "sarg" else "capitan"),
 			"lock": 0 if full else hq_lock("in_" + k),
-			"badge": "Llevas %d" % have, "btn": "MÁXIMO" if full else "MEJORAR\n%d" % c2,
+			"badge": tr("Llevas %d") % have, "btn": "MÁXIMO" if full else tr("MEJORAR") + "\n%d" % c2,
 			"color": Hud.C_OFF if full else Hud.C_ORANGE, "enabled": not full and coins >= c2})
 	rec.append({"section": "CUERPOS DE ÉLITE"})
 	rec.append({"key": "co_", "title": "TROPA NORMAL", "desc": "Soldaditos verdes de siempre, sin ventaja. Llevan el color del uniforme.",
@@ -7043,11 +7090,11 @@ func _refresh_shop() -> void:
 		var worn: bool = corps == ck
 		var cp: int = c["price"]
 		var trial: bool = corps_trial == ck
-		rec.append({"key": "co_" + ck, "title": "%s (%s)" % [c["name"], c["from"]], "desc": c["desc"], "icon": _icon("elite_" + ck),
+		rec.append({"key": "co_" + ck, "title": "%s (%s)" % [tr(c["name"]), tr(c["from"])], "desc": c["desc"], "icon": _icon("elite_" + ck),
 			"lock": 0 if have2 or trial else hq_lock("co_" + ck),
 			"ad": "co_" + ck if ads and not have2 and not trial else "", "ad_btn": "▶ PROBAR",
 			"badge": "De prueba en la próxima misión" if trial else ("Puesto" if worn else ("Ya es tuyo" if have2 else "")),
-			"btn": "PUESTO" if worn else ("PONER" if have2 else "COMPRAR\n%d" % cp),
+			"btn": "PUESTO" if worn else ("PONER" if have2 else tr("COMPRAR") + "\n%d" % cp),
 			"color": Hud.C_OFF if worn else (Hud.C_BLUE if have2 else Hud.C_GREEN),
 			"enabled": not worn and (have2 or coins >= cp), "selected": worn})
 	# sastre: uniformes
@@ -7059,7 +7106,7 @@ func _refresh_shop() -> void:
 		var price2: int = u["price"]
 		uni.append({"key": "un_" + key, "title": u["name"], "icon": _icon("soldado"), "hsv": u["hsv"],
 			"badge": "Puesto" if on else ("Ya es tuyo" if owned else ""),
-			"btn": "PUESTO" if on else ("PONER" if owned else "COMPRAR\n%d" % price2),
+			"btn": "PUESTO" if on else ("PONER" if owned else tr("COMPRAR") + "\n%d" % price2),
 			"color": Hud.C_OFF if on else (Hud.C_BLUE if owned else Hud.C_GREEN),
 			"enabled": not on and (owned or coins >= price2), "selected": on})
 	# mejoras para siempre (antes, los dos botones naranjas del menú)
@@ -7072,13 +7119,13 @@ func _refresh_shop() -> void:
 		var lk: int = _mejora_lock(mk)
 		var top: bool = lk > Cuartel.MAX_LEVEL
 		mej.append({"key": "mj_" + mk, "title": m[1], "desc": m[2], "icon": _icon(m[3]), "lock": 0 if top else lk,
-			"badge": "Nivel %d" % int(upgrades.get(mk, 0)), "btn": "MÁXIMO" if top else "MEJORAR\n%d" % mc,
+			"badge": tr("Nivel %d") % int(upgrades.get(mk, 0)), "btn": "MÁXIMO" if top else tr("MEJORAR") + "\n%d" % mc,
 			"color": Hud.C_OFF if top else Hud.C_ORANGE, "enabled": not top and coins >= mc})
 	hud.set_shop({"armeria": esp, "reclutas": rec, "sastre": uni, "mejoras": mej, "botones": _botones_cards(ads)}, coins)
 	var next: Dictionary = {}
 	if hq_level < Cuartel.MAX_LEVEL:
 		var nd: Dictionary = Cuartel.LEVELS[hq_level]
-		next = {"name": "NIVEL %d · %s" % [hq_level + 1, nd["name"]], "price": int(nd["price"]),
+		next = {"name": tr("NIVEL %d · %s") % [hq_level + 1, tr(nd["name"])], "price": int(nd["price"]),
 			"opens": _hq_opens(hq_level + 1), "enabled": coins >= int(nd["price"])}
 	hud.set_hq(hq_level, String(Cuartel.LEVELS[hq_level - 1]["name"]), next)
 	hud.cuartel.set_state(hq_level, corps_owned, corps, _hq_ranks())
@@ -7089,7 +7136,7 @@ func _special_card(k: String) -> Dictionary:
 	var price: int = e["price"]
 	var ads: bool = monet != null and monet.ads_available()
 	return {"key": "sp_" + k, "title": e["name"], "desc": e["desc"], "icon": _icon(k), "lock": hq_lock("sp_" + k),
-		"badge": "Tienes %d" % int(specials[k]), "btn": "COMPRAR\n%d" % price, "color": Hud.C_GREEN, "enabled": coins >= price,
+		"badge": tr("Tienes %d") % int(specials[k]), "btn": tr("COMPRAR") + "\n%d" % price, "color": Hud.C_GREEN, "enabled": coins >= price,
 		"ad": "sp_" + k if ads else "", "ad_btn": "▶ PROBAR" if hq_lock("sp_" + k) > 0 else "▶ GRATIS"}
 
 
@@ -7097,15 +7144,15 @@ func _special_card(k: String) -> Dictionary:
 func _botones_cards(ads: bool) -> Array:
 	var out: Array = [{"section": "GRATIS"}]
 	var left: int = monet.ads_left() if monet else 0
-	out.append({"key": "ad:coins", "title": "%d BOTONES GRATIS" % Monetizacion.AD_COINS,
+	out.append({"key": "ad:coins", "title": tr("%d BOTONES GRATIS") % Monetizacion.AD_COINS,
 		"desc": "Mira un anuncio corto entero. Los anuncios también te dan especiales, armas para empezar y cuerpos de élite de prueba.",
-		"icon": null, "coin_icon": true, "badge": ("Te quedan %d anuncios hoy" % left) if left > 0 else "Mañana más",
+		"icon": null, "coin_icon": true, "badge": (tr("Te quedan %d anuncios hoy") % left) if left > 0 else "Mañana más",
 		"btn": "▶ VER\nANUNCIO", "enabled": ads})
 	out.append({"section": "PAQUETES"})
 	var can: bool = monet != null and monet.can_buy()
 	for p in Monetizacion.PACKS:
 		var id: String = p["id"]
-		out.append({"key": "bt_" + id, "title": String(p["name"]), "desc": "%s botones para el cuartel. Cualquier compra quita para siempre los anuncios entre misiones." % _miles(int(p["coins"])),
+		out.append({"key": "bt_" + id, "title": String(p["name"]), "desc": tr("%s botones para el cuartel. Cualquier compra quita para siempre los anuncios entre misiones.") % _miles(int(p["coins"])),
 			"icon": null, "coin_icon": true, "badge": String(p["extra"]), "btn": monet.price_of(id) if monet else String(p["price"]),
 			"color": Hud.C_ORANGE, "enabled": can})
 	if monet and monet.privacy_required():
@@ -7128,7 +7175,7 @@ func _on_coins_granted(n: int, _why: String) -> void:
 	_save()
 	sfx.play("pickup", -2.0, 1.1)
 	sfx.voice("hurra", -2.0, 0.0)
-	hud.toast("¡+%s botones!" % _miles(n))
+	hud.toast(tr("¡+%s botones!") % _miles(n))
 	_refresh_menu()
 
 
@@ -7140,28 +7187,28 @@ func _on_ad_rewarded(tag: String) -> void:
 	match kind:
 		"coi":   # "coins"
 			coins += Monetizacion.AD_COINS
-			msg = "¡+%d botones!" % Monetizacion.AD_COINS
+			msg = tr("¡+%d botones!") % Monetizacion.AD_COINS
 		"sp_":
 			if specials.has(k):
 				specials[k] = int(specials[k]) + 1
-				msg = "¡%s para la próxima misión!" % String(SPECIALS[k]["name"])
+				msg = tr("¡%s para la próxima misión!") % tr(String(SPECIALS[k]["name"]))
 		"ar_":
 			if arms.has(k):
 				arms[k] = int(arms[k]) + 1
 				arm_pick = k
-				msg = "¡%s para empezar la próxima misión!" % String(WEAPONS[k]["name"])
+				msg = tr("¡%s para empezar la próxima misión!") % tr(String(WEAPONS[k]["name"]))
 		"co_":
 			if corps_trial == "":
 				corps_before = corps
 			corps_trial = k
 			corps = k
-			msg = "¡%s de prueba en la próxima misión!" % _corps_short(k).to_upper()
+			msg = tr("¡%s de prueba en la próxima misión!") % tr(_corps_short(k)).to_upper()
 			setup_level()
 		"dou":   # "double"
 			var g: int = int(last_stats.get("gain", 0))
 			coins += g
 			last_stats["gain"] = g * 2
-			msg = "¡Botones doblados! +%d" % g
+			msg = tr("¡Botones doblados! +%d") % g
 			_result_ad = ""
 			hud.set_result_ad("")
 		"sol":   # "soldiers"
@@ -11369,7 +11416,7 @@ func _lane_hit(lx: float, half: float, k: float, txt: String) -> void:
 	sfx.play("squelch", -2.0, 0.9, 0.1)
 	_vibrate(80)
 	if sp.x >= 0.0:
-		hud.float_text("%s -%d" % [txt, before - count], sp + Vector2(0, -60), Hud.C_LOSS, Hud.F_H2, 70.0)
+		hud.float_text("%s -%d" % [tr(txt), before - count], sp + Vector2(0, -60), Hud.C_LOSS, Hud.F_H2, 70.0)
 	sfx.voice("oh")
 
 
@@ -11463,7 +11510,7 @@ func _step_jacks(delta: float) -> void:
 					lost = _crush_in_circle(c, JACK_RAD, float(DIFF[_dl()]["sky_hit"]) * 1.15)
 				var sp: Vector2 = _screen(c + Vector3(0, 2.0, 0))
 				if sp.x >= 0.0:
-					hud.float_text("¡ESQUIVADO!" if lost == 0 else "¡SORPRESA! -%d" % lost, sp, Hud.C_CYAN if lost == 0 else Hud.C_LOSS, Hud.F_H2, 70.0)
+					hud.float_text("¡ESQUIVADO!" if lost == 0 else tr("¡SORPRESA! -%d") % lost, sp, Hud.C_CYAN if lost == 0 else Hud.C_LOSS, Hud.F_H2, 70.0)
 		else:
 			# el muelle se estira con rebote y luego todo se hunde en el suelo
 			var u: float = jt - warn
@@ -11545,7 +11592,7 @@ func _step_cbombs(delta: float) -> void:
 			var lost: int = _crush_in_circle(c, CBOMB_RAD, float(DIFF[_dl()]["sky_hit"]))
 			var sp: Vector2 = _screen(c + Vector3(0, 2.0, 0))
 			if sp.x >= 0.0 and lost > 0:
-				hud.float_text("¡BUM! -%d" % lost, sp, Hud.C_LOSS, Hud.F_H2, 70.0)
+				hud.float_text(tr("¡BUM! -%d") % lost, sp, Hud.C_LOSS, Hud.F_H2, 70.0)
 		i -= 1
 
 

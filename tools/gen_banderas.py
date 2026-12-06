@@ -177,7 +177,47 @@ def np_():
     save(img, "np")
 
 
+def de():
+    img, d, w, h = canvas(5 / 3)
+    for i, c in enumerate(["000000", "DD0000", "FFCC00"]):
+        d.rectangle([0, i * h / 3, w, (i + 1) * h / 3], fill=rgb(c))
+    save(img, "de")
+
+
+def br():
+    """Brasil (selector de idioma, 6 dic: el portugués va con la de Brasil): rombo, esfera azul con
+    la franja blanca y estrellas; sin el lema, que a este tamaño no se lee."""
+    img, d, w, h = canvas(10 / 7)
+    d.rectangle([0, 0, w, h], fill=rgb("009C3B"))
+    m = h * 1.7 / 20
+    d.polygon([(m, h / 2), (w / 2, m), (w - m, h / 2), (w / 2, h - m)], fill=rgb("FFDF00"))
+    cx, cy, r = w / 2, h / 2, h * 3.5 / 20
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=rgb("002776"))
+    # franja blanca: arco ancho que cruza la esfera (círculo grande con centro abajo a la izquierda)
+    mask = Image.new("L", img.size, 0)
+    md = ImageDraw.Draw(mask)
+    md.ellipse([cx - r, cy - r, cx + r, cy + r], fill=255)
+    band = Image.new("L", img.size, 0)
+    bd = ImageDraw.Draw(band)
+    R, ox, oy = r * 2.3, cx - r * 0.45, cy + r * 1.95
+    bd.ellipse([ox - R, oy - R, ox + R, oy + R], fill=255)
+    bd.ellipse([ox - R + r * 0.17, oy - R + r * 0.17, ox + R - r * 0.17, oy + R - r * 0.17], fill=0)
+    white = Image.new("RGBA", img.size, WHITE)
+    img.paste(white, (0, 0), Image.fromarray(np.minimum(np.array(mask), np.array(band))))
+    d = ImageDraw.Draw(img)
+    for sx, sy, sr in [(0.42, 0.62, 0.05), (0.55, 0.66, 0.045), (0.48, 0.74, 0.04), (0.62, 0.58, 0.035),
+                       (0.38, 0.52, 0.03), (0.58, 0.78, 0.035), (0.45, 0.85, 0.03), (0.66, 0.70, 0.03),
+                       (0.52, 0.30, 0.03)]:
+        d.polygon(star(cx - r + sx * 2 * r, cy - r + sy * 2 * r, sr * r * 2), fill=WHITE)
+    save(img, "br")
+
+
 if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1:
+        for name in sys.argv[1:]:
+            globals()[name]()
+        raise SystemExit
     os.makedirs(OUT, exist_ok=True)
     es(); us(); co(); sco(); gb(); cu(); np_()
     tri_v("it", [rgb("009246"), WHITE, rgb("CE2B37")])
