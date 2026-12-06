@@ -936,6 +936,110 @@ def render_ronda16():
     write_ogg_lufs("trueno.ogg", master(reverb(mix, 1.4, 3500, 0.25), peak=0.9, drive=1.2), -18)
 
 
+
+def _nwave(n):
+    """Onda en N: la forma de la onda de choque de una chispa (sube de golpe y baja recta)."""
+    n = max(int(n), 2)
+    return np.linspace(1.0, -1.0, n) * np.hanning(n) ** 0.25
+
+
+def _thunder(seed, dur, close=True):
+    """Trueno a partir de onda de choque (6 dic; Pablo: «el sonido del relámpago es muy malo»).
+    El de antes era ruido filtrado con unos bultos y sonaba a viento. Un trueno de verdad es la
+    suma de miles de ondas en N que salen de cada trozo del canal del rayo y llegan a destiempo:
+    las cercanas, cortas y secas (el chasquido que rasga), las lejanas, largas y graves (el
+    retumbo que rueda). Aquí se suman así, en racimos (cada racimo es un tramo del rayo y da un
+    «rodar»), con ecos y cola. El móvil no da graves bajo ~100 Hz: se corta a 55 Hz y se añade
+    algo de armónico (saturando la banda grave) para que el estruendo se lea en el altavoz."""
+    r = np.random.default_rng(seed)
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    crack = np.zeros(n)
+    boom = np.zeros(n)
+    roll = np.zeros(n)
+    t0 = 0.0 if close else 0.25
+    if close:
+        # chasquido que rasga: tren de chispas muy cortas, cada vez más espaciadas
+        for i in range(260):
+            u = r.random()
+            ti = 0.32 * u ** 1.7
+            ln = r.uniform(0.00015, 0.0011) * (1 + 2.5 * u)
+            a = r.uniform(0.3, 1.0) * (1.0 - 0.75 * u)
+            place(crack, _nwave(ln * SR) * a * (1 if r.random() < 0.5 else -1), ti)
+        m = int(0.09 * SR)
+        tt = np.arange(m) / SR
+        place(crack, bandpass(r.standard_normal(m), 1800, 7000) * np.exp(-tt * 45) * 0.5, 0.0)
+        crack = highpass(crack, 350)
+        # golpe: unas pocas ondas largas casi a la vez (el «¡BUM!»)
+        for i in range(9):
+            place(boom, _nwave(r.uniform(0.007, 0.02) * SR) * r.uniform(0.6, 1.0), 0.02 + r.uniform(0, 0.09))
+    # retumbo: racimos de ondas que llegan de tramos del rayo cada vez más lejanos
+    n_cl = 7 if close else 6
+    centers = np.sort(t0 + 0.15 + r.uniform(0.0, dur * 0.62, n_cl))
+    for ci, c in enumerate(centers):
+        width = r.uniform(0.25, 0.7)
+        strength = r.uniform(0.55, 1.0) * (1.0 / (1.0 + 0.55 * c))
+        cnt = int(r.uniform(220, 420))
+        for k in range(cnt):
+            ti = c + r.normal(0, width * 0.45)
+            if ti < t0 or ti > dur - 0.2:
+                continue
+            # más lejos = onda más larga = más grave
+            far = (ti - t0) / dur
+            ln = r.uniform(0.003, 0.009) + far * r.uniform(0.006, 0.02)
+            if not close:
+                ln *= 1.6
+            a = strength * r.uniform(0.2, 1.0)
+            place(roll, _nwave(ln * SR) * a * (1 if r.random() < 0.5 else -1), ti)
+    # base de ruido grave que une los racimos (el aire que sigue temblando)
+    brown = np.cumsum(r.standard_normal(n))
+    brown = highpass(brown - np.mean(brown), 50)
+    brown = lowpass(brown, 300 if close else 200, 4)
+    brown /= np.max(np.abs(brown)) + 1e-9
+    swell = np.zeros(n)
+    for c in centers:
+        swell += np.exp(-((t - c) / 0.55) ** 2)
+    floor_env = np.clip((t - t0) / 0.15, 0, 1) * np.exp(-np.maximum(t - t0, 0) * 0.45) * (0.4 + 0.6 * np.minimum(swell, 1.0))
+    roll = lowpass(roll, 2600 if close else 900, 2)
+    roll /= np.max(np.abs(roll)) + 1e-9
+    # cada parte a su nivel: en el rayo cercano manda el chasquido, luego el golpe y el retumbo
+    # se va apagando
+    crack /= np.max(np.abs(crack)) + 1e-9
+    boom = lowpass(boom, 900)
+    boom /= np.max(np.abs(boom)) + 1e-9
+    decay = np.exp(-np.maximum(t - t0, 0) * (0.32 if close else 0.22))
+    mono = crack * 1.0 + boom * 0.85 + roll * decay * 0.7 + brown * floor_env * 0.4
+    if not close:
+        mono = lowpass(mono, 800, 2)
+    # armónicos de la banda grave para que el altavoz pequeño «oiga» el estruendo
+    low = lowpass(mono, 160, 4)
+    harm = bandpass(np.tanh(low * 3.0), 120, 500)
+    mono = highpass(mono + harm * 0.35, 55, 4)
+    # estéreo: algo ladeado y abierto (el canal derecho llega unos milisegundos tarde)
+    pan = r.uniform(-0.35, 0.35)
+    L = mono
+    R = np.roll(mono, int(0.004 * SR)) * 0.9 + np.roll(roll, int(0.013 * SR)) * 0.15
+    x = np.stack([L * np.cos((pan + 1) * np.pi / 4) * 1.4, R * np.sin((pan + 1) * np.pi / 4) * 1.4], axis=1)
+    # ecos en el paisaje (más apagados) y cola larga
+    out = np.zeros((n + int(1.8 * SR), 2))
+    place(out, x, 0.0)
+    for d, g, f in ((0.42, 0.35, 1500), (0.9, 0.22, 900), (1.6, 0.14, 600)):
+        e = np.stack([lowpass(x[:, 0], f), lowpass(x[:, 1], f)], axis=1) * g
+        place(out, e[:, ::-1] if d == 0.9 else e, d)
+    out = reverb(out, 2.4, 2400, 0.3)[: len(out)]
+    fade = np.ones(len(out))
+    fl = int(1.2 * SR)
+    fade[-fl:] = np.linspace(1, 0, fl)
+    return out * fade[:, None]
+
+
+def render_trueno():
+    """trueno y trueno_2 (rayo cercano, chasquido + golpe + retumbo) y trueno_lejos (relámpago
+    dentro de la nube y aviso de que se encapota: solo retumbo apagado)."""
+    write_ogg_lufs("trueno.ogg", master(_thunder(1301, 5.5, True), peak=0.92, drive=1.3), -15)
+    write_ogg_lufs("trueno_2.ogg", master(_thunder(2207, 5.5, True), peak=0.92, drive=1.3), -15)
+    write_ogg_lufs("trueno_lejos.ogg", master(_thunder(3119, 4.5, False), peak=0.9, drive=1.2), -19)
+
 def render_arranque():
     """Ronda 16. arranque.ogg: el oso jefe se arranca el ojo de botón. Tela que se rasga a
     tirones (crujidos de hilo cada vez más seguidos), «plop» del botón al soltarse y un
@@ -995,6 +1099,9 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "ronda16":
         render_ronda16()
         raise SystemExit
+    if len(sys.argv) > 1 and sys.argv[1] == "trueno":
+        render_trueno()
+        raise SystemExit
     if len(sys.argv) > 1 and sys.argv[1] == "arranque":
         render_arranque()
         raise SystemExit
@@ -1012,4 +1119,5 @@ if __name__ == "__main__":
     render_derrumbe()
     render_ataques()
     render_ronda16()
+    render_trueno()
     render_arranque()
