@@ -477,6 +477,21 @@ func _ready() -> void:
 	_refresh_menu()
 	setup_level()
 	hud.show_menu(level)
+	_show_oso_splash()
+
+
+## Sello de OsoStudio al arrancar, el mismo de A Chess Way (Pablo, 6 dic). Va en una capa por encima de todo; debajo
+## ya está el menú montado, así que al fundirse se ve el menú. Solo cuando el juego arranca de verdad (escena
+## principal): las pruebas que cargan main.tscn a mano no lo ven.
+func _show_oso_splash() -> void:
+	if get_tree().current_scene != self:
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	add_child(layer)
+	var splash := OsoSplash.new()
+	layer.add_child(splash)
+	splash.finished.connect(layer.queue_free)
 
 
 # ------------------------------------------------------------ guardado
