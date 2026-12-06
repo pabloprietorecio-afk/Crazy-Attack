@@ -29,6 +29,7 @@ signal shop_opened
 signal shop_buy(key: String)
 signal special_pressed(key: String)
 signal maneuver_pressed(kind: String)   # 5 dic: esquivas, separar («abrir») o juntar el pelotón
+signal training_pressed                  # 6 dic: minijuegos de entrenamiento del cuartel
 
 const NAVY := Color("#1B2A4A")
 const C_YELLOW := Color("#FFE23B")
@@ -1444,6 +1445,21 @@ func _build_shop() -> void:
 	lp.offset_bottom = -S2
 	lp.offset_top = -S2
 	cq_view.add_child(lp)
+	# 6 dic: minijuegos de entrenamiento (scripts/entrenamiento.gd), abajo a la derecha del fuerte
+	var tr := btn("ENTRENAR", C_PINK, F_SMALL + 4)
+	tr.custom_minimum_size = Vector2(196, 76)
+	tr.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	tr.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	tr.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	tr.offset_right = -S3
+	tr.offset_left = -S3 - 196
+	tr.offset_bottom = -S2
+	tr.offset_top = -S2 - 76
+	tr.mouse_filter = Control.MOUSE_FILTER_STOP
+	tr.pressed.connect(func() -> void:
+		_click()
+		training_pressed.emit())
+	cq_view.add_child(tr)
 	shop_box = VBoxContainer.new()
 	var v := shop_box
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)

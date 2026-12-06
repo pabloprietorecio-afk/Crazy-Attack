@@ -96,6 +96,12 @@ var vol_fx: float = 1.0
 var fail_n: int = 0
 const FAILS_TIP := 3
 var upgrades: Dictionary = {"cuartel": 0, "taller": 0, "sarg": 0, "cap": 0}
+# 6 dic: niveles de los minijuegos de entrenamiento del cuartel (scripts/entrenamiento.gd, que los
+# guarda aparte); cada nivel es +1 % de su cualidad: tiro = daño, marcha = cadencia, obstaculos =
+# velocidad de lado, esquivar = menos bajas por golpes y mordiscos, limpiar = alcance
+var train_lv: Dictionary = {}
+var entreno: Entrenamiento
+var trng := RandomNumberGenerator.new()   # dado propio del entrenamiento (no mueve el del nivel)
 # tienda: especiales de un solo uso (se lanzan en partida con su icono), insignias (soldados de
 # rango con los que se empieza cada nivel) y uniformes (color de los soldaditos)
 const SPECIALS := {
@@ -476,6 +482,14 @@ func _ready() -> void:
 	hud.shop_buy.connect(_on_shop_buy)
 	hud.special_pressed.connect(use_special)
 	hud.maneuver_pressed.connect(maneuver)
+	entreno = Entrenamiento.new()
+	entreno.setup(self)
+	hud.root.add_child(entreno)
+	hud.training_pressed.connect(entreno.open)
+	entreno.changed.connect(func() -> void:
+		if hud.shop.visible:
+			_refresh_shop()
+		hud.set_top(level, difficulty, coins))
 	hud.sfx = sfx
 	hud.set_settings(sound_on, vibration_on, toon_on)
 	hud.set_sounds(eleven_on)
@@ -2218,6 +2232,13 @@ func _track_count(delta: float) -> void:
 	peak_count = max(peak_count, count)
 	if count != _count_seen:
 		var dn: int = count - _count_seen
+		# entrenamiento «esquiva peluches»: una parte de las bajas por golpes y mordiscos se
+		# salva (las puertas de resta ya han puesto _count_seen al día y no entran aquí)
+		if dn < 0 and count > 0 and (state == State.RUN or state == State.BOSS) and train_k("esquivar") > 0.0:
+			var save_f: float = float(-dn) * train_k("esquivar")
+			var saved: int = int(save_f) + (1 if trng.randf() < save_f - floor(save_f) else 0)
+			count += saved
+			dn += saved
 		_count_seen = count
 		if dn > 0:
 			gained_total += dn
@@ -2248,7 +2269,7 @@ func _step_squad(delta: float) -> void:
 		# juntos ocupan menos: pueden pegarse más al borde (así se esquiva a un gigante)
 		r *= 1.0 - 0.6 * _man_k()
 	var lim: float = max(TRACK_HALF - r * 0.85, 0.0)
-	squad_x = lerp(squad_x, clamp(target_x, -lim, lim), min(delta * (11.5 if corps == "bersaglieri" else 10.0), 1.0))
+	squad_x = lerp(squad_x, clamp(target_x, -lim, lim), min(delta * (11.5 if corps == "bersaglieri" else 10.0) * (1.0 + train_k("obstaculos")), 1.0))
 	if state == State.RUN:
 		# al chocar con el enemigo (horda u oso intermedio) el pelotón se para y pelea quieto
 		var halt: bool = squad_engaged or horde_contact
@@ -2813,7 +2834,7 @@ func _enemy_ahead() -> bool:
 		if tg["dead"]:
 			continue
 		var dd: float = squad_z - float(tg["pos"].z)
-		if dd > -1.0 and dd < RANGE:
+		if dd > -1.0 and dd < shot_range():
 			return true
 	# también se dispara a las puertas de suma o resta que hay por delante
 	return not _shootable_gates().is_empty()
@@ -2821,7 +2842,18 @@ func _enemy_ahead() -> bool:
 
 func dps() -> float:
 	var troops: float = float(count) + float(ranks[0]) * (float(RANKS[0]["fire"]) - 1.0) + float(ranks[1]) * (float(RANKS[1]["fire"]) - 1.0)
-	return troops * 1.25 * (1.0 + 0.15 * int(upgrades["taller"])) * (1.0 + gun_bonus) * (1.5 if super_timer > 0.0 else 1.0)
+	return troops * 1.25 * (1.0 + 0.15 * int(upgrades["taller"])) * (1.0 + gun_bonus) * (1.5 if super_timer > 0.0 else 1.0) \
+		* (1.0 + train_k("tiro")) * (1.0 + train_k("marcha"))
+
+
+## Bonificación del entrenamiento del cuartel (0..0,10)
+func train_k(key: String) -> float:
+	return 0.01 * float(clampi(int(train_lv.get(key, 0)), 0, 10))
+
+
+## Alcance de tiro (limpiar el cuartel: armas relucientes)
+func shot_range() -> float:
+	return RANGE * (1.0 + train_k("limpiar"))
 
 
 func _step_fire(delta: float) -> void:
@@ -2830,7 +2862,7 @@ func _step_fire(delta: float) -> void:
 	# disparo solo hacia delante: cada soldado tira recto; apuntar es mover el pelotón
 	if not _enemy_ahead():
 		return
-	var bps: float = min(float(count) * 2.0, 70.0) * (1.6 if super_timer > 0.0 else 1.0)
+	var bps: float = min(float(count) * 2.0, 70.0) * (1.6 if super_timer > 0.0 else 1.0) * (1.0 + train_k("marcha"))
 	var dmg: float = dps() / bps
 	if corps == "legion":
 		bps *= 1.12   # La Legión: más balas, cada una con el mismo daño
@@ -2851,7 +2883,7 @@ func _step_fire(delta: float) -> void:
 			from = rank_pos[rng.randi() % rank_pos.size()] + Vector3(0.2, 0.85, -0.6)
 		b_pos.append(from)
 		b_vel.append(Vector3(0, 0, -BULLET_SPEED))
-		b_life.append(RANGE / BULLET_SPEED + 0.25)
+		b_life.append(shot_range() / BULLET_SPEED + 0.25)
 		b_dmg.append(dmg)
 		b_col.append(Color(0, 0, 0, 0))
 		b_sp.append(false)
