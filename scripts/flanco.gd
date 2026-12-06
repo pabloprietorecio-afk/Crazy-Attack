@@ -705,7 +705,7 @@ func _weak_broken(w: Dictionary) -> void:
 	if alive == 0:
 		_won()
 	elif sp.x >= 0.0:
-		m.hud.float_text("¡%s!" % String(w["name"]), sp + Vector2(0, -50), Hud.C_GAIN, Hud.F_H2, 80.0)
+		m.hud.float_text(tr("¡%s!") % tr(String(w["name"])), sp + Vector2(0, -50), Hud.C_GAIN, Hud.F_H2, 80.0)
 		m.sfx.voice("yeah", -2.0, 0.8)
 
 
@@ -728,7 +728,7 @@ func _won() -> void:
 	# premio: refuerzos que se suman al pelotón
 	var bonus: int = maxi(2, int(ceil(float(m.count) * 0.1)))
 	m.count = int(m.count) + bonus
-	m.hud.shout_text("¡ABATIDO!  +%d" % bonus, Color("#7DFF8A"), 64)
+	m.hud.shout_text(tr("¡ABATIDO!  +%d") % bonus, Color("#7DFF8A"), 64)
 	m.shake = maxf(float(m.shake), 0.6)
 	m._vibrate(120)
 
