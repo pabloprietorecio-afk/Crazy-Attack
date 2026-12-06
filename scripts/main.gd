@@ -1074,6 +1074,11 @@ func _build_track() -> void:
 		cielo = Cielo.new()
 		level_root.add_child(cielo)
 		cielo.setup(cam, env_res, sun_light, sfx, theme, level * 131 + seed_offset * 17 + _dl())
+	# 6 dic: nevada, motas que brillan o burbujas alrededor de la cámara (scripts/ambiente.gd)
+	if Ambiente.has(theme):
+		var amb := Ambiente.new()
+		level_root.add_child(amb)
+		amb.setup(theme)
 	# los muñecos gigantes sentados son solo del cuarto infantil (Pablo, 4 dic): cada rincón
 	# tiene sus propios adornos
 	var slots: Array = _toy_slots(total) if room else []
@@ -4308,11 +4313,13 @@ func _place_giants() -> void:
 ## jardín, un topo minero; en el espacio, un marciano (scripts/gigantes_nuevos.gd).
 const GIANT_LOOKS := {"arenero": "cangrejo", "ciudad": "robot", "selva": "gorila",
 	"playa": "pulpo", "cojines": "dragon", "jardin": "topo", "espacio": "marciano", "hamburgueseria": "hamburguesa",
-	"hospital": "momia", "libreria": "libro", "cine": "palomitas", "despacho": "grapadora"}
+	"hospital": "momia", "libreria": "libro", "cine": "palomitas", "despacho": "grapadora",
+	"hielo": "yeti", "caverna": "murcielago", "fondo_marino": "tiburon"}
 # escala de la malla y altura del modelo (para que asome lo mismo por el borde de la pista)
 const GIANT_FIT := {"oso": [10.0, 1.55], "muneca": [8.8, 1.85], "cangrejo": [10.5, 1.05], "robot": [9.0, 1.6], "gorila": [9.5, 1.55],
 	"pulpo": [10.0, 1.3], "dragon": [9.5, 1.6], "topo": [10.0, 1.5], "marciano": [9.0, 1.7], "hamburguesa": [10.0, 1.45],
-	"momia": [9.5, 1.55], "libro": [9.5, 1.5], "palomitas": [9.5, 1.6], "grapadora": [10.0, 1.45]}
+	"momia": [9.5, 1.55], "libro": [9.5, 1.5], "palomitas": [9.5, 1.6], "grapadora": [10.0, 1.45],
+	"yeti": [9.5, 1.7], "murcielago": [9.5, 1.75], "tiburon": [9.5, 1.65]}
 
 
 func _giant_look(k: int) -> String:
@@ -4425,6 +4432,12 @@ func _giant_rise(g: Dictionary) -> void:
 			rig = GigantesNuevos.palomitas_rig()
 		"grapadora":
 			rig = GigantesNuevos.grapadora_rig()
+		"yeti":
+			rig = GigantesExtremos.yeti_rig()
+		"murcielago":
+			rig = GigantesExtremos.murcielago_rig()
+		"tiburon":
+			rig = GigantesExtremos.tiburon_rig()
 		_:
 			rig = MeshKit.toon_bear_rig(2)
 	var node: Node3D = rig["root"]
@@ -4486,6 +4499,14 @@ func _giant_rise(g: Dictionary) -> void:
 			sfx.play("clac", -2.0, 0.8)
 		"momia", "palomitas":
 			sfx.play("rugido", 0.0, 0.8)
+		"yeti":
+			sfx.play("rugido", 1.0, 0.78)
+		"murcielago":
+			sfx.play("rugido", -1.0, 1.25)
+			sfx.play("clac", -3.0, 1.6)
+		"tiburon":
+			sfx.play("rugido", 0.0, 0.85)
+			sfx.play("clac", 0.0, 0.75)
 		"libro", "grapadora":
 			sfx.play("rugido", 0.0, 0.9)
 			sfx.play("clac", -1.0, 0.7 if String(g["look"]) == "libro" else 1.2)
@@ -4623,6 +4644,18 @@ func _road_look() -> Dictionary:
 			return {"top": Scenery.tex("teclado", 1.0 / 8.6, 0.5, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("folios", 1.0 / 3.0, 0.85),
 				"edge": Scenery.flat_mat(Color("#2E3038"), 0.4), "tint": Color(0.4, 0.42, 0.48),
 				"dust": [Color("#F6F4EE"), Color("#C8CCD6"), Color("#3A7BD5")]}
+		"hielo":
+			return {"top": Scenery.tex("hielo_pista", 1.0 / (TRACK_HALF * 2.0), 0.12, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("nieve", 1.0 / 9.0, 0.8, Color("#E4EEFA")),
+				"edge": Scenery.flat_mat(Color("#F4F8FF"), 0.8), "tint": Color(0.35, 0.55, 0.8),
+				"dust": [Color("#FFFFFF"), Color("#CFEFFF"), Color("#9BDDFF")]}
+		"caverna":
+			return {"top": Scenery.tex("vias_mina", 1.0 / (TRACK_HALF * 2.0), 0.7, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("roca_cueva", 1.0 / 9.0, 0.85),
+				"edge": Scenery.flat_mat(Color("#5E3E24"), 0.8), "tint": Color(0.3, 0.25, 0.35),
+				"dust": [Color("#6A5A74"), Color("#8A7A6A"), Color("#B06EFF")]}
+		"fondo_marino":
+			return {"top": Scenery.tex("cubierta", 1.0 / (TRACK_HALF * 2.0), 0.8, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("coral_roca", 1.0 / 7.0, 0.9, Color("#D8C8C0")),
+				"edge": Scenery.flat_mat(Color("#6E5A4A"), 0.8), "tint": Color(0.25, 0.4, 0.45),
+				"dust": [Color("#E8D4A0"), Color("#9A7550"), Color("#FF7E8E")]}
 		"espacio":
 			return {"top": Scenery.tex("panel", 1.0 / 4.0, 0.4), "under": Scenery.flat_mat(Color("#2A2E44"), 0.5),
 				"edge": Scenery.flat_mat(Color("#FFC21A"), 0.45), "tint": Color(0.2, 0.22, 0.3),
