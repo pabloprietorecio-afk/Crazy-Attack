@@ -128,7 +128,8 @@ const UNIFORMS := [
 ## lleva puesto como un uniforme; todo el pelotón cambia de gorro y equipo (MeshKit._corps_gear,
 ## hojas en assets/toon/elite_<cuerpo>_run.png) y gana una ventaja pequeña. Solo uno a la vez.
 ## Los de EE. UU. con marca registrada van con nombre genérico (los Marines registraron «Marines»;
-## la Armada, «Navy SEALs» y «SEAL Team»). Sin escudos, banderas ni emblemas.
+## la Armada, «Navy SEALs» y «SEAL Team»). Sin escudos ni emblemas; desde el 6 dic el abanderado
+## lleva la bandera del país del cuerpo (scripts/bandera.gd).
 const CORPS := [
 	{"key": "marina", "name": "INFANTERÍA DE MARINA", "from": "España", "price": 800, "desc": "Casco azul y flotador. Empiezas cada misión con 3 soldados más."},
 	{"key": "rangers", "name": "RANGERS", "from": "EE. UU.", "price": 1000, "desc": "Boina tostada. Las puertas de arma se abren un 25 % antes."},
@@ -236,6 +237,8 @@ const BRUTES := {
 	"cascanueces": {"name": "CASCANUECES GIGANTE", "scale": 4.6},
 }
 var nut_shout: bool = false   # el aviso de los cascanueces sale una vez por nivel
+var _local_n: int = 0   # turno de los enemigos propios del rincón (Locales)
+var _local_shout: Dictionary = {}   # avisos ya dados en esta misión
 var xrng := RandomNumberGenerator.new()   # dado propio de brutos y gigantes
 var giants: Array = []
 var room_toys: Array = []   # ronda 13: peluches sentados contra las paredes del cuarto (Plush)
@@ -308,6 +311,9 @@ var level_root: Node3D
 var cam: Camera3D
 var shake: float = 0.0
 var soldiers_mm: MultiMeshInstance3D
+# abanderado (6 dic): el soldado del centro lleva la bandera del país de las tropas (scripts/bandera.gd)
+var flag_bearer: Node3D
+var flag_o: Vector3 = Vector3.ZERO   # sitio del abanderado dentro del pelotón (se desliza)
 # soldados de rango: van en primera fila, más grandes y de otro color, y disparan por varios
 const RANKS := [
 	{"set": "sargento3d", "name": "SARGENTO", "plural": "SARGENTOS", "fire": 4.0, "scale": 1.3},
@@ -739,6 +745,8 @@ func _mesh_inst(mesh: Mesh, mat: Material, pos: Vector3, parent: Node3D, shadows
 
 ## Hoja del soldadito según el ajuste de dibujo 3D / vídeo (se aplica en cada nivel).
 func _apply_soldier_look() -> void:
+	if flag_bearer != null:
+		flag_bearer.set_country(flag_bearer.country_of(corps))
 	if soldier_mat == null:
 		return
 	var key: String = "soldado3d" if toon_on and _has_set("soldado3d", "run") else "soldado"
@@ -847,6 +855,10 @@ func _build_squad_nodes() -> void:
 		soldiers_mm.multimesh = mm
 	soldiers_mm.extra_cull_margin = 400.0
 	add_child(soldiers_mm)
+	flag_bearer = preload("res://scripts/bandera.gd").new()
+	flag_bearer.visible = false
+	add_child(flag_bearer)
+	flag_bearer.set_country(flag_bearer.country_of(corps))
 	var bm := MultiMesh.new()
 	bm.transform_format = MultiMesh.TRANSFORM_3D
 	bm.use_custom_data = true
@@ -991,6 +1003,8 @@ func setup_level() -> void:
 		Flames.inst.clear()
 	_corpse_reset()
 	nut_shout = false
+	_local_n = 0
+	_local_shout.clear()
 	_build_track()
 	# secuencia del nivel: puertas alternadas con acciones (hordas, barriles, obstáculos, casillas, cajas)
 	var z: float = -26.0
@@ -1076,6 +1090,11 @@ func _build_track() -> void:
 		cielo = Cielo.new()
 		level_root.add_child(cielo)
 		cielo.setup(cam, env_res, sun_light, sfx, theme, level * 131 + seed_offset * 17 + _dl())
+	# 6 dic: nevada, motas que brillan o burbujas alrededor de la cámara (scripts/ambiente.gd)
+	if Ambiente.has(theme):
+		var amb := Ambiente.new()
+		level_root.add_child(amb)
+		amb.setup(theme)
 	# los muñecos gigantes sentados son solo del cuarto infantil (Pablo, 4 dic): cada rincón
 	# tiene sus propios adornos
 	var slots: Array = _toy_slots(total) if room else []
@@ -1756,6 +1775,13 @@ func _make_group(z: float, d: Dictionary) -> void:
 		# ronda 11: la mitad de las tandas de muñecas pasan a ser de cascanueces (desde el nivel 2);
 		# sale del mismo dado, así que el resto del nivel no cambia
 		look = "cascanueces" if level >= 2 and roll > 0.825 else "muneca"
+		# 6 dic (Pablo: «más personajes pequeños acordes al paisaje»): en los rincones con enemigos
+		# propios (scripts/locales.gd), estas tandas son de los del rincón, por turnos. Sin dados
+		# nuevos: el trazado del nivel no cambia
+		var locs: Array = Locales.for_theme(theme)
+		if not locs.is_empty():
+			look = locs[_local_n % locs.size()]
+			_local_n += 1
 	if look == "conejo":
 		# una tanda entera de conejos rabiosos llega mucho antes: menos conejos (misma vida
 		# cada uno), para que no sea una trampa con un pelotón pequeño
@@ -1793,7 +1819,9 @@ func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi
 	elif rabid and _has_set("conejo"):
 		set_name = "conejo"
 	elif kind == "small":
-		if look == "cascanueces" and _has_set("cascanueces3d"):
+		if Locales.has(look) and _has_set(look + "3d"):
+			set_name = look + "3d"
+		elif look == "cascanueces" and _has_set("cascanueces3d"):
 			set_name = "cascanueces3d"
 		elif look == "muneca" and toon_on and _has_set("muneca3d"):
 			set_name = "muneca3d"
@@ -1833,6 +1861,8 @@ func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi
 		"color": MeshKit.STUFFING,
 	}
 	node.rotation.y = rng.randf_range(-0.4, 0.4)
+	if Locales.has(look):
+		zb["speed"] = float(zb["speed"]) * float(Locales.def(look).get("speed", 1.0))
 	zombies.append(zb)
 	return zb
 
@@ -2377,6 +2407,13 @@ func _step_zombies(delta: float) -> void:
 						if not nut_shout:
 							nut_shout = true
 							hud.shout_text("¡CASCANUECES!", Color("#FF5A4E"), 64)
+					elif Locales.has(look):
+						var ld: Dictionary = Locales.def(look)
+						var snd: String = String(ld.get("sound", ""))
+						sfx.play(snd if snd != "" and sfx.has(snd) else "horda", -2.0, rng.randf_range(0.95, 1.05), 1.5)
+						if not _local_shout.has(look):
+							_local_shout[look] = true
+							hud.shout_text(String(ld.get("shout", "")), Color("#FF5A4E"), 64)
 					else:
 						sfx.play("muneca" if look == "muneca" else "conejos", -3.0, rng.randf_range(0.95, 1.05), 1.5)
 			else:
@@ -3204,6 +3241,26 @@ func _sync_soldiers(delta: float) -> void:
 		else:
 			var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * max(s, 0.01) * SOLDIER_VIS)
 			mm.set_instance_transform(i, Transform3D(basis, Vector3(squad_x + o.x, hop, squad_z + o.z)))
+	# abanderado: el soldado de delante más centrado (así no lo tapa nadie); el mástil, en su
+	# mano derecha. Si cambia de soldado, la bandera se desliza hasta él.
+	if flag_bearer != null:
+		flag_bearer.visible = n > 0
+		if n > 0:
+			var fb: int = 0
+			var best: float = 1e9
+			for i in n:
+				var oi: Vector3 = offs[i]
+				var sc_i: float = oi.z + absf(oi.x) * 0.9
+				if sc_i < best:
+					best = sc_i
+					fb = i
+			var fo: Vector3 = offs[fb]
+			# si cambia el de delante, la bandera pasa al nuevo deslizándose (sin saltos)
+			flag_o = flag_o.lerp(fo, minf(delta * 8.0, 1.0)) if delta > 0.0 and flag_o.distance_to(fo) < 2.5 else fo
+			fo = flag_o
+			var fhop: float = abs(sin(t * 13.0 + fb * 0.73)) * (0.09 if moving else 0.03) * 0.5
+			var fsc: float = max(ease(float(pops[fb]), -2.4), 0.01) if soldier_sprite else 1.0
+			flag_bearer.step(delta, Vector3(squad_x + fo.x + 0.15 * fsc, fhop, squad_z + fo.z + 0.05), fsc, moving, target_x - squad_x)
 	_sync_ranks(nr, moving)
 	var wp := Vector3(squad_x, 1.2, squad_z - squad_radius() - 0.3 - (1.2 if nr > 0 else 0.0))
 	var sp: Vector2 = _screen(wp)
@@ -4066,19 +4123,30 @@ func _place_brutes(d: Dictionary) -> void:
 		placed += 1
 
 
+## Nombre y escala del bruto de cada tanda (los enemigos propios de cada rincón, en Locales)
+func _brute_info(look: String) -> Dictionary:
+	if Locales.has(look):
+		var ld: Dictionary = Locales.def(look)
+		return {"name": String(ld.get("name", "GIGANTE")), "scale": float(ld.get("brute", 5.0))}
+	return BRUTES.get(look, BRUTES["oso"])
+
+
 func _spawn_brute(pos: Vector3, look: String, d: Dictionary) -> void:
 	var parts: Dictionary
-	match look:
-		"muneca":
-			parts = MeshKit.toon_doll_rig()
-		"conejo":
-			parts = MeshKit.toon_bunny_rig()
-		"cascanueces":
-			parts = MeshKit.toon_nutcracker_rig()
-		_:
-			parts = MeshKit.toon_bear_rig(0)
-			look = "oso"
-	var info: Dictionary = BRUTES[look]
+	if Locales.has(look):
+		parts = Locales.rig(look)
+	else:
+		match look:
+			"muneca":
+				parts = MeshKit.toon_doll_rig()
+			"conejo":
+				parts = MeshKit.toon_bunny_rig()
+			"cascanueces":
+				parts = MeshKit.toon_nutcracker_rig()
+			_:
+				parts = MeshKit.toon_bear_rig(0)
+				look = "oso"
+	var info: Dictionary = _brute_info(look)
 	var node: Node3D = parts["root"]
 	level_root.add_child(node)
 	node.position = pos
@@ -4121,7 +4189,7 @@ func _animate_brute(zb: Dictionary, delta: float, move: float) -> void:
 		for mi in p["meshes"]:
 			(mi as MeshInstance3D).set_instance_shader_parameter("flash", fl * 0.08)
 	zb["flash"] = fl
-	var base: float = float(zb.get("base_scale", BRUTES[kind]["scale"]))
+	var base: float = float(zb.get("base_scale", _brute_info(kind)["scale"]))
 	var sq: float = zb["squash"]
 	(zb["node"] as Node3D).scale = Vector3(base * (1.0 + sq * 0.05), base * (1.0 - sq * 0.07), base * (1.0 + sq * 0.05))
 	zb["squash"] = max(sq - delta * 6.0, 0.0)
@@ -4285,11 +4353,13 @@ func _place_giants() -> void:
 ## jardín, un topo minero; en el espacio, un marciano (scripts/gigantes_nuevos.gd).
 const GIANT_LOOKS := {"arenero": "cangrejo", "ciudad": "robot", "selva": "gorila",
 	"playa": "pulpo", "cojines": "dragon", "jardin": "topo", "espacio": "marciano", "hamburgueseria": "hamburguesa",
-	"hospital": "momia", "libreria": "libro", "cine": "palomitas", "despacho": "grapadora"}
+	"hospital": "momia", "libreria": "libro", "cine": "palomitas", "despacho": "grapadora",
+	"hielo": "yeti", "caverna": "murcielago", "fondo_marino": "tiburon"}
 # escala de la malla y altura del modelo (para que asome lo mismo por el borde de la pista)
 const GIANT_FIT := {"oso": [10.0, 1.55], "muneca": [8.8, 1.85], "cangrejo": [10.5, 1.05], "robot": [9.0, 1.6], "gorila": [9.5, 1.55],
 	"pulpo": [10.0, 1.3], "dragon": [9.5, 1.6], "topo": [10.0, 1.5], "marciano": [9.0, 1.7], "hamburguesa": [10.0, 1.45],
-	"momia": [9.5, 1.55], "libro": [9.5, 1.5], "palomitas": [9.5, 1.6], "grapadora": [10.0, 1.45]}
+	"momia": [9.5, 1.55], "libro": [9.5, 1.5], "palomitas": [9.5, 1.6], "grapadora": [10.0, 1.45],
+	"yeti": [9.5, 1.7], "murcielago": [9.5, 1.75], "tiburon": [9.5, 1.65]}
 
 
 func _giant_look(k: int) -> String:
@@ -4402,6 +4472,12 @@ func _giant_rise(g: Dictionary) -> void:
 			rig = GigantesNuevos.palomitas_rig()
 		"grapadora":
 			rig = GigantesNuevos.grapadora_rig()
+		"yeti":
+			rig = GigantesExtremos.yeti_rig()
+		"murcielago":
+			rig = GigantesExtremos.murcielago_rig()
+		"tiburon":
+			rig = GigantesExtremos.tiburon_rig()
 		_:
 			rig = MeshKit.toon_bear_rig(2)
 	var node: Node3D = rig["root"]
@@ -4463,6 +4539,14 @@ func _giant_rise(g: Dictionary) -> void:
 			sfx.play("clac", -2.0, 0.8)
 		"momia", "palomitas":
 			sfx.play("rugido", 0.0, 0.8)
+		"yeti":
+			sfx.play("rugido", 1.0, 0.78)
+		"murcielago":
+			sfx.play("rugido", -1.0, 1.25)
+			sfx.play("clac", -3.0, 1.6)
+		"tiburon":
+			sfx.play("rugido", 0.0, 0.85)
+			sfx.play("clac", 0.0, 0.75)
 		"libro", "grapadora":
 			sfx.play("rugido", 0.0, 0.9)
 			sfx.play("clac", -1.0, 0.7 if String(g["look"]) == "libro" else 1.2)
@@ -4600,6 +4684,18 @@ func _road_look() -> Dictionary:
 			return {"top": Scenery.tex("teclado", 1.0 / 8.6, 0.5, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("folios", 1.0 / 3.0, 0.85),
 				"edge": Scenery.flat_mat(Color("#2E3038"), 0.4), "tint": Color(0.4, 0.42, 0.48),
 				"dust": [Color("#F6F4EE"), Color("#C8CCD6"), Color("#3A7BD5")]}
+		"hielo":
+			return {"top": Scenery.tex("hielo_pista", 1.0 / (TRACK_HALF * 2.0), 0.12, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("nieve", 1.0 / 9.0, 0.8, Color("#E4EEFA")),
+				"edge": Scenery.flat_mat(Color("#F4F8FF"), 0.8), "tint": Color(0.35, 0.55, 0.8),
+				"dust": [Color("#FFFFFF"), Color("#CFEFFF"), Color("#9BDDFF")]}
+		"caverna":
+			return {"top": Scenery.tex("vias_mina", 1.0 / (TRACK_HALF * 2.0), 0.7, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("roca_cueva", 1.0 / 9.0, 0.85),
+				"edge": Scenery.flat_mat(Color("#5E3E24"), 0.8), "tint": Color(0.3, 0.25, 0.35),
+				"dust": [Color("#6A5A74"), Color("#8A7A6A"), Color("#B06EFF")]}
+		"fondo_marino":
+			return {"top": Scenery.tex("cubierta", 1.0 / (TRACK_HALF * 2.0), 0.8, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("coral_roca", 1.0 / 7.0, 0.9, Color("#D8C8C0")),
+				"edge": Scenery.flat_mat(Color("#6E5A4A"), 0.8), "tint": Color(0.25, 0.4, 0.45),
+				"dust": [Color("#E8D4A0"), Color("#9A7550"), Color("#FF7E8E")]}
 		"espacio":
 			return {"top": Scenery.tex("panel", 1.0 / 4.0, 0.4), "under": Scenery.flat_mat(Color("#2A2E44"), 0.5),
 				"edge": Scenery.flat_mat(Color("#FFC21A"), 0.45), "tint": Color(0.2, 0.22, 0.3),
@@ -9569,9 +9665,21 @@ const SPRITE_SETS := {
 }
 
 
+## Definición de un conjunto de sprites: los de SPRITE_SETS y los de los enemigos propios de
+## cada rincón ("<tipo>3d", hojas en assets/toon/<tipo>_walk y _die)
+func _set_def(set_name: String) -> Dictionary:
+	if SPRITE_SETS.has(set_name):
+		return SPRITE_SETS[set_name]
+	var k: String = set_name.trim_suffix("3d")
+	return {"dir": "res://assets/toon/" + k + "_%s", "anims": ["walk", "die"], "height": float(Locales.def(k).get("height", 1.6))}
+
+
 func _load_bear_sprites() -> void:
-	for set_name in SPRITE_SETS:
-		var def: Dictionary = SPRITE_SETS[set_name]
+	var names: Array = SPRITE_SETS.keys()
+	for k in Locales.all():
+		names.append(String(k) + "3d")
+	for set_name in names:
+		var def: Dictionary = _set_def(set_name)
 		var anims: Dictionary = {}
 		for anim in def["anims"]:
 			var base: String = String(def["dir"]) % anim
@@ -9666,7 +9774,7 @@ func _apply_anim(sp: Sprite3D, set_name: String, anim: String) -> void:
 	sp.hframes = int(m["cols"])
 	sp.vframes = int(m["rows"])
 	# altura fija por personaje (el nodo lleva además su escala); los pies en el suelo
-	sp.pixel_size = float(SPRITE_SETS[set_name]["height"]) / float(m["h"])
+	sp.pixel_size = float(_set_def(set_name)["height"]) / float(m["h"])
 	sp.offset = Vector2(0, float(m["h"]) * 0.5)
 
 

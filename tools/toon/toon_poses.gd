@@ -17,6 +17,9 @@ static func _reset(rig: Dictionary, hip_y: float) -> void:
 
 
 static func pose(rig: Dictionary, kind: String, anim: String, u: float) -> void:
+	if Locales.has(kind):
+		Locales.pose(rig, kind, anim, u)
+		return
 	match kind:
 		"soldado", "sargento", "capitan":
 			_soldier(rig, anim, u)
