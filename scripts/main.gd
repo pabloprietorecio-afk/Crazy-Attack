@@ -2048,10 +2048,11 @@ func _end(won: bool) -> void:
 			tip = lvl_played - 1
 		sfx.play("lose")
 		get_tree().create_timer(0.7, true, false, true).timeout.connect(func() -> void: sfx.say("derrota", 3))
-	# entre misiones, un cántico del pelotón cuando han callado la fanfarria y el sargento
-	get_tree().create_timer(5.0, true, false, true).timeout.connect(func() -> void:
+	# entre misiones, cuando han callado la fanfarria y el sargento: si se ha ganado, una cadencia
+	# del pelotón; si se ha perdido, la música por los caídos (empieza antes, con su redoble)
+	get_tree().create_timer(5.0 if won else 3.0, true, false, true).timeout.connect(func() -> void:
 		if state == State.END or state == State.MENU:
-			sfx.coro_between())
+			sfx.coro_between(won))
 	coins += gain
 	var progress: int = int(clamp(-squad_z / level_len, 0.0, 1.0) * 100.0)
 	# graduación (ronda 14): méritos de la misión y, si toca, ascenso con su paga

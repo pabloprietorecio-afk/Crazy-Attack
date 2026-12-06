@@ -196,6 +196,9 @@ func _ready() -> void:
 		if not ResourceLoader.exists(path4):
 			break
 		_coros.append(load(path4))
+	_n_cad = n_cad
+	if ResourceLoader.exists("res://assets/audio/caidos.ogg"):
+		caidos = load("res://assets/audio/caidos.ogg")
 	_coro_weights.clear()
 	for i in _coros.size():
 		_coro_weights.append(CAD_WEIGHT if i < n_cad else 1)
@@ -456,14 +459,38 @@ func next_coro() -> AudioStream:
 	return _coros[_coro_last]
 
 
-## Entre misiones (pantalla del resultado y menú): un cántico entero que no corta nada del juego
-func coro_between() -> void:
-	if muted or _coros.is_empty() or camp.playing:
+## Entre misiones (pantalla del resultado y menú): un cántico entero que no corta nada del juego.
+## 6 dic, Pablo: «cuando se pierde se siguen cantando las cadencias; es mejor una música de
+## soldados caídos, y cadencias militares si se ha ganado». Al ganar suena una de sus cadencias
+## (cadencia_N, sin coros); al perder, caidos.ogg (redoble apagado y toque de silencio,
+## tools/audio/caidos.py) y ningún cántico.
+var _n_cad: int = 0
+var _cad_last: int = -1
+var caidos: AudioStream = null
+
+
+func coro_between(won: bool = true) -> void:
+	if muted or camp.playing:
+		return
+	var st: AudioStream = null
+	var vol: float = CHANT_DB - 2.0
+	if not won:
+		st = caidos
+		vol = CHANT_DB - 3.0
+	elif _n_cad > 0:
+		var k: int = randi() % _n_cad
+		if _n_cad > 1 and k == _cad_last:
+			k = (k + 1) % _n_cad
+		_cad_last = k
+		st = _coros[k]
+	elif not _coros.is_empty():
+		st = next_coro()
+	if st == null:
 		return
 	if _camp_tw:
 		_camp_tw.kill()
-	camp.stream = next_coro()
-	camp.volume_db = CHANT_DB - 2.0
+	camp.stream = st
+	camp.volume_db = vol
 	camp.play()
 
 
