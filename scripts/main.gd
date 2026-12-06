@@ -247,6 +247,7 @@ var _local_n: int = 0   # turno de los enemigos propios del rincón (Locales)
 var _local_shout: Dictionary = {}   # avisos ya dados en esta misión
 var xrng := RandomNumberGenerator.new()   # dado propio de brutos y gigantes
 var giants: Array = []
+var flank: Flanco   # ataque por el flanco con puntería (scripts/flanco.gd)
 var room_toys: Array = []   # ronda 13: peluches sentados contra las paredes del cuarto (Plush)
 var _toy_beat: float = 0.0
 var giant_mat: StandardMaterial3D
@@ -1144,6 +1145,9 @@ func setup_level() -> void:
 	xrng.seed = level * 15485863 + _dl() * 7919 + seed_offset * 31337
 	_place_brutes(d)
 	_place_giants()
+	if flank == null:
+		flank = Flanco.new(self)
+	flank.plan()
 	srng.seed = level * 49157 + _dl() * 101 + seed_offset * 2741
 	_place_sky()
 	total_enemies = zombies.size() + 1
@@ -2251,6 +2255,8 @@ func show_result_now() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if state != State.RUN and state != State.BOSS:
 		return
+	if flank != null and flank.input(event):
+		return
 	if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
 		var w: float = get_viewport().get_visible_rect().size.x
 		target_x += event.relative.x * (TRACK_HALF * 2.0 * 1.5 / max(w, 1.0))
@@ -2263,7 +2269,15 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	t += delta
 	_step_room_toys(delta)
-	if state == State.RUN or state == State.BOSS:
+	if state == State.RUN and flank != null and flank.step(delta):
+		# ataque por el flanco: la marcha se para y solo se apunta (scripts/flanco.gd)
+		_step_road(delta)
+		_update_weapons_hud()
+		if count <= 0:
+			count = 0
+			flank.clear()
+			_end(false)
+	elif state == State.RUN or state == State.BOSS:
 		if autoplay:
 			_bot()
 		_step_squad(delta)
@@ -3169,6 +3183,8 @@ func _bot_roll(key: String) -> float:
 func maneuver(kind: String) -> void:
 	if state != State.RUN and state != State.BOSS:
 		return
+	if flank != null and flank.busy():
+		return   # en el ataque por el flanco solo se apunta
 	if man_cd > 0.0 or count <= 0:
 		return
 	man_kind = kind
@@ -3347,6 +3363,8 @@ func _sync_soldiers(delta: float) -> void:
 		var s: float = ease(pp, -2.4) * (1.0 + 0.25 * sin(pp * PI))
 		var hop: float = abs(sin(t * 13.0 + i * 0.73)) * (0.09 if moving else 0.03)
 		var yaw: float = sin(t * 3.0 + i) * 0.08 + (squad_x - target_x) * 0.04
+		if flank != null and flank.cb > 0.0:
+			yaw += flank.soldier_yaw()
 		if soldier_sprite:
 			var ss: float = max(s, 0.01)
 			mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * ss), Vector3(squad_x + o.x, hop * 0.5, squad_z + o.z)))
@@ -3493,6 +3511,11 @@ func _update_camera(delta: float) -> void:
 	else:
 		boss_dolly = lerpf(boss_dolly, 0.0, minf(delta * 1.2, 1.0))
 	desired -= (look - desired).normalized() * boss_dolly
+	if flank != null and flank.cb > 0.0:
+		var fc: Array = flank.camera(desired, look, fov)
+		desired = fc[0]
+		look = fc[1]
+		fov = fc[2]
 	var k: float = min(delta * 5.0, 1.0)
 	fov_kick = max(fov_kick - delta * 9.0, 0.0)
 	cam.fov = lerp(cam.fov - fov_kick_prev, fov, k) + fov_kick
@@ -7380,6 +7403,8 @@ func _special_on(key: String) -> Dictionary:
 func use_special(key: String) -> void:
 	if state != State.RUN and state != State.BOSS:
 		return
+	if flank != null and flank.busy():
+		return   # en el ataque por el flanco solo se apunta
 	if int(specials.get(key, 0)) <= 0:
 		return
 	if not _special_on(key).is_empty():
