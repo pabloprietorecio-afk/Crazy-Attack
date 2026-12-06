@@ -813,7 +813,7 @@ static func _bibliotecaria() -> Dictionary:
 	var blouse := Color("#F4EEDC")
 	var skirt := Color("#6A4A3A")
 	var skin := Color("#C4D2A8")
-	var hair := Color("#ECE8F4")
+	var hair := Color("#8A8494")
 	var t: Array = []; var tf: Array = []; var tl: Array = []
 	_body(t, cardi, skirt, 0.2)
 	t.append(_cyl(Vector3(0, -0.2, 0), 0.21, 0.12, skirt, Vector3.ZERO, -1, 24, 0.2))
@@ -839,6 +839,12 @@ static func _bibliotecaria() -> Dictionary:
 		var aa: float = float(k) * 1.6
 		h.append(_limb(Vector3(cos(aa) * 0.1, 0.52, -0.12 + sin(aa) * 0.08), Vector3(cos(aa) * 0.18, 0.56 + sin(aa) * 0.04, -0.14 + sin(aa) * 0.12), 0.012, hair))
 	hf.append(_limb(Vector3(-0.08, 0.46, -0.05), Vector3(0.12, 0.62, -0.2), 0.012, Color("#FFC21A"), T_HARD))
+	# torre de libros en equilibrio sobre el moño (desde la cámara de arriba es lo que se ve)
+	var cols := [Color("#D8302A"), Color("#2E6AD8"), Color("#3AA84A"), Color("#F2C230")]
+	for k in 4:
+		var by: float = 0.6 + k * 0.055
+		h.append(_box(Vector3(0.01 * (k % 2), by, -0.06), Vector3(0.26 - k * 0.02, 0.05, 0.19 - k * 0.01), cols[k], Vector3(0, k * 17 - 20, 0), T_HARD))
+		hf.append(_box(Vector3(0.01 * (k % 2), by, -0.06), Vector3(0.24 - k * 0.02, 0.04, 0.2 - k * 0.01), Color("#F4ECD2"), Vector3(0, k * 17 - 20, 0), T_HARD))
 	hf.append(MeshKit.cone(Vector3(-0.09, 0.45, -0.04), 0.012, 0.03, Color("#E8C8A0"), Vector3(0, 0, 130), T_HARD))
 	_face(hl, hf, hc, hr, Color("#FFE04A"), 0, 0.1, 0.4)
 	# gafas de media luna en la punta de la nariz, con cadenita
@@ -928,73 +934,88 @@ static func _acomodador() -> Dictionary:
 
 # ------------------------------------------------------------ despacho: oficinista
 
-## Oficinista zombi: camisa blanca arrugada con la corbata torcida y manchada, tirantes, bolígrafo
-## en el bolsillo, calva con cortinilla, gafas de pasta, ojeras enormes, tarjeta de empleado al
-## cuello, pantalón gris, y una taza de café humeante (verde) en la derecha y papeles pegados.
+## Oficinista zombi con un monitor viejo por cabeza (6 dic, Pablo no los reconocía desde la cámara
+## de arriba): monitor de tubo beis con rejillas y un pósit encima, pantalla verde con una cara de
+## terror (ojos enormes y boca gritando) y rayas de barrido, cables colgando; camisa azul claro
+## con corbata roja ondeando, tirantes y tarjeta de empleado, pantalón gris, y una taza de café
+## humeante en la derecha. Se le escapan folios.
 static func _oficinista() -> Dictionary:
-	var shirt := Color("#F2F2EC")
-	var tie := Color("#C8202E")
-	var gray := Color("#5A6070")
+	var shirt := Color("#9CC8F0")
+	var tie := Color("#E8202E")
+	var gray := Color("#4A505E")
 	var skin := Color("#C0C8B0")
+	var beige := Color("#E4D8B8")
+	var beige_d := Color("#B8AC8C")
+	var screen := Color("#0E3A2A")
+	var glow := Color("#7AFFB0")
 	var t: Array = []; var tf: Array = []; var tl: Array = []
 	_body(t, shirt, gray)
-	# corbata torcida
-	tf.append(_ell(Vector3(0.01, 0.43, 0.11), Vector3(0.03, 0.025, 0.02), tie, Vector3.ZERO, T_HARD, 10))
-	tf.append(_box(Vector3(0.03, 0.3, 0.125), Vector3(0.05, 0.22, 0.015), tie, Vector3(-8, 0, 12), -1))
-	tf.append(MeshKit.cone(Vector3(0.055, 0.17, 0.13), 0.035, 0.05, tie, Vector3(180, 0, 12), -1))
-	tl.append(_box(Vector3(0.03, 0.3, 0.134), Vector3(0.05, 0.012, 0.004), Color("#F2C230"), Vector3(-8, 0, 12), T_MATTE))
-	tl.append(_box(Vector3(0.035, 0.25, 0.135), Vector3(0.05, 0.012, 0.004), Color("#F2C230"), Vector3(-8, 0, 12), T_MATTE))
-	# tirantes, cuello de la camisa y bolsillo con bolígrafos
-	for s in [-1.0, 1.0]:
-		tf.append(_limb(Vector3(s * 0.08, 0.44, 0.06), Vector3(s * 0.09, 0.1, 0.12), 0.012, Color("#2E4A8A"), -1, Vector3(1, 1, 0.5)))
-		tf.append(_ell(Vector3(s * 0.045, 0.45, 0.09), Vector3(0.045, 0.02, 0.025), shirt, Vector3(0, 0, s * 25), -1, 10))
-	tf.append(_box(Vector3(-0.07, 0.33, 0.11), Vector3(0.06, 0.06, 0.012), shirt.darkened(0.05), Vector3(-10, 0, 0)))
-	tf.append(_limb(Vector3(-0.08, 0.34, 0.115), Vector3(-0.08, 0.4, 0.11), 0.007, Color("#2E5BD8"), T_HARD))
-	# tarjeta de empleado colgada
-	tf.append(_limb(Vector3(-0.08, 0.45, 0.07), Vector3(-0.04, 0.24, 0.13), 0.004, Color("#3ACBE8"), T_HARD))
-	tf.append(_limb(Vector3(0.08, 0.45, 0.07), Vector3(-0.02, 0.24, 0.13), 0.004, Color("#3ACBE8"), T_HARD))
-	tf.append(_box(Vector3(-0.03, 0.2, 0.14), Vector3(0.06, 0.08, 0.006), Color("#FFFFFF"), Vector3(-10, 0, 0), T_HARD))
-	tl.append(_box(Vector3(-0.03, 0.21, 0.145), Vector3(0.03, 0.03, 0.003), Color("#8A929C"), Vector3(-10, 0, 0), T_MATTE))
-	# manchas de café, papel pegado y arrugas
-	_splat_on(tl, Vector3(0.09, 0.2, 0.11), 0.03, Color("#5A3A22"), 2)
-	tf.append(_box(Vector3(-0.12, 0.05, 0.1), Vector3(0.07, 0.09, 0.004), Color("#FFF8D0"), Vector3(-5, -20, 18), T_HARD))
+	# corbata larga que ondea hacia delante (se ve desde arriba)
+	tf.append(_ell(Vector3(0.0, 0.44, 0.11), Vector3(0.035, 0.03, 0.025), tie, Vector3.ZERO, T_HARD, 10))
+	tf.append(_box(Vector3(0.0, 0.34, 0.15), Vector3(0.07, 0.2, 0.015), tie, Vector3(-25, 0, 6), -1))
+	tf.append(_box(Vector3(0.02, 0.2, 0.22), Vector3(0.075, 0.14, 0.015), tie, Vector3(-50, 0, 12), -1))
+	tf.append(MeshKit.cone(Vector3(0.035, 0.12, 0.28), 0.045, 0.06, tie, Vector3(-140, 0, 12), -1))
 	for k in 3:
-		tl.append(_limb(Vector3(-0.14, 0.03 + k * 0.02, 0.105), Vector3(-0.1, 0.04 + k * 0.02, 0.115), 0.002, Color("#8A929C"), T_MATTE))
-	var h: Array = []; var hf: Array = []; var hl: Array = []
-	var hc := Vector3(0, 0.23, 0)
-	var hr := Vector3(0.22, 0.24, 0.21)
-	h.append(_ell(hc, hr, skin, Vector3.ZERO, T_HARD, 26))
-	# pelo a los lados y cortinilla por la calva
+		tl.append(_box(Vector3(0.0, 0.38 - k * 0.07, 0.16 + k * 0.03), Vector3(0.07, 0.012, 0.004), Color("#FFD23F"), Vector3(-25 - k * 12, 0, 6), T_MATTE))
+	# cuello de camisa, tirantes y tarjeta de empleado
 	for s in [-1.0, 1.0]:
-		h.append(_ell(Vector3(s * 0.19, 0.25, -0.05), Vector3(0.06, 0.1, 0.14), Color("#4A3A2A"), Vector3.ZERO, -1, 14))
+		tf.append(_limb(Vector3(s * 0.08, 0.44, 0.06), Vector3(s * 0.09, 0.1, 0.12), 0.013, Color("#2E3A6A"), -1, Vector3(1, 1, 0.5)))
+		tf.append(_ell(Vector3(s * 0.05, 0.45, 0.09), Vector3(0.05, 0.022, 0.03), Color("#F4F4F8"), Vector3(0, 0, s * 25), -1, 10))
+	tf.append(_box(Vector3(-0.1, 0.24, 0.12), Vector3(0.07, 0.09, 0.006), Color("#FFFFFF"), Vector3(-10, 0, 0), T_HARD))
+	tl.append(_box(Vector3(-0.1, 0.25, 0.125), Vector3(0.035, 0.035, 0.003), Color("#3A7AD8"), Vector3(-10, 0, 0), T_MATTE))
+	tf.append(_limb(Vector3(-0.08, 0.45, 0.07), Vector3(-0.1, 0.29, 0.12), 0.004, Color("#3A7AD8"), T_HARD))
+	# folios pegados y manchas de café
+	tf.append(_box(Vector3(0.13, 0.05, 0.1), Vector3(0.09, 0.12, 0.004), Color("#FFFFFF"), Vector3(-5, 25, -18), T_HARD))
 	for k in 4:
-		hf.append(_limb(Vector3(-0.2, 0.36 + k * 0.025, -0.02 + k * 0.02), Vector3(0.18, 0.4 + k * 0.02, 0.04 + k * 0.02), 0.008, Color("#4A3A2A"), -1))
+		tl.append(_box(Vector3(0.13, 0.08 - k * 0.022, 0.104), Vector3(0.06, 0.004, 0.002), Color("#8A929C"), Vector3(-5, 25, -18), T_MATTE))
+	_splat_on(tl, Vector3(-0.05, 0.12, 0.125), 0.03, Color("#5A3A22"), 2)
+	# cabeza: monitor de tubo beis, grande, con la pantalla hacia delante
+	var h: Array = []; var hf: Array = []; var hl: Array = []
+	h.append(_cyl(Vector3(0, 0.02, 0), 0.06, 0.06, beige_d, Vector3.ZERO, T_HARD, 12))
+	h.append(_box(Vector3(0, 0.08, -0.02), Vector3(0.22, 0.03, 0.2), beige_d, Vector3.ZERO, T_HARD))
+	h.append(_box(Vector3(0, 0.27, 0.03), Vector3(0.46, 0.38, 0.3), beige, Vector3.ZERO, T_HARD))
+	h.append(_box(Vector3(0, 0.26, -0.18), Vector3(0.34, 0.28, 0.16), beige, Vector3.ZERO, T_HARD))
+	# rejillas encima y detrás, pósit amarillo y una grieta
+	for k in 5:
+		hl.append(_box(Vector3(-0.12 + k * 0.06, 0.461, -0.04), Vector3(0.035, 0.004, 0.16), beige_d.darkened(0.35), Vector3.ZERO, T_MATTE))
+	hf.append(_box(Vector3(0.12, 0.463, 0.1), Vector3(0.09, 0.006, 0.09), Color("#FFE84A"), Vector3(0, 18, 0), T_HARD))
+	hl.append(_box(Vector3(0.12, 0.467, 0.1), Vector3(0.05, 0.002, 0.006), Color("#D8302A"), Vector3(0, 18, 0), T_MATTE))
+	hl.append(_limb(Vector3(-0.18, 0.462, 0.14), Vector3(-0.08, 0.462, 0.05), 0.005, INK2, T_MATTE))
+	hl.append(_limb(Vector3(-0.08, 0.462, 0.05), Vector3(-0.1, 0.462, -0.05), 0.005, INK2, T_MATTE))
+	# marco de la pantalla, cristal verde oscuro y la cara de terror que brilla
+	hf.append(_box(Vector3(0, 0.28, 0.182), Vector3(0.38, 0.3, 0.012), beige_d, Vector3.ZERO, T_HARD))
+	hf.append(_box(Vector3(0, 0.28, 0.19), Vector3(0.34, 0.26, 0.012), screen, Vector3.ZERO, T_HARD))
 	for s in [-1.0, 1.0]:
-		h.append(_ell(Vector3(s * 0.215, 0.22, 0.0), Vector3(0.03, 0.055, 0.04), skin, Vector3.ZERO, T_HARD, 10))
-	_face(hl, hf, hc, hr, Color("#7AE8FF"), 0, 0.1, 0.42)
-	# gafas de pasta negra
-	for s in [-1.0, 1.0]:
-		var gc: Vector3 = MeshKit._surf(hc, hr, Vector3(s * 0.42, 0.1, 1.0), 0.03)
-		hf.append(_box(gc + Vector3(0, 0.035, 0), Vector3(0.11, 0.02, 0.015), INK2, Vector3(0, s * -20, 0), T_HARD))
-		hf.append(_box(gc + Vector3(0, -0.035, 0), Vector3(0.11, 0.015, 0.015), INK2, Vector3(0, s * -20, 0), T_HARD))
-		hf.append(_box(gc + Vector3(s * 0.053, 0, -0.01), Vector3(0.015, 0.08, 0.015), INK2, Vector3(0, s * -20, 0), T_HARD))
-		hf.append(_limb(gc + Vector3(s * 0.055, 0.03, -0.02), Vector3(s * 0.215, 0.27, 0.02), 0.007, INK2, T_HARD))
-	hf.append(_limb(MeshKit._surf(hc, hr, Vector3(-0.12, 0.13, 1.0), 0.03), MeshKit._surf(hc, hr, Vector3(0.12, 0.13, 1.0), 0.03), 0.008, INK2, T_HARD))
-	# pósit amarillo pegado en la frente
-	hf.append(_on(hc, hr, Vector3(0.3, 0.6, 1.0), Vector3(0.05, 0.05, 0.004), Color("#FFE84A"), T_HARD, 0.01, 4))
-	var a: Array = []; var af: Array = []
-	_arm(a, af, shirt, skin, skin, shirt.darkened(0.08))
-	var ar: Array = a.duplicate(); var arf: Array = af.duplicate(); var arl: Array = []
-	# taza de café con asa, logotipo y vapor verde
-	var cup := Vector3(0, -0.5, 0.05)
-	ar.append(_cyl(cup, 0.06, 0.12, Color("#F4F4F8"), Vector3.ZERO, T_HARD, 18, 0.065))
-	arf.append(_cyl(cup + Vector3(0, 0.055, 0), 0.055, 0.012, Color("#3A2010"), Vector3.ZERO, T_HARD, 16))
-	arf.append(_limb(cup + Vector3(0.06, 0.03, 0), cup + Vector3(0.09, -0.03, 0), 0.012, Color("#F4F4F8"), T_HARD))
-	arl.append(_on(cup, Vector3(0.062, 0.06, 0.062), Vector3(0, 0, 1), Vector3(0.025, 0.025, 0.004), Color("#D8302A"), T_MATTE, 0.004, 8))
+		var e := Vector3(s * 0.07, 0.31, 0.2)
+		hf.append(_ell(e, Vector3(0.05, 0.06, 0.006), glow, Vector3.ZERO, T_GLOW, 16))
+		hl.append(_ell(e + Vector3(s * -0.01, -0.01, 0.004), Vector3(0.012, 0.014, 0.003), screen, Vector3.ZERO, T_MATTE, 8))
+		hf.append(_box(e + Vector3(0, 0.085, 0.002), Vector3(0.07, 0.014, 0.004), glow, Vector3(0, 0, s * 22), T_GLOW))
+	hf.append(_ell(Vector3(0, 0.2, 0.2), Vector3(0.06, 0.05, 0.006), glow, Vector3.ZERO, T_GLOW, 16))
+	hl.append(_ell(Vector3(0, 0.197, 0.204), Vector3(0.045, 0.036, 0.004), screen, Vector3.ZERO, T_MATTE, 14))
+	for k in 6:
+		hl.append(_box(Vector3(0, 0.17 + k * 0.045, 0.2065), Vector3(0.33, 0.004, 0.002), Color("#0A2418"), Vector3.ZERO, T_MATTE))
+	# botones, piloto rojo y marca bajo la pantalla
 	for k in 3:
-		arf.append(_ell(cup + Vector3(-0.02 + k * 0.02, 0.1 + k * 0.05, 0.0), Vector3(0.025, 0.03, 0.025) * (1.0 - k * 0.2), Color("#9AF06A"), Vector3.ZERO, T_GLOW, 10))
+		hf.append(_cyl(Vector3(0.1 + k * 0.035, 0.11, 0.19), 0.01, 0.012, beige_d.darkened(0.2), Vector3(90, 0, 0), T_HARD, 10))
+	hf.append(_ell(Vector3(-0.14, 0.11, 0.19), Vector3(0.01, 0.01, 0.006), Color("#FF3030"), Vector3.ZERO, T_GLOW, 8))
+	# cables arrancados colgando por detrás
+	hf.append(_limb(Vector3(-0.08, 0.2, -0.26), Vector3(-0.12, 0.0, -0.3), 0.012, Color("#2A2E36"), T_HARD))
+	hf.append(_limb(Vector3(-0.12, 0.0, -0.3), Vector3(-0.08, -0.12, -0.26), 0.012, Color("#2A2E36"), T_HARD))
+	hf.append(_limb(Vector3(0.06, 0.2, -0.26), Vector3(0.1, 0.05, -0.32), 0.01, Color("#2A2E36"), T_HARD))
+	hf.append(_box(Vector3(0.1, 0.03, -0.33), Vector3(0.03, 0.04, 0.02), Color("#8A929C"), Vector3.ZERO, T_HARD))
+	var a: Array = []; var af: Array = []
+	_arm(a, af, shirt, skin, skin, Color("#F4F4F8"))
+	var ar: Array = a.duplicate(); var arf: Array = af.duplicate(); var arl: Array = []
+	# taza de café grande con vapor verde
+	var cup := Vector3(0, -0.5, 0.05)
+	ar.append(_cyl(cup, 0.075, 0.15, Color("#F4F4F8"), Vector3.ZERO, T_HARD, 18, 0.08))
+	arf.append(_cyl(cup + Vector3(0, 0.07, 0), 0.07, 0.012, Color("#3A2010"), Vector3.ZERO, T_HARD, 16))
+	arf.append(_limb(cup + Vector3(0.075, 0.035, 0), cup + Vector3(0.11, -0.04, 0), 0.014, Color("#F4F4F8"), T_HARD))
+	arl.append(_on(cup, Vector3(0.078, 0.075, 0.078), Vector3(0, 0, 1), Vector3(0.03, 0.03, 0.004), Color("#D8302A"), T_MATTE, 0.004, 8))
+	for k in 3:
+		arf.append(_ell(cup + Vector3(-0.02 + k * 0.02, 0.12 + k * 0.06, 0.0), Vector3(0.03, 0.035, 0.03) * (1.0 - k * 0.2), Color("#9AF06A"), Vector3.ZERO, T_GLOW, 10))
 	var l: Array = []; var lf: Array = []
-	_leg(l, lf, gray, Color("#2A2228"), 0.05)
+	_leg(l, lf, gray, Color("#1E1A22"), 0.05)
 	return _pack(t, tf, tl, h, hf, hl, a, af, ar, arf, arl, l, lf)
 
 
