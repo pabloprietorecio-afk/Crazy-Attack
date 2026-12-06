@@ -6,6 +6,8 @@ import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.interstitial.InterstitialAd
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.google.android.ump.ConsentInformation
@@ -27,7 +29,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   cargar()                  vuelve a pedir uno (se hace solo tras cada anuncio)
  *   pide_privacidad() -> bool hay que ofrecer «Opciones de privacidad» en el juego
  *   privacidad()              abre ese formulario
- * Señales: listo, fallo_carga(msg), recompensa(tipo, cantidad), cerrado, fallo_mostrar(msg)
+ *   iniciar_intersticial(bloque)  anuncios normales a pantalla completa (entre misiones)
+ *   intersticial_listo() -> bool, mostrar_intersticial() -> bool
+ * Señales: listo, fallo_carga(msg), recompensa(tipo, cantidad), cerrado, fallo_mostrar(msg),
+ *   inter_cerrado (también si no se pudo enseñar)
  */
 class CrazyAnuncios(godot: Godot) : GodotPlugin(godot) {
     private val tag = "CrazyAnuncios"
@@ -36,6 +41,9 @@ class CrazyAnuncios(godot: Godot) : GodotPlugin(godot) {
     private var cargando = false
     private val iniciado = AtomicBoolean(false)
     private var consentimiento: ConsentInformation? = null
+    private var inter: InterstitialAd? = null
+    private var bloqueInter: String = ""
+    private var cargandoInter = false
 
     override fun getPluginName() = "CrazyAnuncios"
 
@@ -45,6 +53,7 @@ class CrazyAnuncios(godot: Godot) : GodotPlugin(godot) {
         SignalInfo("recompensa", String::class.java, Integer::class.java),
         SignalInfo("cerrado"),
         SignalInfo("fallo_mostrar", String::class.java),
+        SignalInfo("inter_cerrado"),
     )
 
     @UsedByGodot
@@ -74,7 +83,7 @@ class CrazyAnuncios(godot: Godot) : GodotPlugin(godot) {
         if (!iniciado.compareAndSet(false, true)) return
         val act = activity ?: return
         Thread {
-            MobileAds.initialize(act) { runOnUiThread { cargar() } }
+            MobileAds.initialize(act) { runOnUiThread { cargar(); cargarInter() } }
         }.start()
     }
 
@@ -102,6 +111,57 @@ class CrazyAnuncios(godot: Godot) : GodotPlugin(godot) {
 
     @UsedByGodot
     fun esta_listo(): Boolean = anuncio != null
+
+    @UsedByGodot
+    fun iniciar_intersticial(bloqueAnuncio: String) {
+        bloqueInter = bloqueAnuncio
+        cargarInter()
+    }
+
+    private fun cargarInter() {
+        val act = activity ?: return
+        runOnUiThread {
+            if (!iniciado.get() || cargandoInter || inter != null || bloqueInter.isEmpty()) return@runOnUiThread
+            cargandoInter = true
+            InterstitialAd.load(act, bloqueInter, AdRequest.Builder().build(), object : InterstitialAdLoadCallback() {
+                override fun onAdLoaded(ad: InterstitialAd) {
+                    cargandoInter = false
+                    inter = ad
+                }
+
+                override fun onAdFailedToLoad(error: LoadAdError) {
+                    cargandoInter = false
+                    inter = null
+                    Log.w(tag, "Intersticial sin cargar: ${error.message}")
+                }
+            })
+        }
+    }
+
+    @UsedByGodot
+    fun intersticial_listo(): Boolean = inter != null
+
+    @UsedByGodot
+    fun mostrar_intersticial(): Boolean {
+        val act = activity ?: return false
+        val ad = inter ?: return false
+        inter = null
+        runOnUiThread {
+            ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+                override fun onAdDismissedFullScreenContent() {
+                    emitSignal("inter_cerrado")
+                    cargarInter()
+                }
+
+                override fun onAdFailedToShowFullScreenContent(error: AdError) {
+                    emitSignal("inter_cerrado")
+                    cargarInter()
+                }
+            }
+            ad.show(act)
+        }
+        return true
+    }
 
     @UsedByGodot
     fun mostrar(): Boolean {

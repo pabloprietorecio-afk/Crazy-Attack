@@ -100,6 +100,23 @@ func _process(_delta: float) -> bool:
 		230:
 			_check(String(main.get("corps")) == "legion", "la prueba sigue durante la misión")
 			_snap("reintento_con_refuerzos")
+			# anuncio normal: toca a la 3.ª misión terminada al salir del resultado
+			monet.set("no_ads", false)   # la compra de prueba de antes los había quitado
+			monet.set("_missions", 2)
+			monet.set("_last_ad_ms", -999999)
+			main.set("state", 3)   # State.END
+			main.set("result_won", true)
+			main.call("show_result_now")
+			_check(bool(monet.call("interstitial_due")), "anuncio normal tras 3 misiones")
+			main.call("_after_result", func() -> void: main.set("coins", 7777))
+		250:
+			_snap("anuncio_normal")
+			_check(int(main.get("coins")) != 7777, "la misión espera a que acabe el anuncio")
+		360:
+			_check(int(main.get("coins")) == 7777, "tras el anuncio normal sigue el juego")
+			monet.set("no_ads", true)
+			monet.set("_missions", 5)
+			_check(not bool(monet.call("interstitial_due")), "con una compra no hay anuncios normales")
 			print("RESUMEN monetizacion: %d fallos" % fails)
 			return true
 	return false

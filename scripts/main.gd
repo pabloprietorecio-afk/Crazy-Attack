@@ -451,21 +451,22 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.play_pressed.connect(_on_play)
-	hud.next_pressed.connect(_on_next)
-	hud.retry_pressed.connect(_on_retry)
+	# 6 dic: al salir de la pantalla de resultado puede tocar un anuncio normal (Monetizacion)
+	hud.next_pressed.connect(func() -> void: _after_result(_on_next))
+	hud.retry_pressed.connect(func() -> void: _after_result(_on_retry))
 	hud.menu_pressed.connect(_on_menu)
 	hud.difficulty_changed.connect(_on_difficulty)
 	hud.scene_changed.connect(_on_scene)
 	hud.mission_chosen.connect(_on_mission)
-	hud.tip_play.connect(_on_tip_play)
+	hud.tip_play.connect(func(lv: int) -> void: _after_result(func() -> void: _on_tip_play(lv)))
 	hud.volumes_changed.connect(func(m: float, fx: float) -> void:
 		vol_music = m
 		vol_fx = fx
 		sfx.set_volumes(m, fx)
 		_save())
-	hud.tip_shop.connect(func() -> void:
+	hud.tip_shop.connect(func() -> void: _after_result(func() -> void:
 		_on_menu()
-		_on_shop_open())
+		_on_shop_open()))
 	hud.pause_pressed.connect(pause_game)
 	hud.resume_pressed.connect(resume_game)
 	hud.settings_changed.connect(_on_settings)
@@ -2165,8 +2166,18 @@ func _end(won: bool) -> void:
 	get_tree().create_timer(1.6 if won else 1.0, true, false, true).timeout.connect(show_result_now)
 
 
+## Sale de la pantalla de resultado, con un anuncio normal antes si toca (nunca en partida)
+func _after_result(f: Callable) -> void:
+	if state == State.END and monet and not autoplay:
+		monet.interstitial_then(f)
+	else:
+		f.call()
+
+
 func show_result_now() -> void:
 	hud.show_result(result_won, last_stats)
+	if monet and not autoplay:
+		monet.mission_done()
 	# 6 dic: anuncio con premio: doblar los botones de la victoria o reintentar con refuerzos
 	_result_ad = ""
 	var g: int = int(last_stats.get("gain", 0))
@@ -6976,7 +6987,7 @@ func _botones_cards(ads: bool) -> Array:
 	var can: bool = monet != null and monet.can_buy()
 	for p in Monetizacion.PACKS:
 		var id: String = p["id"]
-		out.append({"key": "bt_" + id, "title": String(p["name"]), "desc": "%s botones para el cuartel." % _miles(int(p["coins"])),
+		out.append({"key": "bt_" + id, "title": String(p["name"]), "desc": "%s botones para el cuartel. Cualquier compra quita para siempre los anuncios entre misiones." % _miles(int(p["coins"])),
 			"icon": null, "coin_icon": true, "badge": String(p["extra"]), "btn": monet.price_of(id) if monet else String(p["price"]),
 			"color": Hud.C_ORANGE, "enabled": can})
 	if monet and monet.privacy_required():

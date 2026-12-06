@@ -21,6 +21,13 @@ signal notice(text: String)                        # aviso corto para el jugador
 signal changed                                     # precios o disponibilidad nuevos: repintar
 
 const TEST_REWARDED_ID := "ca-app-pub-3940256099942544/5224354917"   # anuncio con recompensa de prueba de Google
+const TEST_INTER_ID := "ca-app-pub-3940256099942544/1033173712"      # intersticial de prueba de Google
+## Anuncios normales (6 dic, Pablo: «también hay que meter publicidad»): uno a pantalla completa cada
+## INTER_EVERY misiones terminadas, solo al salir de la pantalla de resultado (nunca en partida), no en
+## las primeras INTER_FROM misiones, no si se acaba de ver uno con premio y nunca tras cualquier compra.
+const INTER_EVERY := 3
+const INTER_FROM := 3
+const INTER_GAP_MS := 120000
 const ADS_PER_DAY := 12        # tope de anuncios con premio al día (todas las recompensas juntas)
 const AD_COINS := 150          # «botones gratis» de la pestaña BOTONES
 const AD_SOLDIERS := 10        # reintentar con más soldados
@@ -46,6 +53,10 @@ var _ad_tag: String = ""           # recompensa del anuncio en pantalla
 var _ad_earned: bool = false
 var _ad_busy: bool = false
 var _fake: CanvasLayer = null
+var no_ads: bool = false          # cualquier compra quita los anuncios normales para siempre
+var _missions: int = 0            # misiones terminadas (para los intersticiales)
+var _last_ad_ms: int = -INTER_GAP_MS
+var _inter_done: Callable
 
 
 func _ready() -> void:
@@ -59,8 +70,11 @@ func _ready() -> void:
 		_ads.connect("recompensa", func(_t: String, _n: int) -> void: _ad_earned = true)
 		_ads.connect("cerrado", func() -> void: _ad_closed.call_deferred())
 		_ads.connect("fallo_mostrar", func(msg: String) -> void: _ad_failed.call_deferred(msg))
+		_ads.connect("inter_cerrado", func() -> void: _inter_closed.call_deferred())
 		var unit: String = str(ProjectSettings.get_setting("monetizacion/admob_rewarded_id", ""))
 		_ads.iniciar(unit if unit != "" else TEST_REWARDED_ID, unit == "")
+		var iu: String = str(ProjectSettings.get_setting("monetizacion/admob_interstitial_id", ""))
+		_ads.iniciar_intersticial(iu if iu != "" else TEST_INTER_ID)
 	if Engine.has_singleton("GodotGooglePlayBilling"):
 		var bc_script = load("res://addons/GodotGooglePlayBilling/BillingClient.gd")
 		if bc_script:
@@ -126,6 +140,7 @@ func _ad_closed() -> void:
 		notice.emit("Hay que ver el anuncio entero para llevarse el premio.")
 		return
 	_ad_count += 1
+	_last_ad_ms = Time.get_ticks_msec()
 	_save_state()
 	ad_rewarded.emit(_ad_tag)
 	changed.emit()
@@ -137,8 +152,48 @@ func _ad_failed(msg: String) -> void:
 	notice.emit("No se ha podido cargar el anuncio. Prueba en un rato.")
 
 
+## Se ha terminado una misión: cuenta para el próximo anuncio normal
+func mission_done() -> void:
+	_missions += 1
+	_save_state()
+
+
+## Toca anuncio normal al salir de esta pantalla de resultado
+func interstitial_due() -> bool:
+	if no_ads or _ad_busy or (_ads == null and not simulate):
+		return false
+	if _missions < INTER_FROM or _missions % INTER_EVERY != 0:
+		return false
+	return Time.get_ticks_msec() - _last_ad_ms >= INTER_GAP_MS
+
+
+## Enseña un anuncio normal si toca y después llama a done (si no toca o no hay, enseguida)
+func interstitial_then(done: Callable) -> void:
+	if not interstitial_due():
+		done.call()
+		return
+	_inter_done = done
+	if _ads != null:
+		if bool(_ads.intersticial_listo()) and bool(_ads.mostrar_intersticial()):
+			_ad_busy = true
+			return
+		_inter_closed()
+	else:
+		_ad_busy = true
+		_show_fake_ad(false)
+
+
+func _inter_closed() -> void:
+	_ad_busy = false
+	_last_ad_ms = Time.get_ticks_msec()
+	var d: Callable = _inter_done
+	_inter_done = Callable()
+	if d.is_valid():
+		d.call()
+
+
 ## Anuncio simulado: pantalla oscura con una cuenta atrás de 3 s
-func _show_fake_ad() -> void:
+func _show_fake_ad(rewarded: bool = true) -> void:
 	_fake = CanvasLayer.new()
 	_fake.layer = 90
 	_fake.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -148,7 +203,8 @@ func _show_fake_ad() -> void:
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_STOP
 	_fake.add_child(bg)
-	var l := Hud.lbl("ANUNCIO DE PRUEBA\n3", Hud.F_H1, Hud.C_YELLOW, 12)
+	var title: String = "ANUNCIO DE PRUEBA" if rewarded else "ANUNCIO NORMAL\nDE PRUEBA"
+	var l := Hud.lbl(title + "\n3", Hud.F_H1, Hud.C_YELLOW, 12)
 	l.set_anchors_preset(Control.PRESET_FULL_RECT)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -156,11 +212,14 @@ func _show_fake_ad() -> void:
 	var tw := create_tween()
 	for i in [2, 1]:
 		tw.tween_interval(1.0)
-		tw.tween_callback(func() -> void: l.text = "ANUNCIO DE PRUEBA\n%d" % i)
+		tw.tween_callback(func() -> void: l.text = title + "\n%d" % i)
 	tw.tween_interval(1.0)
 	tw.tween_callback(func() -> void:
 		_fake.queue_free()
 		_fake = null
+		if not rewarded:
+			_inter_closed()
+			return
 		_ad_earned = true
 		_ad_closed())
 
@@ -285,6 +344,9 @@ func _grant_pack(id: String, qty: int, token: String) -> void:
 				while _granted.size() > 100:
 					_granted.pop_front()
 				_save_state()
+			# 6 dic: quien compra cualquier paquete deja de ver anuncios normales
+			no_ads = true
+			_save_state()
 			coins_granted.emit(int(p["coins"]) * qty, "compra")
 			return
 
@@ -296,6 +358,8 @@ func _load_state() -> void:
 	if not skip_save and cf.load(STATE_PATH) == OK:
 		_ad_day = String(cf.get_value("ads", "day", ""))
 		_ad_count = int(cf.get_value("ads", "count", 0))
+		no_ads = bool(cf.get_value("buy", "no_ads", false))
+		_missions = int(cf.get_value("ads", "missions", 0))
 		var g = cf.get_value("buy", "granted", [])
 		if g is Array:
 			_granted = g.duplicate()
@@ -309,4 +373,6 @@ func _save_state() -> void:
 	cf.set_value("ads", "day", _ad_day)
 	cf.set_value("ads", "count", _ad_count)
 	cf.set_value("buy", "granted", _granted)
+	cf.set_value("buy", "no_ads", no_ads)
+	cf.set_value("ads", "missions", _missions)
 	cf.save(STATE_PATH)
