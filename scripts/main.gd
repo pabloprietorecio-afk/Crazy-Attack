@@ -6149,7 +6149,7 @@ func _build_ring() -> void:
 	_mesh_inst(disc2, _mat(Color("#FFD23F"), 0.7), Vector3(0, 0.08, zc), ring, false)
 	var star := Label3D.new()
 	star.font = ui_font
-	star.text = "CRAZY\nATTACK"
+	star.text = "TOY\nWAR Z"
 	star.font_size = 150
 	star.pixel_size = 0.01
 	star.line_spacing = -30.0
