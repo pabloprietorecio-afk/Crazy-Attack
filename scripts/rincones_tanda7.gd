@@ -1032,11 +1032,9 @@ static func _vent_mesh() -> ArrayMesh:
 
 ## Volcán de juguete: cono de roca a franjas, cráter que brilla y coladas de lava por la ladera
 static func _volcano_mesh(h: float, r: float) -> ArrayMesh:
-	var p: Array = [T(cyl(r * 0.28, h, 24, r), Vector3(0, h * 0.5, 0), Color("#5A4440"), Vector3.ONE, Vector3(180, 0, 0), MeshKit.MATTE),
-		T(cyl(r * 0.3, h * 0.08, 24, r * 0.38), Vector3(0, h * 0.97, 0), Color("#3A2E2E"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE),
+	# el cono va aparte (_volcano_cone, con la roca de grietas encendidas); aquí el cráter y la lava
+	var p: Array = [T(cyl(r * 0.3, h * 0.08, 24, r * 0.38), Vector3(0, h * 0.97, 0), Color("#3A2E2E"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE),
 		T(cyl(r * 0.24, 0.2, 20), Vector3(0, h * 1.01, 0), Color(2.2, 0.8, 0.15), Vector3.ONE, Vector3.ZERO, MeshKit.GLOW)]
-	for q in 3:
-		p.append(T(cyl(r * (0.4 + q * 0.2) + 0.1, 0.3, 24), Vector3(0, h * (0.7 - q * 0.22), 0), Color("#4A3836"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE))
 	# coladas de lava que bajan serpenteando por la ladera, más finas y oscuras abajo
 	for q in 5:
 		var a: float = q * TAU / 5.0 + 0.4
@@ -1094,6 +1092,7 @@ static func _volcano_props(s: Scenery) -> void:
 	s._type("vo_nido", Scenery.cached("vo_nido", func() -> Mesh: return _nest_mesh()), null, true, NEAR)
 	s._type("vo_fumarola", Scenery.cached("vo_fumarola", func() -> Mesh: return _vent_mesh()), null, false, NEAR)
 	s._type("vo_volcan", Scenery.cached("vo_volcan", func() -> Mesh: return _volcano_mesh(26.0, 14.0)), null, true, 0.0)
+	s._type("vo_cono", Scenery.cached("vo_cono", func() -> Mesh: return MeshKit.cylinder(14.0 * 0.28, 26.0, 28, 14.0)), _rock_mat(1.0 / 7.0, false), true, 0.0)
 	s._type("vo_dino0", Scenery.cached("vo_dino0", func() -> Mesh: return _toy_dino_mesh(Color("#5AB04A"), true)), null, true)
 	s._type("vo_dino1", Scenery.cached("vo_dino1", func() -> Mesh: return _toy_dino_mesh(Color("#E8823A"), false)), null, true)
 	s._type("vo_dino2", Scenery.cached("vo_dino2", func() -> Mesh: return _toy_dino_mesh(Color("#8A5AC8"), false)), null, true)
@@ -1133,12 +1132,15 @@ static func _volcano_props(s: Scenery) -> void:
 		var sd3: float = -1.0 if q % 2 == 0 else 1.0
 		var at := Vector3(sd3 * s.r.randf_range(44.0, 52.0), LOW, z)
 		var sc: float = s.r.randf_range(0.9, 1.3)
-		s._put("vo_volcan", Scenery.xf(at, s.r.randf_range(0, TAU), Vector3.ONE * sc))
+		var yaw: float = s.r.randf_range(0, TAU)
+		s._put("vo_volcan", Scenery.xf(at, yaw, Vector3.ONE * sc))
+		s._put("vo_cono", Transform3D(Basis.from_euler(Vector3(PI, yaw, 0)) * Basis.from_scale(Vector3.ONE * sc), at + Vector3(0, 13.0 * sc, 0)))
 		_smoke_column(s, at + Vector3(0, 26.0 * sc + 1.0, 0), 1.0 * sc)
 		q += 1
 		z -= s.r.randf_range(70.0, 90.0)
 	var big := Vector3(0, LOW - 2.0, -total - 90.0)
 	s._put("vo_volcan", Scenery.xf(big, 0.3, Vector3(3.6, 2.6, 3.6)))
+	s._put("vo_cono", Transform3D(Basis.from_euler(Vector3(PI, 0.3, 0)) * Basis.from_scale(Vector3(3.6, 2.6, 3.6)), big + Vector3(0, 13.0 * 2.6, 0)))
 	_smoke_column(s, big + Vector3(0, 26.0 * 2.6 + 2.0, 0), 3.0)
 	# laderas rocosas a los lados, al fondo
 	for sd in [-1.0, 1.0]:
