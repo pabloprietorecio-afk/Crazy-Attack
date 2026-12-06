@@ -118,7 +118,7 @@ func _on_finished(won: bool) -> void:
 		for k in specials:
 			if int(specials[k]) > 0:
 				used += "%s:%d " % [k, int(specials.get(k, 0)) - int(sp_left.get(k, 0))]
-	var line: String = "BAL nivel=%d dif=%s %s soldados=%d max=%d estrellas=%d peluches=%d/%d perdidos=%d/%d t=%.1fs" % [cur[0], names[cur[1]], "GANA" if won else "PIERDE", main.get("count"), int(st.get("peak", 0)), int(st.get("stars", 0)), main.get("kills"), int(st.get("total", 0)), int(st.get("lost", 0)), int(st.get("gained", 0)), timer] + used
+	var line: String = "BAL nivel=%d dif=%s %s soldados=%d max=%d estrellas=%d peluches=%d/%d perdidos=%d/%d t=%.1fs botones=%d" % [cur[0], names[cur[1]], "GANA" if won else "PIERDE", main.get("count"), int(st.get("peak", 0)), int(st.get("stars", 0)), main.get("kills"), int(st.get("total", 0)), int(st.get("lost", 0)), int(st.get("gained", 0)), timer, int(st.get("gain", 0)) + int(st.get("promo", 0))] + used
 	print(line)
 	var key: String = names[cur[1]]
 	wins[key] = int(wins.get(key, 0)) + (1 if won else 0)
