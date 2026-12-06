@@ -25,6 +25,7 @@ var corps: String = ""   # cuerpo=K: cuerpo de élite puesto
 var arm: String = ""     # arma=K: arma de la armería con la que sale
 var hq: int = 1          # hq=N: nivel del cuartel
 var train: int = 0       # entreno=N: nivel de los minijuegos de entrenamiento
+var scene: String = ""   # escena=K: juega en ese rincón (p. ej. escena=cuarto) para separar rincón y nivel
 var boss_only: bool = false   # solo_jefe: guarda los especiales para el jefe (como suele hacer un jugador)
 var boss_n: int = 0
 var t_boss: float = -1.0  # cuándo empezó la pelea del jefe (state 2), para saber dónde se pierde
@@ -70,6 +71,8 @@ func _initialize() -> void:
 			arm = a.substr(5)
 		elif a.begins_with("entreno="):
 			train = int(a.substr(8))
+		elif a.begins_with("escena="):
+			scene = a.substr(7)
 		elif a == "solo_jefe":
 			boss_only = true
 		elif a.begins_with("hq="):
@@ -115,6 +118,8 @@ func _next() -> void:
 		main.set("arm_pick", arm)
 	main.set("hq_level", hq)
 	main.set("train_lv", {"tiro": train, "obstaculos": train, "esquivar": train, "marcha": train, "limpiar": train})
+	if scene != "":
+		main.set("scene_pick", scene)
 	main.call("setup_level")
 	main.call("start_run")
 	main.connect("finished", _on_finished)
