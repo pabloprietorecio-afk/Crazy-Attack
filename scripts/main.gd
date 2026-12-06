@@ -46,24 +46,26 @@ const SAVE_PATH := "user://crazy_attack.cfg"
 ## si hay que volver atrás.
 ##  sp_k: parte del fuego de los especiales que cuenta para la vida del jefe al entrar a pelear
 ##  mis_boss: parte de la vida del jefe que se lleva un misil
+##  sp_boss: parte del daño de los especiales comprados que le llega al jefe (6 dic; antes, guardándolos
+##  para él, la pelea duraba 7-8 s y no se perdía nunca)
 const TIER := [0, 2, 3]
 const DIFF := [
 	# Siesta: un 30 % del camino hacia el Recreo de antes (antes: hp 0,7, horde_t 0,6, eat 0,5…)
 	{"hp": 0.83, "speed": 0.92, "bad": 0.54, "reward": 0.8, "count": 0.91, "horde_t": 0.9, "eat": 0.61,
 		"boss_t": 12.3, "mini_t": 2.15, "both_bad": 0.05, "minus": [0.13, 0.3], "ball_cd": 2.9, "ball_hit": 0.23, "ball_speed": 8.6, "roar": 0.06,
-		"brute_t": 1.75, "brute_p": 0.33, "giant_t": 1.15, "giant_hit": 0.33, "sky_hit": 0.14, "balloon_t": 2.4, "sp_k": 0.5, "mis_boss": 0.12},
+		"brute_t": 1.75, "brute_p": 0.33, "giant_t": 1.15, "giant_hit": 0.33, "sky_hit": 0.14, "balloon_t": 2.4, "sp_k": 0.5, "mis_boss": 0.12, "sp_boss": 0.35},
 	# Recreo de antes (endurecido en la ronda 8); sin uso desde el 4 dic
 	{"hp": 1.12, "speed": 1.07, "bad": 0.75, "reward": 1.0, "count": 1.05, "horde_t": 1.6, "eat": 0.88,
 		"boss_t": 13.0, "mini_t": 3.0, "both_bad": 0.15, "minus": [0.2, 0.42], "ball_cd": 2.3, "ball_hit": 0.3, "ball_speed": 10.0, "roar": 0.09,
-		"brute_t": 2.3, "brute_p": 0.4, "giant_t": 1.5, "giant_hit": 0.4, "sky_hit": 0.18, "balloon_t": 3.1, "sp_k": 0.5, "mis_boss": 0.12},
+		"brute_t": 2.3, "brute_p": 0.4, "giant_t": 1.5, "giant_hit": 0.4, "sky_hit": 0.18, "balloon_t": 3.1, "sp_k": 0.5, "mis_boss": 0.12, "sp_boss": 0.3},
 	# Pesadilla de antes = Recreo desde el 4 dic
 	{"hp": 1.35, "speed": 1.15, "bad": 0.85, "reward": 1.5, "count": 1.15, "horde_t": 1.9, "eat": 0.95,
 		"boss_t": 12.0, "mini_t": 3.6, "both_bad": 0.2, "minus": [0.25, 0.45], "ball_cd": 1.9, "ball_hit": 0.27, "ball_speed": 11.0, "roar": 0.12,
-		"brute_t": 2.6, "brute_p": 0.45, "giant_t": 1.8, "giant_hit": 0.5, "sky_hit": 0.24, "balloon_t": 3.7, "sp_k": 0.5, "mis_boss": 0.12},
+		"brute_t": 2.6, "brute_p": 0.45, "giant_t": 1.8, "giant_hit": 0.5, "sky_hit": 0.24, "balloon_t": 3.7, "sp_k": 0.5, "mis_boss": 0.12, "sp_boss": 0.15},
 	# Pesadilla nueva: todo más duro y los especiales cunden menos contra el jefe
 	{"hp": 1.45, "speed": 1.18, "bad": 0.87, "reward": 1.6, "count": 1.2, "horde_t": 2.1, "eat": 1.0,
 		"boss_t": 13.0, "mini_t": 3.9, "both_bad": 0.22, "minus": [0.26, 0.47], "ball_cd": 1.8, "ball_hit": 0.28, "ball_speed": 11.3, "roar": 0.13,
-		"brute_t": 2.8, "brute_p": 0.47, "giant_t": 2.0, "giant_hit": 0.52, "sky_hit": 0.26, "balloon_t": 4.1, "sp_k": 0.7, "mis_boss": 0.09},
+		"brute_t": 2.8, "brute_p": 0.47, "giant_t": 2.0, "giant_hit": 0.52, "sky_hit": 0.26, "balloon_t": 4.1, "sp_k": 0.7, "mis_boss": 0.09, "sp_boss": 0.25},
 ]
 
 
@@ -75,6 +77,7 @@ var state: int = State.MENU
 var autoplay: bool = false
 var bot_error: float = 0.0   # probabilidad de que el bot elija la puerta peor (simula a un jugador)
 var bot_specials: bool = false   # solo pruebas: el bot lanza los especiales que tenga (tests/balance.gd)
+var bot_specials_boss: bool = false   # solo pruebas: los guarda todos para el jefe (solo_jefe en balance.gd)
 var seed_offset: int = 0     # solo pruebas: otra semilla para el mismo nivel
 var _bot_choice: Dictionary = {}
 var skip_save: bool = false
@@ -219,6 +222,9 @@ const WET_SLOW := 0.45
 var water_jet_mesh: CylinderMesh
 var heavy: Dictionary = {}     # artillero con su arma pesada
 var b_col: Array = []          # color de cada trazadora (alfa 0: la del pelotón)
+var _sp_hit: bool = false     # el daño que se está aplicando viene de un especial comprado
+var _sp_launch: bool = false  # el cohete que se lanza ahora es de un especial (tanque, súper, helicóptero)
+var b_sp: Array = []           # bala de un especial comprado (súper soldado, jeep, torreta): ver SP_BOSS
 var _wgate_last: int = -9      # índice de la última pareja de puertas con arma
 var _wgate_n: int = 0
 var _wdisplay: Dictionary = {}
@@ -915,7 +921,7 @@ func setup_level() -> void:
 	rockets.clear()
 	boss = {}
 	bosses.clear()
-	b_pos.clear(); b_vel.clear(); b_life.clear(); b_dmg.clear(); b_col.clear()
+	b_pos.clear(); b_vel.clear(); b_life.clear(); b_dmg.clear(); b_col.clear(); b_sp.clear()
 	rng.seed = level * 7919 + _dl() * 31 + seed_offset * 104729
 	wrng.seed = level * 92821 + _dl() * 13 + seed_offset * 7177
 	# 5 dic: rrng no tenía semilla y mueve el bamboleo de los osos rodando: el bot no repetía
@@ -2848,6 +2854,7 @@ func _step_fire(delta: float) -> void:
 		b_life.append(RANGE / BULLET_SPEED + 0.25)
 		b_dmg.append(dmg)
 		b_col.append(Color(0, 0, 0, 0))
+		b_sp.append(false)
 		if flashes < 3:
 			flashes += 1
 			fx.emit(from, Fx.K_SPARK, [Color(3.0, 2.4, 0.8)], 1, 0.0, 0.5, 0.06, 0.0, 0.0, 2.2, 0.0)
@@ -2899,7 +2906,9 @@ func _step_bullets(delta: float) -> void:
 					impacts += 1
 					fx.emit(p, Fx.K_PUFF, [Color("#F2EEE8"), tg.get("color", Color.WHITE)], 2, 0.5, 2.0, 0.35, -3.0, 0.4, 0.6, 2.0)
 					fx.emit(p, Fx.K_SPARK, [Color(4.0, 3.2, 1.4), Color(3.5, 3.5, 4.0)], 2, 0.5, 3.0, 0.14, 0.0, 0.0, 2.0, 1.0)
+				_sp_hit = bool(b_sp[i])
 				_damage(tg, float(b_dmg[i]))
+				_sp_hit = false
 				sfx.play("fump", -12.0, rng.randf_range(0.9, 1.1), 0.05)
 				break
 		if hit or float(b_life[i]) <= 0.0:
@@ -2908,6 +2917,7 @@ func _step_bullets(delta: float) -> void:
 			b_life.remove_at(i)
 			b_dmg.remove_at(i)
 			b_col.remove_at(i)
+			b_sp.remove_at(i)
 		i -= 1
 	var mm: MultiMesh = bullets_mm.multimesh
 	var n: int = min(b_pos.size(), MAX_BULLETS)
@@ -5944,6 +5954,7 @@ func _heavy_minigun(delta: float, firing: bool) -> void:
 		b_life.append(RANGE / BULLET_SPEED + 0.25)
 		b_dmg.append(mdps / MG_RATE)
 		b_col.append(Color(1.0, 0.9, 0.35))
+		b_sp.append(false)
 		heavy["kick"] = 1.0
 		if not flashed:
 			flashed = true
@@ -6263,10 +6274,8 @@ func _make_partner(look: String, slot: int, d: Dictionary) -> void:
 ## tanque, súper soldado y ametralladora (con todo a la vez la pelea ya no es un suspiro)
 func _fight_dps() -> float:
 	var extra: float = 0.0
-	if not hero.is_empty():
-		extra += max(dps() * 0.8, 14.0 + level * 4.0)
-	if not tank.is_empty():
-		extra += max(25.0 + level * 6.0, dps() * 0.9) / 0.75
+	# (6 dic) el tanque y el súper soldado ya no suben la vida del jefe al entrar: su daño al jefe
+	# se recorta con sp_boss, como el de todos los especiales, los lance antes o durante la pelea
 	if not heavy.is_empty() and String(heavy["kind"]) == "ametralladora":
 		extra += max(dps() * 0.9, 14.0 + level * 5.0)
 	return dps() + extra * float(DIFF[_dl()]["sp_k"])
@@ -7985,7 +7994,9 @@ func _tank_fire(tg: Dictionary) -> void:
 	var spd: float = 28.0
 	# compensa la caída del cohete (3,5 m/s²) para que llegue al blanco
 	var v: Vector3 = (tp - muzzle).normalized() * spd + Vector3(0, 3.5 * (dist / spd) * 0.5, 0)
+	_sp_launch = true
 	_fire_rocket(muzzle, v, max(25.0 + level * 6.0, dps() * 0.9), 2.4)
+	_sp_launch = false
 	fx.emit(muzzle, Fx.K_PUFF, [Color(3.0, 1.8, 0.5), Color(2.8, 1.2, 0.3)], 6, 1.0, 3.5, 0.25, 0.0, 0.2, 1.6, 3.0)
 	Fx.smoke(level_root, muzzle, 4)
 	tank["kick"] = 1.0
@@ -8092,6 +8103,7 @@ func _step_hero(delta: float) -> void:
 			b_life.append(RANGE / BULLET_SPEED + 0.25)
 			b_dmg.append(hdps / 12.0)
 			b_col.append(Color(0, 0, 0, 0))
+			b_sp.append(true)
 			if not flashed:
 				flashed = true
 				fx.emit(muzzle, Fx.K_SPARK, [Color(3.4, 2.8, 0.9)], 3, 0.5, 2.5, 0.08, 0.0, 0.0, 3.2, 0.0)
@@ -8099,7 +8111,9 @@ func _step_hero(delta: float) -> void:
 		hero["rk"] = float(hero["rk"]) - delta
 		if float(hero["rk"]) <= 0.0:
 			hero["rk"] = 1.3
+			_sp_launch = true
 			_fire_rocket(muzzle + Vector3(0, 0.2, -0.4))
+			_sp_launch = false
 	_crush_small(p, 1.0, 1.2, "fump")
 
 
@@ -8156,6 +8170,7 @@ func _ally_bullet(from: Vector3, dir: Vector3, dmg: float) -> void:
 	b_life.append(RANGE / BULLET_SPEED + 0.25)
 	b_dmg.append(dmg)
 	b_col.append(Color(0, 0, 0, 0))
+	b_sp.append(true)
 
 
 ## Lado del pelotón con más sitio hasta el borde de la pista (1 derecha, -1 izquierda)
@@ -8484,7 +8499,9 @@ func _step_heli(delta: float) -> void:
 		var tp: Vector3 = aim + Vector3(rng.randf_range(-0.6, 0.6), 0.0, rng.randf_range(-0.6, 0.6))
 		var dist: float = muzzle.distance_to(tp)
 		var v: Vector3 = (tp - muzzle).normalized() * 30.0 + Vector3(0, 3.5 * (dist / 30.0) * 0.5, 0)
+		_sp_launch = true
 		_fire_rocket(muzzle, v, rdmg, 1.5, 2.0, bfrac)
+		_sp_launch = false
 	sfx.play("rocket", 0.0, 0.8)
 
 
@@ -8917,7 +8934,9 @@ func _step_drone_drops(delta: float) -> void:
 		node.position = p
 		node.rotation += Vector3(8.0, 3.0, 0.0) * delta
 		if p.y <= 0.25:
+			_sp_hit = true
 			_drone_blast(Vector3(p.x, 0.0, p.z))
+			_sp_hit = false
 			node.queue_free()
 			drone_drops.remove_at(i)
 		i -= 1
@@ -9535,7 +9554,7 @@ func _fire_rocket(from: Vector3, vel: Vector3 = Vector3.ZERO, dmg: float = -1.0,
 	# recto hacia delante, con un pequeño arco
 	var v := Vector3(rng.randf_range(-0.4, 0.4), 2.2, -17.0) if vel == Vector3.ZERO else vel
 	var life: float = RANGE / 17.0 + 0.2 if vel == Vector3.ZERO else RANGE / max(-v.z, 4.0) + 0.3
-	rockets.append({"node": node, "pos": from, "vel": v, "life": life, "dmg": (8.0 + level * 3.0) * (1.0 + gun_bonus) if dmg < 0.0 else dmg, "big_k": big_k, "boss_frac": boss_frac})
+	rockets.append({"node": node, "pos": from, "vel": v, "life": life, "dmg": (8.0 + level * 3.0) * (1.0 + gun_bonus) if dmg < 0.0 else dmg, "big_k": big_k, "boss_frac": boss_frac, "sp": _sp_launch})
 	sfx.play("rocket", -3.0, rng.randf_range(0.85, 1.0), 0.08)
 
 
@@ -9563,7 +9582,9 @@ func _step_rockets(delta: float) -> void:
 				close = true
 				break
 		if close or p.y < 0.1 or float(rk["life"]) <= 0.0:
+			_sp_hit = bool(rk.get("sp", false))
 			_explode(p, float(rk["dmg"]), float(rk.get("big_k", 1.0)), float(rk.get("boss_frac", 0.0)))
+			_sp_hit = false
 			node.queue_free()
 			rockets.remove_at(i)
 		i -= 1
@@ -9598,6 +9619,13 @@ func _damage(tg: Dictionary, dmg: float) -> void:
 		dmg *= 1.25 if (bool(tg.get("big", false)) or is_same(tg, boss) or tg.has("giant")) else 1.5
 	if corps != "":
 		dmg *= _corps_dmg(tg)
+	# 6 dic (Pablo: «es más fácil vencer a los enemigos finales que llegar hasta ellos»): guardando
+	# los especiales para el jefe, la pelea bajaba de 30-45 s a 7-8 s y no se perdía nunca. Contra el
+	# jefe, lo que hacen los especiales que disparan según la fuerza del pelotón (tanque, súper soldado,
+	# helicóptero, jeep, torreta, dron) cuenta solo en parte (sp_boss); en el camino, entero. El misil,
+	# las bombas, la bola, los fuegos y el perro quitan una parte fija de su vida (mis_boss) y no cambian
+	if _sp_hit and is_same(tg, boss):
+		dmg *= float(DIFF[_dl()]["sp_boss"])
 	tg["hp"] = float(tg["hp"]) - dmg
 	tg["squash"] = 1.0
 	tg["flash"] = 1.0
@@ -9944,6 +9972,8 @@ func _bot_specials() -> void:
 	if boss_on:
 		for k in SPECIALS:
 			use_special(k)
+		return
+	if bot_specials_boss:
 		return
 	var big_near: bool = false
 	var horde_near: bool = false
