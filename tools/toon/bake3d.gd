@@ -54,6 +54,8 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("only="):
 			only = a.substr(5)
+	# piezas redondas con más lados, como en gráficos ALTOS (6 dic)
+	MeshKit.seg_k = 1.5
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://assets/toon"))
 	vp = SubViewport.new()
 	vp.own_world_3d = true

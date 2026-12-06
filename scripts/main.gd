@@ -406,6 +406,7 @@ var zshadow_mat: StandardMaterial3D
 
 func _ready() -> void:
 	_load()
+	MeshKit.seg_k = 1.5 if gfx_high else 1.0
 	ui_font = load("res://assets/fonts/LilitaOne-Regular.ttf")
 	sfx = Sfx.new()
 	add_child(sfx)
@@ -607,6 +608,8 @@ func _apply_gfx() -> void:
 	if sun_light:
 		sun_light.shadow_blur = 0.8 if gfx_high else 0.6
 	Fx.set_quality(gfx_high)
+	# piezas redondas con más lados (se nota al montar el siguiente nivel)
+	MeshKit.seg_k = 1.5 if gfx_high else 1.0
 	RenderingServer.global_shader_parameter_set("sprite_lod_bias", -0.4 if gfx_high else 0.0)
 	if hud:
 		hud.set_gfx(gfx_high, show_fps)
