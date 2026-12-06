@@ -12,12 +12,15 @@ extends RefCounted
 ## Tanda 4: playa, montaña de cojines, jardín y espacio (decorado en escenas_nuevas.gd)
 ## 6 dic: la hamburguesería de los años 60 (decorado en hamburgueseria.gd)
 ## 6 dic: hospital, librería, cine y despacho (decorado en rincones_oficios.gd)
+## 6 dic: castillo, barco pirata, volcán y Polo Norte (decorado en rincones_tanda7.gd)
 const THEMES := ["cuarto", "arenero", "ciudad", "selva", "playa", "cojines", "jardin", "espacio", "hamburgueseria",
-	"hospital", "libreria", "cine", "despacho"]
+	"hospital", "libreria", "cine", "despacho",
+	"castillo", "barco", "volcan", "polo"]
 const NAMES := {"cuarto": "EL CUARTO", "arenero": "EL ARENERO", "ciudad": "LA CIUDAD DE BLOQUES", "selva": "LA SELVA DE MACETAS",
 	"playa": "LA PLAYA", "cojines": "LA MONTAÑA DE COJINES", "jardin": "EL JARDÍN", "espacio": "EL ESPACIO",
 	"hamburgueseria": "LA HAMBURGUESERÍA", "hospital": "EL HOSPITAL", "libreria": "LA LIBRERÍA", "cine": "EL CINE",
-	"despacho": "EL DESPACHO"}
+	"despacho": "EL DESPACHO",
+	"castillo": "EL CASTILLO", "barco": "EL BARCO PIRATA", "volcan": "EL VOLCÁN", "polo": "EL POLO NORTE"}
 const LOW := -7.0       # suelo de abajo (= BRIDGE_H de main.gd)
 const HALF := 4.0       # media pista (= TRACK_HALF)
 const CHUNK := 40.0
@@ -41,6 +44,10 @@ const ENV := {
 	"libreria": {"bg": "#C8986A", "fog": "#B08460", "fog_d": 0.0018, "amb": Color(1.0, 0.88, 0.72), "amb_e": 0.58, "sun": Color(1.0, 0.9, 0.74), "sun_e": 1.2},
 	"cine": {"bg": "#8A2A3A", "fog": "#6A2232", "fog_d": 0.0018, "amb": Color(1.0, 0.82, 0.86), "amb_e": 0.55, "sun": Color(1.0, 0.92, 0.86), "sun_e": 1.15},
 	"despacho": {"bg": "#E8EEF6", "fog": "#E6ECF4", "fog_d": 0.0018, "amb": Color(0.9, 0.94, 1.0), "amb_e": 0.6, "sun": Color(1.0, 0.95, 0.88), "sun_e": 1.2},
+	"castillo": {"bg": "#9CCBF2", "fog": "#E8E0D4", "fog_d": 0.0017, "amb": Color(0.88, 0.88, 0.98), "amb_e": 0.55, "sun": Color(1.0, 0.9, 0.76), "sun_e": 1.25},
+	"barco": {"bg": "#8ED0FF", "fog": "#CFEBFF", "fog_d": 0.0014, "amb": Color(0.84, 0.92, 1.0), "amb_e": 0.6, "sun": Color(1.0, 0.94, 0.82), "sun_e": 1.3},
+	"volcan": {"bg": "#5A2A2A", "fog": "#7A3E30", "fog_d": 0.0026, "amb": Color(1.0, 0.72, 0.6), "amb_e": 0.6, "sun": Color(1.0, 0.7, 0.5), "sun_e": 1.05},
+	"polo": {"bg": "#1A2A5A", "fog": "#3A5088", "fog_d": 0.0022, "amb": Color(0.7, 0.8, 1.0), "amb_e": 0.75, "sun": Color(0.85, 0.9, 1.0), "sun_e": 0.95},
 }
 
 static var _mesh_cache: Dictionary = {}
@@ -89,6 +96,14 @@ func build(theme: String) -> void:
 			RinconesOficios.cine(self)
 		"despacho":
 			RinconesOficios.despacho(self)
+		"castillo":
+			RinconesTanda7.castillo(self)
+		"barco":
+			RinconesTanda7.barco(self)
+		"volcan":
+			RinconesTanda7.volcan(self)
+		"polo":
+			RinconesTanda7.polo(self)
 	_extras(theme)
 	_finish()
 

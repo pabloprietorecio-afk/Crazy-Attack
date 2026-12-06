@@ -126,10 +126,12 @@ const MIS_COLS := 4
 const MIS_PAGE := 16
 const THEME_COLS := {"cuarto": Color("#2FA8FF"), "arenero": Color("#F2A93B"), "ciudad": Color("#E8344E"), "selva": Color("#3FBF3F"),
 	"playa": Color("#1FB8D8"), "cojines": Color("#E0609E"), "jardin": Color("#6FAE2E"), "espacio": Color("#5B4BD8"), "hamburgueseria": Color("#FF4F7E"),
-	"hospital": Color("#2FB89A"), "libreria": Color("#A0522D"), "cine": Color("#C8203A"), "despacho": Color("#3A7BD5")}
+	"hospital": Color("#2FB89A"), "libreria": Color("#A0522D"), "cine": Color("#C8203A"), "despacho": Color("#3A7BD5"),
+	"castillo": Color("#8E8478"), "barco": Color("#2A3A5A"), "volcan": Color("#E2541E"), "polo": Color("#5FB8E8")}
 const THEME_SHORT := {"cuarto": "Cuarto", "arenero": "Arenero", "ciudad": "Ciudad", "selva": "Selva",
 	"playa": "Playa", "cojines": "Cojines", "jardin": "Jardín", "espacio": "Espacio", "hamburgueseria": "Burger",
-	"hospital": "Hospital", "libreria": "Librería", "cine": "Cine", "despacho": "Despacho"}
+	"hospital": "Hospital", "libreria": "Librería", "cine": "Cine", "despacho": "Despacho",
+	"castillo": "Castillo", "barco": "Barco", "volcan": "Volcán", "polo": "Polo Norte"}
 # opciones (ronda 15): misión y volúmenes de música y de efectos (también en la pausa)
 var options: Control
 var opt_box: VBoxContainer
