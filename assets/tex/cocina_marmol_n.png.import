@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dic8xxvy44ugs"
-path="res://.godot/imported/entreno_trapo_oso.png-19b1da1773cd59747825ac5b51e77a54.ctex"
+uid="uid://cbjo43ejhng86"
+path="res://.godot/imported/cocina_marmol_n.png-60d63ec8caadd08f676c3081061ed489.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/entreno_trapo_oso.png"
-dest_files=["res://.godot/imported/entreno_trapo_oso.png-19b1da1773cd59747825ac5b51e77a54.ctex"]
+source_file="res://assets/tex/cocina_marmol_n.png"
+dest_files=["res://.godot/imported/cocina_marmol_n.png-60d63ec8caadd08f676c3081061ed489.ctex"]
 
 [params]
 

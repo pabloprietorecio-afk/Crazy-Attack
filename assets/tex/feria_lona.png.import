@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://hkaj43r2ov6n"
-path="res://.godot/imported/entreno_trapo_conejo.png-1cb9db0afb9bcff335bca8b5f5a58736.ctex"
+uid="uid://bi238xpf2kiww"
+path="res://.godot/imported/feria_lona.png-a5d22136cbf2d08b0bd788f20e932230.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/entreno_trapo_conejo.png"
-dest_files=["res://.godot/imported/entreno_trapo_conejo.png-1cb9db0afb9bcff335bca8b5f5a58736.ctex"]
+source_file="res://assets/tex/feria_lona.png"
+dest_files=["res://.godot/imported/feria_lona.png-a5d22136cbf2d08b0bd788f20e932230.ctex"]
 
 [params]
 

@@ -95,6 +95,9 @@ const FILES := {
 	"arenosos": "arenosos", "obreros": "obreros", "exploradores": "exploradores", "banistas": "banistas",
 	"ovejas": "ovejas", "gnomos": "gnomos", "astronautas": "astronautas", "camareras": "camareras",
 	"bibliotecarias": "bibliotecarias", "acomodadores": "acomodadores", "oficinistas": "oficinistas",
+	# castillo, barco pirata, volcán y Polo Norte (tools/gen_audio_tanda7.py)
+	"esqueletos": "esqueletos", "fantasmas": "fantasmas", "piratas": "piratas", "loros": "loros",
+	"crias": "crias", "duendes": "duendes",
 	"esquiadores": "esquiadores", "mineros": "mineros", "buzos": "buzos",
 	# ronda 12: la pista se rompe bajo el manotazo de un gigante
 	"derrumbe": "derrumbe",
