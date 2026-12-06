@@ -124,6 +124,9 @@ const OLD_FILES := {
 	"rugido": "antes/rugido", "roar": "antes/rugido_corto", "grito_muneca": "antes/grito_muneca",
 	"growl": "antes/grunido1", "growl2": "antes/grunido2", "gr1": "antes/grunido1",
 	"gr2": "antes/grunido2", "gr3": "antes/grunido3", "osos": "antes/osos", "v_dolor": "antes/voz_dolor",
+	# 6 dic: conejos rehechos con las tomas originales de Pablo (tools/audio/conejos.py)
+	"conejos": "antes/conejos", "jc1": "antes/jefe_conejo_1", "jc2": "antes/jefe_conejo_2",
+	"jc3": "antes/jefe_conejo_3", "jc4": "antes/jefe_conejo_4",
 }
 var eleven: bool = true
 var _new_set: Dictionary = {}
