@@ -500,3 +500,144 @@ Compra cancelada.,Compra cancelada.,Purchase cancelled.,Achat annulé.,Kauf abge
 La compra no se ha completado.,La compra no se ha completado.,The purchase wasn't completed.,L'achat n'a pas abouti.,Der Kauf wurde nicht abgeschlossen.,L'acquisto non è stato completato.,A compra não foi concluída.
 Pago pendiente: los botones llegarán cuando se confirme.,Pago pendiente: los botones llegarán cuando se confirme.,Payment pending: the buttons will arrive once it's confirmed.,Paiement en attente : les boutons arriveront une fois confirmé.,"Zahlung ausstehend: Die Knöpfe kommen, sobald sie bestätigt ist.",Pagamento in sospeso: i bottoni arriveranno appena confermato.,Pagamento pendente: os botões chegam quando for confirmado.
 ELIGE TU IDIOMA,ELIGE TU IDIOMA,CHOOSE YOUR LANGUAGE,CHOISIS TA LANGUE,WÄHLE DEINE SPRACHE,SCEGLI LA TUA LINGUA,ESCOLHA SEU IDIOMA
+GALERÍA DE TIRO,GALERÍA DE TIRO,SHOOTING GALLERY,STAND DE TIR,SCHIESSSTAND,POLIGONO DI TIRO,GALERIA DE TIRO
+Puntería,Puntería,Aim,Précision,Zielen,Mira,Pontaria
+Agilidad,Agilidad,Agility,Agilité,Wendigkeit,Agilità,Agilidade
+Reflejos,Reflejos,Reflexes,Réflexes,Reflexe,Riflessi,Reflexos
+Ritmo,Ritmo,Rhythm,Rythme,Rhythmus,Ritmo,Ritmo
+Armas relucientes,Armas relucientes,Shiny weapons,Armes rutilantes,Blitzblanke Waffen,Armi lucenti,Armas reluzentes
+de daño,de daño,damage,de dégâts,Schaden,di danno,de dano
+de velocidad de lado,de velocidad de lado,sideways speed,de vitesse latérale,Seitentempo,di velocità laterale,de velocidade lateral
+de bajas por golpes y mordiscos,de bajas por golpes y mordiscos,losses from hits and bites,de pertes par coups et morsures,Verluste durch Schläge und Bisse,di perdite da colpi e morsi,de baixas por golpes e mordidas
+de cadencia de tiro,de cadencia de tiro,fire rate,de cadence de tir,Feuerrate,di cadenza di tiro,de cadência de tiro
+de alcance de tiro,de alcance de tiro,firing range,de portée de tir,Reichweite,di gittata,de alcance de tiro
+"Toca las dianas antes de que se escondan.
+¡A los soldaditos amigos no!","Toca las dianas antes de que se escondan.
+¡A los soldaditos amigos no!","Tap the targets before they hide.
+Not the friendly soldiers!","Touche les cibles avant qu'elles se cachent.
+Pas les petits soldats amis !","Tippe die Ziele an, bevor sie verschwinden.
+Aber nicht die befreundeten Soldaten!","Tocca i bersagli prima che si nascondano.
+Non i soldatini amici!","Toque nos alvos antes que se escondam.
+Nos soldadinhos amigos não!"
+PISTA DE OBSTÁCULOS,PISTA DE OBSTÁCULOS,OBSTACLE COURSE,PARCOURS D'OBSTACLES,HINDERNISPARCOURS,PERCORSO A OSTACOLI,PISTA DE OBSTÁCULOS
+"Desliza el dedo y pasa por los huecos
+de los sacos, el alambre y las ruedas.","Desliza el dedo y pasa por los huecos
+de los sacos, el alambre y las ruedas.","Swipe and go through the gaps
+in the sandbags, the wire and the tyres.","Glisse le doigt et passe par les trous
+des sacs, des barbelés et des pneus.","Wische und lauf durch die Lücken
+zwischen Säcken, Draht und Reifen.","Scorri il dito e passa nei varchi
+tra sacchi, filo spinato e pneumatici.","Deslize o dedo e passe pelos vãos
+dos sacos, do arame e dos pneus."
+ESQUIVA PELUCHES,ESQUIVA PELUCHES,DODGE THE PLUSHIES,ESQUIVE LES PELUCHES,PLÜSCH AUSWEICHEN,SCHIVA I PELUCHE,DESVIE DAS PELÚCIAS
+"Mueve al soldado y esquiva los peluches
+de trapo y los sacos que caen.","Mueve al soldado y esquiva los peluches
+de trapo y los sacos que caen.","Move the soldier and dodge the rag plushies
+and the falling sandbags.","Déplace le soldat et esquive les peluches
+en chiffon et les sacs qui tombent.","Bewege den Soldaten und weiche den Stoffpuppen
+und fallenden Säcken aus.","Muovi il soldato e schiva i peluche
+di stoffa e i sacchi che cadono.","Mova o soldado e desvie das pelúcias
+de pano e dos sacos que caem."
+MARCHA AL COMPÁS,MARCHA AL COMPÁS,MARCH TO THE BEAT,MARCHE EN RYTHME,IM GLEICHSCHRITT,MARCIA A TEMPO,MARCHA NO COMPASSO
+"Toca a la izquierda o a la derecha
+justo cuando la bota llega a la raya.","Toca a la izquierda o a la derecha
+justo cuando la bota llega a la raya.","Tap left or right
+just as the boot reaches the line.","Touche à gauche ou à droite
+pile quand la botte arrive sur la ligne.","Tippe links oder rechts,
+genau wenn der Stiefel die Linie erreicht.","Tocca a sinistra o a destra
+proprio quando lo stivale arriva alla riga.","Toque à esquerda ou à direita
+bem quando a bota chega à linha."
+LIMPIEZA DEL CUARTEL,LIMPIEZA DEL CUARTEL,BARRACKS CLEAN-UP,CORVÉE DE NETTOYAGE,KASERNENPUTZ,PULIZIA DELLA CASERMA,LIMPEZA DO QUARTEL
+"Frota las manchas y el relleno de peluche
+hasta que el suelo brille.","Frota las manchas y el relleno de peluche
+hasta que el suelo brille.","Scrub the stains and the plush stuffing
+until the floor shines.","Frotte les taches et le rembourrage de peluche
+jusqu'à ce que le sol brille.","Schrubbe Flecken und Plüschfüllung weg,
+bis der Boden glänzt.","Strofina le macchie e l'imbottitura dei peluche
+finché il pavimento brilla.","Esfregue as manchas e o enchimento de pelúcia
+até o chão brilhar."
+ENTRENAMIENTO,ENTRENAMIENTO,TRAINING,ENTRAÎNEMENT,TRAINING,ADDESTRAMENTO,TREINAMENTO
+ENTRENAR,ENTRENAR,TRAIN,S'ENTRAÎNER,TRAINIEREN,ALLENATI,TREINAR
+"Cada minijuego sube una cualidad de todo el pelotón: +1 % por nivel, hasta +10 %. Cuantas más estrellas, antes se sube. El primer intento del día de cada uno es gratis.","Cada minijuego sube una cualidad de todo el pelotón: +1 % por nivel, hasta +10 %. Cuantas más estrellas, antes se sube. El primer intento del día de cada uno es gratis.","Each minigame boosts one skill of the whole squad: +1% per level, up to +10%. The more stars, the faster you level up. Your first try of the day at each one is free.","Chaque mini-jeu améliore une qualité de toute la troupe : +1 % par niveau, jusqu'à +10 %. Plus tu gagnes d'étoiles, plus vite tu montes. Le premier essai du jour de chacun est gratuit.","Jedes Minispiel verbessert eine Fähigkeit des ganzen Trupps: +1 % pro Stufe, bis +10 %. Je mehr Sterne, desto schneller steigst du auf. Der erste Versuch des Tages ist jeweils gratis.","Ogni minigioco migliora una qualità di tutta la squadra: +1% per livello, fino a +10%. Più stelle, prima sali. Il primo tentativo del giorno di ognuno è gratis.","Cada minijogo melhora uma qualidade de todo o pelotão: +1% por nível, até +10%. Quanto mais estrelas, mais rápido sobe. A primeira tentativa do dia de cada um é grátis."
+VOLVER AL CUARTEL,VOLVER AL CUARTEL,BACK TO HQ,RETOUR AU QG,ZURÜCK ZUM QUARTIER,TORNA IN CASERMA,VOLTAR AO QUARTEL
+NIVEL MÁXIMO,NIVEL MÁXIMO,MAX LEVEL,NIVEAU MAX,MAX. STUFE,LIVELLO MAX,NÍVEL MÁXIMO
+NIVEL %d · ★ %d/%d para el %d,NIVEL %d · ★ %d/%d para el %d,LEVEL %d · ★ %d/%d to %d,NIVEAU %d · ★ %d/%d pour le %d,STUFE %d · ★ %d/%d bis %d,LIVELLO %d · ★ %d/%d per il %d,NÍVEL %d · ★ %d/%d para o %d
+Nivel %d · ★ %d/%d para el %d,Nivel %d · ★ %d/%d para el %d,Level %d · ★ %d/%d to %d,Niveau %d · ★ %d/%d pour le %d,Stufe %d · ★ %d/%d bis %d,Livello %d · ★ %d/%d per il %d,Nível %d · ★ %d/%d para o %d
+Nivel máximo: %s,Nivel máximo: %s,Max level: %s,Niveau max : %s,Max. Stufe: %s,Livello max: %s,Nível máximo: %s
+"ENTRENAR
+GRATIS","ENTRENAR
+GRATIS","TRAIN
+FREE","S'ENTRAÎNER
+GRATUIT","TRAINIEREN
+GRATIS","ALLENATI
+GRATIS","TREINAR
+GRÁTIS"
+"ENTRENAR
+%d","ENTRENAR
+%d","TRAIN
+%d","S'ENTRAÎNER
+%d","TRAINIEREN
+%d","ALLENATI
+%d","TREINAR
+%d"
+▶ ANUNCIO,▶ ANUNCIO,▶ AD,▶ PUB,▶ WERBUNG,▶ PUBBLICITÀ,▶ ANÚNCIO
+Te faltan botones. Gana más en las misiones%s.,Te faltan botones. Gana más en las misiones%s.,Not enough buttons. Earn more in missions%s.,Il te manque des boutons. Gagne-en plus en mission%s.,Dir fehlen Knöpfe. Verdiene mehr in Missionen%s.,Ti mancano bottoni. Guadagnane altri nelle missioni%s.,Faltam botões. Ganhe mais nas missões%s.
+ o mira un anuncio, o mira un anuncio, or watch an ad, ou regarde une pub, oder schau Werbung, o guarda una pubblicità, ou veja um anúncio
+¡BIEN HECHO!,¡BIEN HECHO!,WELL DONE!,BIEN JOUÉ !,GUT GEMACHT!,BEN FATTO!,MUITO BEM!
+OTRA VEZ,OTRA VEZ,AGAIN,ENCORE,NOCHMAL,ANCORA,DE NOVO
+▶ OTRA VEZ CON UN ANUNCIO,▶ OTRA VEZ CON UN ANUNCIO,▶ AGAIN WITH AN AD,▶ ENCORE AVEC UNE PUB,▶ NOCHMAL MIT WERBUNG,▶ ANCORA CON UNA PUBBLICITÀ,▶ DE NOVO COM UM ANÚNCIO
+"OTRA VEZ
+GRATIS","OTRA VEZ
+GRATIS","AGAIN
+FREE","ENCORE
+GRATUIT","NOCHMAL
+GRATIS","ANCORA
+GRATIS","DE NOVO
+GRÁTIS"
+"OTRA VEZ
+%d","OTRA VEZ
+%d","AGAIN
+%d","ENCORE
+%d","NOCHMAL
+%d","ANCORA
+%d","DE NOVO
+%d"
+¡YA!,¡YA!,GO!,PARTEZ !,LOS!,VIA!,JÁ!
+Aciertos: %d de %d · Dianas: %d%s,Aciertos: %d de %d · Dianas: %d%s,Hits: %d of %d · Bullseyes: %d%s,Touchés : %d sur %d · Mouches : %d%s,Treffer: %d von %d · Volltreffer: %d%s,Colpi a segno: %d su %d · Centri: %d%s,Acertos: %d de %d · Na mosca: %d%s
+"
+Amigos tocados: %d","
+Amigos tocados: %d","
+Friends hit: %d","
+Amis touchés : %d","
+Freunde getroffen: %d","
+Amici colpiti: %d","
+Amigos atingidos: %d"
+Pasos limpios: %d de %d,Pasos limpios: %d de %d,Clean passes: %d of %d,Passages réussis : %d sur %d,Saubere Durchgänge: %d von %d,Passaggi puliti: %d su %d,Passagens limpas: %d de %d
+Golpes recibidos: %d · Esquivados: %d,Golpes recibidos: %d · Esquivados: %d,Hits taken: %d · Dodged: %d,Coups reçus : %d · Esquivés : %d,Treffer kassiert: %d · Ausgewichen: %d,Colpi subiti: %d · Schivati: %d,Golpes recebidos: %d · Desviados: %d
+Compás: %d %% · Perfectos: %d de %d,Compás: %d %% · Perfectos: %d de %d,Timing: %d %% · Perfect: %d of %d,Rythme : %d %% · Parfaits : %d sur %d,Takt: %d %% · Perfekt: %d von %d,Tempo: %d %% · Perfetti: %d su %d,Compasso: %d %% · Perfeitos: %d de %d
+Suelo limpio: %d %%,Suelo limpio: %d %%,Floor clean: %d %%,Sol propre : %d %%,Boden sauber: %d %%,Pavimento pulito: %d %%,Chão limpo: %d %%
+"¡OTRA VEZ, RECLUTA!","¡OTRA VEZ, RECLUTA!","AGAIN, RECRUIT!","ENCORE, BLEU !","NOCHMAL, REKRUT!","ANCORA, RECLUTA!","DE NOVO, RECRUTA!"
+¡NO ESTÁ MAL!,¡NO ESTÁ MAL!,NOT BAD!,PAS MAL !,NICHT SCHLECHT!,NIENTE MALE!,NADA MAL!
+¡DE MATRÍCULA!,¡DE MATRÍCULA!,TOP MARKS!,PARFAIT !,SPITZENKLASSE!,DA MEDAGLIA!,NOTA DEZ!
+"¡SUBE A NIVEL %d!
+%s: %s","¡SUBE A NIVEL %d!
+%s: %s","LEVEL %d REACHED!
+%s: %s","NIVEAU %d ATTEINT !
+%s : %s","STUFE %d ERREICHT!
+%s: %s","SALI AL LIVELLO %d!
+%s: %s","SUBIU PARA O NÍVEL %d!
+%s: %s"
+¡ES UN AMIGO! -1,¡ES UN AMIGO! -1,THAT'S A FRIEND! -1,C'EST UN AMI ! -1,DAS IST EIN FREUND! -1,È UN AMICO! -1,É UM AMIGO! -1
+¡DIANA!,¡DIANA!,BULLSEYE!,EN PLEIN DANS LE MILLE !,VOLLTREFFER!,CENTRO!,NA MOSCA!
+AMIGO,AMIGO,FRIEND,AMI,FREUND,AMICO,AMIGO
+¡LIMPIO!,¡LIMPIO!,CLEAN!,NICKEL !,SAUBER!,PULITO!,LIMPO!
+¡AY!,¡AY!,OUCH!,AÏE !,AUA!,AHI!,AI!
+¡UN!,¡UN!,LEFT!,UNE !,LINKS!,UNO!,UM!
+¡DOS!,¡DOS!,RIGHT!,DEUX !,ZWO!,DUE!,DOIS!
+FALLO,FALLO,MISS,RATÉ,DANEBEN,MANCATO,ERROU
+¡PERFECTO!,¡PERFECTO!,PERFECT!,PARFAIT !,PERFEKT!,PERFETTO!,PERFEITO!
+BIEN,BIEN,GOOD,BIEN,GUT,BENE,BOM
+¡%d SEGUIDOS!,¡%d SEGUIDOS!,%d IN A ROW!,%d D'AFFILÉE !,%d IN FOLGE!,%d DI FILA!,%d SEGUIDOS!
+IZQ,IZQ,L,G,L,SX,E
+DER,DER,R,D,R,DX,D
+¡TODO RELUCIENTE!,¡TODO RELUCIENTE!,SPOTLESS!,TOUT BRILLE !,BLITZBLANK!,TUTTO SPLENDENTE!,TUDO BRILHANDO!
+¡RELUCIENTE!,¡RELUCIENTE!,SHINY!,ÇA BRILLE !,GLÄNZEND!,SPLENDENTE!,BRILHANDO!

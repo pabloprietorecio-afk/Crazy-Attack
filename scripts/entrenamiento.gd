@@ -140,7 +140,7 @@ func bonus(k: String) -> float:
 
 ## «+3 % de daño», «-3 % de bajas por golpes y mordiscos»
 func bonus_text(k: String, l: int) -> String:
-	return "%s%d %% %s" % ["" if l == 0 else ("-" if k == "esquivar" else "+"), l, _gdef(k).get("what", "")]
+	return "%s%d %% %s" % ["" if l == 0 else ("-" if k == "esquivar" else "+"), l, tr(String(_gdef(k).get("what", "")))]
 
 
 ## Estrellas que hacen falta para pasar del nivel l al siguiente (35 en total hasta el 10)
@@ -344,7 +344,7 @@ func _card(gd: Dictionary) -> Control:
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.custom_minimum_size = Vector2(1, 0)
 	mid.add_child(t)
-	var d := Hud.lbl("%s: %s" % [gd["qual"], bonus_text(k, l)], 22, Color("#C9D6F2"), 5)
+	var d := Hud.lbl("%s: %s" % [tr(String(gd["qual"])), bonus_text(k, l)], 22, Color("#C9D6F2"), 5)
 	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d.custom_minimum_size = Vector2(1, 0)
@@ -357,7 +357,7 @@ func _card(gd: Dictionary) -> Control:
 	bar.custom_minimum_size = Vector2(0, 26)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mid.add_child(bar)
-	var info := "NIVEL MÁXIMO" if l >= MAX_LV else "NIVEL %d · ★ %d/%d para el %d" % [l, int(xp[k]), need(l), l + 1]
+	var info := tr("NIVEL MÁXIMO") if l >= MAX_LV else tr("NIVEL %d · ★ %d/%d para el %d") % [l, int(xp[k]), need(l), l + 1]
 	var bd := Hud.lbl(info, Hud.F_SMALL - 2, Hud.C_YELLOW, 7)
 	bd.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	mid.add_child(bd)
@@ -367,7 +367,7 @@ func _card(gd: Dictionary) -> Control:
 	h.add_child(bv)
 	var free: bool = free_today(k)
 	var c: int = cost(k)
-	var b := Hud.btn("ENTRENAR\nGRATIS" if free else "ENTRENAR\n%d" % c, Hud.C_GREEN if free else Hud.C_ORANGE, 24)
+	var b := Hud.btn(tr("ENTRENAR\nGRATIS") if free else tr("ENTRENAR\n%d") % c, Hud.C_GREEN if free else Hud.C_ORANGE, 24)
 	b.custom_minimum_size = Vector2(170, 96)
 	var can: bool = free or _coins() >= c
 	b.modulate = Color.WHITE if can else Color(1, 1, 1, 0.5)
@@ -417,7 +417,7 @@ func _try_start(k: String) -> void:
 		return
 	var c: int = cost(k)
 	if _coins() < c:
-		_toast("Te faltan botones. Gana más en las misiones%s." % (" o mira un anuncio" if _ads_ok() else ""))
+		_toast(tr("Te faltan botones. Gana más en las misiones%s.") % (tr(" o mira un anuncio") if _ads_ok() else ""))
 		return
 	main.set("coins", _coins() - c)
 	if main.has_method("_save"):
@@ -681,7 +681,7 @@ func _pop_big(text: String) -> void:
 	big_lbl.modulate.a = 1.0
 	var tw := create_tween()
 	tw.tween_property(big_lbl, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	if text.begins_with("¡"):
+	if text.ends_with("!"):
 		tw.tween_interval(0.35)
 		tw.tween_property(big_lbl, "modulate:a", 0.0, 0.3)
 
@@ -733,15 +733,15 @@ func _stars() -> int:
 func _result_text() -> String:
 	match game:
 		"tiro":
-			return "Aciertos: %d de %d · Dianas: %d%s" % [g["hits"], g["n"], g["bulls"], ("\nAmigos tocados: %d" % g["friends"]) if int(g["friends"]) > 0 else ""]
+			return tr("Aciertos: %d de %d · Dianas: %d%s") % [g["hits"], g["n"], g["bulls"], (tr("\nAmigos tocados: %d") % g["friends"]) if int(g["friends"]) > 0 else ""]
 		"obstaculos":
-			return "Pasos limpios: %d de %d" % [g["ok"], g["rows"]]
+			return tr("Pasos limpios: %d de %d") % [g["ok"], g["rows"]]
 		"esquivar":
-			return "Golpes recibidos: %d · Esquivados: %d" % [ESQ_LIVES - int(g["lives"]), g["dodged"]]
+			return tr("Golpes recibidos: %d · Esquivados: %d") % [ESQ_LIVES - int(g["lives"]), g["dodged"]]
 		"marcha":
-			return "Compás: %d %% · Perfectos: %d de %d" % [int(round(_mar_acc() * 100.0)), g["perfect"], (g["notes"] as Array).size()]
+			return tr("Compás: %d %% · Perfectos: %d de %d") % [int(round(_mar_acc() * 100.0)), g["perfect"], (g["notes"] as Array).size()]
 		"limpiar":
-			return "Suelo limpio: %d %%" % int(round(_lim_clean() * 100.0))
+			return tr("Suelo limpio: %d %%") % int(round(_lim_clean() * 100.0))
 	return ""
 
 
@@ -800,16 +800,16 @@ func _show_end(s: int, before: int) -> void:
 	var now: int = int(lv[k])
 	var what: String = bonus_text(k, now)
 	if now > before:
-		end_lv.text = "¡SUBE A NIVEL %d!\n%s: %s" % [now, gd["qual"], what]
+		end_lv.text = tr("¡SUBE A NIVEL %d!\n%s: %s") % [now, tr(String(gd["qual"])), what]
 		end_lv.add_theme_color_override("font_color", Hud.C_GAIN)
 	elif now >= MAX_LV:
-		end_lv.text = "Nivel máximo: %s" % what
+		end_lv.text = tr("Nivel máximo: %s") % what
 		end_lv.add_theme_color_override("font_color", Hud.C_YELLOW)
 	else:
-		end_lv.text = "Nivel %d · ★ %d/%d para el %d" % [now, int(xp[k]), need(now), now + 1]
+		end_lv.text = tr("Nivel %d · ★ %d/%d para el %d") % [now, int(xp[k]), need(now), now + 1]
 		end_lv.add_theme_color_override("font_color", Color("#C9D6F2"))
 	var free: bool = free_today(k)
-	end_again.text = "OTRA VEZ\nGRATIS" if free else "OTRA VEZ\n%d" % cost(k)
+	end_again.text = tr("OTRA VEZ\nGRATIS") if free else tr("OTRA VEZ\n%d") % cost(k)
 	end_again.modulate = Color.WHITE if (free or _coins() >= cost(k)) else Color(1, 1, 1, 0.5)
 	end_ad.visible = not free and _ads_ok()
 	for i in 3:
@@ -999,7 +999,7 @@ func _burst(p: Vector2, col: Color, n: int, speed: float = 380.0, r: float = 7.0
 
 
 func _float(text: String, p: Vector2, col: Color, size_px: int = 44) -> void:
-	floats.append({"text": text, "p": p, "life": 0.9, "col": col, "size": size_px})
+	floats.append({"text": tr(text), "p": p, "life": 0.9, "col": col, "size": size_px})
 
 
 func _step_parts(delta: float) -> void:
@@ -1278,7 +1278,7 @@ func _tiro_target(tg: Dictionary) -> void:
 		var ic: Texture2D = _t("icon_soldado")
 		if ic:
 			field.draw_texture_rect(ic, Rect2(-r * 0.8, -r * 0.95, r * 1.6, r * 1.6), false)
-		field.draw_string(_font, Vector2(-r * 0.8, r * 0.95), "AMIGO", HORIZONTAL_ALIGNMENT_CENTER, r * 1.6, int(r * 0.42), Color("#1B2A4A"))
+		field.draw_string(_font, Vector2(-r * 0.8, r * 0.95), tr("AMIGO"), HORIZONTAL_ALIGNMENT_CENTER, r * 1.6, int(r * 0.42), Color("#1B2A4A"))
 	else:
 		field.draw_circle(Vector2(4, 6), r, Color(0, 0, 0, 0.25))
 		var cols: Array = [Color("#F6F1E4"), Color("#E8344E"), Color("#F6F1E4"), Color("#E8344E"), Color("#1B2A4A")]
@@ -1784,14 +1784,14 @@ func _mar_tap(p: Vector2) -> void:
 		_mar_judge("BIEN", Hud.C_GAIN)
 	if int(g["combo"]) > 0 and int(g["combo"]) % 16 == 0:
 		_voice("hurra")
-		_float("¡%d SEGUIDOS!" % int(g["combo"]), Vector2(field.size.x * 0.5, field.size.y * 0.32), Hud.C_CYAN, 50)
+		_float(tr("¡%d SEGUIDOS!") % int(g["combo"]), Vector2(field.size.x * 0.5, field.size.y * 0.32), Hud.C_CYAN, 50)
 	var hx: float = field.size.x * (0.25 if lane == 0 else 0.75)
 	_burst(Vector2(hx, _mar_line()), Color(1.0, 0.9, 0.4), 6, 260.0, 12.0, 0.0, 0.4, 3)
 	_update_score()
 
 
 func _mar_judge(text: String, col: Color) -> void:
-	g["judge"] = text
+	g["judge"] = tr(text)
 	g["judge_col"] = col
 	g["judge_t"] = 0.45
 
@@ -1847,7 +1847,7 @@ func _mar_draw() -> void:
 		field.draw_arc(Vector2(lx, line_y), 82.0, 0.0, TAU, 48, Color(1, 1, 1, 0.8 + 0.2 * fl), 8.0 + 6.0 * fl, true)
 		if fl > 0.0:
 			field.draw_circle(Vector2(lx, line_y), 82.0 * (1.0 + 0.3 * (1.0 - fl)), Color(1, 0.95, 0.5, 0.35 * fl))
-		var lab: String = "IZQ" if i == 0 else "DER"
+		var lab: String = tr("IZQ") if i == 0 else tr("DER")
 		var lw: float = _font.get_string_size(lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
 		field.draw_string_outline(_font, Vector2(lx - lw * 0.5, line_y + 140), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, 10, Hud.NAVY)
 		field.draw_string(_font, Vector2(lx - lw * 0.5, line_y + 140), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Color.WHITE)
