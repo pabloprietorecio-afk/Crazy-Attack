@@ -3,25 +3,26 @@ extends CanvasLayer
 ## Selector de idioma (6 dic, Pablo: «sale por defecto la primera vez que se abre la app, así que
 ## es prácticamente una carta de presentación»; eligió la idea del paracaidista). El logo no cambia
 ## con el idioma. Al tocar una bandera cae del cielo un soldadito en paracaídas (la tela, con los
-## colores del país), aterriza levantando polvo delante del pelotón, clava la bandera, que se
-## despliega ondeando, y el pelotón grita su «¡hurra!» en ese idioma (tools/audio/hurras_idiomas.py).
+## bandera entera del país), aterriza levantando polvo delante del pelotón, clava la bandera, que se
+## despliega ondeando, y el pelotón grita el «¡hurra!» del juego (el mismo en todos los idiomas).
 ## Sale al primer arranque (con el idioma del móvil ya elegido y su paracaidista cayendo) y desde
 ## el botón IDIOMA de OPCIONES.
 
 signal closed
 
-## idioma -> [bandera (assets/flags), colores del paracaídas, grito del pelotón]
+## idioma -> [bandera (assets/flags), colores (confeti y humo), grito del pelotón]
 const LOOK := {
 	"es": ["es", ["#AA151B", "#F1BF00"], "¡HURRA!"],
-	"en": ["gb", ["#012169", "#FFFFFF", "#C8102E"], "HOORAY!"],
-	"fr": ["fr", ["#000091", "#FFFFFF", "#E1000F"], "HOURRA !"],
-	"de": ["de", ["#000000", "#DD0000", "#FFCC00"], "HURRA!"],
-	"it": ["it", ["#009246", "#FFFFFF", "#CE2B37"], "URRÀ!"],
-	"pt": ["br", ["#009C3B", "#FFDF00", "#002776"], "HURRA!"],
+	"en": ["gb", ["#012169", "#FFFFFF", "#C8102E"], "¡HURRA!"],
+	"fr": ["fr", ["#000091", "#FFFFFF", "#E1000F"], "¡HURRA!"],
+	"de": ["de", ["#000000", "#DD0000", "#FFCC00"], "¡HURRA!"],
+	"it": ["it", ["#009246", "#FFFFFF", "#CE2B37"], "¡HURRA!"],
+	"pt": ["br", ["#009C3B", "#FFDF00", "#002776"], "¡HURRA!"],
 }
 const FALL := 1.7          # segundos de caída
 const DROP_H := 15.0
 const CANOPY_R := 1.35
+const VIEW_E := 0.75      # elevación con la que la cámara ve la tela (para estampar la bandera)
 const CHUTE_UP := 3.5     # alto del paracaídas sobre los pies       # altura desde la que cae
 const HERO := 2.1          # tamaño del paracaidista frente a un soldado del pelotón
 const SIZE := 1.07         # mástil frente al del abanderado (la tela va al doble: CLOTH)
@@ -252,11 +253,13 @@ func _start_drop(code: String) -> void:
 	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	sp.shaded = false
 	node.add_child(sp)
-	# paracaídas con los colores de la bandera (gajos alternos) y cuerdas
+	# paracaídas hecho con la bandera entera del país, y cuerdas
 	var chute := MeshInstance3D.new()
-	chute.mesh = _canopy(cols)
+	chute.mesh = _canopy()
 	var cm := StandardMaterial3D.new()
 	cm.vertex_color_use_as_albedo = true
+	cm.albedo_texture = load("res://assets/flags/%s.png" % LOOK[code][0])
+	cm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	cm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	cm.roughness = 0.6
 	cm.rim_enabled = true
@@ -285,30 +288,52 @@ func _start_drop(code: String) -> void:
 		main.sfx.play("avion", -10.0, 1.25)
 
 
-func _canopy(cols: Array) -> ArrayMesh:
+## Paracaídas hecho con UNA bandera entera (6 dic, Pablo): la tela se proyecta sobre la cúpula como si
+## se hubiera cosido con la bandera extendida, estampada de cara a la cámara para que se lea entera. Gajos con el borde algo hundido, como tela tensa.
+func _canopy() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var gores := 12
-	var rings := 6
+	var gores := 16
+	var sub := 4            # divisiones de cada gajo (para que la bandera no se quiebre)
+	var rings := 14
 	var r := CANOPY_R
 	var h := CANOPY_R * 0.55
+	var p := func(a: float, v: float, sag: float) -> Vector3:
+		var ang: float = v * PI * 0.5
+		var rr: float = r * sin(ang) * (1.0 - 0.07 * sag)
+		return Vector3(cos(a) * rr, h * cos(ang) - 0.04 * sag * v, sin(a) * rr)
+	# la bandera se estampa mirando a la cámara (que ve la tela desde atrás y algo de arriba), para
+	# que se lea ENTERA: arriba de la bandera en lo alto de la tela, abajo en el borde que da al jugador
+	var vdir := Vector3(0.0, cos(VIEW_E), -sin(VIEW_E))   # «arriba» de la pantalla, en la tela
+	var vmin := INF
+	var vmax := -INF
+	for k in 33:
+		for g in 33:
+			var pt: Vector3 = p.call(TAU * g / 32.0, k / 32.0, 0.0)
+			if pt.z >= -0.05:   # solo la cara que mira al jugador
+				vmin = minf(vmin, pt.dot(vdir))
+				vmax = maxf(vmax, pt.dot(vdir))
+	var uv := func(a: float, v: float) -> Vector2:
+		var pt: Vector3 = p.call(a, v, 0.0)
+		return Vector2(0.5 + 0.5 * pt.x / r, clampf((vmax - pt.dot(vdir)) / (vmax - vmin), 0.0, 1.0))
 	for g in gores:
-		var c := Color(String(cols[g % cols.size()]))
-		for k in rings:
-			var a0: float = TAU * g / gores
-			var a1: float = TAU * (g + 1) / gores
-			var v0: float = float(k) / rings
-			var v1: float = float(k + 1) / rings
-			var p := func(a: float, v: float, mid: bool) -> Vector3:
-				# cúpula algo achatada; los bordes de cada gajo, un poco hundidos (tela tensa)
-				var ang: float = v * PI * 0.5
-				var rr: float = r * sin(ang) * (0.93 if not mid else 1.0)
-				return Vector3(cos(a) * rr, h * cos(ang), sin(a) * rr)
-			var q := [p.call(a0, v0, false), p.call(a1, v0, false), p.call(a1, v1, false), p.call(a0, v1, false)]
-			var shade: float = 1.0 - 0.18 * v1
-			st.set_color(Color(c.r * shade, c.g * shade, c.b * shade))
-			st.add_vertex(q[0]); st.add_vertex(q[1]); st.add_vertex(q[2])
-			st.add_vertex(q[0]); st.add_vertex(q[2]); st.add_vertex(q[3])
+		for j in sub:
+			var t0: float = float(j) / sub
+			var t1: float = float(j + 1) / sub
+			var a0: float = TAU * (g + t0) / gores
+			var a1: float = TAU * (g + t1) / gores
+			var s0: float = 1.0 - pow(sin(t0 * PI), 0.6)   # 1 en la costura, 0 en el centro del gajo
+			var s1: float = 1.0 - pow(sin(t1 * PI), 0.6)
+			for k in rings:
+				var v0: float = float(k) / rings
+				var v1: float = float(k + 1) / rings
+				var q := [p.call(a0, v0, s0), p.call(a1, v0, s1), p.call(a1, v1, s1), p.call(a0, v1, s0)]
+				var w := [uv.call(a0, v0), uv.call(a1, v0), uv.call(a1, v1), uv.call(a0, v1)]
+				var sh := [1.0 - 0.12 * v0 - 0.08 * s0, 1.0 - 0.12 * v0 - 0.08 * s1, 1.0 - 0.12 * v1 - 0.08 * s1, 1.0 - 0.12 * v1 - 0.08 * s0]
+				for i in [0, 1, 2, 0, 2, 3]:
+					st.set_color(Color(sh[i], sh[i], sh[i]))
+					st.set_uv(w[i])
+					st.add_vertex(q[i])
 	st.generate_normals()
 	return st.commit()
 
@@ -345,7 +370,7 @@ func _process(delta: float) -> void:
 		sp.position = pos
 		var sway: float = sin(t * 3.4 + 0.6) * 0.16
 		chute.position = pos + Vector3(0, CHUTE_UP, 0)
-		chute.rotation = Vector3(0.08, 0.0, sway)
+		chute.rotation = Vector3(0.2, 0.0, sway)
 		_cords(d, 1.0)
 	else:
 		if not d["landed"]:
@@ -359,7 +384,7 @@ func _process(delta: float) -> void:
 		# el paracaídas se desinfla y cae hacia delante
 		var k: float = clampf((t - FALL) / 0.55, 0.0, 1.0)
 		chute.position = spot + Vector3(-1.5 * k, CHUTE_UP * (1.0 - k) + 0.15, -1.2 * k)
-		chute.rotation = Vector3(0.08 - 0.9 * k, 0.0, 1.1 * k)
+		chute.rotation = Vector3(0.2 - 1.0 * k, 0.0, 1.1 * k)
 		chute.scale = Vector3(1.0 + 0.2 * k, maxf(1.0 - 0.85 * k, 0.05), 1.0 + 0.2 * k)
 		_cords(d, 1.0 - k)
 		if k >= 1.0:
@@ -429,11 +454,8 @@ func _plant_fx(d: Dictionary) -> void:
 func _cheer(d: Dictionary) -> void:
 	var code: String = d["code"]
 	if main.get("sfx"):
-		var key: String = "hurra_" + code
-		if main.sfx.has(key):
-			main.sfx.play(key, 0.0)
-		else:
-			main.sfx.play("v_hurra", 0.0)
+		# 6 dic, Pablo: el mismo «¡hurra!» del juego para todos los idiomas
+		main.sfx.voice("hurra", 0.0, 0.0)
 	# confeti sobre el pelotón, que contesta al grito
 	var sx: float = main.get("squad_x")
 	var sz: float = main.get("squad_z")

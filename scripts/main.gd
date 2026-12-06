@@ -294,6 +294,8 @@ var gates: Array = []
 var zombies: Array = []
 var groups: Array = []
 var boss: Dictionary = {}
+## titán de las misiones múltiplos de 5 (6 dic, scripts/titan.gd); null en las demás
+var titan: Titan = null
 var bosses: Array = []             # jefes del nivel (relevos); el que pelea es boss
 var boss_eat_timer: float = 0.0
 var growl_t: float = 1.0           # cuándo gruñe el próximo oso que se acerca
@@ -539,7 +541,12 @@ func _ready() -> void:
 	# idioma del móvil cayendo en cuanto se va el sello de OsoStudio
 	if not Idioma.chosen() and get_tree().current_scene == self:
 		var sel := open_lang_selector(false)
-		if splash:
+		if is_instance_valid(title_intro):
+			# con la intro del título delante, el paracaidista cae cuando la intro termina
+			title_intro.finished.connect(func() -> void:
+				if is_instance_valid(sel):
+					sel.drop_now())
+		elif splash:
 			splash.finished.connect(func() -> void:
 				if is_instance_valid(sel):
 					sel.drop_now())
@@ -577,19 +584,58 @@ func _on_lang_changed() -> void:
 	_refresh_menu()
 
 
+var title_intro: Node = null   # intro del título TOY WAR Z mientras se ve
+
+
 ## Sello de OsoStudio al arrancar, el mismo de A Chess Way (Pablo, 6 dic). Va en una capa por encima de todo; debajo
 ## ya está el menú montado, así que al fundirse se ve el menú. Solo cuando el juego arranca de verdad (escena
 ## principal): las pruebas que cargan main.tscn a mano no lo ven.
 func _show_oso_splash() -> Node:
 	if get_tree().current_scene != self:
 		return null
+	# debajo del sello, la intro del título: ya está montada cuando el sello se funde y arranca entonces
+	var intro := _show_title_intro()
+	title_intro = intro
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	add_child(layer)
 	var splash := OsoSplash.new()
 	layer.add_child(splash)
+	splash.leaving.connect(func() -> void:
+		intro.target_rect = _menu_logo_rect()
+		intro.play())
 	splash.finished.connect(layer.queue_free)
 	return splash
+
+
+## Dónde se ve el logo del título en el menú (la intro acaba encima de él). Vacío si no lo encuentra.
+func _menu_logo_rect() -> Rect2:
+	var stack: Array[Node] = [hud]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is TextureRect and (n as TextureRect).is_visible_in_tree():
+			var tr := n as TextureRect
+			if tr.texture and tr.texture.resource_path.ends_with("logo_toywarz.png"):
+				var r := tr.get_global_rect()
+				var ts := tr.texture.get_size()
+				var k := minf(r.size.x / ts.x, r.size.y / ts.y)
+				var sz := ts * k
+				return Rect2(r.get_center() - sz * 0.5, sz)
+		stack.append_array(n.get_children())
+	return Rect2()
+
+
+## Intro del título «TOY WAR Z» tras el sello de OsoStudio (Pablo, 6 dic): cada palabra sale de los anillos con un
+## cañonazo (scripts/intro_titulo.gd). Un toque la salta; al acabar se abre un iris y queda el menú.
+func _show_title_intro() -> IntroTitulo:
+	var layer := CanvasLayer.new()
+	layer.layer = 99
+	add_child(layer)
+	var intro := IntroTitulo.new()
+	intro.muted = not sound_on
+	layer.add_child(intro)
+	intro.tree_exited.connect(layer.queue_free)
+	return intro
 
 
 # ------------------------------------------------------------ guardado
@@ -1008,6 +1054,9 @@ func setup_level() -> void:
 	rockets.clear()
 	boss = {}
 	bosses.clear()
+	if titan != null:
+		titan.clear()
+	titan = null
 	b_pos.clear(); b_vel.clear(); b_life.clear(); b_dmg.clear(); b_col.clear(); b_sp.clear()
 	rng.seed = level * 7919 + _dl() * 31 + seed_offset * 104729
 	wrng.seed = level * 92821 + _dl() * 13 + seed_offset * 7177
@@ -1149,7 +1198,11 @@ func setup_level() -> void:
 			since_group = 0 if with_group else since_group + 1
 		flip = not flip
 		z -= rng.randf_range(17.0, 23.0)
-	_make_boss(d)
+	if Titan.kind_for(level) != "" and test_roster.is_empty():
+		titan = Titan.new(self, Titan.kind_for(level))
+		titan.make(d)
+	else:
+		_make_boss(d)
 	xrng.seed = level * 15485863 + _dl() * 7919 + seed_offset * 31337
 	_place_brutes(d)
 	_place_giants()
@@ -2393,6 +2446,9 @@ func _step_squad(delta: float) -> void:
 		if squad_z <= z_stop:
 			squad_z = z_stop
 			state = State.BOSS
+			if titan != null:
+				titan.arrive()
+				return
 			boss["active"] = true
 			boss["tstate"] = "fight"
 			_boss_toughen(boss)
@@ -2671,6 +2727,9 @@ func _step_zombies(delta: float) -> void:
 
 
 func _step_boss(delta: float) -> void:
+	if titan != null:
+		titan.step(delta)
+		return
 	if boss.is_empty() or boss["dead"]:
 		return
 	_step_bench(delta)
@@ -2997,7 +3056,10 @@ func _step_fire(delta: float) -> void:
 		if not rank_pos.is_empty() and rng.randf() < rank_share:
 			from = rank_pos[rng.randi() % rank_pos.size()] + Vector3(0.2, 0.85, -0.6)
 		b_pos.append(from)
-		b_vel.append(Vector3(0, 0, -BULLET_SPEED))
+		if titan != null and titan.fighting():
+			b_vel.append(Vector3(0, titan.aim_vy(from, BULLET_SPEED), -BULLET_SPEED))
+		else:
+			b_vel.append(Vector3(0, 0, -BULLET_SPEED))
 		b_life.append(shot_range() / BULLET_SPEED + 0.25)
 		b_dmg.append(dmg)
 		b_col.append(Color(0, 0, 0, 0))
@@ -3141,6 +3203,9 @@ func _group_dec(gi: int) -> void:
 
 func _kill_boss() -> void:
 	if boss["dead"]:
+		return
+	if titan != null:
+		titan.die()
 		return
 	if _bosses_left() > 1:
 		_boss_ko()
@@ -3318,9 +3383,9 @@ func _add_corpse(p: Vector3) -> void:
 	mm.visible_instance_count = mini(mm.visible_instance_count + 1, CORPSE_MAX)
 
 
-func _vibrate(ms: int) -> void:
+func _vibrate(ms: int, amplitude: float = -1.0) -> void:
 	if vibration_on and OS.has_feature("mobile"):
-		Input.vibrate_handheld(ms)
+		Input.vibrate_handheld(ms, amplitude)
 
 
 # ------------------------------------------------------------ dibujo
@@ -3503,7 +3568,13 @@ func _update_camera(delta: float) -> void:
 	# 5 dic (Pablo): en la pelea del jefe se queda la misma cámara de la marcha (antes cambiaba de
 	# ángulo y se alejaba de golpe y no le convencía). Solo si el jefe, al acercarse, se saldría
 	# por arriba, la cámara retrocede poco a poco por su mismo eje, sin cambiar la inclinación.
-	if state == State.BOSS and not boss.is_empty() and not boss["dead"]:
+	var tcam: Array = titan.camera([desired, look, fov]) if titan != null and state == State.BOSS else []
+	if not tcam.is_empty():
+		desired = tcam[0]
+		look = tcam[1]
+		fov = tcam[2]
+		boss_dolly = 0.0
+	elif state == State.BOSS and not boss.is_empty() and not boss["dead"]:
 		var bn: Node3D = boss["node"]
 		var top := Vector3(bn.position.x, bn.scale.y * (1.3 if boss["parts"].has("toon") else 0.95), bn.position.z)
 		var f: Vector3 = (look - desired).normalized()
@@ -10338,6 +10409,8 @@ func _bot() -> void:
 			var eo: float = absf(float(cands[k]) - ex)
 			if eo < EYE_SAFE + 0.2:
 				scores[k] -= 80.0 * (1.0 - eo / (EYE_SAFE + 0.2)) + 20.0
+	if titan != null:
+		titan.bot_scores(cands, scores, r)
 	# gigante de un lado a punto de golpear: a la otra mitad de la pista
 	for gg in giants:
 		if int(gg["state"]) != 1 or _bot_ignores("g" + str(gg["z"])):
