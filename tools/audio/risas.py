@@ -33,6 +33,7 @@ RISAS = {
     "cangrejo": ("em_santa", "es", "¡Jo, jo, jo, jo, jo!", 5.0, "tremolo=f=16:d=0.4"),
     "gorila": ("am_onyx", "en-us", "Huh huh huh, mwahahaha!", -4.0, "acrusher=bits=10:mode=log:aa=1"),
     "oso": ("em_alex", "es", "¡Ja, ja, ja, ja, ja, ja!", -5.0, "acrusher=bits=9:mode=log:aa=1"),
+    "payaso": ("am_michael", "en-us", "Hyuk hyuk hyuk, ha ha ha ha!", 3.0, "vibrato=f=5:d=0.4"),
     "jefe": ("am_onyx", "en-us", "Mwahahahahaha!", -7.0, "acrusher=bits=8:mode=log:aa=1"),
 }
 

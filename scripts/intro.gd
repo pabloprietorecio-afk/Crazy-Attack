@@ -16,9 +16,10 @@ signal finished
 ## (assets/audio/risa_<risa>.ogg) y su altura en pantalla.
 const VILLANOS := [
 	{"rig": "ia:muneca", "risa": "muneca", "alto": 1.35, "nombre": "LA MUÑECA"},
-	{"rig": "cascanueces", "risa": "cascanueces", "alto": 1.45, "nombre": "EL CASCANUECES"},
+	{"rig": "ia:cascanueces", "risa": "cascanueces", "alto": 1.45, "nombre": "EL CASCANUECES"},
+	{"rig": "ia:payaso", "risa": "payaso", "alto": 1.4, "nombre": "EL PAYASO"},
 	{"rig": "cangrejo", "risa": "cangrejo", "alto": 1.0, "nombre": "EL CANGREJO"},
-	{"rig": "robot", "risa": "robot", "alto": 1.7, "nombre": "EL ROBOT"},
+	{"rig": "ia:robot", "risa": "robot", "alto": 1.7, "nombre": "EL ROBOT"},
 	{"rig": "ia:oso", "risa": "oso", "alto": 1.9, "nombre": "EL OSO"},
 	{"rig": "gorila", "risa": "gorila", "alto": 2.0, "nombre": "EL GORILA"},
 ]
@@ -204,6 +205,8 @@ static func make_rig(kind: String) -> Dictionary:
 			return MeshKit.toon_robot_rig()
 		"gorila":
 			return MeshKit.toon_gorilla_rig()
+		"payaso":
+			return MeshKit.toon_doll_rig()
 		"oso_grande":
 			return MeshKit.toon_bear_rig(2)
 	return MeshKit.toon_bear_rig(0)

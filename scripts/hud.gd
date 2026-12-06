@@ -29,6 +29,7 @@ signal shop_opened
 signal shop_buy(key: String)
 signal special_pressed(key: String)
 signal intro_pressed   # 5 dic: VER INTRO en Opciones
+signal maneuver_pressed(kind: String)   # 5 dic: esquivas, separar («abrir») o juntar el pelotón
 
 const NAVY := Color("#1B2A4A")
 const C_YELLOW := Color("#FFE23B")
@@ -182,9 +183,12 @@ var shop_scroll: ScrollContainer
 var _shop_data: Dictionary = {}
 var _recolor_shader: Shader
 # especiales en partida: columna de iconos a la derecha
-const SPECIAL_KEYS := ["misil", "tanque", "super"]
-var spec_box: VBoxContainer
+const SPECIAL_KEYS := ["misil", "tanque", "super", "bombardero", "bolos", "fuegos", "jeep", "heli", "perro", "dron", "medico", "ingeniero"]
+var spec_box: GridContainer
+var _spec_rows: int = 0
 var spec_buttons: Dictionary = {}
+var man_box: VBoxContainer
+var man_icons: Dictionary = {}
 # munición de las armas nuevas (granadas): barra vertical a la derecha, debajo de los especiales
 var ammo_row: HBoxContainer
 var ammo_box: VBoxContainer
@@ -210,6 +214,7 @@ func _ready() -> void:
 	_build_top()
 	_build_menu()
 	_build_specials()
+	_build_maneuvers()
 	_build_ammo()
 	_build_pause()
 	_build_result()
@@ -307,10 +312,10 @@ func _apply_safe_area() -> void:
 			_safe_bottom = clamp(float(win.y - safe.end.y) * k, 0.0, 160.0)
 	top.offset_top = _safe_top + S2
 	top.offset_bottom = top.offset_top + TOP_H
-	hint.offset_top = -170 - _safe_bottom
-	hint.offset_bottom = -110 - _safe_bottom
-	weapons.offset_top = -100 - _safe_bottom
-	weapons.offset_bottom = -50 - _safe_bottom
+	hint.offset_top = -226 - _safe_bottom
+	hint.offset_bottom = -166 - _safe_bottom
+	weapons.offset_top = -156 - _safe_bottom
+	weapons.offset_bottom = -106 - _safe_bottom
 	menu_box.offset_top = _safe_top + 150
 	mis_box.offset_top = _safe_top + S4
 	mis_box.offset_bottom = -S4 - _safe_bottom
@@ -464,15 +469,22 @@ func _build_count() -> void:
 	root.add_child(count_box)
 
 
-func set_count(text: String, screen_pos: Vector2, alive: bool) -> void:
+## 5 dic: Pablo pidió la chapa abajo del todo (delante del pelotón tapaba al perro y a lo que se
+## acercaba). Sigue al pelotón de lado y se queda pegada al borde de abajo. Devuelve dónde ha
+## quedado (centro de su borde inferior) para que los +N / -N salgan a su lado.
+func set_count(text: String, screen_pos: Vector2, alive: bool) -> Vector2:
 	count_lbl.text = text
 	count_box.reset_size()
 	count_box.pivot_offset = Vector2(count_box.size.x * 0.5, count_box.size.y)
-	count_box.position = screen_pos - Vector2(count_box.size.x * 0.5, count_box.size.y)
+	var vis: Vector2 = get_viewport().get_visible_rect().size
+	var half: float = count_box.size.x * 0.5
+	var at := Vector2(clamp(screen_pos.x, S3 + half, vis.x - S3 - half), vis.y - _safe_bottom - S2)
+	count_box.position = at - Vector2(half, count_box.size.y)
 	var st: StyleBoxFlat = count_box.get_theme_stylebox("panel")
 	var base: Color = C_BLUE if alive else C_RED
 	var left: float = float(_count_flash_until - Time.get_ticks_msec()) / 350.0
 	st.bg_color = base.lerp(_count_flash_col, clamp(left, 0.0, 1.0))
+	return at
 
 
 ## El marcador del pelotón reacciona a cada cambio: salta y se tiñe de verde o rojo.
@@ -518,17 +530,19 @@ func _build_shout() -> void:
 	shout.offset_bottom = -260
 	shout.pivot_offset = Vector2(360, 60)
 	shout.modulate.a = 0.0
+	shout.z_index = 5   # por encima de los botones de los especiales (5 dic: ya pueden ser dos columnas)
+	shout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(shout)
 	hint = lbl("Desliza para mover el pelotón", F_BODY)
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	hint.offset_top = -170
-	hint.offset_bottom = -110
+	hint.offset_top = -226   # encima de las armas, que van encima de la chapa del pelotón
+	hint.offset_bottom = -166
 	hint.visible = false
 	root.add_child(hint)
 	weapons = lbl("", 32, C_YELLOW, 9)
 	weapons.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	weapons.offset_top = -100
-	weapons.offset_bottom = -50
+	weapons.offset_top = -156
+	weapons.offset_bottom = -106
 	root.add_child(weapons)
 
 
@@ -1094,7 +1108,7 @@ func _build_result() -> void:
 	m.custom_minimum_size = Vector2(0, 100)
 	m.pressed.connect(func() -> void:
 		if _result_won:
-			menu_pressed.emit()
+			next_pressed.emit()   # al cuartel
 		else:
 			tip_shop.emit())
 	v.add_child(m)
@@ -1116,10 +1130,9 @@ func _row(name: String, value: String, color: Color = Color.WHITE) -> Label:
 
 
 func _on_result_main() -> void:
-	if _result_won:
-		next_pressed.emit()
-	else:
-		retry_pressed.emit()
+	# 5 dic (Pablo): al ganar, SIGUIENTE MISIÓN sin pasar por el cuartel (el nivel ya subió
+	# al ganar, así que basta con volver a montar la misión)
+	retry_pressed.emit()
 
 
 func show_menu(level: int) -> void:
@@ -1130,6 +1143,7 @@ func show_menu(level: int) -> void:
 	menu.visible = true
 	shop.visible = false
 	spec_box.visible = false
+	man_box.visible = false
 	ammo_box.visible = false
 	heavy_box.visible = false
 	result.visible = false
@@ -1150,6 +1164,7 @@ func show_play() -> void:
 	pause_layer.visible = false
 	hint.visible = true
 	pause_btn.visible = true
+	man_box.visible = true
 	prog_box.modulate.a = 1.0
 	set_progress(0.0, false)
 
@@ -1162,14 +1177,15 @@ func show_result(won: bool, stats: Dictionary) -> void:
 	hint.visible = false
 	boss_box.visible = false
 	pause_btn.visible = false
+	man_box.visible = false
 	result.visible = true
 	prog_box.modulate.a = 0.0
 	result_title.text = "¡VICTORIA!" if won else "¡OH, NO!"
 	result_title.label_settings.font_color = C_YELLOW if won else C_RED
 	# 5 dic: al ganar se pasa por el cuartel (y su ¡A LA CARGA! sigue); al perder, reintentar
 	# o ir al cuartel a por refuerzos
-	result_next.text = "AL CUARTEL" if won else "REINTENTAR"
-	result_menu.text = "MENÚ" if won else "AL CUARTEL"
+	result_next.text = "SIGUIENTE MISIÓN" if won else "REINTENTAR"
+	result_menu.text = "AL CUARTEL"
 	for c in result_rows.get_children():
 		result_rows.remove_child(c)
 		c.queue_free()
@@ -1597,7 +1613,7 @@ func _fill_shop() -> void:
 		shop_list.remove_child(c)
 		c.queue_free()
 	var items: Array = _shop_data.get(String(SHOP_TABS[_shop_tab][0]), [])
-	var sub: String = ["Especiales de un solo uso: se lanzan en partida con su icono",
+	var sub: String = ["Todo es de un solo uso: los especiales se lanzan en partida con su icono y el arma elegida sale con el pelotón",
 		"Soldados de rango con los que empiezas y cuerpos de élite para todo el pelotón",
 		"El color de tus soldaditos de plástico",
 		"Mejoras para siempre. Cada nivel del cuartel deja subir 3 niveles más"][_shop_tab]
@@ -1698,14 +1714,18 @@ func _shop_row(it: Dictionary) -> Control:
 # ------------------------------------------------------------ especiales en partida
 
 func _build_specials() -> void:
-	spec_box = VBoxContainer.new()
+	# rejilla: una columna con hasta 3 especiales y dos cuando se llevan más (5 dic: hay 6)
+	spec_box = GridContainer.new()
+	spec_box.columns = 1
 	spec_box.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	spec_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	# arriba a la derecha: ahí la pista ya se ha estrechado y no tapa puertas ni peluches
 	spec_box.offset_left = -S2 - 112
 	spec_box.offset_right = -S2
 	spec_box.offset_top = -400
 	spec_box.offset_bottom = -20
-	spec_box.add_theme_constant_override("separation", S2)
+	spec_box.add_theme_constant_override("h_separation", S1)
+	spec_box.add_theme_constant_override("v_separation", S2)
 	spec_box.visible = false
 	spec_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(spec_box)
@@ -1761,7 +1781,110 @@ func set_specials(counts: Dictionary, active: Dictionary, show: bool) -> void:
 		(e["timer"] as Label).text = ("%d" % int(ceil(left))) if left > 0.0 else ""
 		b.modulate = Color(1, 1, 1, 0.55) if left > 0.0 else Color.WHITE
 		b.disabled = left > 0.0
+	var nvis: int = 0
+	for key in SPECIAL_KEYS:
+		if (spec_buttons[key]["btn"] as Button).visible:
+			nvis += 1
+	# hasta 3 en una columna, hasta 8 en dos y más en tres con botones algo más pequeños; la
+	# rejilla crece hacia arriba para no tapar las barras de munición de debajo
+	var cols: int = 1 if nvis <= 3 else (2 if nvis <= 8 else 3)
+	var bs: int = 112 if cols < 3 else 88
+	var rows: int = maxi(ceili(float(nvis) / float(cols)), 1)
+	if spec_box.columns != cols or _spec_rows != rows:
+		spec_box.columns = cols
+		_spec_rows = rows
+		spec_box.offset_left = -S2 - bs * cols - S1 * (cols - 1)
+		spec_box.offset_bottom = -20
+		spec_box.offset_top = -20 - maxi(rows * bs + (rows - 1) * S2, 380)
+		for key in SPECIAL_KEYS:
+			(spec_buttons[key]["btn"] as Button).custom_minimum_size = Vector2(bs, bs)
 	spec_box.visible = show and any
+
+
+# ------------------------------------------------------------ esquivas (5 dic)
+
+## Icono de la esquiva dibujado: soldaditos (puntos) con flechas hacia fuera o hacia dentro, y
+## la recarga como una cortina oscura que baja.
+class ManIcon extends Control:
+	var kind: String = "abrir"
+	var charge: float = 1.0      # 0..1 recargado
+	var active: bool = false
+
+	func _draw() -> void:
+		var sz: Vector2 = size
+		var c: Vector2 = sz * 0.5 + Vector2(0, -6)
+		var dot := Color("#F4F1EA")
+		var arrow := Color("#FFE23B")
+		var dx: float = 30.0 if kind == "abrir" else 9.0
+		for side in [-1.0, 1.0]:
+			for k in 3:
+				var p := c + Vector2(side * (dx + (k % 2) * 7.0), -16.0 + 16.0 * k)
+				draw_circle(p, 6.0, Color("#2E7D32"))
+				draw_circle(p + Vector2(0, -3), 3.2, dot)
+		# flechas
+		for side in [-1.0, 1.0]:
+			var a: Vector2
+			var b: Vector2
+			if kind == "abrir":
+				a = c + Vector2(side * 8.0, 0)
+				b = c + Vector2(side * 22.0, 0)
+			else:
+				a = c + Vector2(side * 44.0, 0)
+				b = c + Vector2(side * 24.0, 0)
+			draw_line(a, b, arrow, 5.0)
+			var d: Vector2 = (b - a).normalized()
+			var nrm := Vector2(-d.y, d.x)
+			draw_colored_polygon(PackedVector2Array([b + d * 8.0, b + nrm * 8.0, b - nrm * 8.0]), arrow)
+		if charge < 1.0:
+			draw_rect(Rect2(Vector2.ZERO, Vector2(sz.x, sz.y * (1.0 - charge))), Color(0.05, 0.07, 0.15, 0.6))
+		if active:
+			draw_rect(Rect2(Vector2(2, 2), sz - Vector2(4, 4)), Color("#7DF9FF"), false, 4.0)
+
+
+func _build_maneuvers() -> void:
+	# a la izquierda, a la altura de los especiales: con el pulgar derecho se arrastra el pelotón
+	man_box = VBoxContainer.new()
+	man_box.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	man_box.offset_left = S2
+	man_box.offset_right = S2 + 112
+	man_box.offset_top = -250
+	man_box.offset_bottom = 0
+	man_box.add_theme_constant_override("separation", S2)
+	man_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	man_box.visible = false
+	root.add_child(man_box)
+	for kind in ["abrir", "juntar"]:
+		var b := btn("", Color("#2E6B4F"))
+		_style_btn(b, Color("#2E6B4F"), Color.WHITE, 5)
+		b.custom_minimum_size = Vector2(112, 112)
+		var ic := ManIcon.new()
+		ic.kind = kind
+		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(ic)
+		var tl := lbl("SEPARAR" if kind == "abrir" else "JUNTAR", 18, Color.WHITE, 5)
+		tl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		tl.offset_top = -30
+		tl.offset_bottom = -4
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(tl)
+		b.pressed.connect(func() -> void: maneuver_pressed.emit(kind))
+		man_box.add_child(b)
+		man_icons[kind] = {"btn": b, "icon": ic}
+
+
+## ready: 0..1 cuánto se ha recargado; active: la maniobra en marcha ("" ninguna)
+func set_maneuver(ready: float, active: String) -> void:
+	for kind in man_icons:
+		var e: Dictionary = man_icons[kind]
+		var ic: ManIcon = e["icon"]
+		var act: bool = active == kind
+		if absf(ic.charge - ready) > 0.004 or ic.active != act:
+			ic.charge = ready
+			ic.active = act
+			ic.queue_redraw()
+		(e["btn"] as Button).disabled = ready < 1.0
 
 
 # ------------------------------------------------------------ munición
@@ -1824,7 +1947,8 @@ func _ammo_col(icon: String, c: Color) -> Dictionary:
 	return {"box": box, "bar": bar, "lbl": lb, "icon": ic}
 
 
-## Munición del arma pesada (ametralladora: balas; lanzallamas: combustible en %)
+## Munición del arma pesada (ametralladora: balas; mortero: bombas; lanzacohetes: ráfagas;
+## lanzallamas y pistola de agua: depósito en %)
 func set_heavy(kind: String, n: int, mx: int) -> void:
 	heavy_box.visible = kind != "" and n > 0 and not menu.visible
 	if not heavy_box.visible:
@@ -1834,12 +1958,13 @@ func set_heavy(kind: String, n: int, mx: int) -> void:
 		var path: String = "res://assets/ui/icon_%s.png" % kind
 		if ResourceLoader.exists(path):
 			heavy_icon.texture = load(path)
-		var c: Color = Color("#FFB03B") if kind == "ametralladora" else Color("#FF6A2B")
+		var c: Color = {"ametralladora": Color("#FFB03B"), "agua": Color("#3FC8FF"), "mortero": Color("#D9C24A"),
+			"lanzacohetes": Color("#B57BFF")}.get(kind, Color("#FF6A2B"))
 		(heavy_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = c
 		heavy_lbl.add_theme_color_override("font_color", c)
 	heavy_bar.max_value = max(mx, 1)
 	heavy_bar.value = n
-	heavy_lbl.text = str(n) if kind == "ametralladora" else "%d%%" % int(round(100.0 * n / max(mx, 1)))
+	heavy_lbl.text = str(n) if kind in ["ametralladora", "mortero", "lanzacohetes"] else "%d%%" % int(round(100.0 * n / max(mx, 1)))
 
 
 ## Granadas que quedan (la barra se vacía de arriba abajo); sin munición no se ve

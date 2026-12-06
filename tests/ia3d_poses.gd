@@ -3,7 +3,7 @@ extends SceneTree
 var f := 0
 var rig: Dictionary
 var piv: Node3D
-const POSES := [
+const BASE := [
 	["reposo", {}],
 	["boca", {2: Vector3(0.22, 0, 0)}],
 	["orejas", {3: Vector3(-0.3, 0, 0.45), 4: Vector3(-0.3, 0, -0.45)}],
@@ -11,10 +11,20 @@ const POSES := [
 	["paso", {7: Vector3(0.45, 0, 0), 8: Vector3(-0.45, 0, 0), 1: Vector3(0.15, 0.35, 0.1)}],
 	["zarpazo", {5: Vector3(-1.0, -0.2, -0.3), 6: Vector3(-1.0, -0.2, -0.3), 1: Vector3(-0.15, 0, -0.1)}],
 ]
+const OJO := [
+	["F", {5: Vector3(-1.8, 0.9, -0.9), 1: Vector3(0.2, -0.15, 0.25)}],
+	["G", {5: Vector3(-1.5, 1.2, -0.5), 1: Vector3(0.2, -0.15, 0.25)}],
+	["H", {5: Vector3(-2.0, 0.5, -1.3), 1: Vector3(0.2, -0.15, 0.25)}],
+	["I", {5: Vector3(-1.2, 1.4, -1.2), 1: Vector3(0.2, -0.15, 0.25)}],
+	["J", {5: Vector3(-2.2, 1.0, -0.6), 1: Vector3(0.25, -0.2, 0.2)}],
+]
+var POSES := []
 var key := "conejo"
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("key="): key = a.substr(4)
+		if a == "set=ojo": POSES = OJO
+	if POSES.is_empty(): POSES = BASE
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR

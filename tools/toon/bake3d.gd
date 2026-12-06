@@ -22,7 +22,7 @@ const JOBS := [
 	["capitan", "capitan", [["run", 12, 12.0], ["shoot", 12, 12.0]], 192, 288, 38.0, -0.07, 0.8, true],
 	["oso", "oso", [["walk", 12, 10.0], ["attack", 10, 12.0], ["die", 10, 12.0]], 304, 384, 30.0, -0.22, 1.62, false],
 	["muneca", "muneca", [["walk", 12, 9.0], ["die", 10, 12.0]], 272, 384, 30.0, -0.16, 1.9, false],
-	["conejo", "conejo", [["walk", 10, 14.0], ["die", 10, 12.0]], 368, 384, 30.0, -0.2, 1.4, false],
+	["conejo", "conejo", [["walk", 10, 14.0], ["die", 10, 12.0]], 368, 384, 30.0, -0.12, 1.2, false],
 	["cascanueces", "cascanueces", [["walk", 12, 10.0], ["die", 10, 12.0]], 240, 384, 30.0, -0.15, 1.98, false],
 	# cuerpos de élite (4 dic): el soldadito con el gorro y el equipo de cada cuerpo (MeshKit.CORPS_PAL)
 	["elite_marina", "soldado", [["run", 12, 12.0], ["shoot", 12, 12.0], ["baz_run", 12, 12.0], ["baz_shoot", 12, 12.0]], 192, 288, 38.0, -0.07, 0.8, true],
@@ -80,10 +80,44 @@ func _make_rig(name: String) -> Dictionary:
 		"muneca":
 			return MeshKit.toon_doll_rig()
 		"conejo":
+			# 5 dic: los conejos de las hordas salen del conejo de pie hecho con IA
+			if MeshKit.ia_has("conejo"):
+				return MeshKit.ia_rig("conejo")
 			return MeshKit.toon_bunny_rig()
 		"cascanueces":
 			return MeshKit.toon_nutcracker_rig()
 	return MeshKit.toon_bear_rig(0)
+
+
+var _lit: bool = false
+
+
+## Los modelos de IA llevan sombreado con luz (los de piezas no): la misma luz que la partida
+func _ia_lights() -> void:
+	if _lit:
+		return
+	_lit = true
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.78, 0.84, 1.0)
+	env.ambient_light_energy = 1.0
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.15
+	env.tonemap_white = 6.0
+	var we := WorldEnvironment.new()
+	we.environment = env
+	vp.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-52, -28, 0)
+	sun.light_color = Color(1.0, 0.92, 0.8)
+	sun.light_energy = 1.5
+	vp.add_child(sun)
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-25, 150, 0)
+	fill.light_color = Color(0.7, 0.8, 1.0)
+	fill.light_energy = 0.6
+	vp.add_child(fill)
 
 
 static func _plush(j: Array) -> bool:
@@ -119,6 +153,8 @@ func _next_job() -> void:
 		(rig["root"] as Node3D).queue_free()
 	rig = _make_rig(j[0])
 	vp.add_child(rig["root"])
+	if rig.has("ia"):
+		_ia_lights()
 	vp.size = Vector2i(_w(j) * SS, _h(j) * SS)
 	var u0: float = j[6]
 	var u1: float = j[7]
@@ -151,8 +187,45 @@ func _pose_frame() -> void:
 	var n: int = int(a[1])
 	var looped: bool = a[0] != "die" and a[0] != "attack"
 	var u: float = float(frame) / float(n) if looped else float(frame) / float(n - 1)
-	ToonPoses.pose(rig, j[1], a[0], u)
+	if rig.has("ia"):
+		_pose_ia(a[0], u)
+	else:
+		ToonPoses.pose(rig, j[1], a[0], u)
 	wait = 3
+
+
+## Paso de zombi del modelo de IA (versión fija de main._pose_ia) y caída de espaldas al morir
+func _pose_ia(anim: String, u: float) -> void:
+	var hip: Node3D = rig["hip"]
+	var sk: Skeleton3D = rig["skel"]
+	var lean: float = float(rig.get("lean", 0.0))
+	if anim == "die":
+		var k: float = smoothstep(0.0, 1.0, u)
+		hip.position = Vector3(0, MeshKit.IA_HIP_Y - k * 0.22, -k * 0.12)
+		hip.rotation = Vector3(lean + 0.06 - k * 1.35, 0.0, k * 0.25)
+		for i in 2:
+			var sd: float = -1.0 if i == 0 else 1.0
+			sk.set_bone_pose_rotation(7 + i, Quaternion.from_euler(Vector3(k * 0.7, 0.0, sd * k * 0.2)))
+			sk.set_bone_pose_rotation(5 + i, Quaternion.from_euler(Vector3(-0.15 - k * 0.6, 0.0, sd * k * 0.4)))
+			if rig.get("ears", false):
+				sk.set_bone_pose_rotation(3 + i, Quaternion.from_euler(Vector3(k * 0.3, 0.0, -sd * k * 0.3)))
+		sk.set_bone_pose_rotation(1, Quaternion.from_euler(Vector3(-k * 0.3, 0.0, 0.0)))
+		sk.set_bone_pose_rotation(2, Quaternion.from_euler(Vector3(0.04 + k * 0.18, 0, 0)))
+		return
+	var a: float = u * TAU
+	var step: float = pow(absf(sin(a)), 0.6)
+	hip.position = Vector3(0, MeshKit.IA_HIP_Y + step * 0.035, 0)
+	var yaw: float = sin(a) * 0.1
+	hip.rotation = Vector3(lean + 0.1, yaw, sin(a) * 0.08)
+	for i in 2:
+		var sd: float = -1.0 if i == 0 else 1.0
+		sk.set_bone_pose_rotation(7 + i, Quaternion.from_euler(Vector3(sin(a + float(i) * PI) * 0.42, 0.0, sd * 0.04)))
+		sk.set_bone_pose_rotation(5 + i, Quaternion.from_euler(Vector3(-0.3 + sin(a + float(i) * PI + PI) * 0.25, 0.0, 0.0)))
+		if rig.get("ears", false):
+			var lag: float = sin(a * 2.0 - 1.2 + float(i) * 0.5)
+			sk.set_bone_pose_rotation(3 + i, Quaternion.from_euler(Vector3(-0.1 * lag, 0.0, -sd * 0.1 * lag)))
+	sk.set_bone_pose_rotation(1, Quaternion.from_euler(Vector3(0.06 * sin(a * 2.0 + 0.9), -yaw * 0.4, -sin(a + 0.6) * 0.07)))
+	sk.set_bone_pose_rotation(2, Quaternion.from_euler(Vector3(0.08 + 0.06 * maxf(sin(a * 2.0), 0.0), 0, 0)))
 
 
 func _process(_d: float) -> bool:

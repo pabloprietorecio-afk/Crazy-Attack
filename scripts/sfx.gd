@@ -38,6 +38,12 @@ const MUSIC_DB := -11.0
 const CHANT_DB := 1.0   # cánticos por encima de todo (ronda 12: antes no se oían)
 var chant: AudioStreamPlayer
 var _chants: Array = []
+## Arengas gritadas de ElevenLabs (5 dic: voces Leónidas y Juanjo, tools/audio/elevenlabs_voces.py):
+## con los sonidos nuevos sustituyen a las de Kokoro (canto_NN). En _chants van como «arenga» y
+## se eligen al sonar, por turno, para que el interruptor de la pausa valga a mitad de partida.
+var _arengas_kokoro: Array = []
+var _arengas_eleven: Array = []
+var _arenga_i: int = 0
 var _chant_i: int = 0
 var _chant_tw: Tween
 var _chant_fading: bool = false
@@ -165,7 +171,14 @@ func _ready() -> void:
 		var path: String = "res://assets/audio/canto_%02d.ogg" % k
 		if not ResourceLoader.exists(path):
 			break
-		arengas.append(load(path))
+		_arengas_kokoro.append(load(path))
+	for k in range(1, 41):
+		var pe: String = "res://assets/audio/arenga_%02d.ogg" % k
+		if not ResourceLoader.exists(pe):
+			break
+		_arengas_eleven.append(load(pe))
+	for k in max(_arengas_kokoro.size(), _arengas_eleven.size()):
+		arengas.append("arenga")
 	for k in range(1, 10):
 		var path2: String = "res://assets/audio/marcha_%d.ogg" % k
 		if not ResourceLoader.exists(path2):
@@ -331,12 +344,31 @@ func _build_streams() -> void:
 	_streams["whisper"] = _buf_to_wav(_whisper_buf(1.1))
 	_streams["rocket"] = _make(0.35, _rocket)
 	_streams["flame"] = _make(0.3, _flame)
+	_streams["agua"] = _make(0.32, _water)
+	_streams["bola"] = _make(1.3, _bowl_roll)
+	_pins_t = []
+	var pr := RandomNumberGenerator.new()
+	pr.seed = 77
+	for k in 14:
+		_pins_t.append([0.02 + pow(pr.randf(), 1.6) * 0.75, pr.randf_range(620.0, 1500.0), pr.randf_range(0.5, 1.0)])
+	_streams["pleno"] = _make(1.0, _pins)
+	_streams["fw_pop"] = _make(0.8, _fw_pop)
+	_streams["mortero"] = _make(0.55, _mortar)
+	_streams["chof"] = _make(0.28, _splash)
 	_streams["grito_muneca"] = _make(1.7, _scream)
 	_streams["pickup"] = _make(0.6, _pickup)
 	_streams["squelch"] = _make(0.18, _squelch)
 	_streams["thud"] = _make(0.3, _thud)
 	_streams["avion"] = _make(2.6, _plane)
 	_streams["silbido"] = _make(0.7, _whistle)
+	# 5 dic: los especiales que acompañan al pelotón
+	_streams["motor"] = _make(1.3, _motor)
+	_streams["helice"] = _make(1.0, _rotor)
+	_streams["guau"] = _make(0.42, _bark)
+	_streams["mordisco"] = _make(0.16, _chomp)
+	_streams["dron"] = _make(1.0, _drone_buzz)
+	_streams["sirena"] = _make(1.6, _siren)
+	_streams["cura"] = _make(0.55, _heal)
 	_streams["music"] = _make_loop(_march_len(), _march)
 	_streams["tension"] = _make_loop(4.0, _tension)
 
@@ -494,8 +526,12 @@ func say(ev: String, prio: int = 1, vol_db: float = 0.0) -> bool:
 		i = own + randi() % (lines.size() - own)
 		if lines.size() - own > 1 and i == int(_say_last.get(ev, -1)):
 			i = own + (i - own + 1) % (lines.size() - own)
-	elif own > 0 and not _say_fresh.has(ev):
+	elif own > 0 and ((eleven and own > 1) or not _say_fresh.has(ev)):
+		# 5 dic: con varias voces de ElevenLabs (Leónidas y Juanjo, como si hablasen soldados
+		# distintos) solo suenan esas; Kokoro queda para «anteriores» y para lo que no tiene
 		i = randi() % own
+		if own > 1 and i == int(_say_last.get(ev, -1)):
+			i = (i + 1) % own
 	_say_fresh[ev] = true
 	_say_last[ev] = i
 	talk.stream = lines[i]
@@ -538,8 +574,23 @@ func chant_start() -> bool:
 		return false
 	var st = _chants[_chant_i % _chants.size()]
 	_chant_i += 1
+	if st is String and st == "arenga":
+		st = _next_arenga()
+		if st == null:
+			return false
 	_chant_play(next_coro() if st is String else st)
 	return true
+
+
+## Siguiente arenga del sargento: las gritadas de ElevenLabs si están puestos los sonidos nuevos.
+func _next_arenga() -> AudioStream:
+	var src: Array = _arengas_eleven if eleven and not _arengas_eleven.is_empty() else _arengas_kokoro
+	if src.is_empty():
+		src = _arengas_eleven
+	if src.is_empty():
+		return null
+	_arenga_i += 1
+	return src[(_arenga_i - 1) % src.size()]
 
 
 func _chant_play(st: AudioStream) -> void:
@@ -905,6 +956,73 @@ func _flame(t: float, d: float) -> float:
 	return 0.9 * _fl_lp * env + 0.08 * randf_range(-1, 1) * env
 
 
+## Chorro de la pistola de agua: siseo de agua a presión (ruido sin graves) con borboteo, y un
+## rumor grave por debajo. Se encadena cada 0,12 s como la llama.
+var _wa_lp: float = 0.0
+var _wa_lp2: float = 0.0
+func _water(t: float, d: float) -> float:
+	var n: float = randf_range(-1, 1)
+	_wa_lp = lerp(_wa_lp, n, 0.45)
+	_wa_lp2 = lerp(_wa_lp2, n, 0.05)
+	var gurgle: float = 0.7 + 0.3 * sin(TAU * 19.0 * t + 2.0 * sin(TAU * 6.0 * t))
+	var env: float = min(t / 0.03, 1.0) * (1.0 - t / d)
+	return (0.6 * (n - _wa_lp) * gurgle + 0.7 * _wa_lp2) * env
+
+
+## Bola de bolos rodando: rumor grave que late con cada vuelta
+var _bo_lp: float = 0.0
+func _bowl_roll(t: float, d: float) -> float:
+	_bo_lp = lerp(_bo_lp, randf_range(-1, 1), 0.04)
+	var beat: float = 0.65 + 0.35 * sin(TAU * 6.5 * t)
+	var env: float = min(t / 0.08, 1.0) * min((d - t) / 0.3, 1.0)
+	return (1.6 * _bo_lp * beat + 0.3 * sin(TAU * 52.0 * t) * beat) * env
+
+
+## Pleno: los bolos de madera chocando y cayendo (golpes cortos de madera en desorden)
+var _pins_t: Array = []
+func _pins(t: float, _d: float) -> float:
+	var s: float = 0.0
+	for c in _pins_t:
+		var dt: float = t - float(c[0])
+		if dt < 0.0 or dt > 0.12:
+			continue
+		var e: float = exp(-dt * 45.0) * float(c[2])
+		s += 0.32 * e * (sin(TAU * float(c[1]) * dt) + 0.5 * sin(TAU * float(c[1]) * 2.7 * dt)) + 0.25 * e * randf_range(-1, 1)
+	return s
+
+
+## Fuegos artificiales: el estallido y el chisporroteo que le sigue
+func _fw_pop(t: float, d: float) -> float:
+	var pop: float = 0.85 * randf_range(-1, 1) * exp(-t * 28.0) + 0.4 * sin(TAU * 70.0 * t) * exp(-t * 18.0)
+	var crackle: float = 0.0
+	if t > 0.08 and randf() < 0.012 * (1.0 - t / d):
+		crackle = randf_range(0.4, 0.9) * (1.0 if randf() < 0.5 else -1.0)
+	return pop + crackle
+
+
+## Mortero: «tonc» hueco del tubo al salir la bomba (tono que cae de 165 a 55 Hz), un golpe
+## metálico corto y el soplido de los gases
+var _mo_lp: float = 0.0
+func _mortar(t: float, _d: float) -> float:
+	var ph: float = TAU * (55.0 * t + 110.0 * (1.0 - exp(-t * 12.0)) / 12.0)
+	var s: float = 0.95 * sin(ph) * exp(-t * 8.0) * min(t / 0.004, 1.0)
+	s += 0.3 * sin(TAU * 430.0 * t) * exp(-t * 32.0)
+	_mo_lp = lerp(_mo_lp, randf_range(-1, 1), 0.12)
+	s += 0.9 * _mo_lp * exp(-t * 12.0)
+	return s
+
+
+## Salpicón del agua al dar en un peluche: chapoteo de ruido y un «bloop» de gota
+var _sp_lp: float = 0.0
+func _splash(t: float, _d: float) -> float:
+	_sp_lp = lerp(_sp_lp, randf_range(-1, 1), 0.3)
+	var s: float = 0.75 * _sp_lp * exp(-t * 16.0)
+	var f: float = 320.0 + 900.0 * min(t / 0.06, 1.0)
+	s += 0.35 * sin(TAU * f * t) * _env(t, 0.004, 0.05)
+	s += 0.2 * sin(TAU * (500.0 + 1300.0 * min((t - 0.09) / 0.05, 1.0)) * t) * (_env(t - 0.09, 0.004, 0.04) if t > 0.09 else 0.0)
+	return s
+
+
 func _pickup(t: float, _d: float) -> float:
 	var notes := [783.99, 987.77, 1174.66, 1567.98]
 	var s: float = 0.0
@@ -933,6 +1051,90 @@ func _plane(t: float, d: float) -> float:
 	var blades: float = 0.55 + 0.45 * sin(TAU * 31.0 * t)
 	var env: float = sin(PI * u) * min(t / 0.1, 1.0)
 	return (0.5 * saw * blades + 0.12 * randf_range(-1, 1)) * env * 0.8
+
+
+## Jeep de juguete: motor de dos tiempos que petardea (diente de sierra grave a golpes, con la
+## fase acumulada para que el tono pueda subir sin chasquidos) y acelera
+var _mt_ph: float = 0.0
+var _mt_lp: float = 0.0
+func _motor(t: float, d: float) -> float:
+	if t == 0.0:
+		_mt_ph = 0.0
+	var u: float = t / d
+	var f: float = lerp(46.0, 86.0, smoothstep(0.0, 0.6, u))
+	_mt_ph += f / RATE
+	var saw: float = 2.0 * fmod(_mt_ph, 1.0) - 1.0
+	var putt: float = 0.45 + 0.55 * absf(sin(PI * _mt_ph * 0.5))
+	_mt_lp = lerp(_mt_lp, randf_range(-1, 1), 0.1)
+	var env: float = min(t / 0.04, 1.0) * min((d - t) / 0.3, 1.0)
+	return (0.6 * saw * putt + 0.4 * _mt_lp * putt) * env
+
+
+## Helicóptero: el «chop-chop» de las palas (golpes de ruido grave 11 veces por segundo) sobre
+## el zumbido de la turbina
+var _he_lp: float = 0.0
+func _rotor(t: float, d: float) -> float:
+	var ph: float = fmod(t * 11.0, 1.0)
+	var thump: float = exp(-ph * 9.0)
+	_he_lp = lerp(_he_lp, randf_range(-1, 1), 0.16)
+	var env: float = min(t / 0.04, 1.0) * min((d - t) / 0.06, 1.0)
+	return (1.1 * _he_lp * thump + 0.4 * sin(TAU * 52.0 * t) * thump + 0.08 * sin(TAU * 310.0 * t)) * env
+
+
+## Ladrido de perro de juguete: dos «guau» (sube y baja el tono, con armónicos y algo de ronquera)
+func _bark(t: float, _d: float) -> float:
+	var s: float = 0.0
+	for st in [0.0, 0.21]:
+		var tt: float = t - st
+		if tt < 0.0 or tt > 0.17:
+			continue
+		var f: float = (330.0 + 330.0 * sin(PI * clamp(tt / 0.15, 0.0, 1.0))) * (1.0 if st == 0.0 else 0.9)
+		var e: float = min(tt / 0.008, 1.0) * exp(-tt * 13.0)
+		s += e * (0.5 * sin(TAU * f * tt) + 0.3 * sin(TAU * f * 2.0 * tt) + 0.18 * sin(TAU * f * 3.0 * tt) + 0.2 * randf_range(-1, 1))
+	return s
+
+
+## Mordisco: chasquido de dientes, golpe sordo y otro chasquido
+func _chomp(t: float, _d: float) -> float:
+	var s: float = 0.7 * randf_range(-1, 1) * exp(-t * 90.0)
+	s += 0.6 * sin(TAU * lerp(180.0, 70.0, min(t / 0.1, 1.0)) * t) * exp(-t * 25.0)
+	if t > 0.05:
+		s += 0.5 * randf_range(-1, 1) * exp(-(t - 0.05) * 110.0)
+	return s
+
+
+## Dron: zumbido agudo de cuatro motores un poco desafinados entre sí
+func _drone_buzz(t: float, d: float) -> float:
+	var u: float = t / d
+	var f: float = lerp(190.0, 235.0, smoothstep(0.0, 0.4, u))
+	var s: float = 0.0
+	for k in 3:
+		s += (2.0 * fmod(t * f * (1.0 + k * 0.013), 1.0) - 1.0) * 0.22
+	var env: float = min(t / 0.12, 1.0) * min((d - t) / 0.15, 1.0)
+	return s * (0.8 + 0.2 * sin(TAU * 7.0 * t)) * env
+
+
+## Sirena de ambulancia de juguete: dos tonos que se alternan (fase acumulada, sin chasquidos)
+var _si_ph: float = 0.0
+func _siren(t: float, d: float) -> float:
+	if t == 0.0:
+		_si_ph = 0.0
+	var f: float = 880.0 if fmod(t, 0.8) < 0.4 else 660.0
+	_si_ph += f / RATE
+	var s: float = sin(TAU * _si_ph) + 0.3 * sin(TAU * _si_ph * 2.0) + 0.12 * sin(TAU * _si_ph * 3.0)
+	var env: float = min(t / 0.05, 1.0) * min((d - t) / 0.2, 1.0)
+	return 0.33 * s * env
+
+
+## Cura del médico: arpegio de campanitas hacia arriba
+func _heal(t: float, _d: float) -> float:
+	var notes := [1046.5, 1318.5, 1568.0, 2093.0]
+	var s: float = 0.0
+	for k in notes.size():
+		var st: float = k * 0.06
+		if t >= st:
+			s += 0.18 * _bell(t - st, notes[k], 0.3)
+	return s + 0.06 * sin(TAU * 2637.0 * t) * _env(t, 0.05, 0.2)
 
 
 ## Silbido de algo que cae del cielo (agudo a grave)

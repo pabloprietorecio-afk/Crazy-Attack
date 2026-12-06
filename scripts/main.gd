@@ -51,19 +51,19 @@ const DIFF := [
 	# Siesta: un 30 % del camino hacia el Recreo de antes (antes: hp 0,7, horde_t 0,6, eat 0,5…)
 	{"hp": 0.83, "speed": 0.92, "bad": 0.54, "reward": 0.8, "count": 0.91, "horde_t": 0.9, "eat": 0.61,
 		"boss_t": 12.3, "mini_t": 2.15, "both_bad": 0.05, "minus": [0.13, 0.3], "ball_cd": 2.9, "ball_hit": 0.23, "ball_speed": 8.6, "roar": 0.06,
-		"brute_t": 1.75, "brute_p": 0.33, "giant_t": 1.15, "giant_hit": 0.33, "sky_hit": 0.14, "balloon_t": 1.1, "sp_k": 0.5, "mis_boss": 0.12},
+		"brute_t": 1.75, "brute_p": 0.33, "giant_t": 1.15, "giant_hit": 0.33, "sky_hit": 0.14, "balloon_t": 2.4, "sp_k": 0.5, "mis_boss": 0.12},
 	# Recreo de antes (endurecido en la ronda 8); sin uso desde el 4 dic
 	{"hp": 1.12, "speed": 1.07, "bad": 0.75, "reward": 1.0, "count": 1.05, "horde_t": 1.6, "eat": 0.88,
 		"boss_t": 13.0, "mini_t": 3.0, "both_bad": 0.15, "minus": [0.2, 0.42], "ball_cd": 2.3, "ball_hit": 0.3, "ball_speed": 10.0, "roar": 0.09,
-		"brute_t": 2.3, "brute_p": 0.4, "giant_t": 1.5, "giant_hit": 0.4, "sky_hit": 0.18, "balloon_t": 1.4, "sp_k": 0.5, "mis_boss": 0.12},
+		"brute_t": 2.3, "brute_p": 0.4, "giant_t": 1.5, "giant_hit": 0.4, "sky_hit": 0.18, "balloon_t": 3.1, "sp_k": 0.5, "mis_boss": 0.12},
 	# Pesadilla de antes = Recreo desde el 4 dic
 	{"hp": 1.35, "speed": 1.15, "bad": 0.85, "reward": 1.5, "count": 1.15, "horde_t": 1.9, "eat": 0.95,
 		"boss_t": 12.0, "mini_t": 3.6, "both_bad": 0.2, "minus": [0.25, 0.45], "ball_cd": 1.9, "ball_hit": 0.27, "ball_speed": 11.0, "roar": 0.12,
-		"brute_t": 2.6, "brute_p": 0.45, "giant_t": 1.8, "giant_hit": 0.5, "sky_hit": 0.24, "balloon_t": 1.7, "sp_k": 0.5, "mis_boss": 0.12},
+		"brute_t": 2.6, "brute_p": 0.45, "giant_t": 1.8, "giant_hit": 0.5, "sky_hit": 0.24, "balloon_t": 3.7, "sp_k": 0.5, "mis_boss": 0.12},
 	# Pesadilla nueva: todo más duro y los especiales cunden menos contra el jefe
 	{"hp": 1.45, "speed": 1.18, "bad": 0.87, "reward": 1.6, "count": 1.2, "horde_t": 2.1, "eat": 1.0,
 		"boss_t": 13.0, "mini_t": 3.9, "both_bad": 0.22, "minus": [0.26, 0.47], "ball_cd": 1.8, "ball_hit": 0.28, "ball_speed": 11.3, "roar": 0.13,
-		"brute_t": 2.8, "brute_p": 0.47, "giant_t": 2.0, "giant_hit": 0.52, "sky_hit": 0.26, "balloon_t": 1.85, "sp_k": 0.7, "mis_boss": 0.09},
+		"brute_t": 2.8, "brute_p": 0.47, "giant_t": 2.0, "giant_hit": 0.52, "sky_hit": 0.26, "balloon_t": 4.1, "sp_k": 0.7, "mis_boss": 0.09},
 ]
 
 
@@ -99,6 +99,16 @@ const SPECIALS := {
 	"misil": {"name": "MISIL", "price": 250, "desc": "Cae del cielo: arrasa una horda o le quita un buen trozo de vida al jefe."},
 	"tanque": {"name": "TANQUE", "price": 450, "desc": "Va delante del pelotón 12 s: dispara obuses y aplasta peluches."},
 	"super": {"name": "SÚPER SOLDADO", "price": 350, "desc": "Un soldado dorado gigante pelea delante 15 s."},
+	"bolos": {"name": "BOLA DE BOLOS", "price": 300, "desc": "Una bola gigante llega volando, cae delante del pelotón y arrolla a todo lo que pille en su carril."},
+	"bombardero": {"name": "BOMBARDERO", "price": 500, "desc": "Un avión de juguete pasa sobre el pelotón y suelta una fila de bombas por todo el camino."},
+	"fuegos": {"name": "FUEGOS ARTIFICIALES", "price": 450, "desc": "Una batería de cohetes de feria lanza una lluvia de colores sobre los peluches."},
+	# 5 dic: los que acompañan al pelotón (además del tanque y el súper soldado)
+	"perro": {"name": "PERRO DE CUERDA", "price": 250, "desc": "Cae en una caja que revienta contra el suelo. Corre 16 s por delante del pelotón y muerde a los peluches que se acercan, y de paso zarandea a los de al lado."},
+	"dron": {"name": "DRON", "price": 400, "desc": "Despega del pelotón y vuela 15 s sobre las hordas: su láser marca a los peluches (reciben un 50 % más de daño) y les suelta granadas pequeñas."},
+	"medico": {"name": "MÉDICO", "price": 400, "desc": "Llega en ambulancia con la sirena puesta. Durante 12 s devuelve al pelotón, poco a poco, los soldados que habéis perdido."},
+	"jeep": {"name": "JEEP", "price": 450, "desc": "Llega de un salto por encima del pelotón y va a su lado 14 s: su ametralladora barre las hordas de lado a lado y atropella peluches pequeños."},
+	"heli": {"name": "HELICÓPTERO", "price": 600, "desc": "Entra en vuelo rasante y escolta al pelotón 15 s: lanza cohetes al jefe, a los brutos y a los osos grandes, y si no, a la horda más apretada."},
+	"ingeniero": {"name": "INGENIERO", "price": 500, "desc": "Monta torretas por delante del pelotón durante 18 s: cada una dispara hasta que la pasáis y él corre a montar la siguiente."},
 }
 const INSIGNIAS := {
 	"sarg": {"name": "SARGENTO DE SALIDA", "rank": 0, "price": 600, "desc": "Empiezas cada misión con un sargento más (dispara por 4)."},
@@ -138,9 +148,12 @@ var corps: String = ""   # cuerpo que lleva el pelotón ("" = tropa normal)
 var hq_level: int = 1
 const HQ_UNLOCK := {
 	"sp_misil": 1, "sp_tanque": 2, "sp_super": 3, "in_sarg": 3, "in_cap": 4,
+	"sp_bolos": 2, "sp_bombardero": 3, "sp_fuegos": 4,
+	"sp_perro": 1, "sp_dron": 2, "sp_medico": 2, "sp_jeep": 3, "sp_heli": 4, "sp_ingeniero": 5,
 	"co_marina": 1, "co_rangers": 1, "co_lanceros": 1, "co_bersaglieri": 2, "co_blackwatch": 2,
 	"co_seal": 3, "co_gurkhas": 3, "co_extranjera": 4, "co_avispas": 4, "co_sas": 5,
 	"co_desembarco": 6, "co_legion": 6,
+	"ar_ametralladora": 2, "ar_agua": 3, "ar_lanzallamas": 4, "ar_mortero": 4, "ar_lanzacohetes": 5,
 }
 const HQ_LOOK := ["", "", "barracón, torre de vigía, campo de tiro y camión",
 	"valla con garita y barrera, patio de armas asfaltado, segundo barracón, pista de obstáculos y parque de vehículos",
@@ -151,7 +164,21 @@ const MEJORAS_PER_HQ := 3
 const TANK_TIME := 12.0
 const HERO_TIME := 15.0
 const HERO_SCALE := 5.5   # unas 3,4 veces un soldado
-var specials: Dictionary = {"misil": 0, "tanque": 0, "super": 0}
+var specials: Dictionary = {"misil": 0, "tanque": 0, "super": 0, "bolos": 0, "bombardero": 0, "fuegos": 0,
+	"perro": 0, "dron": 0, "medico": 0, "jeep": 0, "heli": 0, "ingeniero": 0}
+# armas para empezar (cuartel, entrega 2): se compran en la armería para una sola misión; la elegida
+# la lleva un artillero desde el principio y se gasta al empezar (como los especiales)
+const START_ARMS := [
+	{"key": "ametralladora", "price": 300, "desc": "Sales con el artillero de la ametralladora: 300 balas en ráfaga hacia delante."},
+	{"key": "agua", "price": 400, "desc": "Chorro largo que empuja a los peluches hacia atrás y los deja empapados y lentos. Va muy bien contra las hordas que paran al pelotón."},
+	{"key": "lanzallamas", "price": 400, "desc": "Fuego de corto alcance en cono: quema a todo lo que tenga delante."},
+	{"key": "mortero", "price": 500, "desc": "12 bombas que caen donde marca la diana, unos 15 m por delante, y revientan en círculo. Solo dispara si la diana pilla peluches."},
+	{"key": "lanzacohetes", "price": 600, "desc": "8 ráfagas de 6 cohetes en abanico. Hacen mucho daño a brutos, osos grandes y jefes."},
+]
+var arms: Dictionary = {"ametralladora": 0, "agua": 0, "lanzallamas": 0, "mortero": 0, "lanzacohetes": 0}
+var arm_pick: String = ""     # la que se lleva a la próxima misión ("" = ninguna)
+var _arm_key: String = ""
+var _arm_wait: float = -1.0
 var uniforms_owned: Array = ["verde"]
 var uniform: String = "verde"
 var missiles: Array = []           # misiles cayendo
@@ -169,14 +196,26 @@ var nades: Array = []              # granadas en el aire
 ## Puertas de arma (ronda 10): a un lado de la puerta un arma que hay que abrir a tiros antes
 ## de cruzarla; al otro, soldados. Las pesadas las lleva un artillero delante del pelotón.
 const WEAPONS := {
-	"ametralladora": {"name": "AMETRALLADORA", "ammo": 300, "color": Color("#FFB03B")},
-	"lanzallamas": {"name": "LANZALLAMAS", "ammo": 100, "color": Color("#FF6A2B")},
-	"granadas": {"name": "GRANADAS", "ammo": 10, "color": Color("#B6FF3B")},
+	"ametralladora": {"name": "AMETRALLADORA", "ammo": 300, "color": Color("#FFB03B"), "ready": "LISTA"},
+	"lanzallamas": {"name": "LANZALLAMAS", "ammo": 100, "color": Color("#FF6A2B"), "ready": "LISTO"},
+	"granadas": {"name": "GRANADAS", "ammo": 10, "color": Color("#B6FF3B"), "ready": "LISTAS"},
+	"agua": {"name": "PISTOLA DE AGUA", "ammo": 120, "color": Color("#3FC8FF"), "ready": "LISTA"},
+	"mortero": {"name": "MORTERO", "ammo": 12, "color": Color("#D9C24A"), "ready": "LISTO"},
+	"lanzacohetes": {"name": "LANZACOHETES", "ammo": 8, "color": Color("#B57BFF"), "ready": "LISTO"},
 }
 const GUNNER_SCALE := 3.8
 const MG_RATE := 20.0          # balas por segundo de la ametralladora
 const FLAME_RANGE := 9.0
 const FLAME_USE := 10.0        # combustible por segundo de llama
+# pistola de agua gigante (cuartel, entrega 2): chorro largo y estrecho que empuja a los peluches
+# hacia atrás y los deja empapados (más lentos un rato); hace poco daño, el que mata es el pelotón
+const WATER_RANGE := 13.0
+const WATER_USE := 10.0        # agua por segundo de chorro (120 = 12 s)
+const WATER_PUSH := 7.0        # m/s hacia atrás a los peluches de las hordas
+const WATER_PUSH_BIG := 1.2    # a los grandes, apenas; al jefe y a los gigantes, nada
+const WET_TIME := 3.5
+const WET_SLOW := 0.45
+var water_jet_mesh: CylinderMesh
 var heavy: Dictionary = {}     # artillero con su arma pesada
 var b_col: Array = []          # color de cada trazadora (alfa 0: la del pelotón)
 var _wgate_last: int = -9      # índice de la última pareja de puertas con arma
@@ -210,6 +249,7 @@ var count: int = 10
 var squad_engaged: bool = false
 var horde_contact: bool = false   # hay peluches pegados al frente: el pelotón se para a pelear
 var march: float = 1.0            # 0 parado, 1 avanzando (se frena y arranca suave)
+var boss_dolly: float = 0.0       # retroceso suave de la cámara si el jefe no cabe (5 dic)
 var cam_ahead: float = 5.0        # metros que la cámara va por delante del pelotón (ronda 10: casi abajo del todo)
 var squad_x: float = 0.0
 var target_x: float = 0.0
@@ -272,6 +312,19 @@ var ranks: Array = [0, 0]          # cuántos sargentos y capitanes lleva el pel
 var rank_mms: Array = []           # una MultiMesh por rango (vacío si no hay hojas 3D)
 var _rank_seen: int = 0
 var rank_pos: Array = []           # dónde van ahora (para que sus disparos salgan de ellos)
+## Esquivas (5 dic, idea de Pablo): un botón SEPARA el pelotón hacia los lados y otro lo JUNTA en
+## el centro durante MAN_DUR s; luego vuelve a su formación. Separarse salva de lo que cae en medio
+## (ojo del oso, bolas del jefe, osos rodando); juntarse, de lo que llega por los lados (gigantes,
+## zarpazos) y ayuda a salir del cono del grito. Recarga común de MAN_CD s.
+const MAN_DUR := 2.0
+const MAN_IN := 0.22
+const MAN_OUT := 0.35
+const MAN_CD := 5.0
+const MAN_GAP := 1.25       # medio hueco que se abre en el centro al separarse (m)
+var man_kind: String = ""   # "abrir", "juntar" o ""
+var man_t: float = 0.0
+var man_cd: float = 0.0
+var man_uses: int = 0       # para las pruebas
 var _rank_acc: float = 0.0
 var soldier_shadows: MultiMeshInstance3D
 var soldier_sprite: bool = false
@@ -410,6 +463,7 @@ func _ready() -> void:
 	hud.shop_opened.connect(_on_shop_open)
 	hud.shop_buy.connect(_on_shop_buy)
 	hud.special_pressed.connect(use_special)
+	hud.maneuver_pressed.connect(maneuver)
 	hud.sfx = sfx
 	hud.set_settings(sound_on, vibration_on, toon_on)
 	hud.set_sounds(eleven_on)
@@ -470,6 +524,13 @@ func _load() -> void:
 		if sp is Dictionary:
 			for k in specials:
 				specials[k] = maxi(int(sp.get(k, 0)), 0)
+		var ar = cf.get_value("p", "arms", {})
+		if ar is Dictionary:
+			for k in arms:
+				arms[k] = maxi(int(ar.get(k, 0)), 0)
+		arm_pick = String(cf.get_value("p", "arm_pick", ""))
+		if int(arms.get(arm_pick, 0)) <= 0:
+			arm_pick = ""
 		var uo = cf.get_value("p", "uniforms", ["verde"])
 		if uo is Array:
 			uniforms_owned = ["verde"]
@@ -519,6 +580,8 @@ func _save() -> void:
 	cf.set_value("p", "cap", int(upgrades.get("cap", 0)))
 	cf.set_value("p", "hq", hq_level)
 	cf.set_value("p", "specials", specials)
+	cf.set_value("p", "arms", arms)
+	cf.set_value("p", "arm_pick", arm_pick)
 	cf.set_value("p", "uniforms", uniforms_owned)
 	cf.set_value("p", "uniform", uniform)
 	cf.set_value("p", "corps_owned", corps_owned)
@@ -801,6 +864,9 @@ func _build_squad_nodes() -> void:
 # ------------------------------------------------------------ nivel
 
 func setup_level() -> void:
+	man_kind = ""
+	man_t = 0.0
+	man_cd = 0.0
 	_apply_soldier_look()
 	if level_root:
 		level_root.queue_free()
@@ -841,6 +907,9 @@ func setup_level() -> void:
 	b_pos.clear(); b_vel.clear(); b_life.clear(); b_dmg.clear(); b_col.clear()
 	rng.seed = level * 7919 + _dl() * 31 + seed_offset * 104729
 	wrng.seed = level * 92821 + _dl() * 13 + seed_offset * 7177
+	# 5 dic: rrng no tenía semilla y mueve el bamboleo de los osos rodando: el bot no repetía
+	# la misma partida con la misma semilla
+	rrng.seed = level * 104723 + _dl() * 17 + seed_offset * 3301
 	var d: Dictionary = DIFF[_dl()]
 	level_len = min(260.0 + level * 22.0, 560.0)
 	z_stop = -level_len
@@ -879,10 +948,24 @@ func setup_level() -> void:
 	missiles.clear()
 	tank = {}
 	hero = {}
+	air_planes.clear()
+	bombs.clear()
+	fw_rockets.clear()
+	bomber = {}
+	bowl = {}
+	fw = {}
+	jeep = {}
+	heli = {}
+	dog = {}
+	drone = {}
+	medic = {}
+	eng = {}
+	drone_drops.clear()
 	grenades = 0
 	grenades_max = 0
 	gren_cd = 0.0
 	nades.clear()
+	shells.clear()
 	giants.clear()
 	road_bits.clear()
 	heavy = {}
@@ -1363,6 +1446,14 @@ func _weapon_op(d: Dictionary) -> Dictionary:
 		opts.append("lanzallamas")
 	if level >= 3:
 		opts.append("granadas")
+	# la pistola de agua sale en las puertas cuando el cuartel llega a Base cercada (nivel 3)
+	if hq_level >= 3 and level >= 2:
+		opts.append("agua")
+	# mortero (Base con helipuerto, nivel 4) y lanzacohetes (Fortaleza, nivel 5): cuartel, entrega 3
+	if hq_level >= 4 and level >= 3:
+		opts.append("mortero")
+	if hq_level >= 5 and level >= 3:
+		opts.append("lanzacohetes")
 	var key: String = opts[wrng.randi() % opts.size()]
 	var sdps: float = 1.25 * (1.0 + 0.15 * int(upgrades["taller"]))
 	var hp: float = max(5.0, _exp * sdps * [1.35, 1.7, 2.0, 2.3][_dl()] * (1.0 + 0.03 * level))
@@ -1428,7 +1519,7 @@ func _make_gate_node(x: float, z: float, g: Dictionary) -> Dictionary:
 
 
 ## Puerta de arma: cristal ámbar con el arma de juguete dentro y la vida que le queda.
-## Al abrirla a tiros se pone verde, el arma gira y pone ¡LISTA!; cruzándola se coge.
+## Al abrirla a tiros se pone verde, el arma gira y pone ¡LISTA! (o ¡LISTO!); cruzándola se coge.
 func _make_weapon_gate_node(x: float, z: float, g: Dictionary) -> Dictionary:
 	var key: String = g["w"]
 	var n := Node3D.new()
@@ -1470,12 +1561,12 @@ func _make_weapon_gate_node(x: float, z: float, g: Dictionary) -> Dictionary:
 			_wdisplay[key] = MeshKit.heavy_display(key)
 		var dsp: Dictionary = _wdisplay[key]
 		var holder := Node3D.new()
-		holder.scale = Vector3.ONE * (5.6 if key == "ametralladora" else 5.2)
+		holder.scale = Vector3.ONE * {"ametralladora": 5.6, "agua": 4.4, "mortero": 4.6, "lanzacohetes": 4.6}.get(key, 5.2)
 		holder.rotation_degrees = Vector3(0, 90, 0)
 		wp.add_child(holder)
 		var bm := MeshInstance3D.new()
 		bm.mesh = dsp["body"]
-		bm.position = Vector3(0, 0, 0.12)
+		bm.position = Vector3(0, 0, -0.07 if key == "agua" else 0.12)
 		holder.add_child(bm)
 		if dsp["spin"] != null:
 			spin = MeshInstance3D.new()
@@ -1523,7 +1614,7 @@ func _shoot_weapon_gate(g: Dictionary, side: int, dmg: float, p: Vector3) -> voi
 		return
 	# abierta: el cristal salta en pedazos y el arma queda girando, lista para cogerla
 	op["open"] = true
-	l.text = "¡LISTA!"
+	l.text = "¡%s!" % String(WEAPONS[op["w"]].get("ready", "LISTA"))
 	l.font_size = 110
 	l.modulate = Color("#B6FF3B")
 	vis["pulse"] = 1.0
@@ -1540,7 +1631,7 @@ func _shoot_weapon_gate(g: Dictionary, side: int, dmg: float, p: Vector3) -> voi
 	sfx.play("gate_good", -4.0, 1.4)
 	var sp: Vector2 = _screen(np)
 	if sp.x >= 0.0:
-		hud.float_text("¡%s LISTA!" % String(WEAPONS[op["w"]]["name"]), sp + Vector2(0, -90), Hud.C_LIME, Hud.F_H2)
+		hud.float_text("¡%s %s!" % [String(WEAPONS[op["w"]]["name"]), String(WEAPONS[op["w"]].get("ready", "LISTA"))], sp + Vector2(0, -90), Hud.C_LIME, Hud.F_H2)
 
 
 ## Coste en daño de subir un punto una puerta; cada punto cuesta un poco más.
@@ -1805,6 +1896,15 @@ func start_run() -> void:
 	sfx.voice("huh", -1.0, 0.0)
 	# nombre del rincón de la casa donde pasa el nivel
 	hud.shout_text(String(Scenery.NAMES.get(theme, "")), Color("#FFE23B"), 56)
+	# arma para empezar (armería): se gasta ahora y el artillero sale al poco de arrancar
+	_arm_wait = -1.0
+	if arm_pick != "" and int(arms.get(arm_pick, 0)) > 0:
+		arms[arm_pick] = int(arms[arm_pick]) - 1
+		_arm_key = arm_pick
+		_arm_wait = 1.4
+		if int(arms[arm_pick]) <= 0:
+			arm_pick = ""
+		_save()
 
 
 ## Tras ganar se pasa por el cuartel (5 dic); su ¡A LA CARGA! empieza la misión siguiente
@@ -2024,6 +2124,7 @@ func _process(delta: float) -> void:
 		if autoplay:
 			_bot()
 		_step_squad(delta)
+		_step_maneuver(delta)
 		_step_gates()
 		_step_zombies(delta)
 		_step_boss(delta)
@@ -2042,6 +2143,11 @@ func _process(delta: float) -> void:
 		_step_bullets(delta)
 		_step_rockets(delta)
 		_step_grenades(delta)
+		_step_shells(delta)
+		if _arm_wait >= 0.0:
+			_arm_wait -= delta
+			if _arm_wait < 0.0:
+				_give_weapon(_arm_key, Vector3(squad_x, 0.8, squad_z - squad_radius() - 2.6))
 		_step_heavy(delta)
 		_step_giants(delta)
 		_step_road(delta)
@@ -2102,6 +2208,9 @@ func squad_radius() -> float:
 
 func _step_squad(delta: float) -> void:
 	var r: float = squad_radius()
+	if man_kind == "juntar":
+		# juntos ocupan menos: pueden pegarse más al borde (así se esquiva a un gigante)
+		r *= 1.0 - 0.6 * _man_k()
 	var lim: float = max(TRACK_HALF - r * 0.85, 0.0)
 	squad_x = lerp(squad_x, clamp(target_x, -lim, lim), min(delta * (11.5 if corps == "bersaglieri" else 10.0), 1.0))
 	if state == State.RUN:
@@ -2289,6 +2398,15 @@ func _step_zombies(delta: float) -> void:
 		var lunge: float = max(float(zb["lunge"]) - delta, 0.0)
 		zb["lunge"] = lunge
 		var sp: float = float(zb["speed"]) * lurch * (2.4 if lunge > 0.0 else 1.0)
+		var wet: float = float(zb.get("wet", 0.0))
+		if wet > 0.0:
+			# empapado por la pistola de agua: más lento y goteando
+			zb["wet"] = wet - delta
+			sp *= WET_SLOW
+			if randf() < delta * 7.0:
+				var wr: float = float(zb["r"])
+				fx.emit_dir(pos + Vector3(randf_range(-wr, wr) * 0.6, randf_range(0.4, 1.4) * wr, 0.2), Fx.K_SPARK,
+					[Color(0.55, 0.82, 1.3), Color(0.9, 1.05, 1.35)], 1, Vector3(0, -1.0, 0), 0.4, 0.5, -12.0, 1.1, 0.2)
 		if float(zb.get("roar", 0.0)) > 0.3:
 			sp = 0.0   # se planta a rugir
 		var reach: float = r + float(zb["r"])
@@ -2875,6 +2993,84 @@ func _bot_roll(key: String) -> float:
 	return r.randf()
 
 
+## Pulsado un botón de esquiva: separar («abrir») o juntar el pelotón un par de segundos.
+func maneuver(kind: String) -> void:
+	if state != State.RUN and state != State.BOSS:
+		return
+	if man_cd > 0.0 or count <= 0:
+		return
+	man_kind = kind
+	man_t = 0.0
+	man_cd = MAN_CD
+	man_uses += 1
+	sfx.play("silbido", -6.0, 1.5 if kind == "abrir" else 1.15, 0.05)
+	sfx.play("pop", -4.0, 0.8 if kind == "abrir" else 1.2)
+	var sp: Vector2 = _screen(Vector3(squad_x, 1.4, squad_z))
+	if sp.x >= 0.0:
+		hud.float_text("¡SEPARAOS!" if kind == "abrir" else "¡JUNTAOS!", sp + Vector2(0, -110), Hud.C_CYAN, Hud.F_H2, 60.0)
+	_vibrate(25)
+
+
+func _step_maneuver(delta: float) -> void:
+	if man_kind != "":
+		man_t += delta
+		if man_t >= MAN_DUR:
+			man_kind = ""
+	man_cd = maxf(man_cd - delta, 0.0)
+	hud.set_maneuver(1.0 - man_cd / MAN_CD, man_kind)
+
+
+## Cuánto está hecha la maniobra (0 formación normal, 1 del todo abierta o junta)
+func _man_k() -> float:
+	if man_kind == "":
+		return 0.0
+	return smoothstep(0.0, MAN_IN, man_t) * (1.0 - smoothstep(MAN_DUR - MAN_OUT, MAN_DUR, man_t))
+
+
+## Hueco del soldado en la formación con la maniobra aplicada (o relativo al centro del pelotón).
+## Abiertos: se apartan del centro dejando un pasillo de 2·MAN_GAP; juntos: columna estrecha.
+func _man_shape(o: Vector3, mk: float, kind: String = "") -> Vector3:
+	if kind == "":
+		kind = man_kind
+	if mk <= 0.0 or kind == "":
+		return o
+	var r := o
+	if kind == "abrir":
+		var sg: float = 1.0 if o.x > 0.0 or (o.x == 0.0 and o.z > 0.0) else -1.0
+		r.x = o.x * (1.0 + 0.6 * mk) + sg * MAN_GAP * mk
+		r.z = o.z * (1.0 - 0.2 * mk)
+	else:
+		r.x = o.x * (1.0 - 0.6 * mk)
+		r.z = o.z * (1.0 + 0.3 * mk)
+	var lim: float = TRACK_HALF - 0.35
+	r.x = clampf(squad_x + r.x, -lim, lim) - squad_x
+	return r
+
+
+## Esquivas: de los soldados que pilla un ataque, la parte que pillaría con la formación normal.
+## Sin maniobra vale 1 (el daño de siempre); con ella baja (o sube) según quién queda dentro.
+## test recibe la posición en el mundo de cada soldado.
+func _dodge_ratio(test: Callable) -> float:
+	if _man_k() <= 0.0 and man_kind == "":
+		return 1.0
+	var n: int = mini(count, offs.size())
+	if n <= 0:
+		return 1.0
+	var fs: float = min(1.0, 3.4 / max(0.4 * sqrt(float(n)), 0.01))
+	var now: int = 0
+	var base: int = 0
+	for k in n:
+		var o: Vector3 = offs[k]
+		if test.call(Vector3(squad_x + o.x, 0.0, squad_z + o.z)):
+			now += 1
+		var f: Vector3 = formation(k) * fs
+		if test.call(Vector3(squad_x + f.x, 0.0, squad_z + f.z)):
+			base += 1
+	if now == 0:
+		return 0.0
+	return clampf(float(now) / float(maxi(base, 1)), 0.0, 1.5)
+
+
 func _soldier_deaths(n: int) -> void:
 	var nv: int = offs.size()
 	for k in n:
@@ -2966,8 +3162,11 @@ func _sync_soldiers(delta: float) -> void:
 	var bl: Vector2i = _baz_layout(n)
 	var k: float = min(delta * 7.0, 1.0)
 	var fs: float = min(1.0, 3.4 / max(0.4 * sqrt(float(n)), 0.01))
+	var mk: float = _man_k()
+	if mk > 0.0:
+		k = min(delta * 12.0, 1.0)
 	for i in n:
-		var target: Vector3 = formation(i) * fs
+		var target: Vector3 = _man_shape(formation(i) * fs, mk)
 		var o: Vector3 = offs[i]
 		o = o.lerp(target, k) if delta > 0.0 else target
 		offs[i] = o
@@ -2997,9 +3196,9 @@ func _sync_soldiers(delta: float) -> void:
 			mm.set_instance_transform(i, Transform3D(basis, Vector3(squad_x + o.x, hop, squad_z + o.z)))
 	_sync_ranks(nr, moving)
 	var wp := Vector3(squad_x, 1.2, squad_z - squad_radius() - 0.3 - (1.2 if nr > 0 else 0.0))
-	_badge_pos = _screen(wp)
-	if _badge_pos.x >= 0.0:
-		hud.set_count(str(count), _badge_pos, count > 0)
+	var sp: Vector2 = _screen(wp)
+	if sp.x >= 0.0:
+		_badge_pos = hud.set_count(str(count), sp, count > 0)
 
 
 ## Sargentos y capitanes delante del pelotón, en filas de seis, más grandes que la tropa
@@ -3018,7 +3217,7 @@ func _sync_ranks(nr: int, moving: bool) -> void:
 		for k in nri:
 			var row: int = slot / 6
 			var in_row: int = mini(6, nr - row * 6)
-			var px: float = squad_x + (float(slot % 6) - float(in_row - 1) * 0.5) * 0.85
+			var px: float = squad_x + _man_shape(Vector3((float(slot % 6) - float(in_row - 1) * 0.5) * 0.85, 0, 0), _man_k()).x
 			var pz: float = squad_z - front - float(row) * 0.95
 			var hop: float = absf(sin(t * 11.0 + float(slot) * 1.3)) * (0.05 if moving else 0.0)
 			rmm.set_instance_transform(k, Transform3D(Basis(), Vector3(px, hop, pz)))
@@ -3083,26 +3282,25 @@ func _update_camera(delta: float) -> void:
 	var desired := Vector3(squad_x * 0.3, 9.0 + spread * 1.3, squad_z + 6.0 + spread - cam_ahead)
 	var look := Vector3(squad_x * 0.4, 0.0, squad_z - 6.5 - cam_ahead)
 	var fov: float = 52.0
-	if state == State.BOSS:
-		desired = Vector3(squad_x * 0.3, 10.5 + spread * 1.3, squad_z + 7.5 + spread)
-		look = Vector3(squad_x * 0.35, 1.5, squad_z - 10.0)
-		if not boss.is_empty() and not boss["dead"]:
-			# encuadre de dos objetivos: el pelotón abajo y la cabeza del jefe gigante por debajo
-			# de su barra de vida; la cámara se acerca a medida que el jefe se acerca
-			var bn: Node3D = boss["node"]
-			var hgt: float = bn.scale.y * (1.4 if boss["parts"].has("toon") else 1.0)
-			var a := Vector3(squad_x, 0.0, squad_z + squad_radius())
-			var b := Vector3(bn.position.x, hgt, bn.position.z)
-			var pr: float = deg_to_rad(30.0)
-			var up_v := Vector3(0, cos(pr), -sin(pr))
-			var back := Vector3(0, sin(pr), cos(pr))
-			var ext: float = absf((b - a).dot(up_v))
-			fov = 56.0
-			var dist: float = clamp(ext * 0.5 / tan(deg_to_rad(fov * 0.5)) / 0.88, 12.0, 30.0)
-			# el pelotón más abajo en la pantalla (ronda 10)
-			look = (a + b) * 0.5 + up_v * ext * 0.27
-			look.x = lerp(squad_x, b.x, 0.5) * 0.5
-			desired = look + back * dist
+	# 5 dic (Pablo): en la pelea del jefe se queda la misma cámara de la marcha (antes cambiaba de
+	# ángulo y se alejaba de golpe y no le convencía). Solo si el jefe, al acercarse, se saldría
+	# por arriba, la cámara retrocede poco a poco por su mismo eje, sin cambiar la inclinación.
+	if state == State.BOSS and not boss.is_empty() and not boss["dead"]:
+		var bn: Node3D = boss["node"]
+		var top := Vector3(bn.position.x, bn.scale.y * (1.3 if boss["parts"].has("toon") else 0.95), bn.position.z)
+		var f: Vector3 = (look - desired).normalized()
+		var upc: Vector3 = f.cross(Vector3.UP).cross(f).normalized() * -1.0
+		if upc.y < 0.0:
+			upc = -upc
+		var rel: Vector3 = top - desired
+		var u: float = rel.dot(upc)
+		var w: float = rel.dot(f)
+		var tmax: float = tan(deg_to_rad(fov * 0.5) * 0.84)
+		var back: float = clampf(u / tmax - w, 0.0, 22.0)
+		boss_dolly = lerpf(boss_dolly, back, minf(delta * 1.2, 1.0))
+	else:
+		boss_dolly = lerpf(boss_dolly, 0.0, minf(delta * 1.2, 1.0))
+	desired -= (look - desired).normalized() * boss_dolly
 	var k: float = min(delta * 5.0, 1.0)
 	fov_kick = max(fov_kick - delta * 9.0, 0.0)
 	cam.fov = lerp(cam.fov - fov_kick_prev, fov, k) + fov_kick
@@ -4010,6 +4208,48 @@ func _pose_ia(zb: Dictionary, p: Dictionary, u: float, eat: float, amp: float) -
 		var x: float = -0.15 + swing - claw - sw_load * 0.5 + sw_hit * 0.3 - laser * 0.45 + sin(t * 7.0 + ph + float(i) * 2.0) * 0.04
 		var z: float = sd * (0.1 * claw + laser * 0.2) - side * sw_load * 0.3 + side * sw_hit * 0.6
 		sk.set_bone_pose_rotation(5 + i, Quaternion.from_euler(Vector3(x, -sd * sw_load * 0.2, z)))
+	_pose_ia_eye(zb, sk)
+
+
+## Ojo arrancado con el modelo de IA (solo el oso): la zarpa izquierda sube al ojo de botón, tirón,
+## brazo atrás por encima de la cabeza y latigazo al soltarlo. Ángulos probados con
+## tests/ia3d_poses.gd set=ojo: más allá se rasga la piel del hombro.
+const IA_EYE_GRAB := Vector3(-1.5, 1.2, -0.5)
+const IA_EYE_TUG := Vector3(-1.1, 0.5, -0.9)
+const IA_EYE_BACK := Vector3(-2.3, 0.1, -0.35)
+const IA_EYE_THROW := Vector3(-0.8, 0.0, -0.1)
+const IA_EYE_HEAD := Vector3(0.2, -0.15, 0.25)
+const IA_HAND := Vector3(-0.13, -0.17, 0.1)   # zarpa respecto al hombro (unidades del .glb)
+
+
+func _pose_ia_eye(a: Dictionary, sk: Skeleton3D) -> void:
+	var et: float = float(a.get("ey_t", -1.0))
+	var ef: float = float(a.get("ey_f", 0.0))
+	if et < 0.0 and ef <= 0.0:
+		return
+	var arm := Vector3.ZERO
+	var head := Vector3.ZERO
+	if et >= 0.0:
+		if et < EYE_RIP:
+			var k: float = smoothstep(0.0, EYE_RIP * 0.85, et)
+			arm = Vector3(-0.15, 0, 0).lerp(IA_EYE_GRAB, k)
+			head = IA_EYE_HEAD * k
+		elif et < EYE_RIP + 0.15:
+			var k2: float = (et - EYE_RIP) / 0.15
+			arm = IA_EYE_GRAB.lerp(IA_EYE_TUG, k2)
+			head = IA_EYE_HEAD * (1.0 - k2) + Vector3(-0.2, 0.25, -0.1) * sin(k2 * PI)
+		else:
+			var k3: float = smoothstep(EYE_RIP + 0.15, EYE_REL, et)
+			arm = IA_EYE_TUG.lerp(IA_EYE_BACK, k3)
+			head = Vector3(-0.12, 0, 0) * k3
+	else:
+		ef = maxf(ef - get_process_delta_time(), 0.0)
+		a["ey_f"] = ef
+		var k4: float = 1.0 - ef / 0.3
+		arm = IA_EYE_BACK.lerp(IA_EYE_THROW, smoothstep(0.0, 0.5, k4))
+		head = Vector3(0.15, 0, 0) * sin(k4 * PI)
+	sk.set_bone_pose_rotation(5, Quaternion.from_euler(arm))
+	sk.set_bone_pose_rotation(1, Quaternion.from_euler(head))
 
 
 func _ss01(x: float) -> float:
@@ -4220,7 +4460,7 @@ func _giant_hit(g: Dictionary) -> void:
 	shake = max(shake, 0.7)
 	_vibrate(110)
 	# el tanque o el súper soldado que pille en su mitad sale volando de un manotazo
-	for sp in [tank, hero]:
+	for sp in [tank, hero, jeep]:
 		if sp.is_empty() or sp.has("swat") or float(sp["life"]) <= 0.0:
 			continue
 		var spp: Vector3 = sp["pos"]
@@ -4862,11 +5102,13 @@ func _step_rollers(delta: float) -> void:
 	var cz: float = cam.position.z
 	while i >= 0:
 		var ro: Dictionary = rollers[i]
-		var node: Node3D = ro["node"]
+		# 5 dic: primero mirar si ya reventó. Si lo revienta algo que va después en el fotograma
+		# (un especial), su nodo ya está liberado y asignarlo daba error cada fotograma.
 		if ro["dead"]:
 			rollers.remove_at(i)
 			i -= 1
 			continue
+		var node: Node3D = ro["node"]
 		ro["t"] = float(ro["t"]) + delta
 		var tt: float = ro["t"]
 		var p: Vector3 = ro["pos"]
@@ -5070,7 +5312,8 @@ func _launch_balloon() -> void:
 		sky_shadow_mat.albedo_color = Color(0, 0, 0, 0.3)
 	var sh := _mesh_inst(MeshKit.cylinder(1.6, 0.02, 24), sky_shadow_mat, Vector3(0, 0.05, 0), level_root, false)
 	var x: float = srng.randf_range(-2.3, 2.3)
-	var hp: float = max(dps() * float(DIFF[_dl()]["balloon_t"]), 10.0)
+	# 5 dic (Pablo): «son muy fáciles de destruir y casi nunca llegan al suelo»: vida x2,2
+	var hp: float = max(dps() * float(DIFF[_dl()]["balloon_t"]), 22.0)
 	balloons.append({"node": node, "env": env, "rig": rig, "shadow": sh, "x": x, "t": 0.0, "y": 13.0,
 		"pos": Vector3(x, 0.0, squad_z - 23.0), "hp": hp, "max": hp, "r": 2.3, "dead": false, "big": false,
 		"balloon": true, "state": 0, "squash": 0.0, "flash": 0.0, "color": Color("#FDD835"), "vy": 0.0})
@@ -5191,8 +5434,8 @@ func _balloon_land(b: Dictionary) -> void:
 
 ## Especial que un gigante puede apartar de un manotazo (el tanque antes que el soldado)
 func _swat_target() -> Dictionary:
-	for sp in [tank, hero]:
-		if not sp.is_empty() and not sp.has("swat") and float(sp["life"]) > 0.0:
+	for sp in [tank, hero, jeep]:
+		if not sp.is_empty() and not sp.has("swat") and not sp.has("air") and float(sp["life"]) > 0.0:
 			return sp
 	return {}
 
@@ -5374,6 +5617,8 @@ func _give_weapon(key: String, at: Vector3) -> void:
 	else:
 		if not heavy.is_empty():
 			(heavy["node"] as Node3D).queue_free()
+			if heavy.has("aim"):
+				(heavy["aim"] as Node3D).queue_free()
 		var rig: Dictionary = MeshKit.toon_gunner_rig(key)
 		var holder := Node3D.new()
 		holder.add_child(rig["root"])
@@ -5383,6 +5628,17 @@ func _give_weapon(key: String, at: Vector3) -> void:
 		holder.position = p
 		heavy = {"kind": key, "node": holder, "rig": rig, "pos": p, "ammo": ammo, "max": ammo, "u": 0.0,
 			"fire": 0.0, "spin_v": 0.0, "grow": 0.0, "out": -1.0, "flame_snd": 0.0, "kick": 0.0}
+		if key == "agua":
+			heavy["jet"] = _make_water_jet(holder)
+			heavy["jet_on"] = 0.0
+			heavy["splash_snd"] = 0.0
+		elif key == "mortero":
+			heavy["cd"] = 0.6
+			heavy["aim"] = _make_mortar_aim()
+		elif key == "lanzacohetes":
+			heavy["cd"] = 0.4
+			heavy["salvo"] = 0
+			heavy["salvo_t"] = 0.0
 	hud.shout_text("¡%s!" % String(WEAPONS[key]["name"]), Color(WEAPONS[key]["color"]), 76)
 	sfx.voice("hurra", -1.0)
 
@@ -5418,6 +5674,12 @@ func _step_heavy(delta: float) -> void:
 	var firing: bool = false
 	if kind == "ametralladora":
 		firing = _enemy_ahead()
+	elif kind == "agua":
+		firing = not _water_targets(p).is_empty()
+	elif kind == "mortero":
+		firing = _mortar_worth(p)
+	elif kind == "lanzacohetes":
+		firing = _heavy_has_targets(p, 3.0, RANGE + 4.0, 4.5)
 	else:
 		firing = not _flame_targets(p).is_empty()
 	heavy["u"] = fmod(float(heavy["u"]) + delta * (1.6 if running else 0.9), 1.0)
@@ -5430,11 +5692,22 @@ func _step_heavy(delta: float) -> void:
 	hip.position.z += float(heavy["kick"]) * 0.012
 	if kind == "ametralladora":
 		_heavy_minigun(delta, firing)
+	elif kind == "agua":
+		_heavy_water(delta, firing)
+	elif kind == "mortero":
+		_heavy_mortar(delta, firing)
+	elif kind == "lanzacohetes":
+		_heavy_rockets(delta, firing)
 	else:
 		_heavy_flamer(delta, firing)
-	if float(heavy["ammo"]) <= 0.0:
+	if float(heavy["ammo"]) <= 0.0 and int(heavy.get("salvo", 0)) <= 0:
 		heavy["ammo"] = 0.0
 		heavy["out"] = 0.0
+		if heavy.has("jet"):
+			(heavy["jet"] as Node3D).visible = false
+		if heavy.has("aim"):
+			(heavy["aim"] as Node3D).queue_free()
+			heavy.erase("aim")
 		var sp: Vector2 = _screen(p + Vector3(0, 2.6, 0))
 		if sp.x >= 0.0:
 			hud.float_text("¡SIN MUNICIÓN!", sp, Hud.C_LOSS, 64)
@@ -5520,6 +5793,128 @@ func _heavy_flamer(delta: float, firing: bool) -> void:
 		_damage(tg, dmg)
 		if rng.randf() < 0.08:
 			Flames.burn(tg["pos"] + Vector3(0, 0.3, 0), 0.6, 0.5)
+
+
+## Pistola de agua: alcance largo y carril estrecho (se apunta moviendo el pelotón, como todo)
+func _water_targets(p: Vector3) -> Array:
+	var out: Array = []
+	for tg in _targets():
+		if tg["dead"] or tg.has("reward") or tg.has("balloon"):
+			continue
+		var tp: Vector3 = tg["pos"]
+		var dz: float = p.z - tp.z
+		var rr: float = float(tg["r"])
+		if dz < -rr or dz > WATER_RANGE + rr:
+			continue
+		if absf(tp.x - p.x) < 0.7 + max(dz, 0.0) * 0.04 + rr * 0.6:
+			out.append(tg)
+	return out
+
+
+## Chorro: tubo con el shader water_jet, suelto del artillero (top_level) para colocarlo en el mundo
+func _make_water_jet(holder: Node3D) -> MeshInstance3D:
+	if water_jet_mesh == null:
+		water_jet_mesh = CylinderMesh.new()
+		water_jet_mesh.top_radius = 0.42
+		water_jet_mesh.bottom_radius = 1.0
+		water_jet_mesh.height = 1.0
+		water_jet_mesh.radial_segments = 14
+		water_jet_mesh.rings = 18
+		water_jet_mesh.cap_top = false
+		water_jet_mesh.cap_bottom = false
+	var jet := MeshInstance3D.new()
+	jet.mesh = water_jet_mesh
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/water_jet.gdshader")
+	m.set_shader_parameter("fx_noise", load("res://assets/fx/noise.png"))
+	jet.material_override = m
+	jet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	jet.top_level = true
+	jet.visible = false
+	jet.extra_cull_margin = 20.0
+	holder.add_child(jet)
+	return jet
+
+
+## Pistola de agua: el chorro sale de la boquilla, se alarga hasta el primer peluche del carril (o
+## cae al suelo al final del alcance) y salpica. Empuja hacia atrás a los de las hordas y los deja
+## empapados: azulados, goteando y a menos de la mitad de velocidad durante WET_TIME.
+func _heavy_water(delta: float, firing: bool) -> void:
+	var jet: MeshInstance3D = heavy["jet"]
+	var on: float = move_toward(float(heavy["jet_on"]), 1.0 if firing else 0.0, delta * (7.0 if firing else 5.0))
+	heavy["jet_on"] = on
+	jet.visible = on > 0.02
+	if not jet.visible:
+		return
+	var p: Vector3 = heavy["pos"]
+	var a: Vector3 = _heavy_muzzle()
+	var tgs: Array = _water_targets(p) if firing else []
+	var end := Vector3(a.x, 0.1, a.z - WATER_RANGE)
+	var first: Dictionary = {}
+	var best: float = 1e9
+	for tg in tgs:
+		var dz0: float = p.z - float(tg["pos"].z)
+		if dz0 < best:
+			best = dz0
+			first = tg
+	if not first.is_empty():
+		var fp: Vector3 = first["pos"]
+		var fr: float = float(first["r"])
+		end = Vector3(lerp(a.x, fp.x, 0.6), clamp(fr * 1.1, 0.5, 2.4), min(fp.z + fr * 0.6, a.z - 1.0))
+	var je: Vector3 = heavy.get("jet_end", end)
+	je = je.lerp(end, min(delta * 14.0, 1.0))
+	heavy["jet_end"] = je
+	var b: Vector3 = a.lerp(je, on)
+	var d: Vector3 = a - b
+	var L: float = max(d.length(), 0.05)
+	var dn: Vector3 = d / L
+	var xu: Vector3 = Vector3.UP.cross(dn).normalized()
+	var zu: Vector3 = xu.cross(dn)
+	var R: float = 0.4
+	jet.global_transform = Transform3D(Basis(xu * R, d, zu * R), (a + b) * 0.5)
+	var jm: ShaderMaterial = jet.material_override
+	jm.set_shader_parameter("len_m", L)
+	var sag: float = 0.05 * L   # flecha de la parábola en metros
+	jm.set_shader_parameter("arc", sag / R)
+	jm.set_shader_parameter("fade", clamp(on * 1.5, 0.0, 1.0))
+	if not firing:
+		return
+	heavy["ammo"] = float(heavy["ammo"]) - WATER_USE * delta
+	heavy["kick"] = max(float(heavy["kick"]), 0.35)
+	# gotas que se sueltan del chorro, vaho en la boquilla y salpicón donde da
+	var wcols: Array = [Color(0.7, 0.9, 1.25), Color(0.45, 0.78, 1.3), Color(1.15, 1.25, 1.4)]
+	var fwd: Vector3 = -dn
+	for k in 2:
+		var u: float = randf()
+		var q: Vector3 = a.lerp(b, u) + Vector3.UP * sag * 4.0 * u * (1.0 - u)
+		fx.emit_dir(q, Fx.K_SPARK, wcols, 1, fwd * randf_range(4.0, 9.0) + Vector3(0, 0.5, 0), 1.2, 0.45, -14.0, 1.5, 0.3)
+	if randf() < 0.3:
+		fx.emit_dir(a, Fx.K_PUFF, [Color("#E8F7FF"), Color("#CDEBFF")], 1, fwd * 3.0, 0.6, 0.35, 0.0, 0.7, 3.0)
+	if on > 0.9:
+		var back: Vector3 = Vector3(0, 0, 1)
+		fx.emit_dir(b, Fx.K_SPARK, wcols, 3, back * 2.5 + Vector3(0, 3.5, 0), 2.6, 0.5, -14.0, 1.7, 0.4)
+		if randf() < 0.5:
+			fx.emit_dir(b, Fx.K_PUFF, [Color("#F2FAFF"), Color("#D2EEFF")], 1, Vector3(0, 1.2, 1.0), 1.0, 0.45, 0.0, 1.3, 2.5)
+	heavy["flame_snd"] = float(heavy["flame_snd"]) - delta
+	if float(heavy["flame_snd"]) <= 0.0:
+		heavy["flame_snd"] = 0.12
+		sfx.play("agua", -5.0, randf_range(0.92, 1.08), 0.08)
+	if not first.is_empty():
+		heavy["splash_snd"] = float(heavy["splash_snd"]) - delta
+		if float(heavy["splash_snd"]) <= 0.0:
+			heavy["splash_snd"] = 0.22
+			sfx.play("chof", -7.0, randf_range(0.85, 1.2), 0.1)
+	var wdps: float = max(dps() * 0.06, 2.0 + level * 0.8)
+	for tg in tgs:
+		var big: bool = is_same(tg, boss) or tg.get("big", false) or tg.has("giant")
+		_damage(tg, wdps * delta * (0.5 if big else 1.0))
+		if not tg.has("lunged") or tg["dead"]:
+			continue   # solo los peluches de las hordas (y sus grandes) se empapan y retroceden
+		tg["wet"] = WET_TIME
+		var tp: Vector3 = tg["pos"]
+		var k2: float = 1.0 - clamp((p.z - tp.z) / WATER_RANGE, 0.0, 1.0) * 0.5
+		tp.z -= (WATER_PUSH_BIG if tg["big"] else WATER_PUSH) * k2 * delta
+		tg["pos"] = tp
 
 
 # ------------------------------------------------------------ jefes por relevos
@@ -5985,8 +6380,9 @@ func _cone_hit(c: Dictionary) -> void:
 	var cz: float = squad_z - from.z
 	var off: float = absf(cx * cos(yaw) - cz * sin(yaw))
 	var power: float = 1.0 - smoothstep(0.2, SCREAM_SAFE, off)
+	power *= _dodge_ratio(func(p: Vector3) -> bool: return absf(wrapf(atan2(p.x - from.x, p.z - from.z) - yaw, -PI, PI)) < half)
 	var sp: Vector2 = _screen(Vector3(squad_x, 1.5, squad_z))
-	if inside == 0 or n == 0:
+	if inside == 0 or n == 0 or power <= 0.0:
 		if sp.x >= 0.0:
 			hud.float_text("¡ESQUIVADO!", sp + Vector2(0, -40), Hud.C_CYAN, Hud.F_BODY, 70.0)
 		return
@@ -6235,11 +6631,17 @@ func _hq_opens(lv: int) -> String:
 		var key: String = String(k).substr(3)
 		match kind:
 			"sp_":
-				names.append(String(SPECIALS[key]["name"]).capitalize() if key != "super" else "Súper soldado")
+				var sn: String = String(SPECIALS[key]["name"])
+				names.append(sn.substr(0, 1) + sn.substr(1).to_lower())
 			"in_":
 				names.append("sargentos de salida" if key == "sarg" else "capitanes de salida")
 			"co_":
 				names.append(_corps_short(key))
+			"ar_":
+				var wn: String = String(WEAPONS[key]["name"])
+				# las armas nuevas del cuartel salen además en las puertas de arma
+				var new_arm: bool = key in ["agua", "mortero", "lanzacohetes"]
+				names.append(wn.substr(0, 1) + wn.substr(1).to_lower() + (" en puertas y armería" if new_arm else " para empezar"))
 	var txt: String = ""
 	for i in names.size():
 		txt += ("" if i == 0 else (" y " if i == names.size() - 1 else ", ")) + String(names[i])
@@ -6277,12 +6679,31 @@ func _mejora_lock(key: String) -> int:
 
 func _refresh_shop() -> void:
 	# armería: especiales de un solo uso
-	var esp: Array = []
-	for k in ["misil", "tanque", "super"]:
-		var e: Dictionary = SPECIALS[k]
-		var price: int = e["price"]
-		esp.append({"key": "sp_" + k, "title": e["name"], "desc": e["desc"], "icon": _icon(k), "lock": hq_lock("sp_" + k),
-			"badge": "Tienes %d" % int(specials[k]), "btn": "COMPRAR\n%d" % price, "color": Hud.C_GREEN, "enabled": coins >= price})
+	# (5 dic) en dos secciones: los de un golpe y los que van un rato con el pelotón
+	var esp: Array = [{"section": "ESPECIALES"}]
+	for k in SPECIALS:
+		if not COMPANIONS.has(k):
+			esp.append(_special_card(k))
+	esp.append({"section": "ACOMPAÑAN AL PELOTÓN"})
+	for k in COMPANIONS:
+		esp.append(_special_card(k))
+	# armas para empezar: la elegida (borde amarillo) sale con el pelotón en la próxima misión
+	esp.append({"section": "ARMAS PARA EMPEZAR"})
+	esp.append({"key": "ar_", "title": "SIN ARMA", "desc": "Sales solo con los fusiles. Las armas compradas se guardan para otra misión.",
+		"icon": _icon("soldado"), "badge": "Elegido" if arm_pick == "" else "",
+		"btn": "ELEGIDO" if arm_pick == "" else "ELEGIR", "color": Hud.C_OFF if arm_pick == "" else Hud.C_BLUE,
+		"enabled": arm_pick != "", "selected": arm_pick == ""})
+	for a in START_ARMS:
+		var ak: String = a["key"]
+		var an: int = int(arms[ak])
+		var picked: bool = arm_pick == ak and an > 0
+		var ap: int = a["price"]
+		var take: bool = an > 0 and not picked
+		esp.append({"key": "ar_" + ak, "title": WEAPONS[ak]["name"], "desc": a["desc"], "icon": _icon(ak),
+			"lock": 0 if an > 0 else hq_lock("ar_" + ak),
+			"badge": ("La llevas · tienes %d" % an) if picked else ("Tienes %d" % an),
+			"btn": "LLEVAR" if take else "COMPRAR\n%d" % ap, "color": Hud.C_BLUE if take else Hud.C_GREEN,
+			"enabled": take or coins >= ap, "selected": picked})
 	# reclutas: rangos de salida y cuerpos de élite
 	var rec: Array = [{"section": "RANGOS DE SALIDA"}]
 	for k in ["sarg", "cap"]:
@@ -6344,6 +6765,13 @@ func _refresh_shop() -> void:
 	hud.cuartel.set_state(hq_level, corps_owned, corps, _hq_ranks())
 
 
+func _special_card(k: String) -> Dictionary:
+	var e: Dictionary = SPECIALS[k]
+	var price: int = e["price"]
+	return {"key": "sp_" + k, "title": e["name"], "desc": e["desc"], "icon": _icon(k), "lock": hq_lock("sp_" + k),
+		"badge": "Tienes %d" % int(specials[k]), "btn": "COMPRAR\n%d" % price, "color": Hud.C_GREEN, "enabled": coins >= price}
+
+
 func _on_shop_buy(key: String) -> void:
 	var kind: String = key.substr(0, 3)
 	var k: String = key.substr(3)
@@ -6360,6 +6788,23 @@ func _on_shop_buy(key: String) -> void:
 					hq_level += 1
 					ok = true
 					hq_up = true
+		"ar_":
+			if k == "":
+				if arm_pick == "":
+					return
+				arm_pick = ""
+				ok = true
+			elif arms.has(k):
+				if int(arms[k]) > 0 and arm_pick != k:
+					arm_pick = k
+					ok = true
+				elif not locked:
+					var ap: int = _arm_price(k)
+					if coins >= ap:
+						coins -= ap
+						arms[k] = int(arms[k]) + 1
+						arm_pick = k
+						ok = true
 		"sp_":
 			var price: int = SPECIALS[k]["price"]
 			if coins >= price and not locked:
@@ -6423,6 +6868,13 @@ func _on_shop_buy(key: String) -> void:
 		hud.cuartel.celebrate(hq_level)
 
 
+func _arm_price(key: String) -> int:
+	for a in START_ARMS:
+		if String(a["key"]) == key:
+			return int(a["price"])
+	return 999999
+
+
 func _refresh_specials_hud() -> void:
 	if hud == null:
 		return
@@ -6433,7 +6885,47 @@ func _refresh_specials_hud() -> void:
 		active["super"] = max(float(hero["life"]), 0.01)
 	if not missiles.is_empty():
 		active["misil"] = 0.01
+	if not bomber.is_empty():
+		active["bombardero"] = 0.01
+	if not bowl.is_empty():
+		active["bolos"] = 0.01
+	if not fw.is_empty():
+		active["fuegos"] = 0.01
+	for k in ["jeep", "heli", "perro", "dron", "medico", "ingeniero"]:
+		var d: Dictionary = _special_on(k)
+		if not d.is_empty():
+			active[k] = max(float(d.get("life", 0.0)), 0.01)
 	hud.set_specials(specials, active, state == State.RUN or state == State.BOSS)
+
+
+## Estado del especial que está en marcha ({} si no hay ninguno de ese tipo)
+func _special_on(key: String) -> Dictionary:
+	match key:
+		"tanque":
+			return tank
+		"super":
+			return hero
+		"misil":
+			return {"on": true} if not missiles.is_empty() else {}
+		"bombardero":
+			return bomber
+		"bolos":
+			return bowl
+		"fuegos":
+			return fw
+		"jeep":
+			return jeep
+		"heli":
+			return heli
+		"perro":
+			return dog
+		"dron":
+			return drone
+		"medico":
+			return medic
+		"ingeniero":
+			return eng
+	return {}
 
 
 ## Lanza un especial comprado (botón de la derecha en partida). Uno de cada tipo a la vez.
@@ -6442,7 +6934,7 @@ func use_special(key: String) -> void:
 		return
 	if int(specials.get(key, 0)) <= 0:
 		return
-	if (key == "tanque" and not tank.is_empty()) or (key == "super" and not hero.is_empty()) or (key == "misil" and not missiles.is_empty()):
+	if not _special_on(key).is_empty():
 		return
 	specials[key] = int(specials[key]) - 1
 	_save()
@@ -6453,6 +6945,24 @@ func use_special(key: String) -> void:
 			_launch_tank()
 		"super":
 			_launch_hero()
+		"bombardero":
+			_launch_bomber()
+		"bolos":
+			_launch_bowl()
+		"fuegos":
+			_launch_fireworks()
+		"jeep":
+			_launch_jeep()
+		"heli":
+			_launch_heli()
+		"perro":
+			_launch_dog()
+		"dron":
+			_launch_drone()
+		"medico":
+			_launch_medic()
+		"ingeniero":
+			_launch_eng()
 	sfx.say(key, 2)
 	_vibrate(40)
 	_refresh_specials_hud()
@@ -6460,8 +6970,15 @@ func use_special(key: String) -> void:
 
 func _step_specials(delta: float) -> void:
 	_step_missiles(delta)
+	_step_air_planes(delta)
 	_step_tank(delta)
 	_step_hero(delta)
+	_step_bombs(delta)
+	_step_bowl(delta)
+	_step_fireworks(delta)
+	_step_companions(delta)
+	if not bomber.is_empty() and int(bomber["dropped"]) >= BOMB_N and bombs.is_empty():
+		bomber = {}
 
 
 ## Los grandes (oso grande y jefe en su pelea): el tanque y el súper soldado no se meten dentro
@@ -6600,6 +7117,566 @@ func _missile_blast(p: Vector3) -> void:
 			_damage(boss, float(boss["max"]) * float(DIFF[_dl()]["mis_boss"]))
 
 
+# ---- especiales nuevos (5 dic). Pablo: «el misil que viene grande en primer plano hasta caer
+# está genial». Bombardero, bola de bolos y fuegos artificiales, y entradas nuevas del tanque
+# (avión de carga con paracaídas) y del súper soldado (caída de superhéroe). Todos entran por
+# abajo de la pantalla, grandes y pasando junto a la cámara, y se van alejando.
+
+const ARMY_PLANE_SC := 1.9
+const ARMY_PLANE_SPEED := 26.0
+const ARMY_PLANE_Y := 3.2
+const BOMB_N := 10
+const BOWL_R := 1.5
+const FW_N := 24
+const FW_COLORS := [Color("#FF5FA2"), Color("#2EE6C8"), Color("#FFE23B"), Color("#2FA8FF"), Color("#B6FF3B"), Color("#FF9A1F")]
+var air_planes: Array = []     # aviones de nuestro bando: {node, props, x, z, kind, t, ...}
+var bomber: Dictionary = {}    # el bombardero mientras suelta sus bombas
+var bombs: Array = []          # bombas cayendo: {node, from, to, t, dur}
+var bowl: Dictionary = {}      # bola de bolos
+var fw: Dictionary = {}        # batería de fuegos artificiales
+var fw_rockets: Array = []     # cohetes de feria en vuelo
+
+
+## Base con el eje Y apuntando en la dirección d (para orientar bombas y cohetes por su velocidad)
+static func _basis_y(d: Vector3) -> Basis:
+	var y: Vector3 = d.normalized() if d.length_squared() > 0.0001 else Vector3.UP
+	var x: Vector3 = Vector3.FORWARD.cross(y) if absf(y.dot(Vector3.FORWARD)) < 0.95 else Vector3.RIGHT
+	x = x.normalized()
+	var z: Vector3 = x.cross(y).normalized()
+	return Basis(x, y, z)
+
+
+func _army_plane(kind: String, x: float) -> Dictionary:
+	var m: Dictionary = MeshKit.army_plane()
+	var node := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = m["body"]
+	node.add_child(body)
+	var props: Array = []
+	for pa in m["prop_at"]:
+		var pr := MeshInstance3D.new()
+		pr.mesh = m["prop"]
+		pr.position = pa
+		node.add_child(pr)
+		props.append(pr)
+	node.scale = Vector3.ONE * ARMY_PLANE_SC
+	level_root.add_child(node)
+	var pl := {"node": node, "props": props, "x": x, "z": squad_z + 12.0, "kind": kind, "t": 0.0}
+	node.position = Vector3(x, ARMY_PLANE_Y, float(pl["z"]))
+	air_planes.append(pl)
+	sfx.play("avion", 6.0, 0.72)
+	return pl
+
+
+## Vuela recto hacia delante: entra por debajo de la cámara, pasa por encima del pelotón y se
+## aleja subiendo. El bombardero suelta sus bombas y el de carga, el tanque.
+func _step_air_planes(delta: float) -> void:
+	var i: int = air_planes.size() - 1
+	while i >= 0:
+		var pl: Dictionary = air_planes[i]
+		pl["t"] = float(pl["t"]) + delta
+		var z: float = float(pl["z"]) - ARMY_PLANE_SPEED * delta
+		pl["z"] = z
+		var past: float = max(squad_z - 8.0 - z, 0.0)
+		var node: Node3D = pl["node"]
+		node.position = Vector3(float(pl["x"]), ARMY_PLANE_Y + past * 0.13 + sin(float(pl["t"]) * 3.0) * 0.12, z)
+		node.rotation = Vector3(min(past * 0.006, 0.12), 0.0, sin(float(pl["t"]) * 2.2) * 0.06)
+		for pr in pl["props"]:
+			(pr as Node3D).rotation.z += delta * 50.0
+		if String(pl["kind"]) == "bomber":
+			_bomber_drops(pl)
+		elif String(pl["kind"]) == "cargo":
+			_cargo_drop(pl)
+		if z < squad_z - 95.0:
+			node.queue_free()
+			air_planes.remove_at(i)
+		i -= 1
+
+
+# -- bombardero: una fila de bombas a lo largo del camino, de cerca a lejos
+
+func _launch_bomber() -> void:
+	bomber = _army_plane("bomber", 0.0)
+	bomber["dropped"] = 0
+	bomber["next_z"] = squad_z - 2.0
+	hud.shout_text("¡BOMBARDERO!", Hud.C_GREEN, 80)
+	sfx.voice("hurra", -2.0)
+
+
+func _bomber_drops(pl: Dictionary) -> void:
+	var k: int = int(pl["dropped"])
+	if k >= BOMB_N or float(pl["z"]) > float(pl["next_z"]):
+		return
+	pl["dropped"] = k + 1
+	pl["next_z"] = float(pl["next_z"]) - 4.6
+	var from: Vector3 = (pl["node"] as Node3D).position + Vector3(0, -0.8, 0)
+	var land_z: float = float(pl["z"]) - 8.5
+	# en zigzag por el camino; si hay peluches cerca de donde cae, se va hacia ellos
+	var lanes: Array = [-1.6, 1.6, 0.0]
+	var bx: float = float(lanes[k % lanes.size()]) + rng.randf_range(-0.3, 0.3)
+	var sx: float = 0.0
+	var n: int = 0
+	for zb in zombies:
+		if zb["dead"]:
+			continue
+		var zp: Vector3 = zb["pos"]
+		if absf(zp.z - land_z) < 4.0:
+			sx += zp.x
+			n += 1
+	if n > 0:
+		bx = lerp(bx, sx / n, 0.75)
+	var to := Vector3(clamp(bx, -TRACK_HALF + 0.8, TRACK_HALF - 0.8), 0.0, land_z)
+	var node := MeshInstance3D.new()
+	node.mesh = MeshKit.toy_bomb()
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(node)
+	node.position = from
+	bombs.append({"node": node, "from": from, "to": to, "t": 0.0, "dur": 0.62})
+	if k % 3 == 0:
+		sfx.play("silbido", -6.0, rng.randf_range(1.2, 1.4), 0.1)
+
+
+func _step_bombs(delta: float) -> void:
+	var i: int = bombs.size() - 1
+	while i >= 0:
+		var b: Dictionary = bombs[i]
+		b["t"] = float(b["t"]) + delta
+		var u: float = clamp(float(b["t"]) / float(b["dur"]), 0.0, 1.0)
+		var from: Vector3 = b["from"]
+		var to: Vector3 = b["to"]
+		# sale con la velocidad del avión (se frena hacia delante) y cae cada vez más deprisa
+		var p := Vector3(lerp(from.x, to.x, u), lerp(from.y, to.y, u * u), lerp(from.z, to.z, 1.0 - (1.0 - u) * (1.0 - u)))
+		var v := Vector3(to.x - from.x, (to.y - from.y) * 2.0 * u, (to.z - from.z) * 2.0 * (1.0 - u))
+		var node: MeshInstance3D = b["node"]
+		node.global_transform = Transform3D(_basis_y(-v).scaled(Vector3.ONE * 1.5), p)
+		if u >= 1.0:
+			_bomb_blast(to)
+			node.queue_free()
+			bombs.remove_at(i)
+		i -= 1
+
+
+func _bomb_blast(p: Vector3) -> void:
+	Fx.sparks(level_root, p + Vector3(0, 0.5, 0), Color("#FFB03B"), 45)
+	fx.emit(p + Vector3(0, 0.8, 0), Fx.K_PUFF, [Color(3.0, 1.5, 0.4), Color(2.6, 0.9, 0.2), Color(3.0, 2.2, 0.8)], 14, 2.5, 7.0, 0.55, -1.5, 0.9, 2.6, 3.0)
+	Fx.smoke(level_root, p, 10)
+	Flames.burn(p, 1.4, 1.4)
+	sfx.play("boom", 0.0, rng.randf_range(0.75, 0.95), 0.05)
+	shake = max(shake, 0.5)
+	fov_kick = max(fov_kick, 2.5)
+	_vibrate(45)
+	var lk: Dictionary = _road_look()
+	_road_decal("socavon", 2, Color(1, 1, 1).lerp(lk["tint"], 0.4), Vector2(2.6, 2.6), Vector3(p.x, 0.036, p.z), rng.randf() * TAU, 0.12)
+	for zb in zombies:
+		if zb["dead"] or squad_z - float((zb["pos"] as Vector3).z) > 70.0:
+			continue
+		var zp: Vector3 = zb["pos"]
+		if Vector2(zp.x - p.x, zp.z - p.z).length() < 3.3 + float(zb["r"]) * 0.4:
+			_damage(zb, float(zb["max"]) * 0.18 if zb["big"] else float(zb["hp"]) + 1.0)
+	if not boss.is_empty() and not boss["dead"] and boss["active"]:
+		var bp: Vector3 = boss["pos"]
+		if Vector2(bp.x - p.x, bp.z - p.z).length() < 3.5 + float(boss["r"]):
+			_damage(boss, float(boss["max"]) * float(DIFF[_dl()]["mis_boss"]) * 0.2)
+
+
+# -- bola de bolos: llega volando desde detrás de la cámara, cae delante del pelotón y rueda
+
+func _launch_bowl() -> void:
+	var node := MeshInstance3D.new()
+	node.mesh = MeshKit.bowling_ball()
+	node.scale = Vector3.ONE * BOWL_R
+	level_root.add_child(node)
+	var x: float = clamp(squad_x, -TRACK_HALF + BOWL_R, TRACK_HALF - BOWL_R)
+	var from := Vector3(x * 0.5, 7.5, squad_z + 10.0)
+	node.position = from
+	bowl = {"node": node, "from": from, "t": 0.0, "x": x, "z": 0.0, "y": BOWL_R, "vy": 0.0, "phase": 0,
+		"kills": 0, "life": 0.0, "snd": 0.0, "boss_hit": false}
+	hud.shout_text("¡BOLA DE BOLOS!", Color("#B48CFF"), 76)
+	sfx.play("silbido", -3.0, 0.62)
+
+
+func _step_bowl(delta: float) -> void:
+	if bowl.is_empty():
+		return
+	var node: MeshInstance3D = bowl["node"]
+	bowl["t"] = float(bowl["t"]) + delta
+	if int(bowl["phase"]) == 0:
+		var u: float = clamp(float(bowl["t"]) / 0.75, 0.0, 1.0)
+		var from: Vector3 = bowl["from"]
+		var land := Vector3(float(bowl["x"]), BOWL_R, squad_z - squad_radius() - 3.5)
+		var p: Vector3 = from.lerp(land, u)
+		p.y = lerp(from.y, land.y, u * u) + sin(u * PI) * 1.5
+		node.position = p
+		node.rotation.x -= delta * 9.0
+		if u >= 1.0:
+			bowl["phase"] = 1
+			bowl["z"] = land.z
+			bowl["vy"] = 5.0
+			Fx.smoke(level_root, land - Vector3(0, BOWL_R - 0.2, 0), 14)
+			fx.emit(land - Vector3(0, BOWL_R - 0.3, 0), Fx.K_CONFETTI, [Color("#8E5CF0"), Color("#D96CFF"), Color("#FFE23B")], 16, 3.0, 7.0, 0.8, -12.0, 0.6, 1.2, 1.0)
+			sfx.play("thud", 4.0, 0.45)
+			sfx.play("boom", -2.0, 0.55)
+			shake = max(shake, 0.75)
+			fov_kick = max(fov_kick, 4.0)
+			_vibrate(90)
+			var lk: Dictionary = _road_look()
+			_road_decal("grieta_estrella", 0, lk["tint"], Vector2(4.2, 4.2), Vector3(land.x, 0.041, land.z), rng.randf() * TAU, 0.2)
+			_spawn_wave(Vector3(land.x, 0.0, land.z), 1.0, true)
+		return
+	# rueda hacia delante: se apunta con el pelotón (la bola se le va arrimando poco a poco)
+	var sp: float = 21.0
+	var z: float = float(bowl["z"]) - sp * delta
+	bowl["z"] = z
+	var x: float = move_toward(float(bowl["x"]), clamp(squad_x, -TRACK_HALF + BOWL_R, TRACK_HALF - BOWL_R), 2.5 * delta)
+	bowl["x"] = x
+	var vy: float = float(bowl["vy"]) - 30.0 * delta
+	var y: float = float(bowl["y"]) + vy * delta
+	if y <= BOWL_R:
+		y = BOWL_R
+		vy = -vy * 0.3 if vy < -3.0 else 0.0
+	bowl["y"] = y
+	bowl["vy"] = vy
+	node.position = Vector3(x, y, z)
+	node.rotation.x -= sp * delta / BOWL_R
+	bowl["snd"] = float(bowl["snd"]) - delta
+	if float(bowl["snd"]) <= 0.0:
+		bowl["snd"] = 1.1
+		sfx.play("bola", 2.0, rng.randf_range(0.95, 1.05))
+	if randf() < 0.6:
+		fx.emit_dir(Vector3(x + randf_range(-0.8, 0.8), 0.15, z + BOWL_R * 0.8), Fx.K_PUFF, [Color("#D8D2C8"), Color("#BDB6AA")], 1, Vector3(0, 0.8, 2.0), 0.6, 0.5, 0.5, 1.2, 2.5)
+	_bowl_hits(node.position)
+	bowl["life"] = float(bowl["life"]) + delta
+	if z < squad_z - 75.0 or float(bowl["life"]) > 4.5:
+		if int(bowl["kills"]) >= 8:
+			hud.shout_text("¡PLENO!", Color("#FFE23B"), 96)
+			sfx.voice("hurra", -1.0)
+		node.queue_free()
+		bowl = {}
+
+
+func _bowl_hits(p: Vector3) -> void:
+	var hits: int = 0
+	for zb in zombies:
+		if zb["dead"] or not zb["active"]:
+			continue
+		var zp: Vector3 = zb["pos"]
+		var rr: float = float(zb["r"]) * 0.5
+		if absf(zp.x - p.x) > BOWL_R + rr or absf(zp.z - p.z) > BOWL_R + rr:
+			continue
+		if zb["big"]:
+			if not zb.get("bowled", false):
+				zb["bowled"] = true
+				_damage(zb, float(zb["max"]) * 0.3)
+				sfx.play("boom", 0.0, 0.7)
+				shake = max(shake, 0.5)
+		else:
+			_kill_zombie(zb, true)
+			bowl["kills"] = int(bowl["kills"]) + 1
+			hits += 1
+	if hits > 0:
+		sfx.play("pleno", -2.0 + min(hits, 4) * 1.0, rng.randf_range(0.9, 1.1), 0.12)
+		shake = max(shake, 0.25)
+	if not boss.is_empty() and not boss["dead"] and boss["active"] and not bool(bowl["boss_hit"]):
+		var bp: Vector3 = boss["pos"]
+		if absf(bp.x - p.x) < BOWL_R + float(boss["r"]) * 0.6 and absf(bp.z - p.z) < BOWL_R + float(boss["r"]) * 0.5:
+			bowl["boss_hit"] = true
+			_damage(boss, float(boss["max"]) * float(DIFF[_dl()]["mis_boss"]) * 0.5)
+			sfx.play("boom", 2.0, 0.6)
+			sfx.play("pleno", 2.0, 0.8)
+			shake = max(shake, 0.8)
+			bowl["life"] = 99.0
+
+
+# -- fuegos artificiales: una batería cae delante del pelotón y lanza una lluvia de cohetes
+
+func _launch_fireworks() -> void:
+	var node := MeshInstance3D.new()
+	node.mesh = MeshKit.firework_battery()
+	node.scale = Vector3.ONE * 1.7
+	level_root.add_child(node)
+	var p := Vector3(clamp(squad_x, -2.6, 2.6), 0.0, squad_z - squad_radius() - 3.0)
+	node.position = p + Vector3(0, 10.0, 0)
+	fw = {"node": node, "pos": p, "t": 0.0, "fired": 0, "acc": 0.0, "drop": 0.4, "out": 0.0}
+	hud.shout_text("¡FUEGOS ARTIFICIALES!", Color("#FF5FA2"), 68)
+	sfx.voice("hurra", -2.0)
+
+
+func _step_fireworks(delta: float) -> void:
+	_step_fw_rockets(delta)
+	if fw.is_empty():
+		return
+	var node: MeshInstance3D = fw["node"]
+	var p: Vector3 = fw["pos"]
+	# va delante del pelotón, como el tanque
+	p.x = move_toward(p.x, clamp(squad_x, -2.6, 2.6), 4.0 * delta)
+	p.z = move_toward(p.z, squad_z - squad_radius() - 3.0, 10.0 * delta)
+	fw["pos"] = p
+	var dy: float = 0.0
+	if float(fw["drop"]) > 0.0:
+		fw["drop"] = float(fw["drop"]) - delta
+		var k: float = max(float(fw["drop"]), 0.0) / 0.4
+		dy = 10.0 * k * k
+		if float(fw["drop"]) <= 0.0:
+			Fx.smoke(level_root, p + Vector3(0, 0.2, 0), 10)
+			sfx.play("thud", 1.0, 0.8)
+			shake = max(shake, 0.35)
+		node.position = p + Vector3(0, dy, 0)
+		return
+	if int(fw["fired"]) >= FW_N:
+		# se apaga: humea y se encoge
+		fw["out"] = float(fw["out"]) + delta
+		var o: float = float(fw["out"])
+		node.position = p
+		node.scale = Vector3.ONE * 1.7 * max(1.0 - max(o - 0.6, 0.0) * 2.5, 0.01)
+		if randf() < 0.3:
+			Fx.smoke(level_root, p + Vector3(0, 1.4, 0), 1)
+		if o > 1.0:
+			node.queue_free()
+			fw = {}
+		return
+	fw["t"] = float(fw["t"]) + delta
+	node.position = p
+	node.scale = Vector3.ONE * 1.7 * (1.0 + sin(float(fw["t"]) * 40.0) * 0.015)
+	fw["acc"] = float(fw["acc"]) + delta * 9.0
+	while float(fw["acc"]) >= 1.0 and int(fw["fired"]) < FW_N:
+		fw["acc"] = float(fw["acc"]) - 1.0
+		fw["fired"] = int(fw["fired"]) + 1
+		_fire_fw_rocket(p)
+
+
+## Un cohete: sale de un tubo de la batería, sube y cae sobre un peluche (o sobre el jefe)
+func _fire_fw_rocket(base: Vector3) -> void:
+	var tg: Dictionary = {}
+	var cands: Array = []
+	for zb in zombies:
+		if zb["dead"] or not zb["active"]:
+			continue
+		var ahead: float = squad_z - float((zb["pos"] as Vector3).z)
+		if ahead > 6.0 and ahead < 46.0 and int(zb.get("fw_n", 0)) < (3 if zb["big"] else 1):
+			cands.append(zb)
+	if not cands.is_empty():
+		tg = cands[rng.randi() % cands.size()]
+		tg["fw_n"] = int(tg.get("fw_n", 0)) + 1
+	elif not boss.is_empty() and not boss["dead"] and boss["active"]:
+		tg = boss
+	var to: Vector3
+	if tg.is_empty():
+		to = Vector3(rng.randf_range(-3.0, 3.0), 0.0, squad_z - rng.randf_range(14.0, 34.0))
+	else:
+		to = tg["pos"]
+	var col: Color = FW_COLORS[rng.randi() % FW_COLORS.size()]
+	var from: Vector3 = base + Vector3(rng.randf_range(-0.5, 0.5), 1.9, rng.randf_range(-0.5, 0.5))
+	var node := MeshInstance3D.new()
+	node.mesh = MeshKit.firework_rocket(col)
+	node.scale = Vector3.ONE * 1.6
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(node)
+	node.position = from
+	var dist: float = from.distance_to(to)
+	fw_rockets.append({"node": node, "from": from, "side": rng.randf_range(-2.0, 2.0), "to": to, "tg": tg, "t": 0.0,
+		"dur": 0.8 + dist * 0.012, "col": col})
+	fx.emit(from, Fx.K_SPARK, [Color(col.r * 3.0, col.g * 3.0, col.b * 3.0), Color(3, 3, 3)], 6, 1.0, 4.0, 0.2, 0.0, 0.6, 1.2, 1.0)
+	sfx.play("rocket", -9.0, rng.randf_range(1.5, 1.8), 0.05)
+
+
+func _step_fw_rockets(delta: float) -> void:
+	var i: int = fw_rockets.size() - 1
+	while i >= 0:
+		var r: Dictionary = fw_rockets[i]
+		var tg: Dictionary = r["tg"]
+		if not tg.is_empty() and not tg["dead"]:
+			r["to"] = tg["pos"]
+		r["t"] = float(r["t"]) + delta
+		var u: float = clamp(float(r["t"]) / float(r["dur"]), 0.0, 1.0)
+		var a: Vector3 = r["from"]
+		var b: Vector3 = (r["to"] as Vector3) + Vector3(0, 1.7, 0)
+		var c: Vector3 = (a + b) * 0.5 + Vector3(float(r["side"]), 9.0 + a.distance_to(b) * 0.12, 0)
+		var p: Vector3 = a.lerp(c, u).lerp(c.lerp(b, u), u)
+		var v: Vector3 = (c - a) * (1.0 - u) + (b - c) * u
+		var node: MeshInstance3D = r["node"]
+		node.global_transform = Transform3D(_basis_y(v).scaled(Vector3.ONE * 1.6), p)
+		var col: Color = r["col"]
+		fx.emit(p, Fx.K_SPARK, [Color(col.r * 3.2, col.g * 3.2, col.b * 3.2), Color(3.2, 2.8, 1.6)], 2, 0.2, 1.2, 0.35, -3.0, 0.0, 1.0, 1.0)
+		if u >= 1.0:
+			_fw_burst(p, col)
+			node.queue_free()
+			fw_rockets.remove_at(i)
+		i -= 1
+
+
+func _fw_burst(p: Vector3, col: Color) -> void:
+	# el color se queda cerca de 2 para que el tonemap (filmic) no lo lave a blanco; solo
+	# una chispa de cada cuatro es blanca
+	var hdr := Color(col.r * 2.0, col.g * 2.0, col.b * 2.0)
+	fx.emit(p, Fx.K_SPARK, [hdr, hdr, hdr, Color(2.6, 2.6, 2.6)], 55, 6.0, 10.0, 0.9, -3.0, 0.0, 2.0, 1.5)
+	fx.emit(p, Fx.K_SPARK, [hdr], 24, 2.5, 4.0, 1.1, -2.0, 0.0, 1.5, 1.2)
+	fx.emit(p, Fx.K_CONFETTI, [col, col.lightened(0.4), Color("#FFFFFF")], 10, 2.0, 5.0, 1.0, -8.0, 0.3, 0.9, 1.2)
+	fx.emit(p, Fx.K_PUFF, [Color("#F2EEE8"), col.lightened(0.6)], 3, 0.5, 1.5, 0.6, 0.5, 0.3, 1.4, 2.5)
+	sfx.play("fw_pop", -3.0, rng.randf_range(0.85, 1.2), 0.04)
+	shake = max(shake, 0.18)
+	var g := Vector3(p.x, 0.0, p.z)
+	for zb in zombies:
+		if zb["dead"] or not zb["active"]:
+			continue
+		var zp: Vector3 = zb["pos"]
+		if Vector2(zp.x - g.x, zp.z - g.z).length() < 2.6 + float(zb["r"]) * 0.4:
+			_damage(zb, float(zb["max"]) * (0.06 if zb["big"] else 0.65))
+	if not boss.is_empty() and not boss["dead"] and boss["active"]:
+		var bp: Vector3 = boss["pos"]
+		if Vector2(bp.x - g.x, bp.z - g.z).length() < 2.6 + float(boss["r"]):
+			_damage(boss, float(boss["max"]) * float(DIFF[_dl()]["mis_boss"]) * 0.08)
+
+
+# -- tanque: lo trae un avión de carga y baja con tres paracaídas
+
+func _cargo_drop(pl: Dictionary) -> void:
+	if pl.get("dropped", false) or tank.is_empty() or not tank.has("air") or not is_same(tank.get("plane"), pl):
+		return
+	var tp: Vector3 = tank["pos"]
+	if float(pl["z"]) > tp.z + 7.5:
+		return
+	pl["dropped"] = true
+	var node: Node3D = tank["node"]
+	node.visible = true
+	tank["air"] = 1
+	tank["air_t"] = 0.0
+	tank["air_y"] = (pl["node"] as Node3D).position.y - 1.2
+	tank["air_vy"] = 0.0
+	tank["air_z"] = float(pl["z"])
+	tank["air_x"] = float(pl["x"])
+	var chutes: Array = []
+	for k in 3:
+		var ch := MeshInstance3D.new()
+		ch.mesh = MeshKit.parachute()
+		ch.position = Vector3((k - 1) * 1.25, 3.35 + (0.25 if k == 1 else 0.0), (0.35 if k == 1 else 0.0))
+		ch.rotation = Vector3(0, 0, (1 - k) * 0.25)
+		ch.scale = Vector3.ONE * 0.05
+		node.add_child(ch)
+		chutes.append(ch)
+	tank["chutes"] = chutes
+	sfx.play("clac", 0.0, 0.7)
+
+
+## Caída del tanque: medio segundo en caída libre, se abren los paracaídas (con rebote), baja
+## balanceándose y aterriza con un golpe que tumba a los peluches de alrededor
+func _step_tank_air(delta: float) -> void:
+	var node: Node3D = tank["node"]
+	var p: Vector3 = tank["pos"]
+	p.x = move_toward(p.x, _tank_x(), 5.0 * delta)
+	p.z = move_toward(p.z, squad_z - squad_radius() - 6.5, 10.0 * delta)
+	tank["pos"] = p
+	if int(tank["air"]) == 0:
+		return
+	var tk: float = float(tank["air_t"]) + delta
+	tank["air_t"] = tk
+	var vy: float = float(tank["air_vy"])
+	if tk < 0.35:
+		vy -= 15.0 * delta
+	else:
+		vy = move_toward(vy, -3.4, 26.0 * delta)
+	var y: float = float(tank["air_y"]) + vy * delta
+	tank["air_y"] = y
+	tank["air_vy"] = vy
+	var hk: float = clamp(tk / 0.9, 0.0, 1.0)
+	hk = 1.0 - (1.0 - hk) * (1.0 - hk)
+	var nx: float = lerp(float(tank["air_x"]), p.x, hk)
+	var nz: float = lerp(float(tank["air_z"]), p.z, hk)
+	var op: float = clamp((tk - 0.3) / 0.3, 0.0, 1.0)
+	var spring: float = 1.0 + sin(op * PI * 1.5) * (1.0 - op) * 0.5
+	for ch in tank["chutes"]:
+		(ch as Node3D).scale = Vector3.ONE * max(op * spring * 1.35, 0.05)
+	node.rotation = Vector3(sin(tk * 2.6) * 0.07, 0.0, sin(tk * 3.1) * 0.1)
+	if y > 0.0:
+		node.position = Vector3(nx, y, nz)
+		return
+	# aterriza
+	node.position = p
+	node.rotation = Vector3.ZERO
+	tank.erase("air")
+	tank["chutes_out"] = 0.0
+	Fx.smoke(level_root, p + Vector3(0, 0.3, 0), 22)
+	fx.emit(p + Vector3(0, 0.2, 0), Fx.K_PUFF, [Color("#D8D2C8"), Color("#BDB6AA"), Color("#EDE8DF")], 18, 4.0, 8.0, 0.7, 0.0, 0.1, 1.8, 2.5)
+	sfx.play("thud", 4.0, 0.5)
+	sfx.play("boom", 0.0, 0.5)
+	shake = max(shake, 0.8)
+	fov_kick = max(fov_kick, 4.0)
+	_vibrate(90)
+	_spawn_wave(p, 1.0, true)
+	var lk: Dictionary = _road_look()
+	_road_decal("grieta_estrella", 0, lk["tint"], Vector2(4.6, 4.6), Vector3(p.x, 0.041, p.z), rng.randf() * TAU, 0.2)
+	_landing_hit(p, 5.0, 0.12)
+
+
+## Onda del aterrizaje (tanque y súper soldado): mata a los peluches pequeños de alrededor y le
+## quita un poco a los grandes
+func _landing_hit(p: Vector3, rad: float, big_k: float) -> void:
+	for zb in zombies:
+		if zb["dead"] or not zb["active"]:
+			continue
+		var zp: Vector3 = zb["pos"]
+		if Vector2(zp.x - p.x, zp.z - p.z).length() < rad + float(zb["r"]) * 0.4:
+			_damage(zb, float(zb["max"]) * big_k if zb["big"] else float(zb["hp"]) + 1.0)
+
+
+func _step_chutes_out(delta: float) -> void:
+	var o: float = float(tank["chutes_out"]) + delta
+	tank["chutes_out"] = o
+	var k: float = clamp(1.0 - o / 0.8, 0.0, 1.0)
+	for ch in tank["chutes"]:
+		var c: Node3D = ch
+		c.scale = Vector3.ONE * 1.35 * k
+		c.position.y -= delta * 1.5
+		c.position.z += delta * 2.0
+	if o >= 0.8:
+		for ch in tank["chutes"]:
+			(ch as Node3D).queue_free()
+		tank.erase("chutes")
+		tank.erase("chutes_out")
+
+
+# -- súper soldado: cae desde la cámara en picado de superhéroe y aterriza con una rodilla en el
+# suelo; el suelo se agrieta y una onda dorada lanza por los aires a los peluches de alrededor
+
+func _step_hero_air(delta: float) -> void:
+	var node: Node3D = hero["node"]
+	var rig: Dictionary = hero["rig"]
+	var p: Vector3 = hero["pos"]
+	p.x = move_toward(p.x, _hero_x(), 6.0 * delta)
+	p.z = move_toward(p.z, squad_z - squad_radius() - 3.0, 9.0 * delta)
+	hero["pos"] = p
+	var tk: float = float(hero["air"]) + delta
+	hero["air"] = tk
+	var u: float = clamp(tk / 0.8, 0.0, 1.0)
+	var from: Vector3 = hero["from"]
+	var q: Vector3 = from.lerp(p, u)
+	q.y = lerp(from.y, 0.0, u * u)
+	node.position = q
+	# en picado: el cuerpo inclinado hacia delante, que se endereza al llegar al suelo
+	node.rotation = Vector3(lerp(-0.9, -0.2, u), 0.0, sin(tk * 9.0) * 0.05 * (1.0 - u))
+	ToonPoses.pose(rig, "soldado", "run", 0.25)
+	if randf() < 0.8:
+		fx.emit(q + Vector3(0, 1.2, 0.5) * HERO_SCALE * 0.3, Fx.K_SPARK, [Color(3.4, 2.8, 0.9), Color(3.0, 2.2, 0.6)], 2, 0.3, 1.5, 0.3, 0.0, 0.0, 1.6, 1.0)
+	if u < 1.0:
+		return
+	hero.erase("air")
+	hero["kneel"] = 0.55
+	node.position = p
+	node.rotation = Vector3.ZERO
+	var lk: Dictionary = _road_look()
+	_road_decal("grieta_estrella", 0, lk["tint"], Vector2(5.5, 5.5), Vector3(p.x, 0.041, p.z), rng.randf() * TAU, 0.15)
+	_road_decal("socavon", 2, Color(1, 1, 1).lerp(lk["tint"], 0.4), Vector2(2.4, 2.4), Vector3(p.x, 0.036, p.z), rng.randf() * TAU, 0.1)
+	_spawn_wave(p, 1.0, true)
+	Fx.sparks(level_root, p + Vector3(0, 0.6, 0), Color("#FFD23F"), 80)
+	fx.emit(p + Vector3(0, 0.3, 0), Fx.K_PUFF, [Color(2.6, 2.1, 0.7), Color(2.2, 1.7, 0.5), Color("#F2EEE8")], 20, 5.0, 10.0, 0.6, 0.0, 0.05, 1.8, 3.0)
+	fx.emit(p + Vector3(0, 0.4, 0), Fx.K_CONFETTI, [Color("#FFD23F"), Color("#FFE9A8"), Color("#F2B01E")], 30, 4.0, 9.0, 1.0, -10.0, 0.5, 1.2, 1.0)
+	sfx.play("boom", 2.0, 0.55)
+	sfx.play("thud", 4.0, 0.5)
+	shake = max(shake, 0.9)
+	fov_kick = max(fov_kick, 6.0)
+	_vibrate(120)
+	_landing_hit(p, 6.0, 0.15)
+
+
 # ---- tanque: cae delante del pelotón, apunta la torreta, dispara obuses y aplasta peluches
 
 func _launch_tank() -> void:
@@ -6616,8 +7693,11 @@ func _launch_tank() -> void:
 	node.scale = Vector3.ONE * 1.25
 	level_root.add_child(node)
 	var p := Vector3(_tank_x(), 0.0, squad_z - squad_radius() - 6.5)
-	node.position = p + Vector3(0, 12.0, 0)
-	tank = {"node": node, "turret": tu, "pos": p, "life": TANK_TIME, "drop": 0.45, "cd": 0.6, "out": 0.0, "kick": 0.0}
+	node.position = p + Vector3(0, 40.0, 0)
+	node.visible = false
+	# 5 dic: lo trae un avión de carga y baja con paracaídas (antes caía en medio segundo)
+	tank = {"node": node, "turret": tu, "pos": p, "life": TANK_TIME, "drop": 0.0, "cd": 0.6, "out": 0.0, "kick": 0.0,
+		"air": 0, "plane": _army_plane("cargo", p.x)}
 	hud.shout_text("¡TANQUE!", Hud.C_GREEN, 84)
 	sfx.voice("hurra", -2.0)
 
@@ -6629,6 +7709,11 @@ func _step_tank(delta: float) -> void:
 		if _step_swat(tank, delta):
 			tank = {}
 		return
+	if tank.has("air"):
+		_step_tank_air(delta)
+		return
+	if tank.has("chutes_out"):
+		_step_chutes_out(delta)
 	var node: Node3D = tank["node"]
 	var tu: Node3D = tank["turret"]
 	var p: Vector3 = tank["pos"]
@@ -6718,8 +7803,12 @@ func _launch_hero() -> void:
 	holder.scale = Vector3.ONE * HERO_SCALE
 	level_root.add_child(holder)
 	var p := Vector3(_hero_x(), 0.0, squad_z - squad_radius() - 3.0)
-	holder.position = p + Vector3(0, 14.0, 0)
-	hero = {"node": holder, "rig": rig, "pos": p, "life": HERO_TIME, "drop": 0.45, "u": 0.0, "fire": 0.0, "rk": 0.6, "out": 0.0}
+	# 5 dic: cae desde la cámara en picado de superhéroe (antes caía en medio segundo)
+	var from := Vector3(p.x * 0.5, cam.position.y + 6.0, cam.position.z - 2.0)
+	holder.position = from
+	hero = {"node": holder, "rig": rig, "pos": p, "life": HERO_TIME, "drop": 0.0, "u": 0.0, "fire": 0.0, "rk": 0.6, "out": 0.0,
+		"air": 0.0, "from": from}
+	sfx.play("silbido", -2.0, 0.8)
 	hud.shout_text("¡SÚPER SOLDADO!", Color("#FFD23F"), 76)
 	sfx.voice("hurra", 0.0)
 
@@ -6730,6 +7819,9 @@ func _step_hero(delta: float) -> void:
 	if hero.has("swat"):
 		if _step_swat(hero, delta):
 			hero = {}
+		return
+	if hero.has("air"):
+		_step_hero_air(delta)
 		return
 	var node: Node3D = hero["node"]
 	var rig: Dictionary = hero["rig"]
@@ -6772,6 +7864,18 @@ func _step_hero(delta: float) -> void:
 	var running: bool = march > 0.3 and state == State.RUN
 	hero["u"] = fmod(float(hero["u"]) + delta * (1.6 if running else 1.1), 1.0)
 	ToonPoses.pose(rig, "soldado", "run" if running else "shoot", float(hero["u"]))
+	if hero.has("kneel"):
+		# aterrizaje de superhéroe: rodilla en el suelo y se levanta poco a poco
+		hero["kneel"] = float(hero["kneel"]) - delta
+		var kn: float = clamp(float(hero["kneel"]) / 0.55, 0.0, 1.0)
+		var legs: Array = rig["legs"]
+		(legs[0] as Node3D).rotation.x = lerp((legs[0] as Node3D).rotation.x, -1.35, kn)
+		(legs[1] as Node3D).rotation.x = lerp((legs[1] as Node3D).rotation.x, 1.25, kn)
+		var hip: Node3D = rig["hip"]
+		hip.position.y -= 0.1 * kn
+		hip.rotation.x += 0.35 * kn
+		if float(hero["kneel"]) <= 0.0:
+			hero.erase("kneel")
 	if running and shooting:
 		(rig["torso"] as Node3D).visible = false
 		(rig["aim"] as Node3D).visible = true
@@ -6800,8 +7904,1427 @@ func _step_hero(delta: float) -> void:
 	_crush_small(p, 1.0, 1.2, "fump")
 
 
+# ------------------------------------------------------------ especiales que acompañan al pelotón
+# 5 dic (Pablo: «más armas tipo soldado especial, tanque, que vaya acompañando a la tropa»; aprobó
+# los seis): jeep, helicóptero, perro de cuerda, dron, médico e ingeniero. Como el tanque y el súper
+# soldado, van con el pelotón un rato y cada uno llega con su entrada.
+
+const COMPANIONS := ["perro", "tanque", "dron", "medico", "super", "jeep", "heli", "ingeniero"]
+const JEEP_TIME := 14.0
+const JEEP_SC := 1.1
+const JEEP_RATE := 14.0         # balas por segundo de la ametralladora del jeep
+const HELI_TIME := 15.0
+const HELI_SC := 0.85
+const HELI_Y := 4.8
+const DOG_TIME := 16.0
+const DOG_SC := 1.1
+const DOG_SPEED := 11.0
+const DRONE_TIME := 15.0
+const DRONE_Y := 4.4
+const DRONE_R := 3.2            # radio de lo que marca el láser
+const MEDIC_TIME := 12.0
+const ENG_TIME := 18.0
+const TURRET_RATE := 12.0
+const TURRET_SC := 1.3
+const CREW_SC := 3.3            # médico e ingeniero (el artillero va a 3,8)
+var jeep: Dictionary = {}
+var heli: Dictionary = {}
+var dog: Dictionary = {}
+var drone: Dictionary = {}
+var medic: Dictionary = {}
+var eng: Dictionary = {}
+var drone_drops: Array = []
+var mark_mat: ShaderMaterial
+var laser_mat: StandardMaterial3D
+
+
+func _step_companions(delta: float) -> void:
+	_step_jeep(delta)
+	_step_heli(delta)
+	_step_dog(delta)
+	_step_drone(delta)
+	_step_drone_drops(delta)
+	_step_medic(delta)
+	_step_eng(delta)
+
+
+## Bala de un compañero (jeep, torreta): va hacia dir con el daño dado
+func _ally_bullet(from: Vector3, dir: Vector3, dmg: float) -> void:
+	if b_pos.size() >= MAX_BULLETS:
+		return
+	b_pos.append(from)
+	b_vel.append(dir.normalized() * BULLET_SPEED)
+	b_life.append(RANGE / BULLET_SPEED + 0.25)
+	b_dmg.append(dmg)
+	b_col.append(Color(0, 0, 0, 0))
+
+
+## Lado del pelotón con más sitio hasta el borde de la pista (1 derecha, -1 izquierda)
+func _roomy_side() -> float:
+	var r: float = squad_radius()
+	return 1.0 if TRACK_HALF - (squad_x + r) >= squad_x - r + TRACK_HALF else -1.0
+
+
+static func _yaw_to(p: Vector3, q: Vector3) -> float:
+	return atan2(-(q.x - p.x), -(q.z - p.z))
+
+
+## Peluches (y el jefe) a los que se puede morder o marcar: barriles, globos y demás no
+func _plush_targets() -> Array:
+	var out: Array = []
+	for zb in zombies:
+		if zb["active"] and not zb["dead"]:
+			out.append(zb)
+	if not boss.is_empty() and not boss["dead"] and boss["active"]:
+		out.append(boss)
+	return out
+
+
+func _comp_dust(p: Vector3, n: int, power: float = 1.0) -> void:
+	fx.emit(p + Vector3(0, 0.2, 0), Fx.K_PUFF, [Color("#D8D2C8"), Color("#BDB6AA"), Color("#EDE8DF")], n, 2.5 * power, 6.5 * power, 0.6, 0.0, 0.1, 1.6, 2.5)
+
+
+## Pieza que vuela en arco de from a to (u de 0 a 1) con una altura extra apex en medio
+static func _arc(from: Vector3, to: Vector3, u: float, apex: float) -> Vector3:
+	var q: Vector3 = from.lerp(to, u)
+	q.y = lerp(from.y, to.y, u) + sin(u * PI) * apex
+	return q
+
+
+static func _bezier_through(p0: Vector3, mid: Vector3, p2: Vector3, u: float) -> Vector3:
+	# curva que pasa por mid a la mitad del camino
+	var c: Vector3 = mid * 2.0 - (p0 + p2) * 0.5
+	return p0 * (1.0 - u) * (1.0 - u) + c * 2.0 * (1.0 - u) * u + p2 * u * u
+
+
+# -- jeep: salta desde detrás de la cámara por encima del pelotón, cae a su lado y su artillero
+# barre las hordas de lado a lado con la ametralladora; atropella a los peluches pequeños
+
+func _launch_jeep() -> void:
+	var m: Dictionary = MeshKit.toy_jeep()
+	var node := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = m["body"]
+	node.add_child(body)
+	var wheels: Array = []
+	for wa in m["wheel_at"]:
+		var w := MeshInstance3D.new()
+		w.mesh = m["wheel"]
+		w.position = wa
+		node.add_child(w)
+		wheels.append(w)
+	var gun := MeshInstance3D.new()
+	gun.mesh = m["gun"]
+	gun.position = m["gun_at"]
+	node.add_child(gun)
+	node.scale = Vector3.ONE * JEEP_SC
+	level_root.add_child(node)
+	jeep = {"node": node, "wheels": wheels, "gun": gun, "muzzle": m["muzzle"], "side": _roomy_side(), "life": JEEP_TIME,
+		"air": 0.0, "fire": 0.0, "out": 0.0, "motor": 1.3, "bump": 0.0}
+	var p: Vector3 = _jeep_spot()
+	jeep["pos"] = p
+	# sale de justo debajo de la cámara: se le ve grande en primer plano y cae de un salto delante
+	var from: Vector3 = cam.position + Vector3(0.0, -3.8, -1.6)
+	from.x = lerp(from.x, p.x, 0.5)
+	jeep["from"] = from
+	node.position = from
+	sfx.play("motor", 4.0, 1.05)
+	hud.shout_text("¡JEEP!", Hud.C_GREEN, 84)
+	sfx.voice("hurra", -2.0)
+
+
+## Al lado del pelotón, por el lado con más sitio; si no cabe, justo por delante en ese lado
+func _jeep_spot() -> Vector3:
+	var r: float = squad_radius()
+	var lim: float = TRACK_HALF - 1.3
+	var x: float = squad_x + float(jeep["side"]) * (r + 1.4)
+	# un poco por delante de la primera fila: más atrás, la cámara lo corta por abajo
+	var z: float = squad_z - r - 1.6
+	if absf(x) > lim:
+		x = clamp(x, -lim, lim)
+		z = squad_z - r - 2.6
+	for e in _big_enemies():
+		var ep: Vector3 = e["pos"]
+		if ep.z < squad_z and absf(ep.x - x) < float(e["r"]) + 1.6:
+			z = max(z, ep.z + float(e["r"]) + 2.0)
+	return Vector3(x, 0.0, min(z, squad_z + 0.5))
+
+
+func _step_jeep(delta: float) -> void:
+	if jeep.is_empty():
+		return
+	if jeep.has("swat"):
+		if _step_swat(jeep, delta):
+			jeep = {}
+		return
+	var node: Node3D = jeep["node"]
+	var gun: Node3D = jeep["gun"]
+	if jeep.has("air"):
+		var tk: float = float(jeep["air"]) + delta
+		jeep["air"] = tk
+		var u: float = clamp(tk / 0.95, 0.0, 1.0)
+		var to: Vector3 = _jeep_spot()
+		jeep["pos"] = to
+		node.position = _arc(jeep["from"], to, u, 1.8)
+		# morro arriba al saltar y abajo al caer
+		node.rotation = Vector3(lerp(0.3, -0.2, u), 0.0, sin(tk * 5.0) * 0.08)
+		for w in jeep["wheels"]:
+			(w as Node3D).rotation.x -= delta * 25.0
+		if u < 1.0:
+			return
+		jeep.erase("air")
+		node.position = to
+		node.rotation = Vector3.ZERO
+		jeep["bump"] = 0.5
+		_comp_dust(to, 18)
+		Fx.smoke(level_root, to + Vector3(0, 0.3, 0), 10)
+		sfx.play("thud", 4.0, 0.6)
+		sfx.play("motor", 2.0, 1.2)
+		shake = max(shake, 0.6)
+		fov_kick = max(fov_kick, 3.0)
+		_vibrate(70)
+		_spawn_wave(to, 0.8, true)
+		_landing_hit(to, 3.2, 0.06)
+		return
+	var p: Vector3 = jeep["pos"]
+	jeep["life"] = float(jeep["life"]) - delta
+	if float(jeep["life"]) <= 0.0:
+		# se acaba su tiempo: acelera y se va por delante
+		jeep["out"] = float(jeep["out"]) + delta
+		var o: float = float(jeep["out"])
+		p.z -= (RUN_SPEED * march + 8.0 + o * 22.0) * delta
+		jeep["pos"] = p
+		node.position = p
+		node.rotation.x = 0.06
+		gun.rotation.y = lerp_angle(gun.rotation.y, 0.0, min(delta * 4.0, 1.0))
+		for w in jeep["wheels"]:
+			(w as Node3D).rotation.x -= delta * 30.0
+		if o > 1.4:
+			Fx.smoke(level_root, p + Vector3(0, 0.5, 0), 10)
+			node.queue_free()
+			jeep = {}
+		return
+	var want: Vector3 = _jeep_spot()
+	var oldz: float = p.z
+	p.x = move_toward(p.x, want.x, 6.0 * delta)
+	p.z = move_toward(p.z, want.z, 10.0 * delta)
+	jeep["pos"] = p
+	for w in jeep["wheels"]:
+		(w as Node3D).rotation.x -= (oldz - p.z) / (0.4 * JEEP_SC)
+	jeep["bump"] = max(float(jeep["bump"]) - delta, 0.0)
+	var bk: float = float(jeep["bump"]) / 0.5
+	node.position = p + Vector3(0, absf(sin(bk * PI * 2.0)) * 0.5 * bk + absf(sin(t * 13.0)) * 0.04 * march, 0)
+	node.rotation = Vector3(sin(t * 9.0) * 0.015 * march, clamp((want.x - p.x) * -0.08, -0.3, 0.3), 0.0)
+	# humo del tubo de escape
+	if rng.randf() < 0.25:
+		fx.emit(node.global_transform * Vector3(0.5, 0.45, 1.25), Fx.K_PUFF, [Color("#C9C2B8"), Color("#A8A29A")], 1, 0.3, 1.0, 0.5, 0.8, 0.5, 0.7, 2.0)
+	jeep["motor"] = float(jeep["motor"]) - delta
+	if float(jeep["motor"]) <= 0.0:
+		jeep["motor"] = 1.3
+		sfx.play("motor", -12.0, 0.95 + march * 0.1)
+	# ametralladora: barre de lado a lado alrededor del peluche más cercano
+	var tg: Dictionary = _nearest_target(p + Vector3(0, 0, -1.0), RANGE)
+	var aim: float = sin(t * 0.8) * 0.2
+	if not tg.is_empty():
+		aim = clamp(_yaw_to(p, tg["pos"]), -0.9, 0.9) + sin(t * 2.6) * 0.32
+	gun.rotation.y = lerp_angle(gun.rotation.y, aim - node.rotation.y, min(delta * 10.0, 1.0))
+	if tg.is_empty():
+		jeep["fire"] = 0.0
+	else:
+		jeep["fire"] = float(jeep["fire"]) + delta * JEEP_RATE
+		var dmg: float = max(dps() * 0.6, 12.0 + level * 4.0) / JEEP_RATE
+		var flashed: bool = false
+		while float(jeep["fire"]) >= 1.0:
+			jeep["fire"] = float(jeep["fire"]) - 1.0
+			var gb: Basis = gun.global_transform.basis
+			var d: Vector3 = -gb.z
+			d.y = 0.0
+			d = d.normalized().rotated(Vector3.UP, rng.randf_range(-0.03, 0.03))
+			d.y = -0.07   # baja poco a poco: a media distancia va a la altura de los peluches
+			var muzzle: Vector3 = gun.global_transform * (jeep["muzzle"] as Vector3)
+			_ally_bullet(muzzle, d, dmg)
+			if not flashed:
+				flashed = true
+				fx.emit(muzzle, Fx.K_SPARK, [Color(3.4, 2.6, 0.8), Color(3.0, 2.0, 0.6)], 3, 0.5, 2.5, 0.07, 0.0, 0.0, 2.6, 0.0)
+				sfx.play("pew", -10.0, rng.randf_range(0.6, 0.7), 0.05)
+	_crush_small(p, 1.1 * JEEP_SC * 0.8, 1.9, "thud")
+
+
+# -- helicóptero escolta: baja en vuelo rasante desde detrás de la cámara, pasa sobre el pelotón y
+# se pone en cabeza; tira cohetes al jefe y a lo grande y, si no hay, a la horda más apretada
+
+func _launch_heli() -> void:
+	var m: Dictionary = MeshKit.toy_heli()
+	var node := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = m["body"]
+	node.add_child(body)
+	var rotor := MeshInstance3D.new()
+	rotor.mesh = m["rotor"]
+	rotor.position = m["rotor_at"]
+	node.add_child(rotor)
+	var tail := MeshInstance3D.new()
+	tail.mesh = m["tail"]
+	tail.position = m["tail_at"]
+	node.add_child(tail)
+	node.scale = Vector3.ONE * HELI_SC
+	level_root.add_child(node)
+	var from := Vector3(squad_x + 4.0, cam.position.y + 5.0, cam.position.z + 9.0)
+	node.position = from
+	heli = {"node": node, "rotor": rotor, "tail": tail, "pods": m["pods"], "pos": from, "from": from, "life": HELI_TIME,
+		"air": 0.0, "cd": 0.5, "out": 0.0, "chop": 0.0}
+	hud.shout_text("¡HELICÓPTERO!", Color("#7FD8FF"), 76)
+	sfx.voice("hurra", -2.0)
+
+
+func _heli_spot() -> Vector3:
+	var r: float = squad_radius()
+	var z: float = squad_z - r - 6.0
+	if not boss.is_empty() and not boss["dead"] and boss["active"]:
+		z = max(z, float((boss["pos"] as Vector3).z) + float(boss["r"]) + 5.0)
+	z = min(z, squad_z - r - 3.0)
+	var lim: float = TRACK_HALF - 1.2
+	return Vector3(clamp(squad_x * 0.6 + sin(t * 0.7) * 1.4, -lim, lim), HELI_Y + sin(t * 1.9) * 0.25, z)
+
+
+## Adónde tira el helicóptero: al jefe, a lo grande (brutos, osos grandes, gigantes, globos y
+## peluches rodando) y si no, a la horda más apretada (y < 0: a nadie)
+func _heli_aim(p: Vector3) -> Vector3:
+	if not boss.is_empty() and not boss["dead"] and boss["active"]:
+		var bp: Vector3 = boss["pos"]
+		return Vector3(bp.x, 1.2, bp.z + float(boss["r"]) * 0.3)
+	var best: Dictionary = {}
+	var bd: float = 1.0e9
+	for tg in _targets():
+		if tg["dead"] or tg.has("reward"):
+			continue
+		if not (bool(tg.get("big", false)) or tg.has("giant") or tg.has("balloon") or tg.has("roller")):
+			continue
+		var tp: Vector3 = tg["pos"]
+		var ahead: float = squad_z - tp.z
+		if ahead < 3.0 or ahead > 36.0:
+			continue
+		if ahead < bd:
+			bd = ahead
+			best = tg
+	if not best.is_empty():
+		var bp2: Vector3 = best["pos"]
+		return Vector3(bp2.x, 1.0, bp2.z)
+	var gt: Vector3 = _grenade_target()
+	if gt.y >= 0.0:
+		return gt + Vector3(0, 0.5, 0)
+	var nt: Dictionary = _nearest_target(Vector3(p.x, 0.0, squad_z - 3.0), 30.0)
+	if not nt.is_empty():
+		return (nt["pos"] as Vector3) + Vector3(0, 0.6, 0)
+	return Vector3(0, -1, 0)
+
+
+func _step_heli(delta: float) -> void:
+	if heli.is_empty():
+		return
+	var node: Node3D = heli["node"]
+	(heli["rotor"] as Node3D).rotation.y += delta * 32.0
+	(heli["tail"] as Node3D).rotation.x += delta * 40.0
+	heli["chop"] = float(heli["chop"]) - delta
+	if float(heli["chop"]) <= 0.0:
+		heli["chop"] = 0.9
+		sfx.play("helice", 3.0 if heli.has("air") else -9.0)
+	if heli.has("air"):
+		var tk: float = float(heli["air"]) + delta
+		heli["air"] = tk
+		var u: float = clamp(tk / 1.8, 0.0, 1.0)
+		var ue: float = 1.0 - (1.0 - u) * (1.0 - u)
+		var q: Vector3 = _bezier_through(heli["from"], Vector3(squad_x * 0.5, 5.5, squad_z + 2.5), _heli_spot(), ue)
+		node.position = q
+		# morro abajo mientras entra deprisa, ladeado; se endereza al llegar
+		node.rotation = Vector3(-0.35 * (1.0 - ue), 0.0, sin(tk * 3.0) * 0.15 * (1.0 - ue))
+		heli["pos"] = q
+		if u < 1.0:
+			return
+		heli.erase("air")
+		# el aire del rotor levanta polvo y aparta un poco a los de abajo
+		var g := Vector3(q.x, 0.0, q.z)
+		_spawn_wave(g, 1.2, true)
+		_comp_dust(g, 22, 1.3)
+		sfx.play("thud", 0.0, 0.45)
+		shake = max(shake, 0.35)
+		_vibrate(50)
+		return
+	var p: Vector3 = heli["pos"]
+	heli["life"] = float(heli["life"]) - delta
+	if float(heli["life"]) <= 0.0:
+		# se acaba su tiempo: sube y se va por delante
+		heli["out"] = float(heli["out"]) + delta
+		var o: float = float(heli["out"])
+		p += Vector3(0.0, 5.0 * o, -(RUN_SPEED * march + 10.0 + o * 12.0)) * delta
+		heli["pos"] = p
+		node.position = p
+		node.rotation.x = lerp(node.rotation.x, -0.3, min(delta * 3.0, 1.0))
+		if o > 2.0:
+			node.queue_free()
+			heli = {}
+		return
+	var want: Vector3 = _heli_spot()
+	var vx: float = want.x - p.x
+	p = p.lerp(want, min(delta * 2.5, 1.0))
+	heli["pos"] = p
+	node.position = p
+	node.rotation = Vector3(-0.08 + sin(t * 1.3) * 0.03, 0.0, clamp(-vx * 0.12, -0.3, 0.3))
+	heli["cd"] = float(heli["cd"]) - delta
+	if float(heli["cd"]) > 0.0:
+		return
+	var aim: Vector3 = _heli_aim(p)
+	if aim.y < 0.0:
+		heli["cd"] = 0.25
+		return
+	heli["cd"] = 0.9
+	var rdmg: float = max(28.0 + level * 7.0, dps() * 0.5)
+	var bfrac: float = float(DIFF[_dl()]["mis_boss"]) * 0.06
+	for k in 2:
+		var muzzle: Vector3 = node.global_transform * ((heli["pods"] as Array)[k] as Vector3)
+		var tp: Vector3 = aim + Vector3(rng.randf_range(-0.6, 0.6), 0.0, rng.randf_range(-0.6, 0.6))
+		var dist: float = muzzle.distance_to(tp)
+		var v: Vector3 = (tp - muzzle).normalized() * 30.0 + Vector3(0, 3.5 * (dist / 30.0) * 0.5, 0)
+		_fire_rocket(muzzle, v, rdmg, 1.5, 2.0, bfrac)
+	sfx.play("rocket", 0.0, 0.8)
+
+
+# -- perro de cuerda: cae en una caja que revienta al tocar el suelo; sale ladrando, corre por
+# delante del pelotón y muerde a los peluches que se acercan. Al acabarse la cuerda, se cae de lado.
+
+func _launch_dog() -> void:
+	var cm: Dictionary = MeshKit.dog_crate()
+	var crate := Node3D.new()
+	var box := MeshInstance3D.new()
+	box.mesh = cm["box"]
+	crate.add_child(box)
+	var lid := MeshInstance3D.new()
+	lid.mesh = cm["lid"]
+	lid.position = Vector3(0, 1.36, 0)
+	crate.add_child(lid)
+	crate.scale = Vector3.ONE * 1.1
+	level_root.add_child(crate)
+	var dm: Dictionary = MeshKit.wind_dog()
+	var node := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = dm["body"]
+	node.add_child(body)
+	var legs: Array = []
+	for la in dm["leg_at"]:
+		var lg := Node3D.new()
+		lg.position = la
+		var lm := MeshInstance3D.new()
+		lm.mesh = dm["leg"]
+		lg.add_child(lm)
+		node.add_child(lg)
+		legs.append(lg)
+	var key := MeshInstance3D.new()
+	key.mesh = dm["key"]
+	key.position = dm["key_at"]
+	node.add_child(key)
+	node.scale = Vector3.ONE * DOG_SC
+	node.visible = false
+	level_root.add_child(node)
+	var spot := Vector3(clamp(squad_x, -TRACK_HALF + 1.0, TRACK_HALF - 1.0), 0.0, squad_z - squad_radius() - 11.0)
+	crate.position = spot + Vector3(0, 12.0, 0)
+	dog = {"node": node, "legs": legs, "key": key, "crate": crate, "lid": lid, "spot": spot, "pos": spot, "life": DOG_TIME,
+		"phase": 0, "pt": 0.0, "u": 0.0, "bite_cd": 0.0, "pounce": 0.0, "out": 0.0, "tg": {}}
+	sfx.play("silbido", -2.0, 1.1)
+	hud.shout_text("¡PERRO AL ATAQUE!", Color("#FFB03B"), 72)
+	sfx.voice("hurra", -2.0)
+
+
+## A por quién va el perro: el peluche más cercano a él de los que hay por delante del pelotón
+func _dog_target(p: Vector3) -> Dictionary:
+	var best: Dictionary = {}
+	var bd: float = 1.0e9
+	for tg in _plush_targets():
+		var tp: Vector3 = tg["pos"]
+		var ahead: float = squad_z - tp.z
+		if ahead < -0.5 or ahead > 34.0:
+			continue
+		var d: float = Vector2(tp.x - p.x, tp.z - p.z).length()
+		if d < bd:
+			bd = d
+			best = tg
+	return best
+
+
+func _dog_bite(tg: Dictionary) -> void:
+	var tp: Vector3 = tg["pos"]
+	dog["pounce"] = 0.25
+	fx.emit(tp + Vector3(0, 0.6, 0), Fx.K_CONFETTI, [tg.get("color", Color.WHITE), Color("#F2EEE8")], 10, 2.0, 5.0, 0.6, -10.0, 0.5, 1.0, 1.0)
+	sfx.play("mordisco", 0.0, rng.randf_range(0.9, 1.15), 0.05)
+	if is_same(tg, boss):
+		_damage(tg, float(boss["max"]) * float(DIFF[_dl()]["mis_boss"]) * 0.04)
+		dog["bite_cd"] = 0.4
+	elif bool(tg.get("big", false)):
+		_damage(tg, max(float(tg["max"]) * 0.08, dps() * 0.35))
+		dog["bite_cd"] = 0.4
+	else:
+		_damage(tg, float(tg["hp"]) + 1.0)
+		dog["bite_cd"] = 0.25
+		# lo zarandea y se lleva por delante a los que están pegados (hasta 2)
+		var extra: int = 0
+		for zb in zombies:
+			if extra >= 2 or zb["dead"] or not zb["active"] or zb["big"]:
+				continue
+			if (zb["pos"] as Vector3).distance_squared_to(tp) < 1.69:
+				_damage(zb, float(zb["hp"]) + 1.0)
+				extra += 1
+	if rng.randf() < 0.3:
+		sfx.play("guau", -4.0, rng.randf_range(0.95, 1.1), 0.6)
+
+
+func _step_dog(delta: float) -> void:
+	if dog.is_empty():
+		return
+	var node: Node3D = dog["node"]
+	var ph: int = int(dog["phase"])
+	dog["pt"] = float(dog["pt"]) + delta
+	var pt: float = float(dog["pt"])
+	var spot: Vector3 = dog["spot"]
+	if dog.has("crate"):
+		var crate: Node3D = dog["crate"]
+		if ph == 0:
+			# la caja cae del cielo
+			var u: float = clamp(pt / 0.75, 0.0, 1.0)
+			crate.position = spot + Vector3(0, 12.0 * (1.0 - u * u), 0)
+			crate.rotation = Vector3(0.0, (1.0 - u) * 3.0, (1.0 - u) * 0.5)
+			if u >= 1.0:
+				crate.position = spot
+				crate.rotation = Vector3.ZERO
+				_comp_dust(spot, 16)
+				sfx.play("thud", 4.0, 0.6)
+				shake = max(shake, 0.45)
+				_vibrate(50)
+				_landing_hit(spot, 2.4, 0.04)
+				dog["phase"] = 1
+				dog["pt"] = 0.0
+			return
+		if ph == 1:
+			# tiembla y revienta: la tapa sale volando y el perro salta fuera ladrando
+			crate.position = spot + Vector3(sin(pt * 70.0) * 0.06, 0, 0)
+			crate.scale = Vector3.ONE * 1.1 * (1.0 + 0.05 * sin(pt * 40.0))
+			if pt < 0.32:
+				return
+			var lid: Node3D = dog["lid"]
+			lid.reparent(level_root, true)
+			debris.append({"node": lid, "vel": Vector3(rng.randf_range(-2.0, 2.0), 11.0, 2.0), "spin": Vector3(6, 2, 4), "life": 1.3, "scale": lid.scale})
+			fx.emit(spot + Vector3(0, 1.0, 0), Fx.K_CONFETTI, [Color("#C08A4E"), Color("#8A5A2B"), Color("#FFD23F")], 30, 4.0, 9.0, 1.0, -12.0, 0.6, 1.3, 1.0)
+			Fx.smoke(level_root, spot + Vector3(0, 0.6, 0), 10)
+			sfx.play("guau", 4.0)
+			sfx.play("fump", 0.0, 0.7)
+			node.visible = true
+			dog["phase"] = 2
+			dog["pt"] = 0.0
+			dog["crate_t"] = 0.0
+			return
+		# la caja se desarma y se queda en el suelo
+		var ct: float = float(dog["crate_t"]) + delta
+		dog["crate_t"] = ct
+		var ck: float = clamp(ct / 0.3, 0.0, 1.0)
+		crate.scale = Vector3(1.1 * (1.0 + ck * 0.3), 1.1 * max(1.0 - ck, 0.05), 1.1 * (1.0 + ck * 0.3))
+		if ct > 0.9:
+			crate.queue_free()
+			dog.erase("crate")
+	if ph == 2:
+		# salta fuera de la caja
+		var u2: float = clamp(pt / 0.45, 0.0, 1.0)
+		node.scale = Vector3.ONE * DOG_SC * lerp(0.4, 1.0, min(u2 * 2.0, 1.0))
+		node.position = spot + Vector3(0, sin(u2 * PI) * 2.0, -u2 * 1.2)
+		node.rotation = Vector3(lerp(0.5, -0.3, u2), 0, 0)
+		if u2 < 1.0:
+			return
+		dog["pos"] = spot + Vector3(0, 0, -1.2)
+		dog["phase"] = 3
+		_comp_dust(dog["pos"], 8, 0.6)
+		return
+	var p: Vector3 = dog["pos"]
+	if ph == 4:
+		# se le acaba la cuerda: se cae de lado, y puf
+		dog["out"] = float(dog["out"]) + delta
+		var o: float = float(dog["out"])
+		node.rotation = Vector3(0.0, node.rotation.y, lerp(0.0, 1.5, clamp(o / 0.4, 0.0, 1.0)))
+		node.position = p + Vector3(0, 0.25 * clamp(o / 0.4, 0.0, 1.0), 0)
+		if o > 1.0:
+			Fx.smoke(level_root, p + Vector3(0, 0.5, 0), 10)
+			Fx.sparks(level_root, p + Vector3(0, 0.8, 0), Color("#FFD23F"), 16)
+			node.queue_free()
+			dog = {}
+		return
+	dog["life"] = float(dog["life"]) - delta
+	if float(dog["life"]) <= 0.0:
+		dog["phase"] = 4
+		sfx.play("clac", -2.0, 0.6)
+		return
+	var r: float = squad_radius()
+	var tg: Dictionary = dog["tg"]
+	if not tg.is_empty():
+		var tz: float = float((tg["pos"] as Vector3).z)
+		if tg["dead"] or not tg["active"] or squad_z - tz > 36.0 or tz > squad_z + 1.0:
+			tg = {}
+	if tg.is_empty():
+		tg = _dog_target(p)
+		dog["tg"] = tg
+	var want := Vector3(clamp(squad_x, -TRACK_HALF + 0.6, TRACK_HALF - 0.6), 0.0, squad_z - r - 2.5)
+	var reach: float = 0.0
+	if not tg.is_empty():
+		want = tg["pos"]
+		var hard: bool = is_same(tg, boss) or bool(tg.get("big", false))
+		reach = float(tg["r"]) * (0.8 if hard else 0.45) + 0.7
+	var to := Vector3(want.x - p.x, 0.0, want.z - p.z)
+	var dist: float = to.length()
+	var old: Vector3 = p
+	if dist > reach + 0.05:
+		p += to / dist * min(DOG_SPEED * delta, dist - reach)
+		node.rotation.y = lerp_angle(node.rotation.y, atan2(-to.x, -to.z), min(delta * 12.0, 1.0))
+	elif tg.is_empty():
+		node.rotation.y = lerp_angle(node.rotation.y, 0.0, min(delta * 8.0, 1.0))
+	p.x = clamp(p.x, -TRACK_HALF + 0.4, TRACK_HALF - 0.4)
+	dog["pos"] = p
+	dog["bite_cd"] = max(float(dog["bite_cd"]) - delta, 0.0)
+	if not tg.is_empty() and dist <= reach + 0.4 and float(dog["bite_cd"]) <= 0.0:
+		_dog_bite(tg)
+	# galope: patas de delante y de detrás a destiempo, la llave da vueltas
+	var run_k: float = clamp((p - old).length() / max(delta, 0.001) / DOG_SPEED, 0.0, 1.0)
+	dog["u"] = fmod(float(dog["u"]) + delta * (2.5 + 3.0 * run_k), 1.0)
+	var u: float = float(dog["u"])
+	var legs: Array = dog["legs"]
+	for i in 4:
+		var off: float = (0.0 if i < 2 else 0.5) + (0.08 if i % 2 == 1 else 0.0)
+		(legs[i] as Node3D).rotation.x = sin((u + off) * TAU) * 0.8 * max(run_k, 0.15)
+	(dog["key"] as Node3D).rotation.y += delta * (4.0 + 10.0 * run_k)
+	dog["pounce"] = max(float(dog["pounce"]) - delta, 0.0)
+	var pk: float = float(dog["pounce"]) / 0.25
+	node.position = p + Vector3(0, absf(sin(u * TAU)) * 0.25 * run_k + sin(pk * PI) * 0.6, 0)
+	node.rotation.x = sin(u * TAU) * 0.08 * run_k - sin(pk * PI) * 0.35
+	node.rotation.z = 0.0
+
+
+# -- dron: despega del pelotón, pasa rozando la cámara y se pone encima de la horda más apretada;
+# su láser marca a los peluches de debajo (reciben más daño) y les suelta granadas pequeñas
+
+func _launch_drone() -> void:
+	var m: Dictionary = MeshKit.toy_drone()
+	var node := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = m["body"]
+	node.add_child(body)
+	var props: Array = []
+	for pa in m["prop_at"]:
+		var pr := MeshInstance3D.new()
+		pr.mesh = m["prop"]
+		pr.position = pa
+		node.add_child(pr)
+		props.append(pr)
+	node.scale = Vector3.ONE * 1.6
+	level_root.add_child(node)
+	var from := Vector3(squad_x, 1.2, squad_z)
+	node.position = from
+	if mark_mat == null:
+		mark_mat = ShaderMaterial.new()
+		mark_mat.shader = load("res://shaders/shockwave.gdshader")
+		mark_mat.set_shader_parameter("wall", false)
+		mark_mat.set_shader_parameter("tint", Color(1.0, 0.15, 0.1))
+	if laser_mat == null:
+		laser_mat = StandardMaterial3D.new()
+		laser_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		laser_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		laser_mat.albedo_color = Color(1.0, 0.12, 0.08, 0.8)
+		laser_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var ring := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(DRONE_R * 2.0, DRONE_R * 2.0)
+	ring.mesh = pm
+	ring.material_override = mark_mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.visible = false
+	level_root.add_child(ring)
+	var laser := MeshInstance3D.new()
+	var lm := CylinderMesh.new()
+	lm.top_radius = 0.035
+	lm.bottom_radius = 0.035
+	lm.height = 1.0
+	lm.radial_segments = 8
+	lm.rings = 1
+	laser.mesh = lm
+	laser.material_override = laser_mat
+	laser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	laser.visible = false
+	level_root.add_child(laser)
+	drone = {"node": node, "props": props, "eye": m["eye"], "ring": ring, "laser": laser, "pos": from, "from": from,
+		"life": DRONE_TIME, "air": 0.0, "drop": 0.6, "out": 0.0, "buzz": 0.0, "spot_t": 0.0, "lz": Vector3.ZERO, "lz_t": 0.0}
+	_drone_update_spot()
+	hud.shout_text("¡DRON!", Color("#FF8A3B"), 84)
+	sfx.voice("hurra", -2.0)
+
+
+## Encima de la horda más apretada de 6 a 26 m por delante (o en cabeza si no hay nadie). Se
+## recalcula 4 veces por segundo: con muchas hordas, contar vecinos cuesta.
+func _drone_update_spot() -> void:
+	var best := Vector3(clamp(squad_x, -TRACK_HALF + 1.0, TRACK_HALF - 1.0), DRONE_Y, squad_z - squad_radius() - 7.0)
+	var best_n: float = 0.5
+	var zs: Array = []
+	for zb0 in _plush_targets():
+		var a0: float = squad_z - float((zb0["pos"] as Vector3).z)
+		if a0 > 6.0 - DRONE_R and a0 < 26.0 + DRONE_R:
+			zs.append(zb0)
+	for zb in zs:
+		var zp: Vector3 = zb["pos"]
+		var ahead: float = squad_z - zp.z
+		if ahead < 6.0 or ahead > 26.0:
+			continue
+		var is_boss: bool = is_same(zb, boss)
+		var n: float = 3.0 if (bool(zb.get("big", false)) or is_boss) else 0.0
+		for o in zs:
+			if (o["pos"] as Vector3).distance_squared_to(zp) < DRONE_R * DRONE_R:
+				n += 1.0
+		n -= ahead * 0.12   # mejor la que llega antes, y así se le ve más grande
+		if n > best_n:
+			best_n = n
+			# delante del jefe, no dentro de su cabeza
+			best = Vector3(zp.x, DRONE_Y, zp.z + (float(zb["r"]) + 1.2 if is_boss else 0.8))
+	drone["spot"] = best
+
+
+func _laser_between(mi: MeshInstance3D, a: Vector3, b: Vector3) -> void:
+	var d: Vector3 = b - a
+	var l: float = d.length()
+	if l < 0.01:
+		return
+	var y: Vector3 = d / l
+	var x: Vector3 = y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+	var z: Vector3 = x.cross(y)
+	mi.global_transform = Transform3D(Basis(x, y * l, z), (a + b) * 0.5)
+
+
+func _step_drone(delta: float) -> void:
+	if drone.is_empty():
+		return
+	var node: Node3D = drone["node"]
+	for pr in drone["props"]:
+		(pr as Node3D).rotation.y += delta * 45.0
+	drone["buzz"] = float(drone["buzz"]) - delta
+	if float(drone["buzz"]) <= 0.0:
+		drone["buzz"] = 0.95
+		sfx.play("dron", 2.0 if drone.has("air") else -11.0)
+	var ring: MeshInstance3D = drone["ring"]
+	var laser: MeshInstance3D = drone["laser"]
+	drone["spot_t"] = float(drone["spot_t"]) - delta
+	if float(drone["spot_t"]) <= 0.0:
+		drone["spot_t"] = 0.25
+		_drone_update_spot()
+	if drone.has("air"):
+		# despega girando sobre sí mismo y pasa muy cerca de la cámara
+		var tk: float = float(drone["air"]) + delta
+		drone["air"] = tk
+		var u: float = clamp(tk / 1.4, 0.0, 1.0)
+		var ue: float = u * u * (3.0 - 2.0 * u)
+		var q: Vector3 = _bezier_through(drone["from"], Vector3(squad_x * 0.5, cam.position.y - 2.2, cam.position.z - 3.5), drone["spot"], ue)
+		node.position = q
+		node.rotation = Vector3(-0.4 * sin(u * PI), tk * 7.0 * (1.0 - u), 0.0)
+		drone["pos"] = q
+		if u < 1.0:
+			return
+		drone.erase("air")
+		node.rotation = Vector3.ZERO
+		Fx.sparks(level_root, q, Color("#FF5A3B"), 20)
+		sfx.play("pickup", -4.0, 1.3)
+		return
+	var p: Vector3 = drone["pos"]
+	drone["life"] = float(drone["life"]) - delta
+	if float(drone["life"]) <= 0.0:
+		# se va hacia arriba y se pierde
+		ring.visible = false
+		laser.visible = false
+		drone["out"] = float(drone["out"]) + delta
+		var o: float = float(drone["out"])
+		p += Vector3(0.0, 9.0 * o + 2.0, -RUN_SPEED * march) * delta
+		drone["pos"] = p
+		node.position = p
+		node.rotation.y += delta * 8.0
+		if o > 1.2:
+			Fx.sparks(level_root, p, Color("#FF8A3B"), 14)
+			node.queue_free()
+			ring.queue_free()
+			laser.queue_free()
+			drone = {}
+		return
+	var want: Vector3 = drone["spot"]
+	var old: Vector3 = p
+	p = p.lerp(want, min(delta * 3.0, 1.0))
+	p.y = want.y + sin(t * 4.0) * 0.12
+	drone["pos"] = p
+	node.position = p
+	var v: Vector3 = (p - old) / max(delta, 0.001)
+	node.rotation = Vector3(clamp(v.z * 0.04, -0.35, 0.35), 0.0, clamp(-v.x * 0.04, -0.35, 0.35))
+	# marca a los peluches que tiene debajo
+	var g := Vector3(p.x, 0.0, p.z)
+	var lit: Array = []
+	for tg in _plush_targets():
+		var tp: Vector3 = tg["pos"]
+		if Vector2(tp.x - g.x, tp.z - g.z).length() < DRONE_R + float(tg["r"]) * 0.5:
+			tg["mark_t"] = t + 0.35
+			lit.append(tg)
+	ring.visible = true
+	ring.position = g + Vector3(0, 0.07, 0)
+	ring.rotation.y += delta * 1.5
+	ring.set_instance_shader_parameter("fade", (0.6 if not lit.is_empty() else 0.3) + 0.25 * sin(t * 12.0))
+	# el láser salta de un peluche marcado a otro
+	drone["lz_t"] = float(drone["lz_t"]) - delta
+	if float(drone["lz_t"]) <= 0.0:
+		drone["lz_t"] = 0.15
+		if lit.is_empty():
+			drone["lz"] = g
+		else:
+			var lt: Dictionary = lit[rng.randi() % lit.size()]
+			drone["lz"] = (lt["pos"] as Vector3) + Vector3(0, 0.7 if not is_same(lt, boss) else 2.5, 0)
+	var eye: Vector3 = node.global_transform * (drone["eye"] as Vector3)
+	var lz: Vector3 = drone["lz"]
+	laser.visible = not lit.is_empty() or fmod(t, 0.5) < 0.35
+	_laser_between(laser, eye, lz)
+	if not lit.is_empty() and rng.randf() < 0.5:
+		fx.emit(lz, Fx.K_SPARK, [Color(4.0, 0.6, 0.4), Color(3.0, 1.2, 0.8)], 1, 0.5, 2.0, 0.15, 0.0, 0.0, 1.4, 1.0)
+	drone["drop"] = float(drone["drop"]) - delta
+	if float(drone["drop"]) <= 0.0 and not lit.is_empty():
+		drone["drop"] = 0.85
+		_drone_drop(node.global_transform * Vector3(0, -0.3, 0))
+
+
+func _drone_drop(from: Vector3) -> void:
+	if grenade_mesh == null:
+		grenade_mesh = MeshKit.grenade()
+	var node := MeshInstance3D.new()
+	node.mesh = grenade_mesh
+	node.scale = Vector3.ONE * 1.1
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(node)
+	node.position = from
+	drone_drops.append({"node": node, "pos": from, "vy": -1.0})
+	sfx.play("clac", -6.0, 1.3, 0.05)
+
+
+func _step_drone_drops(delta: float) -> void:
+	var i: int = drone_drops.size() - 1
+	while i >= 0:
+		var d: Dictionary = drone_drops[i]
+		var vy: float = float(d["vy"]) - 22.0 * delta
+		d["vy"] = vy
+		var p: Vector3 = d["pos"]
+		p.y += vy * delta
+		d["pos"] = p
+		var node: Node3D = d["node"]
+		node.position = p
+		node.rotation += Vector3(8.0, 3.0, 0.0) * delta
+		if p.y <= 0.25:
+			_drone_blast(Vector3(p.x, 0.0, p.z))
+			node.queue_free()
+			drone_drops.remove_at(i)
+		i -= 1
+
+
+func _drone_blast(p: Vector3) -> void:
+	Fx.sparks(level_root, p + Vector3(0, 0.3, 0), Color("#FFB03B"), 26)
+	Fx.smoke(level_root, p, 6)
+	fx.emit(p + Vector3(0, 0.5, 0), Fx.K_PUFF, [Color(3.0, 1.5, 0.4), Color(2.6, 0.9, 0.2), Color(3.0, 2.2, 0.8)], 8, 1.5, 4.0, 0.35, -1.0, 0.6, 1.6, 3.0)
+	sfx.play("boom", -6.0, rng.randf_range(1.15, 1.35), 0.05)
+	shake = max(shake, 0.12)
+	var dmg: float = max(18.0 + level * 5.0, dps() * 0.12) * (1.0 + gun_bonus)
+	for tg in _targets():
+		if tg["dead"] or tg.has("reward"):
+			continue
+		var tp: Vector3 = tg["pos"]
+		if Vector2(tp.x - p.x, tp.z - p.z).length() < 2.4 + float(tg["r"]) * 0.3:
+			_damage(tg, dmg * (2.0 if bool(tg.get("big", false)) else 1.0))
+
+
+# -- médico: llega en ambulancia con la sirena, frena al lado del pelotón y se baja de un salto;
+# la ambulancia se va marcha atrás. Mientras dura, devuelve poco a poco los soldados perdidos.
+
+func _crew_rig(kind: String) -> Dictionary:
+	var rig: Dictionary = MeshKit.toon_soldier_rig(0)
+	var gear: Dictionary = MeshKit.trooper_gear(kind)
+	var hg := MeshInstance3D.new()
+	hg.mesh = gear["head"]
+	(rig["neck"] as Node3D).add_child(hg)
+	var bg := MeshInstance3D.new()
+	bg.mesh = gear["back"]
+	(rig["hip"] as Node3D).add_child(bg)
+	return rig
+
+
+func _launch_medic() -> void:
+	var am: Dictionary = MeshKit.toy_ambulance()
+	var amb := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = am["body"]
+	amb.add_child(body)
+	var wheels: Array = []
+	for wa in am["wheel_at"]:
+		var w := MeshInstance3D.new()
+		w.mesh = am["wheel"]
+		w.position = wa
+		amb.add_child(w)
+		wheels.append(w)
+	var lights: Array = []
+	for k in 2:
+		var lm := MeshInstance3D.new()
+		lm.mesh = (am["lights"] as Array)[k]
+		lm.position = (am["lights_at"] as Array)[k]
+		amb.add_child(lm)
+		lights.append(lm)
+	amb.scale = Vector3.ONE * 1.35
+	level_root.add_child(amb)
+	var rig: Dictionary = _crew_rig("medico")
+	var holder := Node3D.new()
+	holder.add_child(rig["root"])
+	holder.scale = Vector3.ONE * CREW_SC
+	holder.visible = false
+	level_root.add_child(holder)
+	var side: float = -float(jeep["side"]) if not jeep.is_empty() else _roomy_side()
+	medic = {"node": holder, "rig": rig, "amb": amb, "wheels": wheels, "lights": lights, "side": side, "pos": Vector3.ZERO,
+		"life": MEDIC_TIME, "phase": 0, "pt": 0.0, "heal": 0.5, "u": 0.0, "out": 0.0, "siren": 0.0}
+	amb.position = _amb_spot(17.0)
+	hud.shout_text("¡MÉDICO!", Color("#4BE08A"), 84)
+	sfx.voice("hurra", -2.0)
+
+
+## La ambulancia frena al lado de la primera fila (más atrás la cámara la corta por abajo)
+func _amb_spot(rel: float) -> Vector3:
+	var lim: float = TRACK_HALF - 1.1
+	var r: float = squad_radius()
+	return Vector3(clamp(squad_x + float(medic["side"]) * (r + 2.0), -lim, lim), 0.0, squad_z - r - 1.2 + rel)
+
+
+func _medic_spot() -> Vector3:
+	var lim: float = TRACK_HALF - 0.5
+	return Vector3(clamp(squad_x + float(medic["side"]) * (squad_radius() + 0.8), -lim, lim), 0.0, squad_z - 0.3)
+
+
+func _step_medic(delta: float) -> void:
+	if medic.is_empty():
+		return
+	var node: Node3D = medic["node"]
+	var rig: Dictionary = medic["rig"]
+	medic["pt"] = float(medic["pt"]) + delta
+	var pt: float = float(medic["pt"])
+	var ph: int = int(medic["phase"])
+	if medic.has("amb"):
+		var amb: Node3D = medic["amb"]
+		var lights: Array = medic["lights"]
+		var blink: bool = fmod(t, 0.3) < 0.15
+		(lights[0] as Node3D).visible = blink
+		(lights[1] as Node3D).visible = not blink
+		medic["siren"] = float(medic["siren"]) - delta
+		if float(medic["siren"]) <= 0.0 and ph < 2:
+			medic["siren"] = 1.55
+			sfx.play("sirena", 2.0)
+		var rel: float = 15.0
+		if ph == 0:
+			var u: float = clamp(pt / 1.0, 0.0, 1.0)
+			rel = lerp(17.0, 0.0, 1.0 - (1.0 - u) * (1.0 - u))
+			amb.rotation.x = 0.0
+			if u >= 1.0:
+				medic["phase"] = 1
+				medic["pt"] = 0.0
+				sfx.play("thud", -2.0, 1.4)
+				_comp_dust(amb.position + Vector3(0, 0, 1.2), 8, 0.6)
+		elif ph == 1:
+			rel = 0.0
+			# frenazo: el morro se hunde y vuelve
+			amb.rotation.x = -0.07 * sin(clamp(pt / 0.35, 0.0, 1.0) * PI)
+		else:
+			# se va marcha atrás
+			var o: float = float(medic["out"]) + delta
+			medic["out"] = o
+			rel = o * o * 10.0
+			amb.rotation.x = 0.03
+			if o > 1.4:
+				amb.queue_free()
+				medic.erase("amb")
+		if medic.has("amb"):
+			var old: Vector3 = amb.position
+			amb.position = _amb_spot(rel)
+			for w in medic["wheels"]:
+				(w as Node3D).rotation.x -= (old.z - amb.position.z) / (0.36 * 1.35)
+		if ph == 0:
+			return
+		if ph == 1:
+			# se baja de un salto por la puerta de atrás
+			var ju: float = clamp(pt / 0.5, 0.0, 1.0)
+			var door: Vector3 = amb.position + Vector3(0, 0.6, 1.5)
+			node.visible = true
+			node.position = _arc(door, _medic_spot(), ju, 1.2)
+			ToonPoses.pose(rig, "soldado", "run", 0.25)
+			if ju < 1.0:
+				return
+			medic["pos"] = _medic_spot()
+			medic["phase"] = 2
+			medic["pt"] = 0.0
+			Fx.sparks(level_root, node.position + Vector3(0, 1.0, 0), Color("#4BE08A"), 20)
+	var p: Vector3 = medic["pos"]
+	medic["life"] = float(medic["life"]) - delta
+	if float(medic["life"]) <= 0.0:
+		# se despide con un destello verde y se mete en el pelotón
+		var o2: float = -float(medic["life"])
+		node.scale = Vector3.ONE * CREW_SC * max(1.0 - o2 * 2.2, 0.01)
+		node.position = p.lerp(Vector3(squad_x, 0.0, squad_z), min(o2 * 2.0, 1.0))
+		if o2 > 0.45:
+			Fx.sparks(level_root, node.position + Vector3(0, 0.6, 0), Color("#4BE08A"), 16)
+			node.queue_free()
+			if medic.has("amb"):
+				(medic["amb"] as Node3D).queue_free()
+			medic = {}
+		return
+	var want: Vector3 = _medic_spot()
+	p.x = move_toward(p.x, want.x, 6.0 * delta)
+	p.z = move_toward(p.z, want.z, 9.0 * delta)
+	medic["pos"] = p
+	node.position = p
+	var running: bool = march > 0.3 and state == State.RUN
+	medic["u"] = fmod(float(medic["u"]) + delta * (1.6 if running else 0.6), 1.0)
+	ToonPoses.pose(rig, "soldado", "run" if running else "shoot", float(medic["u"]))
+	# cura: soldado a soldado, hasta los que llegó a tener
+	medic["heal"] = float(medic["heal"]) - delta
+	if float(medic["heal"]) > 0.0:
+		return
+	medic["heal"] = 1.0
+	if count <= 0 or count >= peak_count:
+		return
+	var n: int = mini(maxi(1, int(round(float(peak_count) * 0.03))), peak_count - count)
+	count += n
+	var sq := Vector3(squad_x, 1.0, squad_z)
+	fx.emit(sq, Fx.K_SPARK, [Color(0.6, 3.2, 1.4), Color(2.4, 3.2, 2.4), Color(1.0, 3.0, 1.0)], 18, 1.0, 3.0, 0.8, 2.5, 0.8, 1.6, 2.0)
+	fx.emit(p + Vector3(0, 1.4, 0), Fx.K_CONFETTI, [Color("#4BE08A"), Color("#F7F3E8")], 6, 1.0, 2.5, 0.8, -4.0, 0.8, 1.0, 1.0)
+	sfx.play("cura", -3.0, rng.randf_range(0.97, 1.05))
+
+
+# -- ingeniero: corre por delante del pelotón y monta una torreta que dispara hasta que el
+# pelotón la pasa; la recoge y corre a montar la siguiente. La primera llega volando por piezas.
+
+func _launch_eng() -> void:
+	var rig: Dictionary = _crew_rig("ingeniero")
+	var holder := Node3D.new()
+	holder.add_child(rig["root"])
+	holder.scale = Vector3.ONE * CREW_SC
+	level_root.add_child(holder)
+	var p := Vector3(squad_x, 0.0, squad_z - squad_radius() * 0.6)
+	holder.position = p
+	var tm: Dictionary = MeshKit.toy_turret()
+	var tur := Node3D.new()
+	var base := MeshInstance3D.new()
+	base.mesh = tm["base"]
+	tur.add_child(base)
+	var gun := MeshInstance3D.new()
+	gun.mesh = tm["gun"]
+	gun.position = tm["gun_at"]
+	tur.add_child(gun)
+	tur.scale = Vector3.ONE * TURRET_SC
+	tur.visible = false
+	level_root.add_child(tur)
+	eng = {"node": holder, "rig": rig, "tur": tur, "base": base, "gun": gun, "muzzle": tm["muzzle"], "pos": p, "life": ENG_TIME,
+		"phase": 0, "pt": 0.0, "u": 0.0, "fire": 0.0, "first": true, "side": _roomy_side(), "out": 0.0, "clank": 0.0,
+		"gun_at": tm["gun_at"]}
+	_eng_pick_spot(22.0)
+	# la primera torreta llega volando por piezas desde detrás de la cámara
+	var spot: Vector3 = eng["spot"]
+	eng["fly_t"] = 0.0
+	eng["base_from"] = Vector3(spot.x - 3.0, cam.position.y - 1.0, cam.position.z + 2.0)
+	eng["gun_from"] = Vector3(spot.x + 3.0, cam.position.y + 1.0, cam.position.z + 4.0)
+	base.top_level = true
+	gun.top_level = true
+	base.global_position = eng["base_from"]
+	gun.global_position = eng["gun_from"]
+	base.scale = Vector3.ONE * TURRET_SC
+	gun.scale = Vector3.ONE * TURRET_SC
+	tur.position = spot
+	tur.visible = true
+	sfx.play("silbido", -4.0, 0.9)
+	hud.shout_text("¡INGENIERO!", Color("#FFD23F"), 84)
+	sfx.voice("hurra", -2.0)
+
+
+## Sitio para la próxima torreta, a un lado del pelotón (va alternando). Lejos: mientras él corre
+## y la monta, el pelotón sigue avanzando a 6 m/s y se le echaría encima enseguida.
+func _eng_pick_spot(ahead: float = 17.0) -> void:
+	var r: float = squad_radius()
+	var side: float = float(eng["side"])
+	var x: float = clamp(squad_x + side * (r * 0.5 + 0.8), -TRACK_HALF + 1.0, TRACK_HALF - 1.0)
+	var z: float = squad_z - r - ahead * march
+	for e in _big_enemies():
+		var ep: Vector3 = e["pos"]
+		if ep.z < squad_z and absf(ep.x - x) < float(e["r"]) + 1.5 and z < ep.z + float(e["r"]) + 2.5:
+			z = ep.z + float(e["r"]) + 2.5
+	eng["spot"] = Vector3(x, 0.0, min(z, squad_z - r - 4.0))
+	eng["side"] = -side
+
+
+func _step_eng(delta: float) -> void:
+	if eng.is_empty():
+		return
+	var node: Node3D = eng["node"]
+	var rig: Dictionary = eng["rig"]
+	var tur: Node3D = eng["tur"]
+	var gun: Node3D = eng["gun"]
+	var base: Node3D = eng["base"]
+	var spot: Vector3 = eng["spot"]
+	var p: Vector3 = eng["pos"]
+	eng["pt"] = float(eng["pt"]) + delta
+	var pt: float = float(eng["pt"])
+	var ph: int = int(eng["phase"])
+	eng["u"] = fmod(float(eng["u"]) + delta * (3.2 if ph == 0 else 1.7), 1.0)
+	if eng.has("fly_t"):
+		# piezas de la primera torreta en el aire
+		var ft: float = float(eng["fly_t"]) + delta
+		eng["fly_t"] = ft
+		var fu: float = clamp(ft / 1.1, 0.0, 1.0)
+		var bto: Vector3 = spot
+		var gto: Vector3 = spot + (eng["gun_at"] as Vector3) * TURRET_SC
+		base.global_position = _arc(eng["base_from"], bto, fu, 2.0)
+		gun.global_position = _arc(eng["gun_from"], gto, clamp(fu * 1.1 - 0.1, 0.0, 1.0), 2.5)
+		base.rotation = Vector3(0, (1.0 - fu) * 5.0, (1.0 - fu) * 1.2)
+		gun.rotation = Vector3((1.0 - fu) * 3.0, (1.0 - fu) * -4.0, 0)
+		if fu >= 1.0:
+			eng.erase("fly_t")
+			base.top_level = false
+			gun.top_level = false
+			base.position = Vector3.ZERO
+			base.rotation = Vector3.ZERO
+			base.scale = Vector3.ONE
+			gun.position = eng["gun_at"]
+			gun.rotation = Vector3.ZERO
+			gun.scale = Vector3.ONE
+			_comp_dust(spot, 14)
+			Fx.sparks(level_root, spot + Vector3(0, 1.0, 0), Color("#FFD23F"), 40)
+			sfx.play("thud", 2.0, 0.7)
+			sfx.play("clac", 2.0, 0.6)
+			shake = max(shake, 0.4)
+			_vibrate(50)
+			_landing_hit(spot, 2.2, 0.04)
+	if float(eng["life"]) > 0.0:
+		eng["life"] = float(eng["life"]) - delta
+	var ending: bool = float(eng["life"]) <= 0.0
+	if ph == 0:
+		# corre al sitio
+		var to := Vector3(spot.x + 1.0 * signf(squad_x - spot.x + 0.01) - p.x, 0.0, spot.z + 0.9 - p.z)
+		var dist: float = to.length()
+		if dist > 0.05:
+			p += to / dist * min(15.0 * delta, dist)
+			node.rotation.y = lerp_angle(node.rotation.y, atan2(-to.x, -to.z), min(delta * 10.0, 1.0))
+		eng["pos"] = p
+		node.position = p
+		ToonPoses.pose(rig, "soldado", "run", float(eng["u"]))
+		if ending:
+			_eng_exit(delta)
+			return
+		if dist < 0.3 and not eng.has("fly_t"):
+			eng["phase"] = 1
+			eng["pt"] = 0.0
+			if not bool(eng["first"]):
+				tur.position = spot
+				tur.visible = true
+				tur.scale = Vector3.ONE * 0.05
+		return
+	if ph == 1:
+		# monta la torreta a martillazos (chispas de soldar)
+		node.rotation.y = lerp_angle(node.rotation.y, _yaw_to(p, spot), min(delta * 10.0, 1.0))
+		ToonPoses.pose(rig, "soldado", "shoot", fmod(pt * 3.0, 1.0))
+		var bt: float = 0.5 if bool(eng["first"]) else 0.6
+		var k: float = clamp(pt / bt, 0.0, 1.0)
+		if not bool(eng["first"]):
+			tur.scale = Vector3.ONE * TURRET_SC * (k + sin(k * PI) * 0.15)
+		eng["clank"] = float(eng["clank"]) - delta
+		if float(eng["clank"]) <= 0.0:
+			eng["clank"] = 0.15
+			sfx.play("clac", -3.0, rng.randf_range(0.55, 0.75))
+			fx.emit(spot + Vector3(rng.randf_range(-0.5, 0.5), 0.9, 0.4) * TURRET_SC, Fx.K_SPARK, [Color(4.0, 3.4, 1.4), Color(3.4, 3.4, 4.0)], 6, 1.5, 4.0, 0.25, -6.0, 0.6, 1.2, 1.0)
+		if k < 1.0:
+			return
+		tur.scale = Vector3.ONE * TURRET_SC
+		eng["first"] = false
+		eng["phase"] = 2
+		eng["pt"] = 0.0
+		sfx.play("pickup", -6.0, 0.8)
+		return
+	if ph == 2:
+		# la torreta dispara hasta que el pelotón la pasa; él al lado, apuntando con el fusil
+		node.rotation.y = lerp_angle(node.rotation.y, 0.0, min(delta * 6.0, 1.0))
+		ToonPoses.pose(rig, "soldado", "shoot", float(eng["u"]))
+		var tp: Vector3 = spot
+		var tg: Dictionary = _nearest_target(tp + Vector3(0, 0, -0.5), RANGE)
+		var aim: float = sin(t * 0.9) * 0.25
+		if not tg.is_empty():
+			aim = clamp(_yaw_to(tp, tg["pos"]), -0.8, 0.8) + sin(t * 3.1) * 0.18
+		gun.rotation.y = lerp_angle(gun.rotation.y, aim, min(delta * 9.0, 1.0))
+		if not tg.is_empty() and not ending:
+			eng["fire"] = float(eng["fire"]) + delta * TURRET_RATE
+			var dmg: float = max(dps() * 0.5, 10.0 + level * 4.0) / TURRET_RATE
+			var flashed: bool = false
+			while float(eng["fire"]) >= 1.0:
+				eng["fire"] = float(eng["fire"]) - 1.0
+				var d: Vector3 = -gun.global_transform.basis.z
+				d.y = 0.0
+				d = d.normalized().rotated(Vector3.UP, rng.randf_range(-0.04, 0.04))
+				d.y = -0.05
+				var muzzle: Vector3 = gun.global_transform * (eng["muzzle"] as Vector3)
+				_ally_bullet(muzzle, d, dmg)
+				if not flashed:
+					flashed = true
+					fx.emit(muzzle, Fx.K_SPARK, [Color(3.4, 2.6, 0.8), Color(3.0, 2.0, 0.6)], 3, 0.5, 2.5, 0.07, 0.0, 0.0, 2.4, 0.0)
+					sfx.play("pew", -11.0, rng.randf_range(0.75, 0.85), 0.05)
+					gun.position.z = 0.06
+		gun.position.z = move_toward(gun.position.z, 0.0, delta * 0.6)
+		# la recoge cuando la primera fila del pelotón llega a ella
+		if ending or squad_z - squad_radius() - 0.5 < spot.z:
+			eng["phase"] = 3
+			eng["pt"] = 0.0
+		return
+	# ph == 3: la recoge (se encoge en su caja de herramientas) y va a por el siguiente sitio
+	ToonPoses.pose(rig, "soldado", "run", float(eng["u"]))
+	var pk: float = clamp(pt / 0.35, 0.0, 1.0)
+	tur.scale = Vector3.ONE * TURRET_SC * max(1.0 - pk, 0.02)
+	if pk < 1.0:
+		return
+	tur.visible = false
+	Fx.smoke(level_root, spot + Vector3(0, 0.5, 0), 6)
+	sfx.play("clac", -4.0, 0.9)
+	if ending:
+		eng["phase"] = 0
+		eng["pt"] = 0.0
+		return
+	_eng_pick_spot()
+	eng["phase"] = 0
+	eng["pt"] = 0.0
+
+
+## Se acaba su tiempo: vuelve corriendo al pelotón y se mete entre los demás
+func _eng_exit(delta: float) -> void:
+	var node: Node3D = eng["node"]
+	eng["out"] = float(eng["out"]) + delta
+	var o: float = float(eng["out"])
+	var p: Vector3 = eng["pos"]
+	p = p.move_toward(Vector3(squad_x, 0.0, squad_z), 10.0 * delta)
+	eng["pos"] = p
+	node.position = p
+	node.scale = Vector3.ONE * CREW_SC * max(1.0 - max(o - 0.3, 0.0) * 2.5, 0.01)
+	if o > 0.75:
+		Fx.sparks(level_root, p + Vector3(0, 0.6, 0), Color("#FFD23F"), 14)
+		node.queue_free()
+		(eng["tur"] as Node3D).queue_free()
+		eng = {}
+
+
+# ------------------------------------------------------------ mortero y lanzacohetes (cuartel, entrega 3)
+# Como el resto del pelotón, solo tiran hacia delante: se apunta moviéndose de lado.
+
+const MORTAR_EVERY := 2.0      # una bomba cada 2 s
+const MORTAR_DIST := 15.0      # cae unos 15 m por delante del artillero, donde marca la diana
+const MORTAR_FLIGHT := 1.1     # s en el aire (mientras, el pelotón sigue avanzando)
+const MORTAR_R := 3.8
+const SALVO_EVERY := 2.4
+const SALVO_N := 6
+const SALVO_FAN := 0.26        # medio abanico (rad): unos 15 grados a cada lado
+var shells: Array = []
+var shell_aim_mat: ShaderMaterial
+
+
+## ¿Hay a quién tirar entre zmin y zmax por delante y no más lejos que half_w de lado?
+func _heavy_has_targets(p: Vector3, zmin: float, zmax: float, half_w: float) -> bool:
+	for tg in _targets():
+		if tg["dead"] or tg.has("reward") or tg.has("balloon"):
+			continue
+		var tp: Vector3 = tg["pos"]
+		var dz: float = p.z - tp.z
+		var rr: float = float(tg["r"])
+		if dz > zmin - rr and dz < zmax + rr and absf(tp.x - p.x) < half_w + rr:
+			return true
+	return false
+
+
+## Donde caería una bomba disparada ahora: MORTAR_DIST por delante del artillero cuando llegue al
+## suelo (se suma lo que el pelotón avanza mientras vuela)
+## El mortero no gasta bombas en un peluche suelto: dispara cuando la diana pilla a 3 o más, a uno
+## grande o a un gigante o jefe. Cuenta también a los que están algo más allá, porque mientras la
+## bomba vuela siguen andando hacia el pelotón.
+func _mortar_worth(p: Vector3) -> bool:
+	var spot: Vector3 = _mortar_spot(p)
+	var n: float = 0.0
+	for tg in _targets():
+		if tg["dead"] or tg.has("reward") or tg.has("balloon"):
+			continue
+		var tp: Vector3 = tg["pos"]
+		var rr: float = float(tg["r"])
+		var dz: float = tp.z - spot.z
+		if absf(tp.x - spot.x) > MORTAR_R + rr * 0.3 or dz < -MORTAR_R - 2.5 - rr or dz > MORTAR_R + rr:
+			continue
+		n += 3.0 if (bool(tg.get("big", false)) or not tg.has("lunged")) else 1.0
+		if n >= 3.0:
+			return true
+	return false
+
+
+func _mortar_spot(p: Vector3) -> Vector3:
+	return Vector3(clamp(p.x, -TRACK_HALF + 0.6, TRACK_HALF - 0.6), 0.0, p.z - MORTAR_DIST - RUN_SPEED * march * MORTAR_FLIGHT)
+
+
+## Diana del mortero: anillo amarillo en el suelo donde caerá la próxima bomba (va con el artillero)
+func _make_mortar_aim() -> MeshInstance3D:
+	if shell_aim_mat == null:
+		shell_aim_mat = ShaderMaterial.new()
+		shell_aim_mat.shader = load("res://shaders/shockwave.gdshader")
+		shell_aim_mat.set_shader_parameter("wall", false)
+		shell_aim_mat.set_shader_parameter("tint", Color(1.0, 0.85, 0.25))
+	var ring := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(MORTAR_R * 2.0, MORTAR_R * 2.0)
+	ring.mesh = pm
+	ring.material_override = shell_aim_mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(ring)
+	ring.position = _mortar_spot(heavy["pos"]) + Vector3(0, 0.06, 0)
+	return ring
+
+
+func _heavy_mortar(delta: float, firing: bool) -> void:
+	var p: Vector3 = heavy["pos"]
+	var aim: MeshInstance3D = heavy.get("aim")
+	heavy["cd"] = float(heavy["cd"]) - delta
+	var cd: float = float(heavy["cd"])
+	if aim != null:
+		aim.position = _mortar_spot(p) + Vector3(0, 0.06, 0)
+		# late más fuerte justo antes de disparar
+		var k: float = 1.0 - clamp(cd / MORTAR_EVERY, 0.0, 1.0)
+		aim.set_instance_shader_parameter("fade", (0.28 + 0.4 * k * k) * (1.0 if firing else 0.55))
+		aim.scale = Vector3.ONE * (1.0 + 0.08 * sin(t * 9.0))
+	if not firing or cd > 0.0 or float(heavy["ammo"]) < 1.0:
+		return
+	heavy["cd"] = MORTAR_EVERY
+	heavy["ammo"] = float(heavy["ammo"]) - 1.0
+	heavy["kick"] = 1.6
+	var muzzle: Vector3 = _heavy_muzzle()
+	_fire_shell(muzzle, _mortar_spot(p))
+
+
+func _fire_shell(from: Vector3, to: Vector3) -> void:
+	if nade_mat == null:
+		nade_mat = ShaderMaterial.new()
+		nade_mat.shader = load("res://shaders/shockwave.gdshader")
+		nade_mat.set_shader_parameter("wall", false)
+		nade_mat.set_shader_parameter("tint", Color(1.0, 0.18, 0.12))
+	var node := MeshInstance3D.new()
+	node.mesh = MeshKit.mortar_shell()
+	node.scale = Vector3.ONE * 2.2
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(node)
+	node.position = from
+	# círculo rojo fijo donde va a caer (de este no se apartan: la gracia es apuntar bien)
+	var ring := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(MORTAR_R * 2.0, MORTAR_R * 2.0)
+	ring.mesh = pm
+	ring.material_override = nade_mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(ring)
+	ring.position = Vector3(to.x, 0.07, to.z)
+	shells.append({"node": node, "ring": ring, "from": from, "to": to, "t": 0.0, "dur": MORTAR_FLIGHT, "apex": 9.0, "whistle": false})
+	# fogonazo y humo por la boca del tubo
+	fx.emit(from, Fx.K_SPARK, [Color(3.4, 2.4, 0.9), Color(3.0, 1.6, 0.5)], 8, 1.0, 4.0, 0.14, 0.0, 0.8, 1.6, 2.0)
+	fx.emit(from, Fx.K_PUFF, [Color("#F2EEE8"), Color("#C9C2B8"), Color("#B0A898")], 5, 0.6, 2.4, 0.7, 0.6, 0.8, 1.2, 2.2)
+	sfx.play("mortero", 0.0, rng.randf_range(0.92, 1.06), 0.05)
+	shake = max(shake, 0.12)
+	_vibrate(20)
+
+
+func _step_shells(delta: float) -> void:
+	var i: int = shells.size() - 1
+	while i >= 0:
+		var g: Dictionary = shells[i]
+		g["t"] = float(g["t"]) + delta
+		var u: float = clamp(float(g["t"]) / float(g["dur"]), 0.0, 1.0)
+		var from: Vector3 = g["from"]
+		var to: Vector3 = g["to"]
+		var p: Vector3 = from.lerp(to, u)
+		p.y = lerp(from.y, 0.2, u) + sin(u * PI) * float(g["apex"])
+		var node: Node3D = g["node"]
+		var prev: Vector3 = node.position
+		node.position = p
+		if (p - prev).length() > 0.001:
+			node.look_at(p + (p - prev), Vector3.UP)
+		fx.emit(p, Fx.K_PUFF, [Color("#EDEAE4"), Color("#D5D0C8")], 1, 0.1, 0.4, 0.5, 0.4, 0.2, 0.9, 2.0)
+		if not bool(g["whistle"]) and u > 0.4:
+			g["whistle"] = true
+			sfx.play("silbido", -6.0, rng.randf_range(1.15, 1.3), 0.05)
+		var ring: MeshInstance3D = g["ring"]
+		ring.set_instance_shader_parameter("fade", 0.55 + 0.45 * sin(float(g["t"]) * 18.0))
+		ring.scale = Vector3.ONE * lerp(1.2, 1.0, u)
+		if u >= 1.0:
+			_mortar_blast(to)
+			node.queue_free()
+			ring.queue_free()
+			shells.remove_at(i)
+		i -= 1
+
+
+## Revienta en círculo: bola de fuego grande, socavón en el suelo, onda y tierra por los aires.
+## Mata de un golpe a los peluches pequeños que pille; a los grandes les quita bastante; al jefe, poco.
+func _mortar_blast(p: Vector3) -> void:
+	Fx.sparks(level_root, p + Vector3(0, 0.5, 0), Color("#FFB03B"), 55)
+	fx.emit(p + Vector3(0, 0.8, 0), Fx.K_PUFF, [Color(3.0, 1.5, 0.4), Color(2.6, 0.9, 0.2), Color(3.0, 2.2, 0.8)], 16, 2.5, 7.5, 0.55, -1.5, 0.9, 2.8, 3.0)
+	fx.emit(p + Vector3(0, 0.3, 0), Fx.K_CONFETTI, [Color("#6B4A2E"), Color("#8A6A44"), Color("#4A3420")], 16, 3.0, 8.0, 1.0, -14.0, 0.8, 0.9, 1.2)
+	Fx.smoke(level_root, p, 12)
+	sfx.play("boom", 1.0, rng.randf_range(0.7, 0.85), 0.05)
+	shake = max(shake, 0.45)
+	fov_kick = max(fov_kick, 2.0)
+	_vibrate(40)
+	_spawn_wave(p + Vector3(0, 0.05, 0), MORTAR_R + 0.6, true, 0.7)
+	var lk: Dictionary = _road_look()
+	_road_decal("socavon", 2, Color(1, 1, 1).lerp(lk["tint"], 0.4), Vector2(3.0, 3.0), Vector3(p.x, 0.036, p.z), rng.randf() * TAU, 0.12)
+	var dmg: float = max(40.0 + level * 10.0, dps() * 0.3) * (1.0 + gun_bonus)
+	for tg in _targets():
+		if tg["dead"] or tg.has("reward"):
+			continue
+		var tp: Vector3 = tg["pos"]
+		if Vector2(tp.x - p.x, tp.z - p.z).length() < MORTAR_R + float(tg["r"]) * 0.3:
+			if tg.has("lunged") and not bool(tg.get("big", false)):
+				_damage(tg, max(dmg, float(tg["hp"]) + 1.0))
+			elif bool(tg.get("big", false)):
+				_damage(tg, max(dmg * 2.5, float(tg["max"]) * 0.15))
+			else:
+				_damage(tg, dmg)
+
+
+## Lanzacohetes: cada SALVO_EVERY s suelta una ráfaga de 6 cohetes en abanico, uno tras otro
+func _heavy_rockets(delta: float, firing: bool) -> void:
+	if rocket_mesh == null:
+		rocket_mesh = MeshKit.rocket()
+	heavy["cd"] = float(heavy["cd"]) - delta
+	var n: int = int(heavy["salvo"])
+	if n > 0:
+		heavy["salvo_t"] = float(heavy["salvo_t"]) - delta
+		if float(heavy["salvo_t"]) <= 0.0:
+			heavy["salvo_t"] = 0.075
+			heavy["salvo"] = n - 1
+			var k: int = SALVO_N - n
+			# de fuera hacia dentro, alternando lados: -15, +15, -9, +9, -3, +3 grados
+			var side: float = -1.0 if k % 2 == 0 else 1.0
+			var a: float = side * SALVO_FAN * (1.0 - float(k / 2) / 2.5)
+			var muzzle: Vector3 = _heavy_muzzle() + Vector3(side * 0.2, 0.0, 0.0)
+			var v := Vector3(sin(a) * 20.0, 1.6, -cos(a) * 20.0)
+			var rdmg: float = max(16.0 + level * 4.5, dps() * 0.09) * (1.0 + gun_bonus)
+			_fire_rocket(muzzle, v, rdmg, 1.5, 3.5)
+			heavy["kick"] = 1.0
+		return
+	if not firing or float(heavy["cd"]) > 0.0 or float(heavy["ammo"]) < 1.0:
+		return
+	heavy["cd"] = SALVO_EVERY
+	heavy["ammo"] = float(heavy["ammo"]) - 1.0
+	heavy["salvo"] = SALVO_N
+	heavy["salvo_t"] = 0.0
+
+
 ## vel / dmg / sc: el tanque los usa para sus obuses (apuntados y más fuertes)
-func _fire_rocket(from: Vector3, vel: Vector3 = Vector3.ZERO, dmg: float = -1.0, sc: float = 1.8) -> void:
+func _fire_rocket(from: Vector3, vel: Vector3 = Vector3.ZERO, dmg: float = -1.0, sc: float = 1.8, big_k: float = 1.0, boss_frac: float = 0.0) -> void:
 	var node := MeshInstance3D.new()
 	node.mesh = rocket_mesh
 	level_root.add_child(node)
@@ -6813,7 +9336,7 @@ func _fire_rocket(from: Vector3, vel: Vector3 = Vector3.ZERO, dmg: float = -1.0,
 	# recto hacia delante, con un pequeño arco
 	var v := Vector3(rng.randf_range(-0.4, 0.4), 2.2, -17.0) if vel == Vector3.ZERO else vel
 	var life: float = RANGE / 17.0 + 0.2 if vel == Vector3.ZERO else RANGE / max(-v.z, 4.0) + 0.3
-	rockets.append({"node": node, "pos": from, "vel": v, "life": life, "dmg": (8.0 + level * 3.0) * (1.0 + gun_bonus) if dmg < 0.0 else dmg})
+	rockets.append({"node": node, "pos": from, "vel": v, "life": life, "dmg": (8.0 + level * 3.0) * (1.0 + gun_bonus) if dmg < 0.0 else dmg, "big_k": big_k, "boss_frac": boss_frac})
 	sfx.play("rocket", -3.0, rng.randf_range(0.85, 1.0), 0.08)
 
 
@@ -6841,13 +9364,14 @@ func _step_rockets(delta: float) -> void:
 				close = true
 				break
 		if close or p.y < 0.1 or float(rk["life"]) <= 0.0:
-			_explode(p, float(rk["dmg"]))
+			_explode(p, float(rk["dmg"]), float(rk.get("big_k", 1.0)), float(rk.get("boss_frac", 0.0)))
 			node.queue_free()
 			rockets.remove_at(i)
 		i -= 1
 
 
-func _explode(p: Vector3, dmg: float) -> void:
+## boss_frac > 0: al jefe le quita esa parte de su vida en vez del daño normal (helicóptero)
+func _explode(p: Vector3, dmg: float, big_k: float = 1.0, boss_frac: float = 0.0) -> void:
 	# explosión de bazuca: bola de fuego, chispas y humo, bastante más que un balazo
 	Fx.sparks(level_root, p, Color("#FFB03B"), 46)
 	Fx.confetti(level_root, p, Color("#FFE23B"), 24, 1.4)
@@ -6860,12 +9384,19 @@ func _explode(p: Vector3, dmg: float) -> void:
 			continue
 		var tp: Vector3 = tg["pos"]
 		if Vector2(tp.x - p.x, tp.z - p.z).length() < 2.4 + float(tg["r"]):
-			_damage(tg, dmg)
+			var hard: bool = tg.get("big", false) or is_same(tg, boss) or tg.has("giant")
+			if boss_frac > 0.0 and is_same(tg, boss):
+				_damage(tg, float(boss["max"]) * boss_frac)
+			else:
+				_damage(tg, dmg * (big_k if hard else 1.0))
 
 
 func _damage(tg: Dictionary, dmg: float) -> void:
 	if tg["dead"]:
 		return
+	# marcado por el láser del dron: +50 % (+25 % a lo grande)
+	if float(tg.get("mark_t", -1.0)) > t:
+		dmg *= 1.25 if (bool(tg.get("big", false)) or is_same(tg, boss) or tg.has("giant")) else 1.5
 	if corps != "":
 		dmg *= _corps_dmg(tg)
 	tg["hp"] = float(tg["hp"]) - dmg
@@ -7126,7 +9657,8 @@ func _animate_bear_sprite(zb: Dictionary, delta: float, move: float) -> void:
 	var fl: float = max(float(zb["flash"]) - delta * 8.0, 0.0)
 	zb["flash"] = fl
 	var k: float = 1.0 + fl * (0.5 if zb["big"] else 1.2)
-	sp.modulate = Color(k, k, k)
+	var wt: float = clamp(float(zb.get("wet", 0.0)), 0.0, 1.0)   # empapado: azulado
+	sp.modulate = Color(k * (1.0 - 0.42 * wt), k * (1.0 - 0.2 * wt), k * (1.0 + 0.3 * wt))
 	zb["squash"] = max(sq - delta * 6.0, 0.0)
 
 
@@ -7199,7 +9731,7 @@ func _bot_value(op: Dictionary, dz: float) -> int:
 func _bot_specials() -> void:
 	var boss_on: bool = not boss.is_empty() and not boss["dead"] and boss["active"]
 	if boss_on:
-		for k in ["misil", "tanque", "super"]:
+		for k in SPECIALS:
 			use_special(k)
 		return
 	var big_near: bool = false
@@ -7218,6 +9750,17 @@ func _bot_specials() -> void:
 		use_special("misil")
 	if horde_near and horde_contact:
 		use_special("tanque" if int(specials.get("tanque", 0)) > int(specials.get("super", 0)) else "super")
+		for k in ["bolos", "fuegos", "bombardero"]:
+			if int(specials.get(k, 0)) > 0:
+				use_special(k)
+				break
+		# los que acompañan: uno cada vez que una horda para al pelotón
+		for k in ["jeep", "heli", "perro", "dron", "ingeniero"]:
+			if int(specials.get(k, 0)) > 0 and _special_on(k).is_empty():
+				use_special(k)
+				break
+	if count < int(peak_count * 0.6):
+		use_special("medico")
 
 
 func _bot() -> void:
@@ -7521,6 +10064,7 @@ func _swipe_hit(a: Dictionary) -> void:
 	var z0: float = minf(bx - s * 0.3, bx + s * 9.0)
 	var z1: float = maxf(bx - s * 0.3, bx + s * 9.0)
 	var f: float = clamp((minf(hi, z1) - maxf(lo, z0)) / maxf(hi - lo, 0.01), 0.0, 1.0)
+	f *= _dodge_ratio(func(p: Vector3) -> bool: return p.x >= z0 and p.x <= z1)
 	_swipe_fx(a)
 	sfx.play("zarpazo", 0.0, rng.randf_range(0.92, 1.05))
 	shake = max(shake, 0.45)
@@ -7942,6 +10486,10 @@ func _eye_entry(id: int) -> Dictionary:
 
 ## Mano del brazo del lado del botón (en el mundo)
 func _eye_hand(b: Dictionary) -> Vector3:
+	var pp: Dictionary = b["parts"]
+	if pp.has("ia") and pp.has("skel"):
+		var sk: Skeleton3D = pp["skel"]
+		return sk.global_transform * (sk.get_bone_global_pose(5) * IA_HAND)
 	var arms: Array = b["parts"].get("arms", [])
 	if arms.is_empty():
 		return (b["node"] as Node3D).global_position + Vector3(0, 5.0, 1.0)
@@ -8002,7 +10550,8 @@ func _eye_rip(b: Dictionary, e: Dictionary) -> void:
 	e["node"] = node
 	# la cuenca vacía, con relleno asomando y el hilo colgando
 	var parts: Dictionary = b["parts"]
-	if parts.has("toon") and parts.has("neck") and not parts.has("ia"):
+	var ia_eye: bool = parts.has("ia") and parts.has("head_at") and not (parts.get("eyes", []) as Array).is_empty()
+	if parts.has("toon") and parts.has("neck") and (ia_eye or not parts.has("ia")):
 		if eye_socket_mesh == null:
 			eye_socket_mesh = MeshKit.merge([[[
 				MeshKit.ellip(Vector3.ZERO, Vector3(0.095, 0.088, 0.03), Color("#140A16"), Vector3.ZERO, MeshKit.MATTE, 14),
@@ -8017,8 +10566,14 @@ func _eye_rip(b: Dictionary, e: Dictionary) -> void:
 		var sock := MeshInstance3D.new()
 		sock.mesh = eye_socket_mesh
 		sock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		(parts["neck"] as Node3D).add_child(sock)
-		sock.position = EYE_SOCKET
+		if ia_eye:
+			# modelo de IA: la cuenca tapa el botón de la textura
+			(parts["head_at"] as Node3D).add_child(sock)
+			sock.position = (parts["eyes"][0] as Vector3) + Vector3(0, 0, 0.012)
+			sock.scale = Vector3.ONE * 0.75
+		else:
+			(parts["neck"] as Node3D).add_child(sock)
+			sock.position = EYE_SOCKET
 		b["ey_sock"] = sock
 		b["ey_sock_t"] = 4.0
 	var hp: Vector3 = (node as Node3D).global_position
@@ -8126,6 +10681,14 @@ func _eye_blast(e: Dictionary) -> void:
 		if sp.x >= 0.0:
 			hud.float_text("¡ESQUIVADO!", sp + Vector2(0, -40), Hud.C_CYAN, Hud.F_BODY, 70.0)
 		return
+	var eye_r: float = EYE_RING + 0.2
+	var ratio: float = _dodge_ratio(func(p: Vector3) -> bool: return Vector2(p.x - to.x, p.z - to.z).length() < eye_r)
+	if ratio <= 0.0:
+		last_eye_lost = 0
+		if sp.x >= 0.0:
+			hud.float_text("¡ESQUIVADO!", sp + Vector2(0, -40), Hud.C_CYAN, Hud.F_BODY, 70.0)
+		return
+	power *= ratio
 	var lost: int = mini(maxi(2, int(ceil(float(count) * power * float(EYE_K[_dl()])))), count)
 	last_eye_lost = lost
 	var before: int = count
