@@ -30,7 +30,6 @@ const MODULES: Array = [
 	preload("res://scripts/locales_casa.gd"),
 	preload("res://scripts/enemigos_tanda7.gd"),
 	preload("res://scripts/locales_extremos.gd"),
-	preload("res://scripts/locales_extremos.gd"),
 	preload("res://scripts/enemigos_tanda6.gd"),
 ]
 
