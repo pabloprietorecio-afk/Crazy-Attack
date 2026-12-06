@@ -1078,6 +1078,59 @@ def render_arranque():
     write_ogg_lufs("arranque.ogg", master(reverb(mix, 0.5, 6000, 0.12), peak=0.85, drive=1.15), -17)
 
 
+def render_hospital():
+    """enfermeras.ogg y doctores.ogg (6 dic): llegan las tandas del hospital.
+    Enfermeras: monitor de constantes que se acelera hasta el pitido plano y risitas agudas de
+    muñeca («ji-ji-ji») que se pisan. Doctores: serrucho que va y viene y carcajada de loco
+    («ja-ja-ja-ja») de varias voces graves que suben de tono."""
+    # --- enfermeras
+    dur = 2.6
+    n = int(dur * SR)
+    mix = np.zeros((n + SR, 2))
+    tt, gap = 0.0, 0.34
+    while tt < 1.5:
+        k = int(0.07 * SR)
+        t = np.arange(k) / SR
+        b = 0.32 * np.sin(2 * np.pi * 1046.5 * t) * np.minimum(1, t / 0.004) * np.minimum(1, (0.07 - t) / 0.01)
+        place(mix, stereo(b, 0.0), tt)
+        tt += gap
+        gap *= 0.8
+    k = int(0.9 * SR)
+    t = np.arange(k) / SR
+    flat = 0.3 * np.sin(2 * np.pi * 1046.5 * t) * np.minimum(1, t / 0.005) * np.minimum(1, (0.9 - t) / 0.15)
+    place(mix, stereo(flat, 0.0), tt)
+    hi = []
+    for _ in range(5):
+        hi += [("h", 0.04, 1.0, 1.0, 0.0), ("i", 0.09, 1.15, 1.0, 1.0)]
+    hi[-1] = ("i", 0.22, 1.1, 0.85, 1.0)
+    cr = crowd(hi, 5, (330, 470), spread=0.25)
+    place(mix, cr * 0.55, 0.35)
+    mix = reverb(mix, 1.4, 4500, 0.28)
+    write_ogg("enfermeras.ogg", master(mix, drive=1.2))
+    # --- doctores
+    dur = 2.4
+    n = int(dur * SR)
+    mix = np.zeros((n + SR, 2))
+    for k in range(5):
+        sl = int(0.22 * SR)
+        t = np.arange(sl) / SR
+        f = 55 + 25 * np.sin(np.pi * t / 0.22)
+        ph = np.cumsum(f / SR)
+        teeth = (np.sign(np.sin(2 * np.pi * ph * 3)) * 0.5 + rng.standard_normal(sl) * 0.7)
+        rasp = bandpass(teeth, 900, 6000) * np.sin(np.pi * t / 0.22) ** 0.6
+        place(mix, stereo(rasp * 0.35, -0.3 + 0.15 * k), 0.02 + k * 0.24)
+    ja = []
+    up = 1.0
+    for k in range(6):
+        ja += [("h", 0.05, up, up, 0.0), ("a", 0.13, up * 1.06, up, 1.0)]
+        up *= 1.06
+    ja[-1] = ("a", 0.4, up * 1.1, up * 0.8, 1.0)
+    cr = crowd(ja, 5, (105, 165), spread=0.12)
+    place(mix, cr * 0.7, 0.5)
+    mix = reverb(mix, 1.3, 4500, 0.25)
+    write_ogg("doctores.ogg", master(mix, drive=1.2))
+
+
 if __name__ == "__main__":
     import sys
     if len(sys.argv) > 1 and sys.argv[1] == "nuevos":
@@ -1101,6 +1154,9 @@ if __name__ == "__main__":
         raise SystemExit
     if len(sys.argv) > 1 and sys.argv[1] == "trueno":
         render_trueno()
+        raise SystemExit
+    if len(sys.argv) > 1 and sys.argv[1] == "hospital":
+        render_hospital()
         raise SystemExit
     if len(sys.argv) > 1 and sys.argv[1] == "arranque":
         render_arranque()

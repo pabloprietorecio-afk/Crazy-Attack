@@ -90,6 +90,8 @@ const FILES := {
 	"muneca": "muneca", "horda": "horda", "conejos": "conejos",
 	# cascanueces (ronda 11): redoble, castañeteo de dientes de madera y gritos de terror
 	"cascanueces": "cascanueces",
+	# 6 dic: enemigos propios de cada rincón (scripts/locales.gd): enfermeras y doctores locos
+	"enfermeras": "enfermeras", "doctores": "doctores",
 	# ronda 12: la pista se rompe bajo el manotazo de un gigante
 	"derrumbe": "derrumbe",
 	# osos: coro de gruñidos al llegar, gruñidos sueltos al acercarse y rugido del oso grande
@@ -387,6 +389,10 @@ func set_eleven(on: bool) -> void:
 		if pl:
 			pl.stop()
 			pl.stream = src[key]
+
+
+func has(name: String) -> bool:
+	return _streams.has(name)
 
 
 func play(name: String, vol_db: float = 0.0, pitch: float = 1.0, min_gap: float = 0.0) -> void:

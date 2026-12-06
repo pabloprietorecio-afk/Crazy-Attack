@@ -294,7 +294,7 @@ static func doctor_rig() -> Dictionary:
 		var coat_d := Color("#C9CCC4")
 		var scrub := Color("#4FA88E")
 		var scrub_d := Color("#367A66")
-		var skin := Color("#E6D3B0")      # plástico de muñeco, algo amarillento
+		var skin := Color("#D6D9B2")      # plástico de muñeco amarillento y enfermizo
 		var hairc := Color("#F4F4F8")
 		var ink2 := Color("#22141E")
 		var blood := Color("#8E0E22")
@@ -370,17 +370,19 @@ static func doctor_rig() -> Dictionary:
 		MeshKit._seam(hl, Vector3(0, 0.27, 0), Vector3(0.22, 0.27, 0.22), Vector3(-0.6, 0.75, 0.2), Vector3(0.55, 0.8, -0.1), 7, ink2, 0.05, false, true)
 		# espejo frontal de otorrino con su cinta
 		hf.append(MeshKit.part(MeshKit.cylinder(0.226, 0.03, 26), Vector3(0, 0.43, 0.0), Color("#3A3F4A"), Vector3.ONE, Vector3(-14, 0, 0), T_HARD))
-		hf.append(MeshKit.part(MeshKit.cylinder(0.075, 0.018, 24), Vector3(0.0, 0.5, 0.19), steel, Vector3.ONE, Vector3(62, 0, 0), T_HARD))
-		hf.append(MeshKit.part(MeshKit.cylinder(0.062, 0.006, 24), Vector3(0.0, 0.5, 0.2), Color("#F2FAFF"), Vector3.ONE, Vector3(62, 0, 0), T_GLOW))
-		hl.append(MeshKit.part(MeshKit.cylinder(0.013, 0.012, 10), Vector3(0.0, 0.5, 0.207), Color("#1A1A22"), Vector3.ONE, Vector3(62, 0, 0), T_MATTE))
+		hf.append(MeshKit.part(MeshKit.cylinder(0.088, 0.02, 26), Vector3(0.05, 0.47, 0.2), steel, Vector3.ONE, Vector3(72, 12, 0), T_HARD))
+		hf.append(MeshKit.part(MeshKit.cylinder(0.074, 0.006, 26), Vector3(0.05, 0.474, 0.211), Color("#DFF4FF"), Vector3.ONE, Vector3(72, 12, 0), T_GLOW))
+		hl.append(MeshKit.part(MeshKit.cylinder(0.016, 0.012, 10), Vector3(0.05, 0.474, 0.216), Color("#1A1A22"), Vector3.ONE, Vector3(72, 12, 0), T_MATTE))
 		# gafas de culo de vaso: aros negros, cristal y ojos enormes, el izquierdo más grande
 		for s in [-1.0, 1.0]:
 			var eb: float = 1.22 if s < 0 else 0.92
 			var c := Vector3(s * 0.085, 0.3, 0.2)
 			hf.append(MeshKit.part(MeshKit.cylinder(0.072 * eb, 0.03, 24), c, Color("#1E1A22"), Vector3.ONE, Vector3(90, s * -14, 0), T_HARD))
 			hf.append(MeshKit.part(MeshKit.cylinder(0.06 * eb, 0.034, 24), c + Vector3(0, 0, 0.002), Color("#FFFFFF"), Vector3.ONE, Vector3(90, s * -14, 0), T_HARD))
-			hl.append(MeshKit.part(MeshKit.cylinder(0.022 * eb, 0.01, 14), c + Vector3(s * -0.008, -0.005, 0.02), Color("#2C8A40"), Vector3.ONE, Vector3(90, s * -14, 0), T_MATTE))
-			hl.append(MeshKit.part(MeshKit.cylinder(0.009 * eb, 0.01, 10), c + Vector3(s * -0.008, -0.005, 0.024), ink2, Vector3.ONE, Vector3(90, s * -14, 0), T_MATTE))
+			hl.append(MeshKit.part(MeshKit.cylinder(0.022 * eb, 0.01, 14), c + Vector3(s * -0.008, -0.005, 0.02), Color("#D8202E"), Vector3.ONE, Vector3(90, s * -14, 0), T_MATTE))
+			hl.append(MeshKit.part(MeshKit.cylinder(0.007 * eb, 0.01, 10), c + Vector3(s * -0.008, -0.005, 0.024), ink2, Vector3.ONE, Vector3(90, s * -14, 0), T_MATTE))
+			# ojeras moradas asomando bajo las gafas
+			hl.append(_ell(c + Vector3(0, -0.06 * eb, -0.012), Vector3(0.06 * eb, 0.025, 0.015), Color("#6A4A72"), Vector3(0, s * -14, 0), T_MATTE, 12))
 			# venitas rojas en el blanco del ojo
 			for k in 3:
 				var aa: float = float(k) * 2.1 + (0.4 if s > 0 else 1.2)
@@ -395,10 +397,11 @@ static func doctor_rig() -> Dictionary:
 		# narizota roja de muñeco
 		hf.append(_ell(Vector3(0, 0.21, 0.24), Vector3(0.05, 0.06, 0.055), Color("#E89880"), Vector3(10, 0, 0), T_HARD, 14))
 		# boca de arriba: sonrisa enorme, encías y dientes torcidos
-		hl.append(_ell(Vector3(0, 0.12, 0.165), Vector3(0.15, 0.04, 0.06), Color("#3A0614"), Vector3(-10, 0, 0), T_MATTE, 16))
-		for k in 7:
-			var ux: float = -0.09 + k * 0.03
-			hf.append(MeshKit.part(MeshKit.box(Vector3(0.026, 0.04, 0.02)), Vector3(ux, 0.128, 0.2 - absf(ux) * 0.35), Color("#F4EAC0"), Vector3.ONE, Vector3(0, 0, (k % 3 - 1) * 9), T_HARD))
+		hl.append(_ell(Vector3(0, 0.11, 0.17), Vector3(0.16, 0.06, 0.07), Color("#3A0614"), Vector3(-10, 0, 0), T_MATTE, 16))
+		for k in 9:
+			var ux: float = -0.12 + k * 0.03
+			hf.append(MeshKit.cone(Vector3(ux, 0.135 - absf(ux) * 0.15 + absf(ux) * absf(ux) * 1.2, 0.238 - absf(ux) * 0.42), 0.014, 0.05, Color("#F4EAC0"), Vector3(180 - (k % 3 - 1) * 8, 0, (k % 2) * 8 - 4), T_HARD))
+		hl.append(_ell(Vector3(0, 0.155, 0.205), Vector3(0.14, 0.014, 0.03), Color("#B0405A"), Vector3(-10, 0, 0), T_MATTE, 12))
 		for s in [-1.0, 1.0]:
 			hl.append(MeshKit.limb(Vector3(s * 0.13, 0.135, 0.15), Vector3(s * 0.165, 0.18, 0.12), 0.01, ink2, T_MATTE))
 		# --- mandíbula (se abre al reír): dientes de abajo, mascarilla bajada a la barbilla
@@ -409,10 +412,11 @@ static func doctor_rig() -> Dictionary:
 		jl.append(_ell(Vector3(0, 0.012, 0.1), Vector3(0.12, 0.016, 0.09), Color("#7A1020"), Vector3.ZERO, T_MATTE, 12))
 		for k in 6:
 			var jx: float = -0.075 + k * 0.03
-			jf.append(MeshKit.part(MeshKit.box(Vector3(0.024, 0.034, 0.018)), Vector3(jx, 0.02, 0.19 - absf(jx) * 0.35), Color("#F4EAC0"), Vector3.ONE, Vector3(0, 0, (k % 2) * 10 - 5), T_HARD))
-		jf.append(_ell(Vector3(0, -0.07, 0.15), Vector3(0.16, 0.06, 0.08), mask, Vector3(-10, 0, 0), T_CLOTH, 16))
+			jf.append(MeshKit.cone(Vector3(jx, 0.03, 0.215 - absf(jx) * 0.38), 0.013, 0.045, Color("#F4EAC0"), Vector3((k % 2) * 10 - 5, 0, 0), T_HARD))
+		jf.append(_ell(Vector3(0, -0.085, 0.13), Vector3(0.13, 0.045, 0.07), mask, Vector3(-10, 0, 0), T_CLOTH, 16))
+		jf.append(_ell(Vector3(0, -0.02, 0.17), Vector3(0.05, 0.02, 0.05), Color("#D8506A"), Vector3(-10, 0, 0), T_CLOTH, 12))
 		for k in 3:
-			jl.append(MeshKit.limb(Vector3(-0.1, -0.05 - k * 0.022, 0.21), Vector3(0.1, -0.05 - k * 0.022, 0.21), 0.003, mask.darkened(0.3), T_MATTE))
+			jl.append(MeshKit.limb(Vector3(-0.08, -0.07 - k * 0.016, 0.196), Vector3(0.08, -0.07 - k * 0.016, 0.196), 0.003, mask.darkened(0.3), T_MATTE))
 		for s in [-1.0, 1.0]:
 			jl.append(MeshKit.limb(Vector3(s * 0.15, -0.06, 0.12), Vector3(s * 0.21, 0.12, 0.02), 0.005, Color("#E8F0F4"), T_MATTE))
 		# --- brazo: manga de la bata con el puño vuelto, guante amarillo de goma y dedos largos
@@ -429,16 +433,20 @@ static func doctor_rig() -> Dictionary:
 		var ar: Array = a.duplicate()
 		var arf: Array = af.duplicate()
 		var arl: Array = []
-		# sierra de huesos: mango negro, arco de acero y hoja dentada manchada de sangre
-		ar.append(MeshKit.part(MeshKit.cylinder(0.03, 0.14, 12), Vector3(0, -0.43, 0.04), Color("#2A2228"), Vector3.ONE, Vector3(90, 0, 0), T_HARD))
-		arf.append(MeshKit.limb(Vector3(0, -0.43, 0.1), Vector3(0, -0.6, 0.12), 0.014, steel, T_HARD))
-		arf.append(MeshKit.limb(Vector3(0, -0.6, 0.12), Vector3(0, -0.66, 0.5), 0.014, steel, T_HARD))
-		arf.append(MeshKit.limb(Vector3(0, -0.66, 0.5), Vector3(0, -0.52, 0.52), 0.014, steel, T_HARD))
-		arf.append(MeshKit.part(MeshKit.box(Vector3(0.012, 0.07, 0.42)), Vector3(0, -0.49, 0.31), Color("#D8DEE6"), Vector3.ONE, Vector3(-4, 0, 0), T_HARD))
-		for k in 11:
-			arf.append(MeshKit.cone(Vector3(0, -0.535, 0.12 + k * 0.038), 0.01, 0.028, Color("#C8D0DA"), Vector3(180, 0, 0), T_HARD))
-		_splat(arl, Vector3(0.008, -0.49, 0.36), 0.025, blood, 21, Vector3(0, 90, 0))
-		_splat(arl, Vector3(-0.008, -0.5, 0.24), 0.02, blood_d, 5, Vector3(0, -90, 0))
+		# serrucho de cirujano: mango de madera con agujero, hoja ancha que sigue al brazo (al
+		# alzarlo apunta al pelotón), dientes grandes y sangre
+		var wood := Color("#7A4A2A")
+		ar.append(MeshKit.part(MeshKit.box(Vector3(0.05, 0.13, 0.1)), Vector3(0, -0.43, 0.035), wood, Vector3.ONE, Vector3.ZERO, T_HARD))
+		arl.append(MeshKit.part(MeshKit.box(Vector3(0.052, 0.05, 0.04)), Vector3(0, -0.43, 0.06), Color("#2A1810"), Vector3.ONE, Vector3.ZERO, T_MATTE))
+		arf.append(MeshKit.part(MeshKit.box(Vector3(0.014, 0.46, 0.13)), Vector3(0, -0.72, 0.03), Color("#D8DEE6"), Vector3.ONE, Vector3(3, 0, 0), T_HARD))
+		arf.append(MeshKit.part(MeshKit.box(Vector3(0.016, 0.46, 0.02)), Vector3(0, -0.72, -0.035), Color("#9AA2AE"), Vector3.ONE, Vector3(3, 0, 0), T_HARD))
+		for k in 9:
+			arf.append(MeshKit.cone(Vector3(0, -0.53 - k * 0.048, 0.1 + k * 0.0025), 0.02, 0.05, Color("#C8D0DA"), Vector3(90, 0, 0), T_HARD))
+		for k in 2:
+			arf.append(MeshKit.part(MeshKit.cylinder(0.012, 0.06, 8), Vector3(0, -0.4 - k * 0.06, 0.035), steel, Vector3.ONE, Vector3(0, 0, 90), T_HARD))
+		_splat(arl, Vector3(0.009, -0.8, 0.05), 0.035, blood, 21, Vector3(0, 90, 0))
+		_splat(arl, Vector3(-0.009, -0.66, 0.06), 0.028, blood_d, 5, Vector3(0, -90, 0))
+		_splat(arl, Vector3(0.009, -0.6, 0.0), 0.02, blood_d, 11, Vector3(0, 90, 0))
 		# --- pierna: pantalón verde de quirófano y zueco blanco con agujeros
 		var l: Array = []
 		var lf: Array = []
@@ -516,11 +524,11 @@ static func _doctor(rig: Dictionary, anim: String, u: float) -> void:
 		(legs[1] as Node3D).rotation.x = -st
 		hip.position.y = 0.52 * cos(st * 0.6) + absf(cos(w)) * 0.03
 		hip.rotation = Vector3(0.32, sin(w) * 0.14, sin(w) * 0.06)
-		(arms[0] as Node3D).rotation = Vector3(-1.25 + sin(w + 1.0) * 0.25, 0.0, -0.25)
+		(arms[0] as Node3D).rotation = Vector3(-1.75 + sin(w + 1.0) * 0.25, 0.0, -0.3)
 		# serrucho: la sierra va y viene delante del cuerpo
-		(arms[1] as Node3D).rotation = Vector3(-1.0 + sin(w * 3.0) * 0.32, 0.25, 0.3)
+		(arms[1] as Node3D).rotation = Vector3(-2.15 + sin(w * 3.0) * 0.35, 0.15, 0.3)
 		neck.rotation = Vector3(-0.38, -sin(w) * 0.1, sin(w * 2.0) * 0.1)
-		jaw.rotation.x = 0.12 + 0.2 * absf(sin(w * 4.0))
+		jaw.rotation.x = 0.3 + 0.25 * absf(sin(w * 4.0))
 	else:
 		var e: float = clampf(u / 0.7, 0.0, 1.0)
 		var back: float = minf(e * e * 1.5, 1.45)
