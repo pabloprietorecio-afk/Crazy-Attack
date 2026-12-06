@@ -107,6 +107,8 @@ const FILES := {
 	"zarpazo": "zarpazo", "laser_carga": "laser_carga", "laser": "laser",
 	# ronda 16: ficha rota que se arrastra hasta el pelotón y trueno de la tormenta del cielo
 	"arrastre": "arrastre", "trueno": "trueno", "arranque": "arranque",
+	# 6 dic: truenos nuevos (onda de choque): dos cercanos que se alternan y uno lejano
+	"trueno_2": "trueno_2", "trueno_lejos": "trueno_lejos",
 }
 const LOOPS := ["music", "boss_music", "tension"]
 ## Interruptor de la pausa (ronda 13): Pablo teme que los de ElevenLabs suenen demasiado
