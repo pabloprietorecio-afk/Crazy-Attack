@@ -33,6 +33,8 @@ const SKIES := {
 	# el cuarto de los astronautas: cielo de noche con estrellas, planetas y estrellas fugaces
 	# (sin sol, sin nubes y sin tormentas)
 	"espacio": {"top": "#070A26", "low": "#1E1F5E", "lit": "#FFFFFF", "shade": "#FFFFFF", "night": true},
+	# la feria nocturna (6 dic): noche estrellada con la luna llena (sin planetas)
+	"feria": {"top": "#0A0C30", "low": "#2A2060", "lit": "#FFFFFF", "shade": "#FFFFFF", "night": true, "moon_only": true},
 }
 
 var cam: Camera3D
@@ -91,7 +93,7 @@ func setup(camera: Camera3D, environment: Environment, light: DirectionalLight3D
 	_build_dome(pal)
 	if _night:
 		_dome_mat.set_shader_parameter("stars", 1.0)
-		_build_planets()
+		_build_planets(bool(pal.get("moon_only", false)))
 		_shoot_cd = rng.randf_range(2.0, 5.0)
 		return
 	_build_sun()
@@ -1010,7 +1012,7 @@ static func _bolt_strip(st: SurfaceTool, pts: Array, w0: float, w1: float, pw: f
 # ------------------------------------------------------------ noche (rincón del espacio)
 
 ## Planetas pintados en el telón: uno grande con anillos, una luna con cráteres y uno pequeño
-func _build_planets() -> void:
+func _build_planets(moon_only: bool = false) -> void:
 	var sh := _shader("planet", """
 shader_type spatial;
 render_mode unshaded, fog_disabled, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
@@ -1064,6 +1066,13 @@ void fragment() {
 	]
 	defs[1]["fx"] = -float(defs[0]["fx"]) * 0.9
 	defs[2]["fx"] = float(defs[0]["fx"]) * -0.2
+	if moon_only:
+		# solo la luna llena, más grande y amarilla clara
+		defs = [defs[1]]
+		defs[0]["size"] = 90.0
+		defs[0]["a"] = "#FFF6D8"
+		defs[0]["b"] = "#E8DCB0"
+		defs[0]["fy"] = 0.8
 	for dd in defs:
 		var m := ShaderMaterial.new()
 		m.shader = sh
