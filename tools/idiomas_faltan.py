@@ -12,7 +12,7 @@ import csv, glob, re
 SKIP_LINE = re.compile(r'print|push_warning|push_error|CA_DEBUG')
 SKIP_FILES = ("oso_data.gd", "oso_splash.gd", "idioma.gd", "sfx.gd")
 # la marca no se traduce
-IGNORE = {"CRAZY", "ATTACK", "CRAZY\nATTACK", "%d FPS"}
+IGNORE = {"CRAZY", "ATTACK", "CRAZY\nATTACK", "TOY\nWAR Z", "%d FPS"}
 
 
 def keys():

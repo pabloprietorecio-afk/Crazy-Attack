@@ -30,6 +30,8 @@ signal shop_buy(key: String)
 signal special_pressed(key: String)
 signal lang_changed   # 6 dic: idioma elegido en OPCIONES
 signal maneuver_pressed(kind: String)   # 5 dic: esquivas, separar («abrir») o juntar el pelotón
+signal shop_ad(tag: String)              # 6 dic: botón de anuncio con premio en el cuartel
+signal result_ad_pressed                 # 6 dic: anuncio con premio en la pantalla de resultado
 
 const NAVY := Color("#1B2A4A")
 const C_YELLOW := Color("#FFE23B")
@@ -129,13 +131,15 @@ const MIS_PAGE := 16
 const THEME_COLS := {"cuarto": Color("#2FA8FF"), "arenero": Color("#F2A93B"), "ciudad": Color("#E8344E"), "selva": Color("#3FBF3F"),
 	"playa": Color("#1FB8D8"), "cojines": Color("#E0609E"), "jardin": Color("#6FAE2E"), "espacio": Color("#5B4BD8"), "hamburgueseria": Color("#FF4F7E"),
 	"hospital": Color("#2FB89A"), "libreria": Color("#A0522D"), "cine": Color("#C8203A"), "despacho": Color("#3A7BD5"),
-	"hielo": Color("#5FB8F0"), "caverna": Color("#7A5AC8"), "fondo_marino": Color("#1E8EC8"),
-	"cocina": Color("#E8743A"), "feria": Color("#D8287A"), "encantada": Color("#7A3AC8"), "fabrica": Color("#E8A21A")}
+	"cocina": Color("#E8743A"), "feria": Color("#D8287A"), "encantada": Color("#7A3AC8"), "fabrica": Color("#E8A21A"),
+	"castillo": Color("#8E8478"), "barco": Color("#2A3A5A"), "volcan": Color("#E2541E"), "polo": Color("#5FB8E8"),
+	"hielo": Color("#5FB8F0"), "caverna": Color("#7A5AC8"), "fondo_marino": Color("#1E8EC8")}
 const THEME_SHORT := {"cuarto": "Cuarto", "arenero": "Arenero", "ciudad": "Ciudad", "selva": "Selva",
 	"playa": "Playa", "cojines": "Cojines", "jardin": "Jardín", "espacio": "Espacio", "hamburgueseria": "Burger",
 	"hospital": "Hospital", "libreria": "Librería", "cine": "Cine", "despacho": "Despacho",
-	"hielo": "Hielo", "caverna": "Caverna", "fondo_marino": "Mar",
-	"cocina": "Cocina", "feria": "Feria", "encantada": "Encantada", "fabrica": "Fábrica"}
+	"cocina": "Cocina", "feria": "Feria", "encantada": "Encantada", "fabrica": "Fábrica",
+	"castillo": "Castillo", "barco": "Barco", "volcan": "Volcán", "polo": "Polo Norte",
+	"hielo": "Hielo", "caverna": "Caverna", "fondo_marino": "Mar"}
 # opciones (ronda 15): misión y volúmenes de música y de efectos (también en la pausa)
 var options: Control
 var opt_box: VBoxContainer
@@ -169,7 +173,11 @@ var _count_tw: Tween
 var _floats: Array = []
 var _prog_boss_on: bool = false
 # cuartel con la tienda dentro: pestañas que rellena main con set_shop
-const SHOP_TABS := [["armeria", "ARMERÍA"], ["reclutas", "RECLUTAS"], ["sastre", "SASTRE"], ["mejoras", "MEJORAS"]]
+const SHOP_TABS := [["armeria", "ARMERÍA"], ["reclutas", "RECLUTAS"], ["sastre", "SASTRE"], ["mejoras", "MEJORAS"], ["botones", "BOTONES"]]
+const C_AD := Color("#B04BE0")   # morado de los botones de anuncio con premio (6 dic)
+var result_ad: Button
+var _toast: Label
+var _toast_tw: Tween
 var cuartel: Cuartel
 var _result_tw: Tween
 var cq_view: TextureRect
@@ -573,11 +581,15 @@ func _build_menu() -> void:
 	v.offset_bottom = -80
 	v.add_theme_constant_override("separation", 22)
 	menu.add_child(v)
-	var t1 := lbl("CRAZY", F_HERO + 10, C_GREEN, 22)
-	var t2 := lbl("ATTACK", F_HERO + 10, C_YELLOW, 22)
-	t1.rotation_degrees = -3
-	v.add_child(t1)
-	v.add_child(t2)
+	# logo del título (6 dic): «TOY WAR» de juguete con relieve y la Z de tela cosida del icono
+	# (assets/ui/logo_toywarz.png, generado con tools/gen_logo.py)
+	var logo := TextureRect.new()
+	logo.texture = load("res://assets/ui/logo_toywarz.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.custom_minimum_size = Vector2(0, 300)
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(logo)
 	v.add_child(lbl("La Plaga de Peluche", F_H2, C_PINK))
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1120,6 +1132,14 @@ func _build_result() -> void:
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(sp)
+	# 6 dic: anuncio con premio (doblar botones al ganar; reintentar con más soldados al perder)
+	result_ad = btn("▶ DOBLAR BOTONES", C_AD, F_BODY)
+	result_ad.custom_minimum_size = Vector2(0, 96)
+	result_ad.visible = false
+	result_ad.pressed.connect(func() -> void:
+		_click()
+		result_ad_pressed.emit())
+	v.add_child(result_ad)
 	result_next = btn("SIGUIENTE", C_GREEN, F_H1 - 4)
 	result_next.custom_minimum_size = Vector2(0, 130)
 	result_next.pressed.connect(_on_result_main)
@@ -1192,6 +1212,44 @@ func show_play() -> void:
 ## Pantalla final: estrellas según los soldados que llegan vivos, cifras de la
 ## partida y botones ganados contando hacia arriba.
 ## stats: kills, alive, gain, stars (0..3), progress (0..100)
+## Botón de anuncio de la pantalla de resultado ("" = escondido)
+func set_result_ad(text: String) -> void:
+	result_ad.visible = text != ""
+	result_ad.text = text
+
+
+## Aviso corto abajo (anuncios y compras)
+func toast(text: String) -> void:
+	if _toast == null:
+		# píldora oscura arriba, bajo la barra de botones, para que no tape los botones de abajo
+		var pc := PanelContainer.new()
+		var ps := flat(Color(0.09, 0.13, 0.24, 0.92), 30, C_YELLOW, 4)
+		ps.content_margin_top = 10
+		ps.content_margin_bottom = 12
+		pc.add_theme_stylebox_override("panel", ps)
+		pc.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		pc.offset_left = S4
+		pc.offset_right = -S4
+		pc.offset_top = _safe_top + 96
+		pc.z_index = 20
+		pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(pc)
+		_toast = lbl("", F_SMALL + 2, Color.WHITE, 8)
+		_toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_toast.custom_minimum_size = Vector2(1, 0)
+		pc.add_child(_toast)
+	var box: Control = _toast.get_parent()
+	_toast.text = text
+	box.modulate.a = 1.0
+	box.visible = true
+	if _toast_tw:
+		_toast_tw.kill()
+	_toast_tw = create_tween()
+	_toast_tw.tween_interval(2.6)
+	_toast_tw.tween_property(box, "modulate:a", 0.0, 0.5)
+	_toast_tw.tween_callback(func() -> void: box.visible = false)
+
+
 func show_result(won: bool, stats: Dictionary) -> void:
 	_result_won = won
 	hint.visible = false
@@ -1444,6 +1502,15 @@ func _build_shop() -> void:
 	shop_coins = lbl("0", F_H1, C_YELLOW)
 	shop_coins.custom_minimum_size = Vector2(90, 0)
 	head.add_child(shop_coins)
+	# 6 dic: «+» junto a los botones: lleva a la pestaña BOTONES (comprar o ver anuncio)
+	var plus := btn("+", C_GREEN, 40)
+	plus.custom_minimum_size = Vector2(64, 64)
+	plus.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	plus.pressed.connect(func() -> void:
+		_click()
+		_shop_tab = SHOP_TABS.size() - 1
+		_fill_shop())
+	head.add_child(plus)
 	# nombre del nivel, abajo a la izquierda del fuerte
 	cq_level_lbl = lbl("NIVEL 1 · CAMPAMENTO", F_SMALL + 2, Color.WHITE, 8)
 	var lp := PanelContainer.new()
@@ -1511,7 +1578,7 @@ func _build_shop() -> void:
 	tabs.add_theme_constant_override("separation", S1)
 	v.add_child(tabs)
 	for i in SHOP_TABS.size():
-		var tb := btn(String(SHOP_TABS[i][1]), C_BLUE, 23)
+		var tb := btn(String(SHOP_TABS[i][1]), C_BLUE, 21)   # 6 dic: cinco pestañas
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.custom_minimum_size = Vector2(0, 76)
 		tb.clip_text = true   # cuatro pestañas: el texto no debe ensanchar la pantalla
@@ -1629,6 +1696,11 @@ func _fill_shop() -> void:
 	for i in shop_tab_btns.size():
 		var tb: Button = shop_tab_btns[i]
 		_style_btn(tb, C_PINK if i == _shop_tab else C_CARD, Color.WHITE if i == _shop_tab else NAVY, 6)
+		# 6 dic: con cinco pestañas el texto necesita casi todo el ancho del botón
+		for sn in ["normal", "hover", "pressed", "hover_pressed"]:
+			var sb: StyleBox = tb.get_theme_stylebox(sn)
+			sb.content_margin_left = 2
+			sb.content_margin_right = 2
 	for c in shop_list.get_children():
 		shop_list.remove_child(c)
 		c.queue_free()
@@ -1636,7 +1708,8 @@ func _fill_shop() -> void:
 	var sub: String = ["Todo es de un solo uso: los especiales se lanzan en partida con su icono y el arma elegida sale con el pelotón",
 		"Soldados de rango con los que empiezas y cuerpos de élite para todo el pelotón",
 		"El color de tus soldaditos de plástico",
-		"Mejoras para siempre. Cada nivel del cuartel deja subir 3 niveles más"][_shop_tab]
+		"Mejoras para siempre. Cada nivel del cuartel deja subir 3 niveles más",
+		"Más botones para el cuartel: un anuncio corto o un paquete de la tienda de Google Play"][_shop_tab]
 	var sl := lbl(sub, F_SMALL, Color("#C9D6F2"), 6)
 	sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sl.custom_minimum_size = Vector2(1, 0)
@@ -1694,6 +1767,13 @@ func _shop_row(it: Dictionary) -> Control:
 		pl.position = Vector2(33, 29)
 		pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ic.add_child(pl)
+	if bool(it.get("coin_icon", false)):
+		# 6 dic: paquetes de botones: un montón de botones dibujados
+		ic.texture = null
+		for j in 3:
+			var cn := _coin_icon(64 - j * 6)
+			cn.position = Vector2(8 + j * 26, 40 - j * 18 + (j % 2) * 30)
+			ic.add_child(cn)
 	h.add_child(ic)
 	var mid := VBoxContainer.new()
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1726,8 +1806,30 @@ func _shop_row(it: Dictionary) -> Control:
 	var key: String = String(it.get("key", ""))
 	b.pressed.connect(func() -> void:
 		_click()
-		shop_buy.emit(key))
-	h.add_child(b)
+		if key.begins_with("ad:"):
+			shop_ad.emit(key.substr(3))
+		else:
+			shop_buy.emit(key))
+	if key.begins_with("ad:"):
+		_style_btn(b, C_AD)
+	# 6 dic: segundo botón morado para llevárselo (o probarlo) viendo un anuncio
+	var ad_tag: String = String(it.get("ad", ""))
+	if ad_tag == "":
+		h.add_child(b)
+		return row
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", S1)
+	bv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(bv)
+	bv.add_child(b)
+	var ab := btn(String(it.get("ad_btn", "▶ GRATIS")), C_AD, 22)
+	ab.custom_minimum_size = Vector2(170, 64)
+	ab.mouse_filter = Control.MOUSE_FILTER_PASS
+	ab.pressed.connect(func() -> void:
+		_click()
+		shop_ad.emit(ad_tag))
+	bv.add_child(ab)
 	return row
 
 

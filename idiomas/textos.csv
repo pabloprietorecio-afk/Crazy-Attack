@@ -420,3 +420,82 @@ MOMIA GIGANTE,MOMIA GIGANTE,GIANT MUMMY,MOMIE GÉANTE,RIESENMUMIE,MUMMIA GIGANTE
 ¡MOMIAS!,¡MOMIAS!,MUMMIES!,MOMIES !,MUMIEN!,MUMMIE!,MÚMIAS!
 JUGUETE GIGANTE,JUGUETE GIGANTE,GIANT TOY,JOUET GÉANT,RIESENSPIELZEUG,GIOCATTOLO GIGANTE,BRINQUEDO GIGANTE
 ¡JUGUETES A MEDIO MONTAR!,¡JUGUETES A MEDIO MONTAR!,HALF-BUILT TOYS!,JOUETS À MOITIÉ MONTÉS !,HALBFERTIGE SPIELZEUGE!,GIOCATTOLI MEZZI MONTATI!,BRINQUEDOS MEIO MONTADOS!
+Volcán,Volcán,Volcano,Volcan,Vulkan,Vulcano,Vulcão
+Polo Norte,Polo Norte,North Pole,Pôle Nord,Nordpol,Polo Nord,Polo Norte
+Castillo,Castillo,Castle,Château,Burg,Castello,Castelo
+Barco,Barco,Ship,Bateau,Schiff,Nave,Navio
+EL CASTILLO,EL CASTILLO,THE CASTLE,LE CHÂTEAU,DIE BURG,IL CASTELLO,O CASTELO
+EL BARCO PIRATA,EL BARCO PIRATA,THE PIRATE SHIP,LE BATEAU PIRATE,DAS PIRATENSCHIFF,LA NAVE PIRATA,O NAVIO PIRATA
+EL VOLCÁN,EL VOLCÁN,THE VOLCANO,LE VOLCAN,DER VULKAN,IL VULCANO,O VULCÃO
+EL POLO NORTE,EL POLO NORTE,THE NORTH POLE,LE PÔLE NORD,DER NORDPOL,IL POLO NORD,O POLO NORTE
+ESQUELETO GIGANTE,ESQUELETO GIGANTE,GIANT SKELETON,SQUELETTE GÉANT,RIESENSKELETT,SCHELETRO GIGANTE,ESQUELETO GIGANTE
+¡ESQUELETOS!,¡ESQUELETOS!,SKELETONS!,SQUELETTES !,SKELETTE!,SCHELETRI!,ESQUELETOS!
+FANTASMA GIGANTE,FANTASMA GIGANTE,GIANT GHOST,FANTÔME GÉANT,RIESENGESPENST,FANTASMA GIGANTE,FANTASMA GIGANTE
+¡FANTASMAS!,¡FANTASMAS!,GHOSTS!,FANTÔMES !,GESPENSTER!,FANTASMI!,FANTASMAS!
+PIRATA GIGANTE,PIRATA GIGANTE,GIANT PIRATE,PIRATE GÉANT,RIESENPIRAT,PIRATA GIGANTE,PIRATA GIGANTE
+¡AL ABORDAJE!,¡AL ABORDAJE!,BOARD THEM!,À L'ABORDAGE !,ENTERN!,ALL'ARREMBAGGIO!,ABORDAR!
+LORO GIGANTE,LORO GIGANTE,GIANT PARROT,PERROQUET GÉANT,RIESENPAPAGEI,PAPPAGALLO GIGANTE,PAPAGAIO GIGANTE
+¡LOROS ZOMBIS!,¡LOROS ZOMBIS!,ZOMBIE PARROTS!,PERROQUETS ZOMBIES !,ZOMBIE-PAPAGEIEN!,PAPPAGALLI ZOMBI!,PAPAGAIOS ZUMBIS!
+DINOSAURIO GIGANTE,DINOSAURIO GIGANTE,GIANT DINOSAUR,DINOSAURE GÉANT,RIESENDINO,DINOSAURO GIGANTE,DINOSSAURO GIGANTE
+¡CRÍAS DE DINOSAURIO!,¡CRÍAS DE DINOSAURIO!,BABY DINOSAURS!,BÉBÉS DINOSAURES !,DINO-BABYS!,CUCCIOLI DI DINOSAURO!,FILHOTES DE DINOSSAURO!
+DUENDE GIGANTE,DUENDE GIGANTE,GIANT ELF,LUTIN GÉANT,RIESENWICHTEL,ELFO GIGANTE,DUENDE GIGANTE
+¡DUENDES ZOMBIS!,¡DUENDES ZOMBIS!,ZOMBIE ELVES!,LUTINS ZOMBIES !,ZOMBIE-WICHTEL!,ELFI ZOMBI!,DUENDES ZUMBIS!
+BOTONES,BOTONES,BUTTONS,BOUTONS,KNÖPFE,BOTTONI,BOTÕES
+▶ DOBLAR BOTONES,▶ DOBLAR BOTONES,▶ DOUBLE BUTTONS,▶ DOUBLER LES BOUTONS,▶ KNÖPFE VERDOPPELN,▶ RADDOPPIA BOTTONI,▶ DOBRAR BOTÕES
+▶ DOBLAR BOTONES (+%d),▶ DOBLAR BOTONES (+%d),▶ DOUBLE BUTTONS (+%d),▶ DOUBLER LES BOUTONS (+%d),▶ KNÖPFE VERDOPPELN (+%d),▶ RADDOPPIA BOTTONI (+%d),▶ DOBRAR BOTÕES (+%d)
+▶ REINTENTAR CON +%d SOLDADOS,▶ REINTENTAR CON +%d SOLDADOS,▶ RETRY WITH +%d SOLDIERS,▶ REJOUER AVEC +%d SOLDATS,▶ NOCHMAL MIT +%d SOLDATEN,▶ RIPROVA CON +%d SOLDATI,▶ TENTAR COM +%d SOLDADOS
+Más botones para el cuartel: un anuncio corto o un paquete de la tienda de Google Play,Más botones para el cuartel: un anuncio corto o un paquete de la tienda de Google Play,More buttons for HQ: a short ad or a pack from the Google Play store,Plus de boutons pour le QG : une courte pub ou un pack de la boutique Google Play,Mehr Knöpfe fürs HQ: eine kurze Werbung oder ein Paket aus dem Google Play Store,Più bottoni per il QG: una breve pubblicità o un pacchetto dal Google Play Store,Mais botões para o quartel: um anúncio curto ou um pacote da Google Play
+▶ GRATIS,▶ GRATIS,▶ FREE,▶ GRATUIT,▶ GRATIS,▶ GRATIS,▶ GRÁTIS
+GRATIS,GRATIS,FREE,GRATUIT,GRATIS,GRATIS,GRÁTIS
+▶ PROBAR,▶ PROBAR,▶ TRY,▶ ESSAYER,▶ TESTEN,▶ PROVA,▶ TESTAR
+¡+%d SOLDADOS DE REFUERZO!,¡+%d SOLDADOS DE REFUERZO!,+%d BACKUP SOLDIERS!,+%d SOLDATS EN RENFORT !,+%d SOLDATEN VERSTÄRKUNG!,+%d SOLDATI DI RINFORZO!,+%d SOLDADOS DE REFORÇO!
+De prueba en la próxima misión,De prueba en la próxima misión,On trial next mission,À l'essai à la prochaine mission,Zum Testen in der nächsten Mission,In prova nella prossima missione,Em teste na próxima missão
+%d BOTONES GRATIS,%d BOTONES GRATIS,%d FREE BUTTONS,%d BOUTONS GRATUITS,%d KNÖPFE GRATIS,%d BOTTONI GRATIS,%d BOTÕES GRÁTIS
+"Mira un anuncio corto entero. Los anuncios también te dan especiales, armas para empezar y cuerpos de élite de prueba.","Mira un anuncio corto entero. Los anuncios también te dan especiales, armas para empezar y cuerpos de élite de prueba.","Watch a short ad to the end. Ads also give you specials, starting weapons and elite corps on trial.","Regarde une courte pub en entier. Les pubs te donnent aussi des spéciaux, des armes de départ et des corps d'élite à l'essai.","Schau eine kurze Werbung ganz an. Werbung gibt dir auch Spezialeinsätze, Startwaffen und Elitetruppen zum Testen.","Guarda una breve pubblicità fino in fondo. Le pubblicità danno anche speciali, armi di partenza e corpi d'élite in prova.","Assista a um anúncio curto inteiro. Os anúncios também dão especiais, armas iniciais e tropas de elite em teste."
+Te quedan %d anuncios hoy,Te quedan %d anuncios hoy,%d ads left today,Il te reste %d pubs aujourd'hui,Heute noch %d Werbungen,Ti restano %d pubblicità oggi,Restam %d anúncios hoje
+Mañana más,Mañana más,More tomorrow,Plus demain,Morgen mehr,Altre domani,Mais amanhã
+"▶ VER
+ANUNCIO","▶ VER
+ANUNCIO","▶ WATCH
+AD","▶ VOIR
+LA PUB","▶ WERBUNG
+ANSEHEN","▶ GUARDA
+PUBBLICITÀ","▶ VER
+ANÚNCIO"
+PAQUETES,PAQUETES,PACKS,PACKS,PAKETE,PACCHETTI,PACOTES
+%s botones para el cuartel. Cualquier compra quita para siempre los anuncios entre misiones.,%s botones para el cuartel. Cualquier compra quita para siempre los anuncios entre misiones.,%s buttons for HQ. Any purchase removes the ads between missions for good.,%s boutons pour le QG. Tout achat supprime pour toujours les pubs entre les missions.,%s Knöpfe fürs HQ. Jeder Kauf entfernt die Werbung zwischen Missionen für immer.,%s bottoni per il QG. Qualsiasi acquisto toglie per sempre le pubblicità tra le missioni.,%s botões para o quartel. Qualquer compra remove para sempre os anúncios entre missões.
+PRIVACIDAD DE LOS ANUNCIOS,PRIVACIDAD DE LOS ANUNCIOS,AD PRIVACY,CONFIDENTIALITÉ DES PUBS,WERBE-DATENSCHUTZ,PRIVACY DELLE PUBBLICITÀ,PRIVACIDADE DOS ANÚNCIOS
+Cambia lo que aceptaste sobre los anuncios.,Cambia lo que aceptaste sobre los anuncios.,Change what you agreed to about ads.,Modifie ce que tu as accepté pour les pubs.,"Ändere, was du bei der Werbung erlaubt hast.",Cambia ciò che hai accettato sulle pubblicità.,Altere o que você aceitou sobre os anúncios.
+¡+%s botones!,¡+%s botones!,+%s buttons!,+%s boutons !,+%s Knöpfe!,+%s bottoni!,+%s botões!
+¡+%d botones!,¡+%d botones!,+%d buttons!,+%d boutons !,+%d Knöpfe!,+%d bottoni!,+%d botões!
+¡%s para la próxima misión!,¡%s para la próxima misión!,%s for the next mission!,%s pour la prochaine mission !,%s für die nächste Mission!,%s per la prossima missione!,%s para a próxima missão!
+¡%s para empezar la próxima misión!,¡%s para empezar la próxima misión!,%s to start the next mission!,%s pour commencer la prochaine mission !,%s zum Start der nächsten Mission!,%s per iniziare la prossima missione!,%s para começar a próxima missão!
+¡%s de prueba en la próxima misión!,¡%s de prueba en la próxima misión!,%s on trial next mission!,%s à l'essai à la prochaine mission !,%s zum Testen in der nächsten Mission!,%s in prova nella prossima missione!,%s em teste na próxima missão!
+¡Botones doblados! +%d,¡Botones doblados! +%d,Buttons doubled! +%d,Boutons doublés ! +%d,Knöpfe verdoppelt! +%d,Bottoni raddoppiati! +%d,Botões dobrados! +%d
+PUÑADO DE BOTONES,PUÑADO DE BOTONES,HANDFUL OF BUTTONS,POIGNÉE DE BOUTONS,HANDVOLL KNÖPFE,MANCIATA DI BOTTONI,PUNHADO DE BOTÕES
+SACO DE BOTONES,SACO DE BOTONES,SACK OF BUTTONS,SAC DE BOUTONS,SACK VOLL KNÖPFE,SACCO DI BOTTONI,SACO DE BOTÕES
+COFRE DE BOTONES,COFRE DE BOTONES,CHEST OF BUTTONS,COFFRE DE BOUTONS,KNOPFTRUHE,FORZIERE DI BOTTONI,BAÚ DE BOTÕES
+ARCÓN DEL GENERAL,ARCÓN DEL GENERAL,GENERAL'S TRUNK,MALLE DU GÉNÉRAL,TRUHE DES GENERALS,BAULE DEL GENERALE,ARCA DO GENERAL
++33 % más botones por euro,+33 % más botones por euro,+33 % more buttons per euro,+33 % de boutons en plus par euro,+33 % mehr Knöpfe pro Euro,+33 % di bottoni in più per euro,+33 % mais botões por euro
++47 % más botones por euro,+47 % más botones por euro,+47 % more buttons per euro,+47 % de boutons en plus par euro,+47 % mehr Knöpfe pro Euro,+47 % di bottoni in più per euro,+47 % mais botões por euro
++67 % más botones por euro,+67 % más botones por euro,+67 % more buttons per euro,+67 % de boutons en plus par euro,+67 % mehr Knöpfe pro Euro,+67 % di bottoni in più per euro,+67 % mais botões por euro
+Ya has visto todos los anuncios de hoy. ¡Mañana más!,Ya has visto todos los anuncios de hoy. ¡Mañana más!,You've watched all of today's ads. More tomorrow!,Tu as vu toutes les pubs du jour. D'autres demain !,Du hast alle Werbungen von heute gesehen. Morgen mehr!,Hai visto tutte le pubblicità di oggi. Altre domani!,Você já viu todos os anúncios de hoje. Amanhã tem mais!
+El anuncio aún se está cargando. Prueba en unos segundos.,El anuncio aún se está cargando. Prueba en unos segundos.,The ad is still loading. Try again in a few seconds.,La pub est encore en chargement. Réessaie dans quelques secondes.,Die Werbung lädt noch. Versuch es in ein paar Sekunden.,La pubblicità si sta ancora caricando. Riprova tra qualche secondo.,O anúncio ainda está carregando. Tente em alguns segundos.
+Los anuncios no están disponibles.,Los anuncios no están disponibles.,Ads are not available.,Les pubs ne sont pas disponibles.,Werbung ist nicht verfügbar.,Le pubblicità non sono disponibili.,Os anúncios não estão disponíveis.
+Hay que ver el anuncio entero para llevarse el premio.,Hay que ver el anuncio entero para llevarse el premio.,Watch the whole ad to get the reward.,Il faut regarder la pub en entier pour gagner la récompense.,"Schau die ganze Werbung an, um die Belohnung zu bekommen.",Devi guardare tutta la pubblicità per ottenere il premio.,É preciso ver o anúncio inteiro para ganhar o prêmio.
+No se ha podido cargar el anuncio. Prueba en un rato.,No se ha podido cargar el anuncio. Prueba en un rato.,The ad couldn't load. Try again later.,Impossible de charger la pub. Réessaie plus tard.,Die Werbung konnte nicht laden. Versuch es später.,Impossibile caricare la pubblicità. Riprova più tardi.,Não foi possível carregar o anúncio. Tente mais tarde.
+ANUNCIO DE PRUEBA,ANUNCIO DE PRUEBA,TEST AD,PUB DE TEST,TESTWERBUNG,PUBBLICITÀ DI PROVA,ANÚNCIO DE TESTE
+"ANUNCIO NORMAL
+DE PRUEBA","ANUNCIO NORMAL
+DE PRUEBA","REGULAR
+TEST AD","PUB NORMALE
+DE TEST","NORMALE
+TESTWERBUNG","PUBBLICITÀ NORMALE
+DI PROVA","ANÚNCIO NORMAL
+DE TESTE"
+No se puede comprar ahora mismo. Prueba en un rato.,No se puede comprar ahora mismo. Prueba en un rato.,Can't buy right now. Try again later.,Achat impossible pour l'instant. Réessaie plus tard.,Kaufen geht gerade nicht. Versuch es später.,Non puoi comprare ora. Riprova più tardi.,Não dá para comprar agora. Tente mais tarde.
+Compra de prueba: no se ha cobrado nada.,Compra de prueba: no se ha cobrado nada.,Test purchase: nothing was charged.,Achat de test : rien n'a été facturé.,Testkauf: Es wurde nichts berechnet.,Acquisto di prova: non è stato addebitato nulla.,Compra de teste: nada foi cobrado.
+La tienda de Google Play no responde. Prueba en un rato.,La tienda de Google Play no responde. Prueba en un rato.,The Google Play store isn't responding. Try again later.,La boutique Google Play ne répond pas. Réessaie plus tard.,Der Google Play Store antwortet nicht. Versuch es später.,Il Google Play Store non risponde. Riprova più tardi.,A Google Play não está respondendo. Tente mais tarde.
+Compra cancelada.,Compra cancelada.,Purchase cancelled.,Achat annulé.,Kauf abgebrochen.,Acquisto annullato.,Compra cancelada.
+La compra no se ha completado.,La compra no se ha completado.,The purchase wasn't completed.,L'achat n'a pas abouti.,Der Kauf wurde nicht abgeschlossen.,L'acquisto non è stato completato.,A compra não foi concluída.
+Pago pendiente: los botones llegarán cuando se confirme.,Pago pendiente: los botones llegarán cuando se confirme.,Payment pending: the buttons will arrive once it's confirmed.,Paiement en attente : les boutons arriveront une fois confirmé.,"Zahlung ausstehend: Die Knöpfe kommen, sobald sie bestätigt ist.",Pagamento in sospeso: i bottoni arriveranno appena confermato.,Pagamento pendente: os botões chegam quando for confirmado.

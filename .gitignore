@@ -4,3 +4,8 @@ build/
 shots/
 *.tmp
 idiomas/*.translation
+# AAR de los plugins de Android: se compilan en GitHub Actions (android_plugins/)
+addons/*/bin/
+android_plugins/**/build/
+android_plugins/.gradle/
+android/
