@@ -34,6 +34,8 @@ const SKIES := {
 	"castillo": {"top": "#2E7FD8", "low": "#E8E0D4", "lit": "#FFFFFF", "shade": "#C8CCE0"},
 	"barco": {"top": "#1C86E8", "low": "#CFEBFF", "lit": "#FFFFFF", "shade": "#C6E2F6"},
 	"volcan": {"top": "#3A1418", "low": "#7A3E30", "lit": "#8A6E68", "shade": "#4A3A3C", "cloud_lit": "#9A8A86", "sun": false},
+	# 6 dic: cielo de alta montaña, azul intenso arriba y blanquecino abajo
+	"hielo": {"top": "#2F86E0", "low": "#E6F2FF", "lit": "#FFFFFF", "shade": "#D2E2F6"},
 	# el cuarto de los astronautas: cielo de noche con estrellas, planetas y estrellas fugaces
 	# (sin sol, sin nubes y sin tormentas)
 	"espacio": {"top": "#070A26", "low": "#1E1F5E", "lit": "#FFFFFF", "shade": "#FFFFFF", "night": true},
