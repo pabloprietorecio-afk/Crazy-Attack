@@ -7,7 +7,8 @@ extends Control
 ## suelta relleno y manchas. Las tres piezas acaban donde están en el logo del menú (tools/gen_logo.py) y un iris se
 ## abre desde el centro para dejar ver el menú. Va después del sello de OsoStudio (main.gd, _show_title_intro).
 ## Todo por código: anillos con shader, cañón y efectos con _draw, palabras de tools/gen_intro_titulo.py.
-## Sonidos: canonazo, canonazo_grande y silbido_bala (tools/gen_intro_titulo.py) y el «¡hurra!» del pelotón.
+## Sonidos tenebrosos, para contrastar con el colorido (Pablo, 6 dic): presagio, canonazo, presagio_grande y
+## canonazo_grande (tools/gen_intro_titulo.py), y el «¡hurra!» del pelotón.
 ## Un toque la salta. Pruebas: tests/test_intro_titulo.gd. Vídeo: main.tscn con --write-movie (ventana 1080x1920, Vulkan).
 
 signal finished
@@ -100,6 +101,7 @@ var _flash := 0.0
 var _shake := 0.0
 var _t := -1.0
 var _shots_done := 0
+var _omens_done := 0
 var _parts: Array = []
 var _bursts: Array = []
 var _iris := -1.0
@@ -155,7 +157,7 @@ func _ready() -> void:
 	_front.size = vp
 	_front.draw.connect(_draw_front)
 	_stage.add_child(_front)
-	for n in ["canonazo", "canonazo_grande", "silbido_bala"]:
+	for n in ["canonazo", "canonazo_grande", "presagio", "presagio_grande"]:
 		var path := "res://assets/audio/%s.ogg" % n
 		if ResourceLoader.exists(path):
 			var pl := AudioStreamPlayer.new()
@@ -240,6 +242,11 @@ func _process(delta: float) -> void:
 
 
 func _timeline() -> void:
+	# antes de cada palabra, un soplo tenebroso que sube hasta el cañonazo
+	var omens := [SHOT_TOY - 0.42, SHOT_WAR - 0.42, SHOT_Z - 0.75]
+	if _omens_done < 3 and _t >= omens[_omens_done]:
+		_play("presagio_grande" if _omens_done == 2 else "presagio", -4.0)
+		_omens_done += 1
 	# el cañón asoma al empezar
 	_barrel_scale = lerpf(0.55, 1.0, ease(clampf(_t / 0.4, 0.0, 1.0), 0.4))
 	if _shots_done == 0 and _t >= SHOT_TOY:
@@ -265,7 +272,6 @@ func _timeline() -> void:
 
 func _fire(key: String, big: bool) -> void:
 	_play(("canonazo_grande" if big else "canonazo"), -2.0 if big else -3.0)
-	_play("silbido_bala", -8.0, 1.25 if big else 1.0)
 	_flash = 0.85 if big else 0.55
 	_shake = 26.0 if big else 13.0
 	_speed = 9.0 if big else 5.0

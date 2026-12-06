@@ -8,9 +8,11 @@ Imágenes (assets/ui/):
   La Z es assets/ui/z_cosida.png (la del icono, del hilo del nombre); aquí no se toca.
 
 Sonidos (assets/audio/), sintetizados, sin muestras de terceros:
-  canonazo.ogg         cañonazo de dibujos animados: chasquido, «bum» saturado y cola de humo
-  canonazo_grande.ogg  el de la Z: más grave, más largo, con eco y cascotes
-  silbido_bala.ogg     la bala que sale del cañón hacia la cámara (silbido corto que sube)
+  canonazo.ogg         cañonazo TENEBROSO (Pablo, 6 dic: que contraste con el colorido): golpe grave, metales
+                       graves en semitono, campana apagada y sala enorme
+  canonazo_grande.ogg  el de la Z: más grave y largo, con un gruñido debajo
+  presagio.ogg         soplo que sube justo antes de cada palabra
+  presagio_grande.ogg  el de la carga de la Z, con dos latidos
 
 Uso: python3 tools/gen_intro_titulo.py   (necesita pillow, numpy, scipy y ffmpeg con libvorbis)
 """
@@ -22,7 +24,7 @@ import wave
 
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
-from scipy.signal import butter, sosfilt
+from scipy.signal import butter, fftconvolve, sosfilt
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 FONT = os.path.join(ROOT, "assets", "fonts", "LilitaOne-Regular.ttf")
@@ -105,48 +107,73 @@ def env(t, a, d):
     return np.minimum(t / max(a, 1e-4), 1.0) * np.exp(-np.maximum(t - a, 0) / d)
 
 
+def reverb(x, secs=2.4, wet=0.45, tone=1800):
+    """Sala grande y oscura: convolución con ruido que se apaga, sin agudos."""
+    n = int(SR * secs)
+    t = np.arange(n) / SR
+    ir = lp(rng.standard_normal(n), tone) * np.exp(-t / (secs * 0.28))
+    ir[: int(SR * 0.025)] = 0.0  # predelay
+    ir /= np.sqrt(np.sum(ir ** 2))
+    y = fftconvolve(np.concatenate([x, np.zeros(n)]), ir)[: x.size + n]
+    return np.concatenate([x, np.zeros(n)]) + y * wet
+
+
+def cluster(t, notes, saw=True):
+    """Acorde disonante de metales graves (sierra filtrada con algo de desafinación)."""
+    out = np.zeros_like(t)
+    for f in notes:
+        for det in (-0.4, 0.0, 0.5):
+            ph = (f + det) * t
+            out += (2 * (ph % 1.0) - 1) if saw else np.sin(2 * np.pi * ph)
+    return out / (3 * len(notes))
+
+
 def cannon(big):
-    dur = 2.6 if big else 1.6
+    """Cañonazo tenebroso: golpe grave y seco, acorde disonante de metales que se arrastra y sala enorme."""
+    dur = 2.4 if big else 1.6
     t = np.arange(int(SR * dur)) / SR
     n = rng.standard_normal(t.size)
-    # chasquido de la mecha y la pólvora (muy corto, brillante)
-    crack = hp(n, 1800) * env(t, 0.0005, 0.012) * 0.9
-    # «bum»: seno que cae de tono, saturado para que tenga armónicos y se oiga en el altavoz del móvil
-    f0 = (95 if big else 120) + (190 if big else 230) * np.exp(-t / 0.05)
+    crack = hp(n, 2500) * env(t, 0.0005, 0.008) * 0.5
+    f0 = (48 if big else 58) + (150 if big else 170) * np.exp(-t / 0.045)
     ph = 2 * np.pi * np.cumsum(f0) / SR
-    body = np.sin(ph) * env(t, 0.002, 0.33 if big else 0.2)
-    body = np.tanh(body * 3.2) * 0.75
-    # golpe de aire (ruido grave) y la cola de humo que retumba
-    blast = lp(n, 1400 if big else 1800) * env(t, 0.001, 0.09 if big else 0.06) * 1.4
-    rumble = lp(hp(n, 60), 380 if big else 520, 3) * env(t, 0.03, 0.75 if big else 0.42) * (1.5 if big else 1.0)
-    x = crack + body + blast + rumble
+    body = np.tanh(np.sin(ph) * env(t, 0.002, 0.45 if big else 0.3) * 4.0) * 0.8
+    blast = lp(n, 900) * env(t, 0.001, 0.08) * 1.2
+    # metales graves en semitono (la, si bemol, mi): suena a amenaza, no a fiesta
+    notes = [55.0, 58.27, 82.41, 87.31] if big else [55.0, 58.27, 82.41]
+    brass = lp(cluster(t, notes), 650 if big else 520, 2) * env(t, 0.012, 0.9 if big else 0.55) * (1.6 if big else 1.2)
+    brass = np.tanh(brass * 2.0)
+    # golpe de campana grave y apagada (parcial inarmónico), como una campana de iglesia lejana
+    bell = np.zeros_like(t)
+    for fr, a, d in ((110.0, 1.0, 1.4), (164.0, 0.6, 1.0), (233.0, 0.45, 0.7), (299.0, 0.3, 0.5)):
+        bell += a * np.sin(2 * np.pi * fr * t) * np.exp(-t / d)
+    bell *= 0.22 if big else 0.16
+    x = crack + body + blast + brass + bell
     if big:
-        # cascotes: chasquidos sueltos que caen tras la explosión
-        for _ in range(26):
-            at = 0.18 + rng.random() * 1.1
-            i = int(at * SR)
-            ln = int(SR * (0.01 + rng.random() * 0.03))
-            if i + ln < x.size:
-                g = bp(rng.standard_normal(ln), 900 + rng.random() * 2500, 5200) * np.exp(-np.arange(ln) / (ln * 0.25))
-                x[i:i + ln] += g * (0.25 * np.exp(-(at - 0.18) / 0.6))
-    # un eco corto, como en un patio
-    dl = int(SR * (0.19 if big else 0.15))
-    e = np.zeros_like(x)
-    e[dl:] = lp(x[:-dl], 1600) * (0.32 if big else 0.22)
-    x = x + e
-    x = np.tanh(x * 1.1)
-    return x
+        # gruñido distorsionado por debajo: el peluche que se despierta
+        g = lp(rng.standard_normal(t.size), 220) * (1 + 0.8 * np.sin(2 * np.pi * 23 * t))
+        x += np.tanh(g * 3) * env(t, 0.1, 0.7) * 0.35
+    x = reverb(x, 3.0 if big else 2.2, 0.55 if big else 0.42)
+    return np.tanh(x * 1.05)
 
 
-def whistle():
-    dur = 0.42
+def omen(big):
+    """Lo que se oye justo antes del cañonazo: un soplo al revés que sube (latido de miedo)."""
+    dur = 0.75 if big else 0.42
     t = np.arange(int(SR * dur)) / SR
-    f = 700 + 1900 * (t / dur) ** 1.4
-    ph = 2 * np.pi * np.cumsum(f) / SR
-    tone = np.sin(ph) * 0.35 + np.sin(2 * ph) * 0.08
-    air = bp(rng.standard_normal(t.size), 1500, 6000) * 0.3
-    a = np.minimum(t / 0.05, 1.0) * np.minimum((dur - t) / 0.08, 1.0)
-    return (tone + air) * a
+    k = t / dur
+    air = bp(rng.standard_normal(t.size), 180, 1400) * k ** 3
+    f = 70 + 40 * k
+    drone = cluster(t * (f / f[0]), [55.0, 58.27]) * k ** 2
+    x = air * 0.6 + lp(drone, 500) * 0.8
+    if big:
+        # dos latidos de corazón
+        for at in (0.12, 0.38):
+            i = int(at * SR)
+            ln = int(SR * 0.12)
+            tt = np.arange(ln) / SR
+            x[i:i + ln] += np.sin(2 * np.pi * 50 * tt) * np.exp(-tt / 0.04) * 0.9
+    x *= np.minimum((dur - t) / 0.01, 1.0)
+    return x
 
 
 def save_ogg(x, name, peak=0.93):
@@ -167,7 +194,8 @@ def save_ogg(x, name, peak=0.93):
 def sounds():
     save_ogg(cannon(False), "canonazo.ogg")
     save_ogg(cannon(True), "canonazo_grande.ogg", 0.97)
-    save_ogg(whistle(), "silbido_bala.ogg", 0.6)
+    save_ogg(omen(False), "presagio.ogg", 0.6)
+    save_ogg(omen(True), "presagio_grande.ogg", 0.7)
 
 
 if __name__ == "__main__":
