@@ -498,12 +498,48 @@ func _ready() -> void:
 func _show_oso_splash() -> void:
 	if get_tree().current_scene != self:
 		return
+	# debajo del sello, la intro del título: ya está montada cuando el sello se funde y arranca entonces
+	var intro := _show_title_intro()
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	add_child(layer)
 	var splash := OsoSplash.new()
 	layer.add_child(splash)
+	splash.leaving.connect(func() -> void:
+		intro.target_rect = _menu_logo_rect()
+		intro.play())
 	splash.finished.connect(layer.queue_free)
+
+
+## Dónde se ve el logo del título en el menú (la intro acaba encima de él). Vacío si no lo encuentra.
+func _menu_logo_rect() -> Rect2:
+	var stack: Array[Node] = [hud]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is TextureRect and (n as TextureRect).is_visible_in_tree():
+			var tr := n as TextureRect
+			if tr.texture and tr.texture.resource_path.ends_with("logo_toywarz.png"):
+				var r := tr.get_global_rect()
+				var ts := tr.texture.get_size()
+				var k := minf(r.size.x / ts.x, r.size.y / ts.y)
+				var sz := ts * k
+				return Rect2(r.get_center() - sz * 0.5, sz)
+		stack.append_array(n.get_children())
+	return Rect2()
+
+
+## Intro del título «TOY WAR Z» tras el sello de OsoStudio (Pablo, 6 dic): cada palabra sale de los anillos con un
+## cañonazo (scripts/intro_titulo.gd). Un toque la salta; al acabar se abre un iris y queda el menú.
+func _show_title_intro() -> IntroTitulo:
+	var layer := CanvasLayer.new()
+	layer.layer = 99
+	add_child(layer)
+	var intro := IntroTitulo.new()
+	intro.muted = not sound_on
+	intro.sfx = sfx
+	layer.add_child(intro)
+	intro.finished.connect(layer.queue_free)
+	return intro
 
 
 # ------------------------------------------------------------ guardado
