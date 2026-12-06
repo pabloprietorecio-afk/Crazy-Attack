@@ -140,7 +140,7 @@ func bonus(k: String) -> float:
 
 ## «+3 % de daño», «-3 % de bajas por golpes y mordiscos»
 func bonus_text(k: String, l: int) -> String:
-	return "%s%d %% %s" % ["-" if k == "esquivar" else "+", l, _gdef(k).get("what", "")]
+	return "%s%d %% %s" % ["" if l == 0 else ("-" if k == "esquivar" else "+"), l, _gdef(k).get("what", "")]
 
 
 ## Estrellas que hacen falta para pasar del nivel l al siguiente (35 en total hasta el 10)
