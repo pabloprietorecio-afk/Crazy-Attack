@@ -40,6 +40,7 @@ const JOBS := [
 ]
 
 var vp: SubViewport
+var jobs: Array = []
 var cam: Camera3D
 var rig: Dictionary
 var only: String = ""
@@ -56,6 +57,12 @@ func _initialize() -> void:
 			only = a.substr(5)
 	# piezas redondas con más lados, como en gráficos ALTOS (6 dic)
 	MeshKit.seg_k = 1.5
+	jobs = JOBS.duplicate()
+	# enemigos propios de cada rincón (scripts/locales.gd y sus módulos): andar y morir
+	var loc: Dictionary = Locales.all()
+	for k in loc:
+		var fr: Array = loc[k][1]["frame"]
+		jobs.append([k, k, [["walk", 12, 10.0], ["die", 10, 12.0]], fr[0], fr[1], 30.0, fr[2], fr[3], false])
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://assets/toon"))
 	vp = SubViewport.new()
 	vp.own_world_3d = true
@@ -70,6 +77,8 @@ func _initialize() -> void:
 
 
 func _make_rig(name: String) -> Dictionary:
+	if Locales.has(name):
+		return Locales.rig(name)
 	if name.begins_with("elite_"):
 		return MeshKit.toon_soldier_rig(0, name.substr(6))
 	match name:
@@ -145,12 +154,12 @@ func _cols(j: Array, n: int) -> int:
 
 func _next_job() -> void:
 	job += 1
-	while job < JOBS.size() and only != "" and not String(JOBS[job][0]).begins_with(only):
+	while job < jobs.size() and only != "" and not String(jobs[job][0]).begins_with(only):
 		job += 1
-	if job >= JOBS.size():
+	if job >= jobs.size():
 		quit()
 		return
-	var j: Array = JOBS[job]
+	var j: Array = jobs[job]
 	if not rig.is_empty():
 		(rig["root"] as Node3D).queue_free()
 	rig = _make_rig(j[0])
@@ -170,7 +179,7 @@ func _next_job() -> void:
 
 
 func _start_anim() -> void:
-	var j: Array = JOBS[job]
+	var j: Array = jobs[job]
 	var anims: Array = j[2]
 	var a: Array = anims[anim_i]
 	if j[8]:
@@ -184,7 +193,7 @@ func _start_anim() -> void:
 
 
 func _pose_frame() -> void:
-	var j: Array = JOBS[job]
+	var j: Array = jobs[job]
 	var a: Array = j[2][anim_i]
 	var n: int = int(a[1])
 	var looped: bool = a[0] != "die" and a[0] != "attack"
@@ -231,12 +240,12 @@ func _pose_ia(anim: String, u: float) -> void:
 
 
 func _process(_d: float) -> bool:
-	if job < 0 or job >= JOBS.size():
+	if job < 0 or job >= jobs.size():
 		return false
 	wait -= 1
 	if wait > 0:
 		return false
-	var j: Array = JOBS[job]
+	var j: Array = jobs[job]
 	var w: int = _w(j)
 	var h: int = _h(j)
 	var a: Array = j[2][anim_i]
