@@ -11,7 +11,10 @@ const BY_CORPS := {
 	"extranjera": "fr", "avispas": "cu", "sas": "gb",
 }
 const POLE_H := 2.8     # alto del mástil sobre el suelo
-const FLAG_H := 0.72     # alto de la tela
+const FLAG_H := 0.6      # alto de la tela
+# 6 dic (Pablo): se veía demasiado larga. La tela se acorta a lo ancho (en perspectiva y con
+# las ondas, la proporción real se leía muy alargada)
+const FLAG_SQUASH := 0.78
 
 var code: String = ""
 var flag: MeshInstance3D
@@ -63,7 +66,7 @@ func set_country(c: String) -> void:
 	if tex == null:
 		return
 	code = c
-	var w: float = FLAG_H * float(tex.get_width()) / float(tex.get_height())
+	var w: float = FLAG_H * FLAG_SQUASH * float(tex.get_width()) / float(tex.get_height())
 	var pm := PlaneMesh.new()
 	pm.orientation = PlaneMesh.FACE_Z
 	pm.size = Vector2(w, FLAG_H)
