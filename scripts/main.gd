@@ -538,7 +538,7 @@ func _show_title_intro() -> IntroTitulo:
 	intro.muted = not sound_on
 	intro.sfx = sfx
 	layer.add_child(intro)
-	intro.finished.connect(layer.queue_free)
+	intro.tree_exited.connect(layer.queue_free)
 	return intro
 
 

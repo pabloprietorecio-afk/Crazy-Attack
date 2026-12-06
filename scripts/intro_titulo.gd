@@ -7,8 +7,11 @@ extends Control
 ## suelta relleno y manchas. Las tres piezas acaban donde están en el logo del menú (tools/gen_logo.py) y un iris se
 ## abre desde el centro para dejar ver el menú. Va después del sello de OsoStudio (main.gd, _show_title_intro).
 ## Todo por código: anillos con shader, cañón y efectos con _draw, palabras de tools/gen_intro_titulo.py.
-## Sonidos tenebrosos, para contrastar con el colorido (Pablo, 6 dic): presagio, canonazo, presagio_grande y
-## canonazo_grande (tools/gen_intro_titulo.py), y el «¡hurra!» del pelotón.
+## Sonido tenebroso para contrastar con el colorido (Pablo, 6 dic): una musiquita de miedo (intro_musica, empieza
+## con play()) y una nota fuerte con cada palabra (intro_golpe_1, intro_golpe_2, intro_golpe_z), más el «¡hurra!».
+## Ahora son provisionales (tools/gen_intro_titulo.py); los de ElevenLabs los pone tools/audio/intro_eleven.py con
+## los mismos nombres. También vale UNA pista de ElevenLabs con los tres golpes dentro (intro_eleven.ogg): entonces
+## las palabras salen cuando suenan sus golpes (scripts/intro_tiempos.gd, lo escribe ese mismo script).
 ## Un toque la salta. Pruebas: tests/test_intro_titulo.gd. Vídeo: main.tscn con --write-movie (ventana 1080x1920, Vulkan).
 
 signal finished
@@ -101,7 +104,10 @@ var _flash := 0.0
 var _shake := 0.0
 var _t := -1.0
 var _shots_done := 0
-var _omens_done := 0
+## Momentos de las tres palabras. Con la pista única de ElevenLabs (intro_eleven.ogg) son los de sus tres golpes,
+## que tools/audio/intro_eleven.py mide y deja en scripts/intro_tiempos.gd.
+var _hits: Array = [SHOT_TOY, SHOT_WAR, SHOT_Z]
+var _single := false
 var _parts: Array = []
 var _bursts: Array = []
 var _iris := -1.0
@@ -157,7 +163,7 @@ func _ready() -> void:
 	_front.size = vp
 	_front.draw.connect(_draw_front)
 	_stage.add_child(_front)
-	for n in ["canonazo", "canonazo_grande", "presagio", "presagio_grande"]:
+	for n in ["intro_eleven", "intro_musica", "intro_golpe_1", "intro_golpe_2", "intro_golpe_z"]:
 		var path := "res://assets/audio/%s.ogg" % n
 		if ResourceLoader.exists(path):
 			var pl := AudioStreamPlayer.new()
@@ -166,6 +172,9 @@ func _ready() -> void:
 				pl.bus = "Efectos"
 			add_child(pl)
 			_players[n] = pl
+	if _players.has("intro_eleven") and IntroTiempos.HITS.size() == 3:
+		_single = true
+		_hits = IntroTiempos.HITS.duplicate()
 	_apply_shader()
 
 
@@ -210,6 +219,7 @@ func _make_word(key: String) -> Control:
 func play() -> void:
 	if _t < 0.0:
 		_t = 0.0
+		_play("intro_eleven" if _single else "intro_musica", 0.0 if _single else -3.0)
 
 
 func _process(delta: float) -> void:
@@ -242,36 +252,34 @@ func _process(delta: float) -> void:
 
 
 func _timeline() -> void:
-	# antes de cada palabra, un soplo tenebroso que sube hasta el cañonazo
-	var omens := [SHOT_TOY - 0.42, SHOT_WAR - 0.42, SHOT_Z - 0.75]
-	if _omens_done < 3 and _t >= omens[_omens_done]:
-		_play("presagio_grande" if _omens_done == 2 else "presagio", -4.0)
-		_omens_done += 1
 	# el cañón asoma al empezar
 	_barrel_scale = lerpf(0.55, 1.0, ease(clampf(_t / 0.4, 0.0, 1.0), 0.4))
-	if _shots_done == 0 and _t >= SHOT_TOY:
+	if _shots_done == 0 and _t >= _hits[0]:
 		_shots_done = 1
 		_fire("toy", false)
-	elif _shots_done == 1 and _t >= SHOT_WAR:
+	elif _shots_done == 1 and _t >= _hits[1]:
 		_shots_done = 2
 		_fire("war", false)
-	elif _shots_done == 2 and _t >= SHOT_Z:
+	elif _shots_done == 2 and _t >= _hits[2]:
 		_shots_done = 3
 		_charge = 0.0
 		_fire("z", true)
-	if _shots_done == 2 and _t >= CHARGE:
+	var charge_at: float = _hits[2] - (SHOT_Z - CHARGE)
+	if _shots_done == 2 and _t >= charge_at:
 		# carga: el cañón se hincha y tiembla antes del cañonazo grande
-		_charge = clampf((_t - CHARGE) / (SHOT_Z - CHARGE), 0.0, 1.0)
+		_charge = clampf((_t - charge_at) / (SHOT_Z - CHARGE), 0.0, 1.0)
 		_shake = maxf(_shake, 3.0 * _charge)
 		_speed = lerpf(0.6, 2.4, _charge)
-	if _shots_done == 3 and _t >= HOLD_END - 0.5:
+	var hold_end: float = _hits[2] + (HOLD_END - SHOT_Z)
+	if _shots_done == 3 and _t >= hold_end - 0.5:
 		_move_logo(0.5)
-	if _shots_done == 3 and _iris < 0.0 and _t >= HOLD_END:
+	if _shots_done == 3 and _iris < 0.0 and _t >= hold_end:
 		_start_iris(IRIS)
 
 
 func _fire(key: String, big: bool) -> void:
-	_play(("canonazo_grande" if big else "canonazo"), -2.0 if big else -3.0)
+	if not _single:
+		_play(["intro_golpe_1", "intro_golpe_2", "intro_golpe_z"][_shots_done - 1], -1.0 if big else -2.0)
 	_flash = 0.85 if big else 0.55
 	_shake = 26.0 if big else 13.0
 	_speed = 9.0 if big else 5.0
@@ -462,8 +470,7 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed):
 		accept_event()
-		if _t < 0.0:
-			_t = 0.0
+		play()
 		if _iris < 0.0:
 			_start_iris(0.35)
 
@@ -497,5 +504,13 @@ func _end() -> void:
 	if _done:
 		return
 	_done = true
+	visible = false
 	finished.emit()
-	queue_free()
+	# la música no se corta en seco: se apaga mientras ya se ve el menú y luego se va el nodo
+	var pl: AudioStreamPlayer = _players.get("intro_eleven" if _single else "intro_musica")
+	if pl and pl.playing:
+		var tw := create_tween()
+		tw.tween_property(pl, "volume_db", -40.0, 0.9)
+		tw.tween_callback(queue_free)
+	else:
+		queue_free()
