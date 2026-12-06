@@ -72,7 +72,7 @@ func plan() -> void:
 		var z: float = -ll * r.randf_range(0.4, 0.66)
 		var ok: bool = true
 		for gg in m.giants:
-			if absf(float(gg["z"]) - z) < 26.0:
+			if absf(float(gg["z"]) - z) < 40.0:
 				ok = false
 		if ok:
 			best = z
@@ -545,9 +545,8 @@ func _step_aim(delta: float) -> void:
 		return
 	var vs: Vector2 = m.get_viewport().get_visible_rect().size
 	if aim.x < 0.0:
-		# empieza en el centro del gigante: hay que llevarla a lo que brilla
-		var gp: Vector2 = m._screen((g["node"] as Node3D).global_position + Vector3(0, 3.0, 0))
-		aim = gp if gp.x >= 0.0 else vs * 0.5
+		# empieza abajo, sobre el pelotón: hay que llevarla a lo que brilla
+		aim = Vector2(vs.x * 0.5, vs.y * 0.64)
 		aim_goal = aim
 	if bool(m.autoplay) and not no_bot_aim:
 		_bot_aim(delta)
