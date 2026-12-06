@@ -4362,12 +4362,14 @@ func _place_giants() -> void:
 const GIANT_LOOKS := {"arenero": "cangrejo", "ciudad": "robot", "selva": "gorila",
 	"playa": "pulpo", "cojines": "dragon", "jardin": "topo", "espacio": "marciano", "hamburgueseria": "hamburguesa",
 	"hospital": "momia", "libreria": "libro", "cine": "palomitas", "despacho": "grapadora",
-	"hielo": "yeti", "caverna": "murcielago", "fondo_marino": "tiburon"}
+	"hielo": "yeti", "caverna": "murcielago", "fondo_marino": "tiburon",
+	"cocina": "tostadora", "feria": "payaso_feria", "encantada": "calabaza", "fabrica": "grua"}
 # escala de la malla y altura del modelo (para que asome lo mismo por el borde de la pista)
 const GIANT_FIT := {"oso": [10.0, 1.55], "muneca": [8.8, 1.85], "cangrejo": [10.5, 1.05], "robot": [9.0, 1.6], "gorila": [9.5, 1.55],
 	"pulpo": [10.0, 1.3], "dragon": [9.5, 1.6], "topo": [10.0, 1.5], "marciano": [9.0, 1.7], "hamburguesa": [10.0, 1.45],
 	"momia": [9.5, 1.55], "libro": [9.5, 1.5], "palomitas": [9.5, 1.6], "grapadora": [10.0, 1.45],
-	"yeti": [9.5, 1.7], "murcielago": [9.5, 1.75], "tiburon": [9.5, 1.65]}
+	"yeti": [9.5, 1.7], "murcielago": [9.5, 1.75], "tiburon": [9.5, 1.65],
+	"tostadora": [10.0, 1.45], "payaso_feria": [9.5, 1.7], "calabaza": [9.5, 1.6], "grua": [9.5, 1.6]}
 
 
 func _giant_look(k: int) -> String:
@@ -4486,6 +4488,8 @@ func _giant_rise(g: Dictionary) -> void:
 			rig = GigantesExtremos.murcielago_rig()
 		"tiburon":
 			rig = GigantesExtremos.tiburon_rig()
+		"tostadora", "payaso_feria", "calabaza", "grua":
+			rig = GigantesTanda6.rig(String(g["look"]))
 		_:
 			rig = MeshKit.toon_bear_rig(2)
 	var node: Node3D = rig["root"]
@@ -4558,6 +4562,19 @@ func _giant_rise(g: Dictionary) -> void:
 		"libro", "grapadora":
 			sfx.play("rugido", 0.0, 0.9)
 			sfx.play("clac", -1.0, 0.7 if String(g["look"]) == "libro" else 1.2)
+		"tostadora":
+			# ¡clinc! y escupe tostadas quemadas por encima de la pista
+			sfx.play("clac", 2.0, 1.3)
+			sfx.play("rugido", -2.0, 1.0)
+			Fx.confetti(level_root, Vector3(side * (TRACK_HALF + 1.0), 6.0, gz - 1.5), Color("#8A5A2A"), 18, 1.4)
+		"payaso_feria":
+			sfx.play("rugido", 0.0, 1.1)
+			sfx.play("roar", -4.0, 1.4)
+		"calabaza":
+			sfx.play("rugido", 0.0, 0.78)
+		"grua":
+			sfx.play("clac", 2.0, 0.6)
+			sfx.play("rugido", -3.0, 0.75)
 		_:
 			sfx.play("rugido", 0.0, 0.72)
 	sfx.say("gigante", 2)
@@ -4688,6 +4705,22 @@ func _road_look() -> Dictionary:
 			return {"top": Scenery.tex("pelicula", 1.0 / 8.6, 0.5, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("terciopelo", 1.0 / 6.0, 0.8),
 				"edge": Scenery.flat_mat(Color("#E2B44C"), 0.3), "tint": Color(0.3, 0.2, 0.2),
 				"dust": [Color("#2A1E18"), Color("#B0122A"), Color("#FFF1C8")]}
+		"cocina":
+			return {"top": Scenery.tex("cocina_tabla", 1.0 / 8.6, 0.6, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("cocina_marmol", 1.0 / 10.0, 0.15),
+				"edge": Scenery.flat_mat(Color("#C9935A"), 0.5), "tint": Color(0.5, 0.36, 0.22),
+				"dust": [Color("#E8C08A"), Color("#B0824A"), Color("#F4F2EE")]}
+		"feria":
+			return {"top": Scenery.tex("feria_tablas", 1.0 / 8.6, 0.75, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("feria_madera", 1.0 / 7.0, 0.6),
+				"edge": Scenery.flat_mat(Color("#E2B44C"), 0.3), "tint": Color(0.4, 0.22, 0.16),
+				"dust": [Color("#F4E6C4"), Color("#D8283A"), Color("#B98A5A")]}
+		"encantada":
+			return {"top": Scenery.tex("encantada_alfombra", 1.0 / 8.6, 0.95, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("encantada_boiserie", 1.0 / 7.0, 0.55),
+				"edge": Scenery.flat_mat(Color("#2A160C"), 0.5), "tint": Color(0.25, 0.14, 0.22),
+				"dust": [Color("#7A2E6E"), Color("#4A3424"), Color("#8A8A90")]}
+		"fabrica":
+			return {"top": Scenery.tex("fabrica_cinta", 1.0 / 8.6, 0.7, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.flat_mat(Color("#1E2024"), 0.8),
+				"edge": Scenery.flat_mat(Color("#5A6472"), 0.35), "tint": Color(0.2, 0.2, 0.24),
+				"dust": [Color("#3A3D44"), Color("#8E959E"), Color("#F2C21A")]}
 		"despacho":
 			return {"top": Scenery.tex("teclado", 1.0 / 8.6, 0.5, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("folios", 1.0 / 3.0, 0.85),
 				"edge": Scenery.flat_mat(Color("#2E3038"), 0.4), "tint": Color(0.4, 0.42, 0.48),
