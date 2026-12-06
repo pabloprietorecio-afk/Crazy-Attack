@@ -69,6 +69,14 @@ const DIFF := [
 ]
 
 
+## Nivel con el que crece la vida de hordas, puertas, barriles, brutos y jefes (6 dic): igual a la
+## misión hasta la 12 y luego sube más despacio. Lo que dan las puertas y los barriles sigue con la
+## misión (bajarlo también hacía las misiones más difíciles). Antes, en Recreo, el bot ganaba el 46 %
+## de la 11 a la 13 y el 26 % de la 14 a la 22.
+func _lvd() -> int:
+	return level if level <= 12 else 12 + int(float(level - 12) * 0.4)
+
+
 ## Fila de DIFF (y de las demás tablas por dificultad) del modo elegido
 func _dl() -> int:
 	return int(TIER[clampi(difficulty, 0, 2)])
@@ -1480,7 +1488,7 @@ func _weapon_op(d: Dictionary) -> Dictionary:
 		opts.append("lanzacohetes")
 	var key: String = opts[wrng.randi() % opts.size()]
 	var sdps: float = 1.25 * (1.0 + 0.15 * int(upgrades["taller"]))
-	var hp: float = max(5.0, _exp * sdps * [1.35, 1.7, 2.0, 2.3][_dl()] * (1.0 + 0.03 * level))
+	var hp: float = max(5.0, _exp * sdps * [1.35, 1.7, 2.0, 2.3][_dl()] * (1.0 + 0.03 * _lvd()))
 	return {"op": "w", "w": key, "v": int(ceil(hp)), "hp": hp, "max": hp, "open": false}
 
 
@@ -1660,7 +1668,7 @@ func _shoot_weapon_gate(g: Dictionary, side: int, dmg: float, p: Vector3) -> voi
 
 ## Coste en daño de subir un punto una puerta; cada punto cuesta un poco más.
 func _gate_cost(gained: int) -> float:
-	return (3.0 + level * 1.0) * float(DIFF[_dl()]["hp"]) * (1.0 + 0.06 * gained)
+	return (3.0 + _lvd() * 1.0) * float(DIFF[_dl()]["hp"]) * (1.0 + 0.06 * gained)
 
 
 ## Puertas de suma o resta por cruzar que están a tiro (en orden, de la más cercana).
@@ -1750,7 +1758,7 @@ func _nightmare_early() -> float:
 
 
 func _make_group(z: float, d: Dictionary) -> void:
-	var n: int = int((9 + level * 2.5 + rng.randi_range(0, 6)) * float(d["count"]) * lerp(0.5, 1.0, _prog))
+	var n: int = int((9 + _lvd() * 2.5 + rng.randi_range(0, 6)) * float(d["count"]) * lerp(0.5, 1.0, _prog))
 	n = clamp(n, 3, 48)
 	# las primeras hordas son pequeñas: se empieza con un soldado
 	if _prog < 0.2:
@@ -1762,7 +1770,7 @@ func _make_group(z: float, d: Dictionary) -> void:
 	# esperado (un poco más en cada nivel); ya no depende del nivel a secas, que en los
 	# niveles altos hacía imposibles las primeras hordas con pocos soldados
 	var sdps: float = 1.25 * (1.0 + 0.15 * int(upgrades["taller"]))
-	var hold: float = float(d["horde_t"]) * lerp(0.6, 1.0, _prog) * (1.0 + 0.04 * (level - 1)) * (1.0 + NM_HOLD * _nightmare_early())
+	var hold: float = float(d["horde_t"]) * lerp(0.6, 1.0, _prog) * (1.0 + 0.04 * (_lvd() - 1)) * (1.0 + NM_HOLD * _nightmare_early())
 	var hp_base: float = max(1.2 * float(d["hp"]), _exp * sdps * hold / float(n))
 	grp["plan"] = _exp * sdps
 	_exp = max(_exp * 0.93, 1.0)
@@ -1896,7 +1904,7 @@ func _make_boss(d: Dictionary) -> void:
 		node.scale = Vector3.ONE * (10.0 if big else 9.0)
 	else:
 		node.scale = Vector3.ONE * sc
-	var hp: float = (220.0 + level * 150.0) * float(d["hp"]) * (1.4 if big else 1.0)
+	var hp: float = (220.0 + _lvd() * 150.0) * float(d["hp"]) * (1.4 if big else 1.0)
 	# (el círculo verde del suelo se cambió por el cuadrilátero de los relevos: Pablo no lo entendía)
 	_build_ring()
 	boss = {
@@ -2285,7 +2293,7 @@ func _fit_weapon_gate(g: Dictionary) -> void:
 		var op: Dictionary = g["left"] if side == 0 else g["right"]
 		if op["op"] != "w" or op["open"] or op.get("hit", false):
 			continue
-		var hp: float = max(5.0, dps() * float(WGATE_T[_dl()]) * (1.0 + 0.02 * level) * (0.75 if corps == "rangers" else 1.0))
+		var hp: float = max(5.0, dps() * float(WGATE_T[_dl()]) * (1.0 + 0.02 * _lvd()) * (0.75 if corps == "rangers" else 1.0))
 		op["hp"] = hp
 		op["max"] = hp
 		var v: int = int(ceil(hp))
@@ -3426,7 +3434,7 @@ func _build_bear(variant: int) -> Dictionary:
 
 
 func _make_miniboss(z: float, d: Dictionary) -> void:
-	var hp_base: float = (3.0 + level * 1.1) * float(d["hp"])
+	var hp_base: float = (3.0 + _lvd() * 1.1) * float(d["hp"])
 	var zb := _spawn_zombie(Vector3(rng.randf_range(-1.5, 1.5), 0, z), "big", hp_base, d, -1)
 	zb["name"] = "OSO GRANDE"
 
@@ -3455,7 +3463,7 @@ func _make_barrel(z: float, d: Dictionary) -> void:
 	elif reward == "capitan":
 		_exp += float(_rank_gift(1)) * float(RANKS[1]["fire"])
 	var x: float = [-2.2, 0.0, 2.2][rng.randi() % 3]
-	var hp: float = (22.0 + level * 12.0) * float(d["hp"]) * lerp(0.5, 1.0, _prog)
+	var hp: float = (22.0 + _lvd() * 12.0) * float(d["hp"]) * lerp(0.5, 1.0, _prog)
 	hp *= {"sargento": 1.4, "capitan": 2.0}.get(reward, 1.0)
 	var node := Node3D.new()
 	level_root.add_child(node)
@@ -4151,7 +4159,7 @@ func _spawn_brute(pos: Vector3, look: String, d: Dictionary) -> void:
 	level_root.add_child(node)
 	node.position = pos
 	node.scale = Vector3.ONE * float(info["scale"])
-	var hp: float = (3.0 + level * 1.1) * float(d["hp"]) * 6.0
+	var hp: float = (3.0 + _lvd() * 1.1) * float(d["hp"]) * 6.0
 	zombies.append({
 		"node": node, "parts": parts, "pos": pos, "kind": "big", "hp": hp, "max": hp,
 		"speed": 0.8 * float(d["speed"]) * (1.3 if look == "conejo" else 1.0),
@@ -6196,7 +6204,7 @@ func _make_partner(look: String, slot: int, d: Dictionary) -> void:
 	var bench := Vector3(6.2 if slot == 0 else -6.2, 0.0, z_stop - 29.0 + (0.0 if slot == 0 else 0.0))
 	node.position = bench
 	node.scale = Vector3.ONE * float(info["scale"])
-	var hp: float = (220.0 + level * 150.0) * float(d["hp"])
+	var hp: float = (220.0 + _lvd() * 150.0) * float(d["hp"])
 	bosses.append({
 		"node": node, "parts": parts, "pos": bench, "hp": hp, "max": hp, "r": 2.9,
 		"speed": 0.6 * float(d["speed"]) * (1.25 if look == "conejo" else 1.0), "name": info["name"],
