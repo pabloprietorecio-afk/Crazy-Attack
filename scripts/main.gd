@@ -4354,12 +4354,14 @@ func _place_giants() -> void:
 const GIANT_LOOKS := {"arenero": "cangrejo", "ciudad": "robot", "selva": "gorila",
 	"playa": "pulpo", "cojines": "dragon", "jardin": "topo", "espacio": "marciano", "hamburgueseria": "hamburguesa",
 	"hospital": "momia", "libreria": "libro", "cine": "palomitas", "despacho": "grapadora",
+	"castillo": "caballero", "barco": "capitan", "volcan": "trex", "polo": "muneco_nieve",
 	"hielo": "yeti", "caverna": "murcielago", "fondo_marino": "tiburon",
 	"cocina": "tostadora", "feria": "payaso_feria", "encantada": "calabaza", "fabrica": "grua"}
 # escala de la malla y altura del modelo (para que asome lo mismo por el borde de la pista)
 const GIANT_FIT := {"oso": [10.0, 1.55], "muneca": [8.8, 1.85], "cangrejo": [10.5, 1.05], "robot": [9.0, 1.6], "gorila": [9.5, 1.55],
 	"pulpo": [10.0, 1.3], "dragon": [9.5, 1.6], "topo": [10.0, 1.5], "marciano": [9.0, 1.7], "hamburguesa": [10.0, 1.45],
 	"momia": [9.5, 1.55], "libro": [9.5, 1.5], "palomitas": [9.5, 1.6], "grapadora": [10.0, 1.45],
+	"caballero": [9.5, 1.6], "capitan": [9.5, 1.6], "trex": [9.5, 1.55], "muneco_nieve": [8.6, 2.0],
 	"yeti": [9.5, 1.7], "murcielago": [9.5, 1.75], "tiburon": [9.5, 1.65],
 	"tostadora": [10.0, 1.45], "payaso_feria": [9.5, 1.7], "calabaza": [9.5, 1.6], "grua": [9.5, 1.6]}
 
@@ -4474,6 +4476,8 @@ func _giant_rise(g: Dictionary) -> void:
 			rig = GigantesNuevos.palomitas_rig()
 		"grapadora":
 			rig = GigantesNuevos.grapadora_rig()
+		"caballero", "capitan", "trex", "muneco_nieve":
+			rig = GigantesTanda7.rig(String(g["look"]))
 		"yeti":
 			rig = GigantesExtremos.yeti_rig()
 		"murcielago":
@@ -4554,6 +4558,16 @@ func _giant_rise(g: Dictionary) -> void:
 		"libro", "grapadora":
 			sfx.play("rugido", 0.0, 0.9)
 			sfx.play("clac", -1.0, 0.7 if String(g["look"]) == "libro" else 1.2)
+		"caballero":
+			sfx.play("rugido", 0.0, 0.8)
+			sfx.play("clac", 0.0, 0.6)
+		"capitan":
+			sfx.play("rugido", 0.0, 0.78)
+		"trex":
+			sfx.play("rugido", 2.0, 0.72)
+			sfx.play("roar", -2.0, 0.85)
+		"muneco_nieve":
+			sfx.play("rugido", 0.0, 0.95)
 		"tostadora":
 			# ¡clinc! y escupe tostadas quemadas por encima de la pista
 			sfx.play("clac", 2.0, 1.3)
@@ -4717,6 +4731,22 @@ func _road_look() -> Dictionary:
 			return {"top": Scenery.tex("teclado", 1.0 / 8.6, 0.5, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("folios", 1.0 / 3.0, 0.85),
 				"edge": Scenery.flat_mat(Color("#2E3038"), 0.4), "tint": Color(0.4, 0.42, 0.48),
 				"dust": [Color("#F6F4EE"), Color("#C8CCD6"), Color("#3A7BD5")]}
+		"castillo":
+			return {"top": Scenery.tex("castillo_adarve", 1.0 / 8.6, 0.9, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("castillo_muro", 1.0 / 7.0, 0.9),
+				"edge": Scenery.flat_mat(Color("#C9C0AE"), 0.9), "tint": Color(0.45, 0.42, 0.38),
+				"dust": [Color("#B4AA98"), Color("#8E8678"), Color("#D8CFBC")]}
+		"barco":
+			return {"top": Scenery.tex("barco_cubierta", 1.0 / 8.6, 0.75, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("barco_casco", 1.0 / 7.0, 0.6),
+				"edge": Scenery.flat_mat(Color("#C89A5E"), 0.5), "tint": Color(0.3, 0.2, 0.14),
+				"dust": [Color("#C8965E"), Color("#8A5A32"), Color("#2A2626")]}
+		"volcan":
+			return {"top": RinconesTanda7._rock_mat(1.0 / 8.6, true), "under": RinconesTanda7._rock_mat(1.0 / 6.0, false),
+				"edge": Scenery.flat_mat(Color("#3A3236"), 0.9), "tint": Color(0.9, 0.35, 0.1),
+				"dust": [Color("#3A3236"), Color("#FF6A1A"), Color("#5A4A44")]}
+		"polo":
+			return {"top": Scenery.tex("polo_hielo", 1.0 / 8.6, 0.15, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("polo_nieve", 1.0 / 6.0, 0.7),
+				"edge": Scenery.flat_mat(Color("#F4F9FF"), 0.7), "tint": Color(0.5, 0.7, 0.9),
+				"dust": [Color("#F4F9FF"), Color("#BFE6F6"), Color("#DDEEFF")]}
 		"hielo":
 			return {"top": Scenery.tex("hielo_pista", 1.0 / (TRACK_HALF * 2.0), 0.12, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("nieve", 1.0 / 9.0, 0.8, Color("#E4EEFA")),
 				"edge": Scenery.flat_mat(Color("#F4F8FF"), 0.8), "tint": Color(0.35, 0.55, 0.8),

@@ -8,7 +8,7 @@ var f := 0
 var cam: Camera3D
 var views := []
 var out := ""
-var levels := [14, 15, 16, 17]
+var levels := [Scenery.THEMES.find("cocina") + 1, Scenery.THEMES.find("feria") + 1, Scenery.THEMES.find("encantada") + 1, Scenery.THEMES.find("fabrica") + 1]
 var li := -1
 var mark := 0
 var vi := 0

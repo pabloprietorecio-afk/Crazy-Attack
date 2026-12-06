@@ -28,6 +28,8 @@ const KINDS := {
 ## Módulos de otros hilos (preload del script); se añaden aquí debajo
 const MODULES: Array = [
 	preload("res://scripts/locales_casa.gd"),
+	preload("res://scripts/enemigos_tanda7.gd"),
+	preload("res://scripts/locales_extremos.gd"),
 	preload("res://scripts/locales_extremos.gd"),
 	preload("res://scripts/enemigos_tanda6.gd"),
 ]
