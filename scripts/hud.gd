@@ -571,11 +571,15 @@ func _build_menu() -> void:
 	v.offset_bottom = -80
 	v.add_theme_constant_override("separation", 22)
 	menu.add_child(v)
-	var t1 := lbl("CRAZY", F_HERO + 10, C_GREEN, 22)
-	var t2 := lbl("ATTACK", F_HERO + 10, C_YELLOW, 22)
-	t1.rotation_degrees = -3
-	v.add_child(t1)
-	v.add_child(t2)
+	# logo del título (6 dic): «TOY WAR» de juguete con relieve y la Z de tela cosida del icono
+	# (assets/ui/logo_toywarz.png, generado con tools/gen_logo.py)
+	var logo := TextureRect.new()
+	logo.texture = load("res://assets/ui/logo_toywarz.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.custom_minimum_size = Vector2(0, 300)
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(logo)
 	v.add_child(lbl("La Plaga de Peluche", F_H2, C_PINK))
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
