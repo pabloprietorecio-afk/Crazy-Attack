@@ -15,3 +15,4 @@ cascanueces_engranajes
 payaso_caja
 bailarina
 marioneta
+rex_goma
