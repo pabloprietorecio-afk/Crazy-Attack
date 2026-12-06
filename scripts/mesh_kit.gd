@@ -2296,6 +2296,29 @@ const IA_SPECS := {
 		"brazos_p": [Vector3(-0.12, 0.0, 0.03), Vector3(0.12, 0.0, 0.03)], "brazos": [0.07, -0.12, 0.04, 0.06],
 		"piernas_p": [Vector3(-0.13, -0.26, 0.0), Vector3(0.13, -0.26, 0.0)], "piernas": -0.26,
 		"ojos": [Vector3(-0.1, 0.22, 0.22), Vector3(0.1, 0.22, 0.22)], "lean": -0.24, "sat": 1.1, "brillo": 1.12, "propia": 0.3},
+	# 6 dic: los tres jefes que faltaban (mira a +Z; medidas sobre el gráfico de vértices)
+	"cascanueces": {"glb": "res://modelos_ia/cascanueces.glb", "alto": 1.1,
+		"cadera": Vector3(0, -0.2, 0), "cuello_p": Vector3(0, 0.08, 0.0), "cuello": [0.05, 0.12],
+		"boca_p": Vector3(0, 0.17, 0.08), "boca": [0.1, 0.18, 0.08, 0.17, 0.1],
+		"orejas_p": [], "orejas": [],
+		"brazos_p": [Vector3(-0.18, 0.14, 0.0), Vector3(0.18, 0.14, 0.0)], "brazos": [0.17, -0.22, 0.17, -1.0],
+		"piernas_p": [Vector3(-0.11, -0.2, 0.0), Vector3(0.11, -0.2, 0.0)], "piernas": -0.2,
+		"ojos": [Vector3(-0.06, 0.22, 0.17), Vector3(0.06, 0.22, 0.17)], "lean": -0.12, "sat": 1.15, "brillo": 1.25, "propia": 0.34},
+	"payaso": {"glb": "res://modelos_ia/payaso.glb", "alto": 1.05,
+		"cadera": Vector3(0, -0.25, 0), "cuello_p": Vector3(0, 0.07, 0.0), "cuello": [0.04, 0.12],
+		"boca_p": Vector3(0, 0.12, 0.08), "boca": [0.12, 0.2, 0.05, 0.12, 0.1],
+		# los cascabeles del gorro hacen de orejas: se bambolean
+		"orejas_p": [Vector3(-0.27, 0.3, 0.0), Vector3(0.27, 0.3, 0.0)], "orejas": [0.15, 0.25, 0.28, 0.34],
+		"brazos_p": [Vector3(-0.18, 0.04, 0.0), Vector3(0.18, 0.1, 0.0)], "brazos": [0.17, -0.15, 0.16, -1.0],
+		"piernas_p": [Vector3(-0.12, -0.25, 0.0), Vector3(0.12, -0.25, 0.0)], "piernas": -0.25,
+		"ojos": [Vector3(-0.07, 0.2, 0.2), Vector3(0.08, 0.22, 0.2)], "lean": -0.1, "sat": 1.12, "brillo": 1.2, "propia": 0.32},
+	"robot": {"glb": "res://modelos_ia/robot.glb", "alto": 1.0,
+		"cadera": Vector3(0, -0.27, 0), "cuello_p": Vector3(0, 0.1, 0.0), "cuello": [0.08, 0.13],
+		"boca_p": Vector3(0, 0.17, 0.08), "boca": [0.1, 0.17, 0.09, 0.17, 0.13],
+		"orejas_p": [], "orejas": [],
+		"brazos_p": [Vector3(-0.2, 0.04, 0.0), Vector3(0.2, 0.04, 0.0)], "brazos": [0.2, -0.27, 0.07, -0.12],
+		"piernas_p": [Vector3(-0.13, -0.27, 0.0), Vector3(0.13, -0.27, 0.0)], "piernas": -0.27,
+		"ojos": [Vector3(-0.06, 0.24, 0.2), Vector3(0.07, 0.24, 0.2)], "lean": -0.1, "sat": 1.12, "brillo": 1.2, "propia": 0.32},
 }
 const IA_HIP_Y := 0.3
 
