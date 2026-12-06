@@ -77,3 +77,9 @@ retoque de dibujos animados: más agudos, más cortos y con temblor; sonoridad f
 Los sintetizados de antes siguen en `antes/` (código propio, `tools/gen_audio.py osos`) para el
 interruptor de la pausa. Las condiciones de uso dependen de su cuenta y su plan de
 ElevenLabs: conviene comprobarlas antes de publicar.
+
+## Música por los caídos (6 dic)
+
+`caidos.ogg` es el «Taps» (toque de silencio, Daniel Butterfield, 1862, dominio público) con un
+redoble de caja y cuerdas graves, escrito en `tools/audio/caidos.py` y tocado con FluidSynth y
+la fuente de sonidos FluidR3_GM (licencia MIT). Suena en el resultado cuando se pierde.
