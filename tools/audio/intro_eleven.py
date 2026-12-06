@@ -9,7 +9,7 @@ A) Una sola pista llamada intro.* (.mp3 o .wav): se normaliza, se buscan sus tre
    assets/audio/intro_eleven.ogg y scripts/intro_tiempos.gd con sus tiempos; cada palabra sale con su golpe, aunque
    ElevenLabs no los haya puesto exactos.
 B) Solo música, sin golpes, llamada musica.*: va a assets/audio/intro_musica.ogg y las palabras salen a los
-   tiempos de siempre (SHOT_TOY, SHOT_WAR y SHOT_Z de scripts/intro_titulo.gd: 1,8, 3,6 y 5,6 s).
+   tiempos de siempre (SHOT_TOY, SHOT_WAR y SHOT_Z de scripts/intro_titulo.gd: 0,7, 1,6 y 2,7 s).
 A todo le quita lo que hay por debajo de 45 Hz y lo deja a una sonoridad fija con un limitador.
 
 Uso: python3 tools/audio/intro_eleven.py <carpeta>
@@ -22,7 +22,7 @@ import sys
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "audio")
 # nombre en la carpeta -> (archivo del juego, sonoridad LUFS, recortar silencio inicial, duración máxima)
 FILES = {
-    "musica": ("intro_musica", -14.0, False, 10.0),
+    "musica": ("intro_musica", -14.0, False, 5.6),
 }
 
 
@@ -30,7 +30,7 @@ def single(path):
     import numpy as np
     out = os.path.join(OUT, "intro_eleven.ogg")
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", path, "-af",
-                    "highpass=f=45,atrim=0:11,afade=t=out:st=10.2:d=0.8,loudnorm=I=-13:TP=-1.0:LRA=11,aresample=44100",
+                    "highpass=f=45,atrim=0:6,afade=t=out:st=5.2:d=0.8,loudnorm=I=-13:TP=-1.0:LRA=11,aresample=44100",
                     "-ac", "2", "-c:a", "libvorbis", "-q:a", "6", out], check=True)
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", out, "-ac", "1", "-ar", "22050", "-f", "f32le", "-"],
                          capture_output=True, check=True).stdout

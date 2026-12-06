@@ -16,12 +16,12 @@ extends Control
 signal finished
 
 ## Momentos de cada disparo (s desde play()).
-const SHOT_TOY := 1.8
-const SHOT_WAR := 3.6
-const CHARGE := 5.0
-const SHOT_Z := 5.6
-const HOLD_END := 7.9
-const IRIS := 0.8
+const SHOT_TOY := 0.7
+const SHOT_WAR := 1.6
+const CHARGE := 2.2
+const SHOT_Z := 2.7
+const HOLD_END := 4.3
+const IRIS := 0.7
 
 ## Logo del menú (assets/ui/logo_toywarz.png, 1340x675): centro y giro de cada pieza, sacados de tools/gen_logo.py.
 const LOGO_SIZE := Vector2(1340, 675)

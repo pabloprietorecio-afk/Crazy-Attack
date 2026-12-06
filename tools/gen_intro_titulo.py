@@ -134,8 +134,8 @@ def bell(t, f, decay=0.9):
 
 
 # momentos de las palabras (iguales que SHOT_TOY, SHOT_WAR y SHOT_Z de scripts/intro_titulo.gd)
-T_TOY, T_WAR, T_Z = 1.8, 3.6, 5.6
-DUR = 9.6
+T_TOY, T_WAR, T_Z = 0.7, 1.6, 2.7
+DUR = 5.6
 
 
 def ramp(t, at, rise=0.35):
@@ -153,7 +153,7 @@ def music_bed():
       Z        todo a la vez con coro «aaah»; la caja de música se tuerce y se para; se apaga hasta el final"""
     t = np.arange(int(SR * DUR)) / SR
     x = np.zeros_like(t)
-    fade = np.minimum((DUR - t) / 2.2, 1.0) ** 1.5
+    fade = np.minimum((DUR - t) / 1.8, 1.0) ** 1.5
     # dron y viento desde el principio
     x += lp(cluster(t, [55.0, 82.41]), 300, 2) * (0.25 + 0.15 * ramp(t, T_WAR, 1.0)) * 0.9
     wind = bp(rng.standard_normal(t.size), 300, 1400) * (0.5 + 0.5 * np.sin(2 * np.pi * 0.23 * t + 1.0)) ** 2
@@ -169,10 +169,10 @@ def music_bed():
     x += choir(t, [220.0, 261.63, 311.13, 440.0]) * ramp(t, T_Z) * 1.6
     x += np.tanh(lp(cluster(t, [41.2, 43.65, 61.74, 82.41]), 900, 2) * 3.0) * ramp(t, T_Z) * 0.45
     # redoble de timbal que crece hasta la Z (es un crescendo, no un golpe)
-    roll_t = np.clip((t - (T_Z - 1.3)) / 1.3, 0, 1) * (t < T_Z + 0.25)
+    roll_t = np.clip((t - (T_Z - 0.9)) / 0.9, 0, 1) * (t < T_Z + 0.2)
     hits = np.zeros_like(t)
     step = int(SR * 0.055)
-    for i in range(int((T_Z - 1.3) * SR), int((T_Z + 0.25) * SR), step):
+    for i in range(int((T_Z - 0.9) * SR), int((T_Z + 0.2) * SR), step):
         ln = int(SR * 0.08)
         tt = np.arange(ln) / SR
         hits[i:i + ln] += np.sin(2 * np.pi * 68 * tt) * np.exp(-tt / 0.05)
@@ -181,7 +181,7 @@ def music_bed():
     mel = [659.3, 523.3, 440.0, 415.3, 493.9, 440.0, 349.2, 329.6]
     at = 0.1
     k = 0
-    while at < T_Z + 0.6:
+    while at < T_Z + 0.45:
         f = mel[k % len(mel)]
         slow = 1.0
         if at > T_Z - 0.2:
@@ -190,7 +190,7 @@ def music_bed():
         tt = t[: t.size - i]
         wob = 1.0 + 0.012 * np.sin(2 * np.pi * 1.7 * tt)
         x[i:] += bell(tt, f * 0.985 * slow * wob, 1.1) * (0.3 + 0.1 * ramp(t[i:i + 1], T_WAR)[0])
-        at += 0.42 + 0.03 * k if at < T_WAR else 0.36
+        at += 0.3 if at < T_WAR else 0.24
         k += 1
     # latido: lento al principio, más rápido con WAR, se para con la Z
     beat_at = 0.0
@@ -200,7 +200,7 @@ def music_bed():
             ln = int(SR * 0.2)
             tt = np.arange(ln) / SR
             x[i:i + ln] += np.sin(2 * np.pi * 52 * tt) * np.exp(-tt / 0.06) * (0.55 if dbl == 0 else 0.35)
-        beat_at += 1.1 if beat_at < T_WAR else 0.62
+        beat_at += 0.7 if beat_at < T_WAR else 0.45
     x *= fade
     y = reverb(x, 2.8, 0.5, 2400)[: int(SR * DUR)]
     # limitador suave: más presencia sin saturar (como el resto de la música del juego, ~-12 LUFS)
