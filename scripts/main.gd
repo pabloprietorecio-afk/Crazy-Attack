@@ -125,7 +125,8 @@ const UNIFORMS := [
 ## lleva puesto como un uniforme; todo el pelotón cambia de gorro y equipo (MeshKit._corps_gear,
 ## hojas en assets/toon/elite_<cuerpo>_run.png) y gana una ventaja pequeña. Solo uno a la vez.
 ## Los de EE. UU. con marca registrada van con nombre genérico (los Marines registraron «Marines»;
-## la Armada, «Navy SEALs» y «SEAL Team»). Sin escudos, banderas ni emblemas.
+## la Armada, «Navy SEALs» y «SEAL Team»). Sin escudos ni emblemas; desde el 6 dic el abanderado
+## lleva la bandera del país del cuerpo (scripts/bandera.gd).
 const CORPS := [
 	{"key": "marina", "name": "INFANTERÍA DE MARINA", "from": "España", "price": 800, "desc": "Casco azul y flotador. Empiezas cada misión con 3 soldados más."},
 	{"key": "rangers", "name": "RANGERS", "from": "EE. UU.", "price": 1000, "desc": "Boina tostada. Las puertas de arma se abren un 25 % antes."},
@@ -304,6 +305,9 @@ var level_root: Node3D
 var cam: Camera3D
 var shake: float = 0.0
 var soldiers_mm: MultiMeshInstance3D
+# abanderado (6 dic): el soldado del centro lleva la bandera del país de las tropas (scripts/bandera.gd)
+var flag_bearer: Node3D
+var flag_o: Vector3 = Vector3.ZERO   # sitio del abanderado dentro del pelotón (se desliza)
 # soldados de rango: van en primera fila, más grandes y de otro color, y disparan por varios
 const RANKS := [
 	{"set": "sargento3d", "name": "SARGENTO", "plural": "SARGENTOS", "fire": 4.0, "scale": 1.3},
@@ -735,6 +739,8 @@ func _mesh_inst(mesh: Mesh, mat: Material, pos: Vector3, parent: Node3D, shadows
 
 ## Hoja del soldadito según el ajuste de dibujo 3D / vídeo (se aplica en cada nivel).
 func _apply_soldier_look() -> void:
+	if flag_bearer != null:
+		flag_bearer.set_country(flag_bearer.country_of(corps))
 	if soldier_mat == null:
 		return
 	var key: String = "soldado3d" if toon_on and _has_set("soldado3d", "run") else "soldado"
@@ -843,6 +849,10 @@ func _build_squad_nodes() -> void:
 		soldiers_mm.multimesh = mm
 	soldiers_mm.extra_cull_margin = 400.0
 	add_child(soldiers_mm)
+	flag_bearer = preload("res://scripts/bandera.gd").new()
+	flag_bearer.visible = false
+	add_child(flag_bearer)
+	flag_bearer.set_country(flag_bearer.country_of(corps))
 	var bm := MultiMesh.new()
 	bm.transform_format = MultiMesh.TRANSFORM_3D
 	bm.use_custom_data = true
@@ -1074,6 +1084,11 @@ func _build_track() -> void:
 		cielo = Cielo.new()
 		level_root.add_child(cielo)
 		cielo.setup(cam, env_res, sun_light, sfx, theme, level * 131 + seed_offset * 17 + _dl())
+	# 6 dic: nevada, motas que brillan o burbujas alrededor de la cámara (scripts/ambiente.gd)
+	if Ambiente.has(theme):
+		var amb := Ambiente.new()
+		level_root.add_child(amb)
+		amb.setup(theme)
 	# los muñecos gigantes sentados son solo del cuarto infantil (Pablo, 4 dic): cada rincón
 	# tiene sus propios adornos
 	var slots: Array = _toy_slots(total) if room else []
@@ -3216,6 +3231,26 @@ func _sync_soldiers(delta: float) -> void:
 		else:
 			var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * max(s, 0.01) * SOLDIER_VIS)
 			mm.set_instance_transform(i, Transform3D(basis, Vector3(squad_x + o.x, hop, squad_z + o.z)))
+	# abanderado: el soldado de delante más centrado (así no lo tapa nadie); el mástil, en su
+	# mano derecha. Si cambia de soldado, la bandera se desliza hasta él.
+	if flag_bearer != null:
+		flag_bearer.visible = n > 0
+		if n > 0:
+			var fb: int = 0
+			var best: float = 1e9
+			for i in n:
+				var oi: Vector3 = offs[i]
+				var sc_i: float = oi.z + absf(oi.x) * 0.9
+				if sc_i < best:
+					best = sc_i
+					fb = i
+			var fo: Vector3 = offs[fb]
+			# si cambia el de delante, la bandera pasa al nuevo deslizándose (sin saltos)
+			flag_o = flag_o.lerp(fo, minf(delta * 8.0, 1.0)) if delta > 0.0 and flag_o.distance_to(fo) < 2.5 else fo
+			fo = flag_o
+			var fhop: float = abs(sin(t * 13.0 + fb * 0.73)) * (0.09 if moving else 0.03) * 0.5
+			var fsc: float = max(ease(float(pops[fb]), -2.4), 0.01) if soldier_sprite else 1.0
+			flag_bearer.step(delta, Vector3(squad_x + fo.x + 0.15 * fsc, fhop, squad_z + fo.z + 0.05), fsc, moving, target_x - squad_x)
 	_sync_ranks(nr, moving)
 	var wp := Vector3(squad_x, 1.2, squad_z - squad_radius() - 0.3 - (1.2 if nr > 0 else 0.0))
 	var sp: Vector2 = _screen(wp)
@@ -4309,11 +4344,13 @@ func _place_giants() -> void:
 const GIANT_LOOKS := {"arenero": "cangrejo", "ciudad": "robot", "selva": "gorila",
 	"playa": "pulpo", "cojines": "dragon", "jardin": "topo", "espacio": "marciano", "hamburgueseria": "hamburguesa",
 	"hospital": "momia", "libreria": "libro", "cine": "palomitas", "despacho": "grapadora",
+	"hielo": "yeti", "caverna": "murcielago", "fondo_marino": "tiburon",
 	"cocina": "tostadora", "feria": "payaso_feria", "encantada": "calabaza", "fabrica": "grua"}
 # escala de la malla y altura del modelo (para que asome lo mismo por el borde de la pista)
 const GIANT_FIT := {"oso": [10.0, 1.55], "muneca": [8.8, 1.85], "cangrejo": [10.5, 1.05], "robot": [9.0, 1.6], "gorila": [9.5, 1.55],
 	"pulpo": [10.0, 1.3], "dragon": [9.5, 1.6], "topo": [10.0, 1.5], "marciano": [9.0, 1.7], "hamburguesa": [10.0, 1.45],
 	"momia": [9.5, 1.55], "libro": [9.5, 1.5], "palomitas": [9.5, 1.6], "grapadora": [10.0, 1.45],
+	"yeti": [9.5, 1.7], "murcielago": [9.5, 1.75], "tiburon": [9.5, 1.65],
 	"tostadora": [10.0, 1.45], "payaso_feria": [9.5, 1.7], "calabaza": [9.5, 1.6], "grua": [9.5, 1.6]}
 
 
@@ -4427,6 +4464,12 @@ func _giant_rise(g: Dictionary) -> void:
 			rig = GigantesNuevos.palomitas_rig()
 		"grapadora":
 			rig = GigantesNuevos.grapadora_rig()
+		"yeti":
+			rig = GigantesExtremos.yeti_rig()
+		"murcielago":
+			rig = GigantesExtremos.murcielago_rig()
+		"tiburon":
+			rig = GigantesExtremos.tiburon_rig()
 		"tostadora", "payaso_feria", "calabaza", "grua":
 			rig = GigantesTanda6.rig(String(g["look"]))
 		_:
@@ -4490,6 +4533,14 @@ func _giant_rise(g: Dictionary) -> void:
 			sfx.play("clac", -2.0, 0.8)
 		"momia", "palomitas":
 			sfx.play("rugido", 0.0, 0.8)
+		"yeti":
+			sfx.play("rugido", 1.0, 0.78)
+		"murcielago":
+			sfx.play("rugido", -1.0, 1.25)
+			sfx.play("clac", -3.0, 1.6)
+		"tiburon":
+			sfx.play("rugido", 0.0, 0.85)
+			sfx.play("clac", 0.0, 0.75)
 		"libro", "grapadora":
 			sfx.play("rugido", 0.0, 0.9)
 			sfx.play("clac", -1.0, 0.7 if String(g["look"]) == "libro" else 1.2)
@@ -4656,6 +4707,18 @@ func _road_look() -> Dictionary:
 			return {"top": Scenery.tex("teclado", 1.0 / 8.6, 0.5, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("folios", 1.0 / 3.0, 0.85),
 				"edge": Scenery.flat_mat(Color("#2E3038"), 0.4), "tint": Color(0.4, 0.42, 0.48),
 				"dust": [Color("#F6F4EE"), Color("#C8CCD6"), Color("#3A7BD5")]}
+		"hielo":
+			return {"top": Scenery.tex("hielo_pista", 1.0 / (TRACK_HALF * 2.0), 0.12, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("nieve", 1.0 / 9.0, 0.8, Color("#E4EEFA")),
+				"edge": Scenery.flat_mat(Color("#F4F8FF"), 0.8), "tint": Color(0.35, 0.55, 0.8),
+				"dust": [Color("#FFFFFF"), Color("#CFEFFF"), Color("#9BDDFF")]}
+		"caverna":
+			return {"top": Scenery.tex("vias_mina", 1.0 / (TRACK_HALF * 2.0), 0.7, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("roca_cueva", 1.0 / 9.0, 0.85),
+				"edge": Scenery.flat_mat(Color("#5E3E24"), 0.8), "tint": Color(0.3, 0.25, 0.35),
+				"dust": [Color("#6A5A74"), Color("#8A7A6A"), Color("#B06EFF")]}
+		"fondo_marino":
+			return {"top": Scenery.tex("cubierta", 1.0 / (TRACK_HALF * 2.0), 0.8, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("coral_roca", 1.0 / 7.0, 0.9, Color("#D8C8C0")),
+				"edge": Scenery.flat_mat(Color("#6E5A4A"), 0.8), "tint": Color(0.25, 0.4, 0.45),
+				"dust": [Color("#E8D4A0"), Color("#9A7550"), Color("#FF7E8E")]}
 		"espacio":
 			return {"top": Scenery.tex("panel", 1.0 / 4.0, 0.4), "under": Scenery.flat_mat(Color("#2A2E44"), 0.5),
 				"edge": Scenery.flat_mat(Color("#FFC21A"), 0.45), "tint": Color(0.2, 0.22, 0.3),
