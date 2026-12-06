@@ -936,6 +936,110 @@ def render_ronda16():
     write_ogg_lufs("trueno.ogg", master(reverb(mix, 1.4, 3500, 0.25), peak=0.9, drive=1.2), -18)
 
 
+
+def _nwave(n):
+    """Onda en N: la forma de la onda de choque de una chispa (sube de golpe y baja recta)."""
+    n = max(int(n), 2)
+    return np.linspace(1.0, -1.0, n) * np.hanning(n) ** 0.25
+
+
+def _thunder(seed, dur, close=True):
+    """Trueno a partir de onda de choque (6 dic; Pablo: «el sonido del relámpago es muy malo»).
+    El de antes era ruido filtrado con unos bultos y sonaba a viento. Un trueno de verdad es la
+    suma de miles de ondas en N que salen de cada trozo del canal del rayo y llegan a destiempo:
+    las cercanas, cortas y secas (el chasquido que rasga), las lejanas, largas y graves (el
+    retumbo que rueda). Aquí se suman así, en racimos (cada racimo es un tramo del rayo y da un
+    «rodar»), con ecos y cola. El móvil no da graves bajo ~100 Hz: se corta a 55 Hz y se añade
+    algo de armónico (saturando la banda grave) para que el estruendo se lea en el altavoz."""
+    r = np.random.default_rng(seed)
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    crack = np.zeros(n)
+    boom = np.zeros(n)
+    roll = np.zeros(n)
+    t0 = 0.0 if close else 0.25
+    if close:
+        # chasquido que rasga: tren de chispas muy cortas, cada vez más espaciadas
+        for i in range(260):
+            u = r.random()
+            ti = 0.32 * u ** 1.7
+            ln = r.uniform(0.00015, 0.0011) * (1 + 2.5 * u)
+            a = r.uniform(0.3, 1.0) * (1.0 - 0.75 * u)
+            place(crack, _nwave(ln * SR) * a * (1 if r.random() < 0.5 else -1), ti)
+        m = int(0.09 * SR)
+        tt = np.arange(m) / SR
+        place(crack, bandpass(r.standard_normal(m), 1800, 7000) * np.exp(-tt * 45) * 0.5, 0.0)
+        crack = highpass(crack, 350)
+        # golpe: unas pocas ondas largas casi a la vez (el «¡BUM!»)
+        for i in range(9):
+            place(boom, _nwave(r.uniform(0.007, 0.02) * SR) * r.uniform(0.6, 1.0), 0.02 + r.uniform(0, 0.09))
+    # retumbo: racimos de ondas que llegan de tramos del rayo cada vez más lejanos
+    n_cl = 7 if close else 6
+    centers = np.sort(t0 + 0.15 + r.uniform(0.0, dur * 0.62, n_cl))
+    for ci, c in enumerate(centers):
+        width = r.uniform(0.25, 0.7)
+        strength = r.uniform(0.55, 1.0) * (1.0 / (1.0 + 0.55 * c))
+        cnt = int(r.uniform(220, 420))
+        for k in range(cnt):
+            ti = c + r.normal(0, width * 0.45)
+            if ti < t0 or ti > dur - 0.2:
+                continue
+            # más lejos = onda más larga = más grave
+            far = (ti - t0) / dur
+            ln = r.uniform(0.003, 0.009) + far * r.uniform(0.006, 0.02)
+            if not close:
+                ln *= 1.6
+            a = strength * r.uniform(0.2, 1.0)
+            place(roll, _nwave(ln * SR) * a * (1 if r.random() < 0.5 else -1), ti)
+    # base de ruido grave que une los racimos (el aire que sigue temblando)
+    brown = np.cumsum(r.standard_normal(n))
+    brown = highpass(brown - np.mean(brown), 50)
+    brown = lowpass(brown, 300 if close else 200, 4)
+    brown /= np.max(np.abs(brown)) + 1e-9
+    swell = np.zeros(n)
+    for c in centers:
+        swell += np.exp(-((t - c) / 0.55) ** 2)
+    floor_env = np.clip((t - t0) / 0.15, 0, 1) * np.exp(-np.maximum(t - t0, 0) * 0.45) * (0.4 + 0.6 * np.minimum(swell, 1.0))
+    roll = lowpass(roll, 2600 if close else 900, 2)
+    roll /= np.max(np.abs(roll)) + 1e-9
+    # cada parte a su nivel: en el rayo cercano manda el chasquido, luego el golpe y el retumbo
+    # se va apagando
+    crack /= np.max(np.abs(crack)) + 1e-9
+    boom = lowpass(boom, 900)
+    boom /= np.max(np.abs(boom)) + 1e-9
+    decay = np.exp(-np.maximum(t - t0, 0) * (0.32 if close else 0.22))
+    mono = crack * 1.0 + boom * 0.85 + roll * decay * 0.7 + brown * floor_env * 0.4
+    if not close:
+        mono = lowpass(mono, 800, 2)
+    # armónicos de la banda grave para que el altavoz pequeño «oiga» el estruendo
+    low = lowpass(mono, 160, 4)
+    harm = bandpass(np.tanh(low * 3.0), 120, 500)
+    mono = highpass(mono + harm * 0.35, 55, 4)
+    # estéreo: algo ladeado y abierto (el canal derecho llega unos milisegundos tarde)
+    pan = r.uniform(-0.35, 0.35)
+    L = mono
+    R = np.roll(mono, int(0.004 * SR)) * 0.9 + np.roll(roll, int(0.013 * SR)) * 0.15
+    x = np.stack([L * np.cos((pan + 1) * np.pi / 4) * 1.4, R * np.sin((pan + 1) * np.pi / 4) * 1.4], axis=1)
+    # ecos en el paisaje (más apagados) y cola larga
+    out = np.zeros((n + int(1.8 * SR), 2))
+    place(out, x, 0.0)
+    for d, g, f in ((0.42, 0.35, 1500), (0.9, 0.22, 900), (1.6, 0.14, 600)):
+        e = np.stack([lowpass(x[:, 0], f), lowpass(x[:, 1], f)], axis=1) * g
+        place(out, e[:, ::-1] if d == 0.9 else e, d)
+    out = reverb(out, 2.4, 2400, 0.3)[: len(out)]
+    fade = np.ones(len(out))
+    fl = int(1.2 * SR)
+    fade[-fl:] = np.linspace(1, 0, fl)
+    return out * fade[:, None]
+
+
+def render_trueno():
+    """trueno y trueno_2 (rayo cercano, chasquido + golpe + retumbo) y trueno_lejos (relámpago
+    dentro de la nube y aviso de que se encapota: solo retumbo apagado)."""
+    write_ogg_lufs("trueno.ogg", master(_thunder(1301, 5.5, True), peak=0.92, drive=1.3), -15)
+    write_ogg_lufs("trueno_2.ogg", master(_thunder(2207, 5.5, True), peak=0.92, drive=1.3), -15)
+    write_ogg_lufs("trueno_lejos.ogg", master(_thunder(3119, 4.5, False), peak=0.9, drive=1.2), -19)
+
 def render_arranque():
     """Ronda 16. arranque.ogg: el oso jefe se arranca el ojo de botón. Tela que se rasga a
     tirones (crujidos de hilo cada vez más seguidos), «plop» del botón al soltarse y un
@@ -974,6 +1078,219 @@ def render_arranque():
     write_ogg_lufs("arranque.ogg", master(reverb(mix, 0.5, 6000, 0.12), peak=0.85, drive=1.15), -17)
 
 
+def render_hospital():
+    """enfermeras.ogg y doctores.ogg (6 dic): llegan las tandas del hospital.
+    Enfermeras: monitor de constantes que se acelera hasta el pitido plano y risitas agudas de
+    muñeca («ji-ji-ji») que se pisan. Doctores: serrucho que va y viene y carcajada de loco
+    («ja-ja-ja-ja») de varias voces graves que suben de tono."""
+    # --- enfermeras
+    dur = 2.6
+    n = int(dur * SR)
+    mix = np.zeros((n + SR, 2))
+    tt, gap = 0.0, 0.34
+    while tt < 1.5:
+        k = int(0.07 * SR)
+        t = np.arange(k) / SR
+        b = 0.32 * np.sin(2 * np.pi * 1046.5 * t) * np.minimum(1, t / 0.004) * np.minimum(1, (0.07 - t) / 0.01)
+        place(mix, stereo(b, 0.0), tt)
+        tt += gap
+        gap *= 0.8
+    k = int(0.9 * SR)
+    t = np.arange(k) / SR
+    flat = 0.3 * np.sin(2 * np.pi * 1046.5 * t) * np.minimum(1, t / 0.005) * np.minimum(1, (0.9 - t) / 0.15)
+    place(mix, stereo(flat, 0.0), tt)
+    hi = []
+    for _ in range(5):
+        hi += [("h", 0.04, 1.0, 1.0, 0.0), ("i", 0.09, 1.15, 1.0, 1.0)]
+    hi[-1] = ("i", 0.22, 1.1, 0.85, 1.0)
+    cr = crowd(hi, 5, (330, 470), spread=0.25)
+    place(mix, cr * 0.55, 0.35)
+    mix = reverb(mix, 1.4, 4500, 0.28)
+    write_ogg("enfermeras.ogg", master(mix, drive=1.2))
+    # --- doctores
+    dur = 2.4
+    n = int(dur * SR)
+    mix = np.zeros((n + SR, 2))
+    for k in range(5):
+        sl = int(0.22 * SR)
+        t = np.arange(sl) / SR
+        f = 55 + 25 * np.sin(np.pi * t / 0.22)
+        ph = np.cumsum(f / SR)
+        teeth = (np.sign(np.sin(2 * np.pi * ph * 3)) * 0.5 + rng.standard_normal(sl) * 0.7)
+        rasp = bandpass(teeth, 900, 6000) * np.sin(np.pi * t / 0.22) ** 0.6
+        place(mix, stereo(rasp * 0.35, -0.3 + 0.15 * k), 0.02 + k * 0.24)
+    ja = []
+    up = 1.0
+    for k in range(6):
+        ja += [("h", 0.05, up, up, 0.0), ("a", 0.13, up * 1.06, up, 1.0)]
+        up *= 1.06
+    ja[-1] = ("a", 0.4, up * 1.1, up * 0.8, 1.0)
+    cr = crowd(ja, 5, (105, 165), spread=0.12)
+    place(mix, cr * 0.7, 0.5)
+    mix = reverb(mix, 1.3, 4500, 0.25)
+    write_ogg("doctores.ogg", master(mix, drive=1.2))
+
+
+def _tone(f, dur, amp=0.3, att=0.005, rel=0.03):
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    return amp * np.sin(2 * np.pi * f * t) * np.minimum(1, t / att) * np.minimum(1, (dur - t) / rel)
+
+
+def _noise(dur, lo, hi, amp=0.3, att=0.02, rel=0.1):
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    return amp * bandpass(rng.standard_normal(n), lo, hi) * np.minimum(1, t / att) * np.minimum(1, (dur - t) / rel)
+
+
+def _moan(vowels, voices, f0r, gain=0.6, dur=0.9):
+    segs = [("h", 0.05, 1.0, 1.0, 0.0)]
+    for i, v in enumerate(vowels):
+        segs.append((v, dur / len(vowels), 1.0 - 0.06 * i, 0.94 - 0.06 * i, 1.0))
+    return crowd(segs, voices, f0r, spread=0.2) * gain
+
+
+def render_casa():
+    """Llegada de los enemigos propios de cada rincón de la casa (6 dic): un motivo de su oficio y
+    el gemido de la tanda. arenosos, obreros, exploradores, banistas, ovejas, gnomos, astronautas,
+    camareras, bibliotecarias, acomodadores y oficinistas (.ogg)."""
+    def out(name, mix):
+        write_ogg(name + ".ogg", master(reverb(mix, 1.1, 5000, 0.2), drive=1.2))
+
+    def new(d=2.6):
+        return np.zeros((int(d * SR) + SR, 2))
+
+    # arena que se escurre y gemido grave
+    m = new()
+    place(m, stereo(_noise(1.6, 2500, 9000, 0.35, 0.3, 0.6) * (0.6 + 0.4 * np.sin(np.linspace(0, 30, int(1.6 * SR)))) , -0.3), 0.0)
+    for k in range(30):
+        place(m, stereo(_noise(0.02, 3000, 12000, 0.25, 0.001, 0.015), rng.uniform(-0.8, 0.8)), rng.uniform(0, 1.4))
+    place(m, _moan(["u", "o"], 6, (90, 140)), 0.4)
+    out("arenosos", m)
+    # martillo neumático y gemido
+    m = new()
+    for k in range(32):
+        place(m, stereo(wood_clack(180, 0.7) + _noise(0.06, 300, 3000, 0.4, 0.001, 0.04), 0.2), k / 26.0)
+    place(m, _moan(["o", "a"], 6, (100, 160)), 0.6)
+    out("obreros", m)
+    # tambores de la selva y grito de loro
+    m = new()
+    for k in range(8):
+        place(m, stereo(tom(110 if k % 2 else 150, 0.8, 0.4), -0.2 + 0.1 * k), k * 0.16)
+    sq = voice([("i", 0.12, 1.0, 1.4, 1.0), ("a", 0.1, 1.3, 0.9, 1.0)], 900, 1.3)
+    place(m, stereo(sq / (np.abs(sq).max() + 1e-9) * 0.35, 0.6), 0.2)
+    place(m, _moan(["e", "o"], 6, (110, 170)), 0.7)
+    out("exploradores", m)
+    # burbujas y gemido ahogado
+    m = new()
+    for k in range(22):
+        d = rng.uniform(0.04, 0.09)
+        n = int(d * SR)
+        t = np.arange(n) / SR
+        f = rng.uniform(300, 900) * (1 + 3 * t / d)
+        b = 0.3 * np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 30)
+        place(m, stereo(b, rng.uniform(-0.7, 0.7)), rng.uniform(0, 1.6))
+    mo = _moan(["u", "u"], 6, (90, 140))
+    place(m, lowpass(mo.T, 900).T * 1.4, 0.3)
+    out("banistas", m)
+    # balido zombi en masa y cencerros
+    m = new()
+    be = crowd([("m", 0.06, 1.0, 1.0, 0.7), ("e", 0.8, 1.0, 0.9, 1.0)], 7, (230, 320), spread=0.3)
+    tr = 1.0 + 0.6 * np.sin(2 * np.pi * 7.5 * np.arange(len(be)) / SR)
+    place(m, be * tr[:, None] * 0.6, 0.2)
+    for k in range(6):
+        cb = _tone(560, 0.5, 0.2, 0.002, 0.4) + _tone(1460, 0.5, 0.1, 0.002, 0.35)
+        place(m, stereo(cb * np.exp(-np.arange(len(cb)) / SR * 6), rng.uniform(-0.6, 0.6)), rng.uniform(0, 1.3))
+    out("ovejas", m)
+    # cerámica que tintinea y risitas agudas
+    m = new()
+    for k in range(14):
+        place(m, stereo(wood_clack(rng.uniform(2200, 3400), 0.5), rng.uniform(-0.7, 0.7)), rng.uniform(0, 1.2))
+    hi = []
+    for _ in range(4):
+        hi += [("h", 0.04, 1.0, 1.0, 0.0), ("i", 0.08, 1.2, 1.0, 1.0)]
+    place(m, crowd(hi, 5, (420, 560), spread=0.25) * 0.5, 0.4)
+    out("gnomos", m)
+    # pitidos de radio de la NASA, estática y gemido por la radio
+    m = new()
+    place(m, stereo(_tone(2525, 0.25, 0.25), 0.0), 0.0)
+    place(m, stereo(_noise(1.6, 800, 5000, 0.12, 0.05, 0.3), 0.0), 0.25)
+    mo = _moan(["o", "a"], 5, (100, 150))
+    place(m, bandpass(mo.T, 400, 2800).T * 1.6, 0.35)
+    place(m, stereo(_tone(2475, 0.25, 0.25), 0.0), 1.9)
+    out("astronautas", m)
+    # timbre de «pedido listo», ruedas de patín y grito
+    m = new()
+    place(m, stereo(_tone(1568, 0.8, 0.3, 0.002, 0.7) * np.exp(-np.arange(int(0.8 * SR)) / SR * 5), 0.0), 0.0)
+    place(m, stereo(_noise(1.8, 150, 900, 0.25, 0.2, 0.5), 0.4), 0.15)
+    sc = [("h", 0.04, 1.0, 1.0, 0.0), ("a", 0.4, 1.0, 1.25, 1.0), ("a", 0.4, 1.25, 1.0, 1.0)]
+    place(m, crowd(sc, 5, (300, 420), spread=0.2) * 0.5, 0.5)
+    out("camareras", m)
+    # «¡shhh!», libro que se cierra de golpe y susurros
+    m = new()
+    place(m, stereo(_noise(0.9, 2500, 8000, 0.45, 0.08, 0.3), 0.0), 0.0)
+    place(m, stereo(tom(90, 1.0, 0.3), 0.0), 1.0)
+    place(m, stereo(_noise(0.08, 200, 3000, 0.7, 0.001, 0.06), 0.0), 1.0)
+    place(m, stereo(_noise(0.7, 2000, 7000, 0.3, 0.05, 0.3), -0.5), 1.25)
+    place(m, stereo(_noise(0.6, 2200, 7500, 0.25, 0.05, 0.3), 0.5), 1.5)
+    out("bibliotecarias", m)
+    # proyector que traquetea y gemido
+    m = new()
+    for k in range(40):
+        place(m, stereo(wood_clack(1200, 0.35), -0.3), k / 24.0)
+    place(m, stereo(_noise(1.7, 100, 500, 0.15, 0.1, 0.4), -0.3), 0.0)
+    place(m, _moan(["a", "o"], 6, (100, 160)), 0.5)
+    out("acomodadores", m)
+    # teléfono de oficina que no para y gemido de lunes
+    m = new()
+    for r in range(2):
+        n = int(0.8 * SR)
+        t = np.arange(n) / SR
+        ring = 0.2 * (np.sin(2 * np.pi * 440 * t) + np.sin(2 * np.pi * 480 * t)) * (np.sin(2 * np.pi * 20 * t) > 0)
+        place(m, stereo(ring * np.minimum(1, (0.8 - t) / 0.05), 0.3), r * 1.2)
+    for k in range(10):
+        place(m, stereo(wood_clack(2600, 0.3), -0.4), 0.2 + k * 0.09)
+    place(m, _moan(["o", "u"], 6, (95, 150)), 0.5)
+    out("oficinistas", m)
+
+
+def render_extremos():
+    """Llegada de esquiadores (viento helado y castañeteo de dientes), mineros (picos contra la
+    roca con eco) y buzos (burbujas de escafandra y gemido ahogado) (6 dic)."""
+    def out(name, mix):
+        write_ogg(name + ".ogg", master(reverb(mix, 1.2, 5000, 0.22), drive=1.2))
+
+    def new(d=2.6):
+        return np.zeros((int(d * SR) + SR, 2))
+
+    m = new()
+    wind = _noise(2.0, 400, 2400, 0.3, 0.4, 0.6)
+    wind *= 0.6 + 0.4 * np.sin(np.linspace(0, 9, len(wind)))
+    place(m, stereo(wind, -0.2), 0.0)
+    for k in range(24):
+        place(m, stereo(wood_clack(rng.uniform(1800, 2600), 0.35), rng.uniform(-0.6, 0.6)), 0.2 + k * 0.05 + rng.uniform(0, 0.02))
+    place(m, _moan(["u", "o"], 6, (110, 160)), 0.5)
+    out("esquiadores", m)
+    m = new()
+    for k in range(6):
+        hit = wood_clack(rng.uniform(700, 900), 1.0) + _noise(0.06, 1500, 8000, 0.5, 0.001, 0.05)
+        place(m, stereo(hit, rng.uniform(-0.5, 0.5)), k * 0.3)
+        place(m, stereo(hit * 0.3, rng.uniform(-0.5, 0.5)), k * 0.3 + 0.17)
+    place(m, _moan(["o", "a"], 6, (95, 150)), 0.6)
+    write_ogg("mineros.ogg", master(reverb(m, 2.4, 3000, 0.4), drive=1.2))
+    m = new()
+    for k in range(30):
+        d = rng.uniform(0.05, 0.12)
+        n = int(d * SR)
+        t = np.arange(n) / SR
+        f = rng.uniform(150, 500) * (1 + 2.5 * t / d)
+        b = 0.35 * np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 20)
+        place(m, stereo(b, rng.uniform(-0.5, 0.5)), rng.uniform(0, 1.8))
+    mo = _moan(["o", "u"], 5, (85, 130))
+    place(m, lowpass(mo.T, 700).T * 1.6, 0.3)
+    out("buzos", m)
+
+
 if __name__ == "__main__":
     import sys
     if len(sys.argv) > 1 and sys.argv[1] == "nuevos":
@@ -995,6 +1312,18 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "ronda16":
         render_ronda16()
         raise SystemExit
+    if len(sys.argv) > 1 and sys.argv[1] == "trueno":
+        render_trueno()
+        raise SystemExit
+    if len(sys.argv) > 1 and sys.argv[1] == "extremos":
+        render_extremos()
+        raise SystemExit
+    if len(sys.argv) > 1 and sys.argv[1] == "casa":
+        render_casa()
+        raise SystemExit
+    if len(sys.argv) > 1 and sys.argv[1] == "hospital":
+        render_hospital()
+        raise SystemExit
     if len(sys.argv) > 1 and sys.argv[1] == "arranque":
         render_arranque()
         raise SystemExit
@@ -1012,4 +1341,5 @@ if __name__ == "__main__":
     render_derrumbe()
     render_ataques()
     render_ronda16()
+    render_trueno()
     render_arranque()

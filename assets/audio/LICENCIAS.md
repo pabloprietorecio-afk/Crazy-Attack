@@ -74,6 +74,16 @@ superpuesto), `jefe_conejo_1.ogg` a `jefe_conejo_4.ogg` (conejo jefe), `voz_dolo
 salen de sonidos que Pablo generó con ElevenLabs a partir de descripciones escritas para este
 juego. Se procesan con `tools/audio/elevenlabs.py` (recorte, sin graves por debajo de 110 Hz,
 retoque de dibujos animados: más agudos, más cortos y con temblor; sonoridad fija y limitador).
+
+Desde el 6 dic, `jefe_conejo_1.ogg` a `jefe_conejo_4.ogg` y `conejos.ogg` (manada de conejos) salen
+de esas mismas tomas del conejo jefe sin el retoque de dibujos animados (`tools/audio/conejos.py`).
+Los de antes siguen en `antes/` para el interruptor de la pausa.
 Los sintetizados de antes siguen en `antes/` (código propio, `tools/gen_audio.py osos`) para el
 interruptor de la pausa. Las condiciones de uso dependen de su cuenta y su plan de
 ElevenLabs: conviene comprobarlas antes de publicar.
+
+## Música por los caídos (6 dic)
+
+`caidos.ogg` es el «Taps» (toque de silencio, Daniel Butterfield, 1862, dominio público) con un
+redoble de caja y cuerdas graves, escrito en `tools/audio/caidos.py` y tocado con FluidSynth y
+la fuente de sonidos FluidR3_GM (licencia MIT). Suena en el resultado cuando se pierde.

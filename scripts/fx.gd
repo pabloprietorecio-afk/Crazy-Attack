@@ -10,6 +10,8 @@ const K_PUFF := 1
 const K_SPARK := 2
 
 static var inst: Fx
+## gráficos ALTOS: fuego y humo de las explosiones con bocanadas de ruido (Flames) en vez de esferas
+static var high: bool = true
 
 var _mm: Array = []         # MultiMesh por tipo
 var pos := PackedVector3Array()
@@ -59,15 +61,16 @@ func _ready() -> void:
 
 ## Gráficos ALTOS: humo y chispas más redondos (con 8 lados el humo se veía como polígonos grises
 ## a la resolución del móvil). Son MultiMesh: el coste extra son triángulos, no llamadas de dibujo.
-static func set_quality(high: bool) -> void:
+static func set_quality(high_q: bool) -> void:
+	high = high_q
 	if inst == null or inst._mm.size() < 3:
 		return
 	var puff: SphereMesh = (inst._mm[K_PUFF] as MultiMesh).mesh
-	puff.radial_segments = 16 if high else 8
-	puff.rings = 8 if high else 4
+	puff.radial_segments = 16 if high_q else 8
+	puff.rings = 8 if high_q else 4
 	var spark: SphereMesh = (inst._mm[K_SPARK] as MultiMesh).mesh
-	spark.radial_segments = 10 if high else 6
-	spark.rings = 5 if high else 3
+	spark.radial_segments = 10 if high_q else 6
+	spark.rings = 5 if high_q else 3
 
 
 static func _vc_mat(unshaded: bool) -> StandardMaterial3D:
@@ -88,6 +91,24 @@ func clear() -> void:
 
 
 func emit(p: Vector3, k: int, colors: Array, amount: int, v_min: float, v_max: float, lt: float, g: float, up_bias: float, sz: float, dr: float = 1.5) -> void:
+	if high and k == K_PUFF and Flames.inst != null and colors.size() > 0:
+		# bola de fuego (bocanadas con color por encima de 1): en ALTOS, fuego de verdad con ruido
+		# (se queda la mitad de las esferas como núcleo brillante: sin él la explosión se apagaba)
+		if (colors[0] as Color).r > 1.5:
+			Flames.blast(p, clampi(int(amount * 0.8), 4, 26), v_max * 0.55, 0.32 + sz * 0.42, lt * 1.5)
+			amount = maxi(int(amount / 2), 2)
+		elif Flames.inst.pos.size() < 640:
+			# humo y polvo: bocanadas con volumen mientras quepan (si no, las esferas de siempre)
+			var n: int = maxi(int(ceil(amount * 0.6)), 1)
+			for i in n:
+				var d := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1))
+				if d.length_squared() < 0.0001:
+					d = Vector3.UP
+				d = (d.normalized() + Vector3.UP * up_bias).normalized()
+				var c: Color = colors[randi() % colors.size()]
+				Flames.inst._spawn(p + d * 0.1, d * randf_range(v_min, v_max) * 0.7 + Vector3(0, g * 0.3, 0), 0.15 + sz * 0.4 * randf_range(0.7, 1.3),
+					lt * randf_range(1.0, 1.5), 0.0, Color(c.r * 0.72, c.g * 0.72, c.b * 0.72, 0.5), dr)
+			return
 	for i in amount:
 		if pos.size() >= MAX_P:
 			return
@@ -167,8 +188,20 @@ func _process(delta: float) -> void:
 			s *= (1.0 + (1.0 - f) * 1.5) * min(f * 3.0, 1.0)
 		else:
 			s *= min(f * 4.0, 1.0)
-		var a: float = spin[j] * _t
-		var b := Basis(Vector3(sin(j), 1.0, cos(j * 1.3)).normalized(), a).scaled(Vector3.ONE * max(s, 0.001))
+		var b: Basis
+		var vj: Vector3 = vel[j]
+		var sp2: float = vj.length_squared()
+		if high and k == K_SPARK and sp2 > 1.0:
+			# ALTOS: chispas estiradas en la dirección en que vuelan (estelas finas, no bolitas)
+			var sp: float = sqrt(sp2)
+			var yax: Vector3 = vj / sp
+			var xax: Vector3 = yax.cross(Vector3.UP if absf(yax.y) < 0.95 else Vector3.RIGHT).normalized()
+			var zax: Vector3 = xax.cross(yax)
+			var ss: float = max(s, 0.001)
+			b = Basis(xax * ss * 0.55, yax * ss * minf(1.0 + sp * 0.32, 4.5), zax * ss * 0.55)
+		else:
+			var a: float = spin[j] * _t
+			b = Basis(Vector3(sin(j), 1.0, cos(j * 1.3)).normalized(), a).scaled(Vector3.ONE * max(s, 0.001))
 		mm.set_instance_transform(idx, Transform3D(b, pos[j]))
 		mm.set_instance_color(idx, col[j])
 	for k in 3:
@@ -198,6 +231,10 @@ static func sparks(_parent: Node, p: Vector3, c: Color, amount: int = 24) -> voi
 
 static func smoke(_parent: Node, p: Vector3, amount: int = 12) -> void:
 	if inst == null:
+		return
+	if high and Flames.inst != null:
+		# humo con volumen y sombreado (las esferas grises se veían como polígonos)
+		Flames.smoke(p, clampi(int(ceil(amount * 0.4)), 1, 10), 0.55 + amount * 0.02, Color(0.7, 0.68, 0.66, 0.38))
 		return
 	inst.emit(p, K_PUFF, [Color("#9a9a9a"), Color("#bdbdbd"), Color("#7a7a7a")], amount, 0.6, 2.2, 0.7, 1.5, 0.5, 1.1, 2.5)
 

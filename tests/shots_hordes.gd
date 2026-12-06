@@ -3,7 +3,8 @@ extends SceneTree
 ## chocando con él (el pelotón se para a pelear). Busca en los niveles una tanda de cada tipo.
 ## Uso: godot --path . --resolution 720x1280 -s tests/shots_hordes.gd -- out=carpeta
 
-const LOOKS := ["muneca", "conejo", "oso"]
+var LOOKS: Array = ["muneca", "conejo", "oso"]
+var lv_list: Array = range(4, 11)
 var only: String = ""
 var gsel: int = -1
 
@@ -20,6 +21,13 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("out="):
 			out_dir = a.substr(4)
+		# tipos=enfermera,doctor niveles=10,23 (enemigos propios de cada rincón, 6 dic)
+		if a.begins_with("tipos="):
+			LOOKS = Array(a.substr(6).split(","))
+		if a.begins_with("niveles="):
+			lv_list = []
+			for q in a.substr(8).split(","):
+				lv_list.append(int(q))
 		if a.begins_with("solo="):
 			only = a.substr(5)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir) if out_dir.begins_with("res://") else out_dir)
@@ -44,7 +52,7 @@ func _next_look() -> void:
 	if only != "" and want != only:
 		_next_look.call_deferred()
 		return
-	for lv in range(4, 11):
+	for lv in lv_list:
 		if main:
 			main.queue_free()
 		main = load("res://scenes/main.tscn").instantiate()
