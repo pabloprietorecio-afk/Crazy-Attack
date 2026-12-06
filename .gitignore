@@ -3,3 +3,4 @@
 build/
 shots/
 *.tmp
+idiomas/*.translation
