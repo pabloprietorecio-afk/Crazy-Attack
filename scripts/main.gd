@@ -536,7 +536,6 @@ func _show_title_intro() -> IntroTitulo:
 	add_child(layer)
 	var intro := IntroTitulo.new()
 	intro.muted = not sound_on
-	intro.sfx = sfx
 	layer.add_child(intro)
 	intro.tree_exited.connect(layer.queue_free)
 	return intro

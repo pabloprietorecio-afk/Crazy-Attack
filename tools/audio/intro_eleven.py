@@ -8,15 +8,9 @@ fuertes hacia 1,5, 3 y 4,5 s):
 A) Una sola pista llamada intro.* (.mp3 o .wav): se normaliza, se buscan sus tres golpes más fuertes y se escribe
    assets/audio/intro_eleven.ogg y scripts/intro_tiempos.gd con sus tiempos; cada palabra sale con su golpe, aunque
    ElevenLabs no los haya puesto exactos.
-B) Cuatro archivos sueltos, con estos nombres:
-  musica.*   fondo de miedo (unos 6 s; si es más largo se corta en 6 s con fundido)
-  golpe_1.*  nota fuerte de «TOY»
-  golpe_2.*  nota fuerte de «WAR»
-  golpe_z.*  nota fuerte de la Z (la más grande)
-Y escribe assets/audio/intro_musica.ogg, intro_golpe_1.ogg, intro_golpe_2.ogg e intro_golpe_z.ogg (los mismos que
-usa la intro, así que no hay que tocar código). A los golpes les quita el silencio del principio para que el golpe
-caiga justo cuando sale la palabra. A todos les quita lo que hay por debajo de 45 Hz y los deja a una sonoridad
-fija con un limitador (la música más baja que los golpes).
+B) Solo música, sin golpes, llamada musica.*: va a assets/audio/intro_musica.ogg y las palabras salen a los
+   tiempos de siempre (SHOT_TOY, SHOT_WAR y SHOT_Z de scripts/intro_titulo.gd: 1,8, 3,6 y 5,6 s).
+A todo le quita lo que hay por debajo de 45 Hz y lo deja a una sonoridad fija con un limitador.
 
 Uso: python3 tools/audio/intro_eleven.py <carpeta>
 """
@@ -28,10 +22,7 @@ import sys
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "audio")
 # nombre en la carpeta -> (archivo del juego, sonoridad LUFS, recortar silencio inicial, duración máxima)
 FILES = {
-    "musica": ("intro_musica", -20.0, False, 6.0),
-    "golpe_1": ("intro_golpe_1", -13.0, True, 4.0),
-    "golpe_2": ("intro_golpe_2", -13.0, True, 4.0),
-    "golpe_z": ("intro_golpe_z", -11.0, True, 6.5),
+    "musica": ("intro_musica", -14.0, False, 10.0),
 }
 
 
@@ -39,7 +30,7 @@ def single(path):
     import numpy as np
     out = os.path.join(OUT, "intro_eleven.ogg")
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", path, "-af",
-                    "highpass=f=45,atrim=0:8,afade=t=out:st=7.4:d=0.6,loudnorm=I=-13:TP=-1.0:LRA=11,aresample=44100",
+                    "highpass=f=45,atrim=0:11,afade=t=out:st=10.2:d=0.8,loudnorm=I=-13:TP=-1.0:LRA=11,aresample=44100",
                     "-ac", "2", "-c:a", "libvorbis", "-q:a", "6", out], check=True)
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", out, "-ac", "1", "-ar", "22050", "-f", "f32le", "-"],
                          capture_output=True, check=True).stdout

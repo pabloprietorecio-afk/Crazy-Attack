@@ -7,22 +7,21 @@ extends Control
 ## suelta relleno y manchas. Las tres piezas acaban donde están en el logo del menú (tools/gen_logo.py) y un iris se
 ## abre desde el centro para dejar ver el menú. Va después del sello de OsoStudio (main.gd, _show_title_intro).
 ## Todo por código: anillos con shader, cañón y efectos con _draw, palabras de tools/gen_intro_titulo.py.
-## Sonido tenebroso para contrastar con el colorido (Pablo, 6 dic): una musiquita de miedo (intro_musica, empieza
-## con play()) y una nota fuerte con cada palabra (intro_golpe_1, intro_golpe_2, intro_golpe_z), más el «¡hurra!».
-## Ahora son provisionales (tools/gen_intro_titulo.py); los de ElevenLabs los pone tools/audio/intro_eleven.py con
-## los mismos nombres. También vale UNA pista de ElevenLabs con los tres golpes dentro (intro_eleven.ogg): entonces
-## las palabras salen cuando suenan sus golpes (scripts/intro_tiempos.gd, lo escribe ese mismo script).
+## Sonido (Pablo, 6 dic): solo música de miedo, sin golpes ni «hurra», que se intensifica con cada palabra
+## (intro_musica, empieza con play(); provisional de tools/gen_intro_titulo.py, con los mismos tiempos que aquí).
+## También vale UNA pista de ElevenLabs (intro_eleven.ogg): entonces las palabras salen en sus tres momentos fuertes
+## (scripts/intro_tiempos.gd, lo escribe tools/audio/intro_eleven.py).
 ## Un toque la salta. Pruebas: tests/test_intro_titulo.gd. Vídeo: main.tscn con --write-movie (ventana 1080x1920, Vulkan).
 
 signal finished
 
 ## Momentos de cada disparo (s desde play()).
-const SHOT_TOY := 0.5
-const SHOT_WAR := 1.3
-const CHARGE := 2.0
-const SHOT_Z := 2.55
-const HOLD_END := 4.15
-const IRIS := 0.7
+const SHOT_TOY := 1.8
+const SHOT_WAR := 3.6
+const CHARGE := 5.0
+const SHOT_Z := 5.6
+const HOLD_END := 7.9
+const IRIS := 0.8
 
 ## Logo del menú (assets/ui/logo_toywarz.png, 1340x675): centro y giro de cada pieza, sacados de tools/gen_logo.py.
 const LOGO_SIZE := Vector2(1340, 675)
@@ -77,8 +76,6 @@ void fragment() {
 """
 
 var muted := false
-## Para el «¡hurra!» (opcional).
-var sfx: Node
 
 var _stage: Control
 var _rings: ColorRect
@@ -163,7 +160,7 @@ func _ready() -> void:
 	_front.size = vp
 	_front.draw.connect(_draw_front)
 	_stage.add_child(_front)
-	for n in ["intro_eleven", "intro_musica", "intro_golpe_1", "intro_golpe_2", "intro_golpe_z"]:
+	for n in ["intro_eleven", "intro_musica"]:
 		var path := "res://assets/audio/%s.ogg" % n
 		if ResourceLoader.exists(path):
 			var pl := AudioStreamPlayer.new()
@@ -219,7 +216,7 @@ func _make_word(key: String) -> Control:
 func play() -> void:
 	if _t < 0.0:
 		_t = 0.0
-		_play("intro_eleven" if _single else "intro_musica", 0.0 if _single else -3.0)
+		_play("intro_eleven" if _single else "intro_musica", 0.0 if _single else -2.0)
 
 
 func _process(delta: float) -> void:
@@ -278,8 +275,6 @@ func _timeline() -> void:
 
 
 func _fire(key: String, big: bool) -> void:
-	if not _single:
-		_play(["intro_golpe_1", "intro_golpe_2", "intro_golpe_z"][_shots_done - 1], -1.0 if big else -2.0)
 	_flash = 0.85 if big else 0.55
 	_shake = 26.0 if big else 13.0
 	_speed = 9.0 if big else 5.0
@@ -303,10 +298,6 @@ func _fire(key: String, big: bool) -> void:
 			var ang := _rng.randf() * TAU
 			_parts.append({"kind": "splat", "pos": _center, "vel": Vector2.from_angle(ang) * _rng.randf_range(500, 1000),
 				"r": _rng.randf_range(7, 15), "grow": 0.0, "life": 0.0, "max": _rng.randf_range(0.7, 1.1)})
-		if sfx and sfx.has_method("play"):
-			get_tree().create_timer(0.55).timeout.connect(func() -> void:
-				if is_instance_valid(sfx) and not muted:
-					sfx.play("v_hurra", -3.0))
 	_launch_word(key, big)
 
 

@@ -24,7 +24,7 @@ func _initialize() -> void:
 		if tr.texture == null:
 			tex_ok = false
 	_ok(tex_ok, "las tres piezas tienen imagen")
-	_ok(it._players.size() == 4, "los cuatro sonidos cargan")
+	_ok(it._players.has("intro_musica"), "la música carga")
 	await create_timer(0.5).timeout
 	_ok(not it._words["toy"].visible, "sin play() no dispara")
 	it.play()
