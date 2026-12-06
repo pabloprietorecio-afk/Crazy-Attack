@@ -57,6 +57,14 @@ func _process(_d: float) -> bool:
 		var kk: int = k % per
 		if video:
 			_snap("v_%04d" % (f - start))
+			# momentos del sonido (para montar el audio del vídeo)
+			var d: Dictionary = sel.get("_drop")
+			for ev in ["landed", "planted", "cheered"]:
+				if d.get(ev, false) and not d.get("_log_" + ev, false):
+					d["_log_" + ev] = true
+					print("EV %d %s" % [f - start, ev])
+			if kk == 0:
+				print("EV %d choose" % (f - start))
 		elif kk in [20, 52, 58, 70, 89]:
 			_snap("%s_%02d" % [langs[li], kk])
 	return false
