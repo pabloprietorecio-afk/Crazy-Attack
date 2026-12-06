@@ -26,7 +26,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/godot-dl
-          key: godot-${{ env.GODOT_VERSION }}-android-v2
+          key: godot-${{ env.GODOT_VERSION }}-android-v3   # v3: con android_source.zip para Gradle (anuncios y compras)
 
       - name: Descargar Godot y plantillas de Android
         if: steps.cache-godot.outputs.cache-hit != 'true'
@@ -36,7 +36,7 @@ jobs:
           wget -nv --tries=6 --waitretry=15 --retry-connrefused --retry-on-http-error=429,500,502,503,504 $BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
           unzip -q Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip && rm Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
           wget -nv --tries=6 --waitretry=15 --retry-connrefused --retry-on-http-error=429,500,502,503,504 $BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
-          unzip -q -j Godot_v${GODOT_VERSION}-stable_export_templates.tpz templates/android_debug.apk templates/android_release.apk templates/version.txt -d templates/
+          unzip -q -j Godot_v${GODOT_VERSION}-stable_export_templates.tpz templates/android_debug.apk templates/android_release.apk templates/android_source.zip templates/version.txt -d templates/
           rm Godot_v${GODOT_VERSION}-stable_export_templates.tpz
 
       - name: Preparar plantillas, firma y ajustes del editor
@@ -91,7 +91,80 @@ jobs:
             && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Capturas ${{ github.sha }}" \
             && git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" capturas
 
+      # 6 dic: anuncios con recompensa (AdMob) y compra de botones (Google Play Billing). Sus plugins de Android
+      # solo entran en una exportación con Gradle. Si algo de esto falla, el APK sale igual que antes (sin Gradle)
+      # y el juego simula los anuncios y las compras (monetizacion/simular en project.godot).
+      - name: Caché de Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-apk-${{ hashFiles('android_plugins/**/*.kts', 'android_plugins/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-apk-
+
+      - name: Plugins de Android (anuncios y compras) y plantilla de Gradle
+        id: gradle_prep
+        continue-on-error: true
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          SDKM=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+          yes | $SDKM --licenses > /dev/null 2>&1 || true
+          $SDKM "platform-tools" "platforms;android-35" "platforms;android-36" "build-tools;35.0.1" "build-tools;36.0.0" 2>&1 | tail -3 || true
+          # los dos AAR: anuncios (propio) y compras (copia del plugin oficial 3.3.0)
+          cd android_plugins
+          chmod +x gradlew
+          ./gradlew --no-daemon -q :anuncios:assembleRelease :cobros:assembleRelease :cobros:assembleDebug
+          cd ..
+          mkdir -p addons/crazy_anuncios/bin addons/GodotGooglePlayBilling/bin/release addons/GodotGooglePlayBilling/bin/debug
+          cp android_plugins/anuncios/build/outputs/aar/anuncios-release.aar addons/crazy_anuncios/bin/CrazyAnuncios-release.aar
+          cp android_plugins/cobros/build/outputs/aar/cobros-release.aar addons/GodotGooglePlayBilling/bin/release/GodotGooglePlayBilling-release.aar
+          cp android_plugins/cobros/build/outputs/aar/cobros-debug.aar addons/GodotGooglePlayBilling/bin/debug/GodotGooglePlayBilling-debug.aar
+          ls -la addons/*/bin addons/GodotGooglePlayBilling/bin/*
+          # lo mismo que «Proyecto > Instalar plantilla de compilación de Android» (solo en esta copia)
+          mkdir -p android/build
+          unzip -q -o ~/godot-dl/templates/android_source.zip -d android/build
+          echo -n "${GODOT_VERSION}.stable" > android/.build_version
+          touch android/build/.gdignore
+          grep -rhoE "(compileSdk|minSdk|targetSdk)[A-Za-z]* *[:=] *['\"]?[0-9.]+" android/build/config.gradle android/build/build.gradle 2>/dev/null | sort -u || true
+          sed -i "s/^gradle_build\/use_gradle_build=.*/gradle_build\/use_gradle_build=true/" export_presets.cfg
+          grep "^gradle_build" export_presets.cfg
+
+      - name: Exportar APK con Gradle (con anuncios y compras)
+        id: gradle_export
+        if: steps.gradle_prep.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 30
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/android_firma/debug.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
+        run: |
+          set -o pipefail
+          mkdir -p build/android
+          $GODOT --headless --path . --import 2>&1 | tail -5 || true
+          $GODOT --headless --path . --export-release "Android Debug" build/android/CrazyAttack-debug.apk 2>&1 | tail -80
+          test -s build/android/CrazyAttack-debug.apk
+          ls -lh build/android/CrazyAttack-debug.apk
+          # comprobación: el manifiesto lleva los dos plugins y el ID de AdMob (si no, al respaldo)
+          AAPT=$(ls $ANDROID_HOME/build-tools/*/aapt2 | tail -1)
+          $AAPT dump xmltree --file AndroidManifest.xml build/android/CrazyAttack-debug.apk > /tmp/manifest.txt
+          grep -E "plugin.v2|APPLICATION_ID|BILLING|ca-app-pub" /tmp/manifest.txt | sed 's/^ *//' | sort -u
+          grep -q "org.godotengine.plugin.v2.CrazyAnuncios" /tmp/manifest.txt
+          grep -q "org.godotengine.plugin.v2.GodotGooglePlayBilling" /tmp/manifest.txt
+          grep -q "com.google.android.gms.ads.APPLICATION_ID" /tmp/manifest.txt
+
+      - name: Sin Gradle (respaldo, anuncios y compras simulados)
+        if: steps.gradle_export.outcome != 'success'
+        run: |
+          echo "::warning::El APK sale SIN los plugins de anuncios y compras (exportación de siempre, sin Gradle)"
+          rm -rf build/android/CrazyAttack-debug.apk android
+          sed -i "s/^gradle_build\/use_gradle_build=.*/gradle_build\/use_gradle_build=false/" export_presets.cfg
+          rm -rf addons/crazy_anuncios/bin addons/GodotGooglePlayBilling/bin
+
       - name: Exportar APK (plantilla release firmada con la clave de pruebas)
+        if: steps.gradle_export.outcome != 'success'
         # Se usa la plantilla release porque Godot publica sus símbolos nativos: así un cierre
         # del móvil se puede traducir a funciones del motor (ver simbolizar.yml).
         env:

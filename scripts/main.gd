@@ -347,6 +347,12 @@ var soldier_mat: ShaderMaterial
 var soldier_quad: QuadMesh
 var bullets_mm: MultiMeshInstance3D
 var hud: Hud
+# 6 dic: anuncios con recompensa y compra de botones (scripts/monetizacion.gd)
+var monet: Monetizacion
+var ad_soldiers: int = 0        # soldados de más en la próxima misión (anuncio al perder)
+var corps_trial: String = ""    # cuerpo de élite de prueba para una misión (anuncio)
+var corps_before: String = ""   # el que se llevaba antes de la prueba
+var _result_ad: String = ""     # premio del botón de anuncio del resultado ("double" o "soldiers")
 var sfx: Sfx
 var fx: Fx
 var bear_parts_cache: Array = []
@@ -445,21 +451,22 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.play_pressed.connect(_on_play)
-	hud.next_pressed.connect(_on_next)
-	hud.retry_pressed.connect(_on_retry)
+	# 6 dic: al salir de la pantalla de resultado puede tocar un anuncio normal (Monetizacion)
+	hud.next_pressed.connect(func() -> void: _after_result(_on_next))
+	hud.retry_pressed.connect(func() -> void: _after_result(_on_retry))
 	hud.menu_pressed.connect(_on_menu)
 	hud.difficulty_changed.connect(_on_difficulty)
 	hud.scene_changed.connect(_on_scene)
 	hud.mission_chosen.connect(_on_mission)
-	hud.tip_play.connect(_on_tip_play)
+	hud.tip_play.connect(func(lv: int) -> void: _after_result(func() -> void: _on_tip_play(lv)))
 	hud.volumes_changed.connect(func(m: float, fx: float) -> void:
 		vol_music = m
 		vol_fx = fx
 		sfx.set_volumes(m, fx)
 		_save())
-	hud.tip_shop.connect(func() -> void:
+	hud.tip_shop.connect(func() -> void: _after_result(func() -> void:
 		_on_menu()
-		_on_shop_open())
+		_on_shop_open()))
 	hud.pause_pressed.connect(pause_game)
 	hud.resume_pressed.connect(resume_game)
 	hud.settings_changed.connect(_on_settings)
@@ -476,6 +483,19 @@ func _ready() -> void:
 	hud.shop_buy.connect(_on_shop_buy)
 	hud.special_pressed.connect(use_special)
 	hud.maneuver_pressed.connect(maneuver)
+	monet = Monetizacion.new()
+	monet.skip_save = skip_save   # las pruebas no gastan el cupo de anuncios del día
+	add_child(monet)
+	monet.coins_granted.connect(_on_coins_granted)
+	monet.ad_rewarded.connect(_on_ad_rewarded)
+	monet.notice.connect(func(t2: String) -> void: hud.toast(t2))
+	monet.changed.connect(func() -> void:
+		if hud.is_shop_shown():
+			_refresh_shop())
+	hud.shop_ad.connect(func(tag: String) -> void: monet.show_ad(tag))
+	hud.result_ad_pressed.connect(func() -> void:
+		if _result_ad != "":
+			monet.show_ad(_result_ad))
 	hud.sfx = sfx
 	hud.set_settings(sound_on, vibration_on, toon_on)
 	hud.set_sounds(eleven_on)
@@ -595,7 +615,8 @@ func _save() -> void:
 	cf.set_value("p", "uniforms", uniforms_owned)
 	cf.set_value("p", "uniform", uniform)
 	cf.set_value("p", "corps_owned", corps_owned)
-	cf.set_value("p", "corps", corps)
+	# un cuerpo de prueba (anuncio) no se guarda como puesto
+	cf.set_value("p", "corps", corps if corps_trial == "" else corps_before)
 	cf.set_value("s", "sound", sound_on)
 	cf.set_value("s", "vibration", vibration_on)
 	cf.set_value("s", "toon", toon_on)
@@ -1931,6 +1952,12 @@ func start_run() -> void:
 	sfx.voice("huh", -1.0, 0.0)
 	# nombre del rincón de la casa donde pasa el nivel
 	hud.shout_text(String(Scenery.NAMES.get(theme, "")), Color("#FFE23B"), 56)
+	# 6 dic: refuerzos del anuncio de la pantalla de derrota
+	if ad_soldiers > 0:
+		count += ad_soldiers
+		peak_count = maxi(peak_count, count)
+		hud.shout_text("¡+%d SOLDADOS DE REFUERZO!" % ad_soldiers, Hud.C_GAIN, 52)
+		ad_soldiers = 0
 	# arma para empezar (armería): se gasta ahora y el artillero sale al poco de arrancar
 	_arm_wait = -1.0
 	if arm_pick != "" and int(arms.get(arm_pick, 0)) > 0:
@@ -2108,6 +2135,10 @@ func _end(won: bool) -> void:
 		if state == State.END or state == State.MENU:
 			sfx.coro_between(won))
 	coins += gain
+	# el cuerpo de élite de prueba (anuncio) dura una misión
+	if corps_trial != "":
+		corps = corps_before
+		corps_trial = ""
 	var progress: int = int(clamp(-squad_z / level_len, 0.0, 1.0) * 100.0)
 	# graduación (ronda 14): méritos de la misión y, si toca, ascenso con su paga
 	var m_gain: int = Grados.merits_for(won, stars, lvl_played, progress, difficulty)
@@ -2135,8 +2166,27 @@ func _end(won: bool) -> void:
 	get_tree().create_timer(1.6 if won else 1.0, true, false, true).timeout.connect(show_result_now)
 
 
+## Sale de la pantalla de resultado, con un anuncio normal antes si toca (nunca en partida)
+func _after_result(f: Callable) -> void:
+	if state == State.END and monet and not autoplay:
+		monet.interstitial_then(f)
+	else:
+		f.call()
+
+
 func show_result_now() -> void:
 	hud.show_result(result_won, last_stats)
+	if monet and not autoplay:
+		monet.mission_done()
+	# 6 dic: anuncio con premio: doblar los botones de la victoria o reintentar con refuerzos
+	_result_ad = ""
+	var g: int = int(last_stats.get("gain", 0))
+	if monet and monet.ads_available():
+		if result_won and g > 0:
+			_result_ad = "double"
+		elif not result_won:
+			_result_ad = "soldiers"
+	hud.set_result_ad("" if _result_ad == "" else ("▶ DOBLAR BOTONES (+%d)" % g if _result_ad == "double" else "▶ REINTENTAR CON +%d SOLDADOS" % Monetizacion.AD_SOLDIERS))
 
 
 # ------------------------------------------------------------ entrada
@@ -6886,6 +6936,9 @@ func _mejora_lock(key: String) -> int:
 
 
 func _refresh_shop() -> void:
+	# 6 dic: con anuncios disponibles, los de un uso se pueden llevar gratis (o probar si tienen
+	# candado) y los cuerpos de élite probar en una misión
+	var ads: bool = monet != null and monet.ads_available()
 	# armería: especiales de un solo uso
 	# (5 dic) en dos secciones: los de un golpe y los que van un rato con el pelotón
 	var esp: Array = [{"section": "ESPECIALES"}]
@@ -6911,7 +6964,8 @@ func _refresh_shop() -> void:
 			"lock": 0 if an > 0 else hq_lock("ar_" + ak),
 			"badge": ("La llevas · tienes %d" % an) if picked else ("Tienes %d" % an),
 			"btn": "LLEVAR" if take else "COMPRAR\n%d" % ap, "color": Hud.C_BLUE if take else Hud.C_GREEN,
-			"enabled": take or coins >= ap, "selected": picked})
+			"enabled": take or coins >= ap, "selected": picked,
+			"ad": "ar_" + ak if ads else "", "ad_btn": "▶ PROBAR" if hq_lock("ar_" + ak) > 0 else "▶ GRATIS"})
 	# reclutas: rangos de salida y cuerpos de élite
 	var rec: Array = [{"section": "RANGOS DE SALIDA"}]
 	for k in ["sarg", "cap"]:
@@ -6933,9 +6987,11 @@ func _refresh_shop() -> void:
 		var have2: bool = corps_owned.has(ck)
 		var worn: bool = corps == ck
 		var cp: int = c["price"]
+		var trial: bool = corps_trial == ck
 		rec.append({"key": "co_" + ck, "title": "%s (%s)" % [c["name"], c["from"]], "desc": c["desc"], "icon": _icon("elite_" + ck),
-			"lock": 0 if have2 else hq_lock("co_" + ck),
-			"badge": "Puesto" if worn else ("Ya es tuyo" if have2 else ""),
+			"lock": 0 if have2 or trial else hq_lock("co_" + ck),
+			"ad": "co_" + ck if ads and not have2 and not trial else "", "ad_btn": "▶ PROBAR",
+			"badge": "De prueba en la próxima misión" if trial else ("Puesto" if worn else ("Ya es tuyo" if have2 else "")),
 			"btn": "PUESTO" if worn else ("PONER" if have2 else "COMPRAR\n%d" % cp),
 			"color": Hud.C_OFF if worn else (Hud.C_BLUE if have2 else Hud.C_GREEN),
 			"enabled": not worn and (have2 or coins >= cp), "selected": worn})
@@ -6963,7 +7019,7 @@ func _refresh_shop() -> void:
 		mej.append({"key": "mj_" + mk, "title": m[1], "desc": m[2], "icon": _icon(m[3]), "lock": 0 if top else lk,
 			"badge": "Nivel %d" % int(upgrades.get(mk, 0)), "btn": "MÁXIMO" if top else "MEJORAR\n%d" % mc,
 			"color": Hud.C_OFF if top else Hud.C_ORANGE, "enabled": not top and coins >= mc})
-	hud.set_shop({"armeria": esp, "reclutas": rec, "sastre": uni, "mejoras": mej}, coins)
+	hud.set_shop({"armeria": esp, "reclutas": rec, "sastre": uni, "mejoras": mej, "botones": _botones_cards(ads)}, coins)
 	var next: Dictionary = {}
 	if hq_level < Cuartel.MAX_LEVEL:
 		var nd: Dictionary = Cuartel.LEVELS[hq_level]
@@ -6976,8 +7032,99 @@ func _refresh_shop() -> void:
 func _special_card(k: String) -> Dictionary:
 	var e: Dictionary = SPECIALS[k]
 	var price: int = e["price"]
+	var ads: bool = monet != null and monet.ads_available()
 	return {"key": "sp_" + k, "title": e["name"], "desc": e["desc"], "icon": _icon(k), "lock": hq_lock("sp_" + k),
-		"badge": "Tienes %d" % int(specials[k]), "btn": "COMPRAR\n%d" % price, "color": Hud.C_GREEN, "enabled": coins >= price}
+		"badge": "Tienes %d" % int(specials[k]), "btn": "COMPRAR\n%d" % price, "color": Hud.C_GREEN, "enabled": coins >= price,
+		"ad": "sp_" + k if ads else "", "ad_btn": "▶ PROBAR" if hq_lock("sp_" + k) > 0 else "▶ GRATIS"}
+
+
+## 6 dic: pestaña BOTONES del cuartel: botones gratis con un anuncio y paquetes de Google Play
+func _botones_cards(ads: bool) -> Array:
+	var out: Array = [{"section": "GRATIS"}]
+	var left: int = monet.ads_left() if monet else 0
+	out.append({"key": "ad:coins", "title": "%d BOTONES GRATIS" % Monetizacion.AD_COINS,
+		"desc": "Mira un anuncio corto entero. Los anuncios también te dan especiales, armas para empezar y cuerpos de élite de prueba.",
+		"icon": null, "coin_icon": true, "badge": ("Te quedan %d anuncios hoy" % left) if left > 0 else "Mañana más",
+		"btn": "▶ VER\nANUNCIO", "enabled": ads})
+	out.append({"section": "PAQUETES"})
+	var can: bool = monet != null and monet.can_buy()
+	for p in Monetizacion.PACKS:
+		var id: String = p["id"]
+		out.append({"key": "bt_" + id, "title": String(p["name"]), "desc": "%s botones para el cuartel. Cualquier compra quita para siempre los anuncios entre misiones." % _miles(int(p["coins"])),
+			"icon": null, "coin_icon": true, "badge": String(p["extra"]), "btn": monet.price_of(id) if monet else String(p["price"]),
+			"color": Hud.C_ORANGE, "enabled": can})
+	if monet and monet.privacy_required():
+		out.append({"key": "pv_", "title": "PRIVACIDAD DE LOS ANUNCIOS", "desc": "Cambia lo que aceptaste sobre los anuncios.",
+			"icon": _icon("soldado"), "btn": "OPCIONES", "color": Hud.C_BLUE})
+	return out
+
+
+func _miles(n: int) -> String:
+	var t: String = str(n)
+	var out: String = ""
+	while t.length() > 3:
+		out = "." + t.right(3) + out
+		t = t.left(t.length() - 3)
+	return t + out
+
+
+func _on_coins_granted(n: int, _why: String) -> void:
+	coins += n
+	_save()
+	sfx.play("pickup", -2.0, 1.1)
+	sfx.voice("hurra", -2.0, 0.0)
+	hud.toast("¡+%s botones!" % _miles(n))
+	_refresh_menu()
+
+
+## Premio de un anuncio visto entero
+func _on_ad_rewarded(tag: String) -> void:
+	var kind: String = tag.substr(0, 3)
+	var k: String = tag.substr(3)
+	var msg: String = ""
+	match kind:
+		"coi":   # "coins"
+			coins += Monetizacion.AD_COINS
+			msg = "¡+%d botones!" % Monetizacion.AD_COINS
+		"sp_":
+			if specials.has(k):
+				specials[k] = int(specials[k]) + 1
+				msg = "¡%s para la próxima misión!" % String(SPECIALS[k]["name"])
+		"ar_":
+			if arms.has(k):
+				arms[k] = int(arms[k]) + 1
+				arm_pick = k
+				msg = "¡%s para empezar la próxima misión!" % String(WEAPONS[k]["name"])
+		"co_":
+			if corps_trial == "":
+				corps_before = corps
+			corps_trial = k
+			corps = k
+			msg = "¡%s de prueba en la próxima misión!" % _corps_short(k).to_upper()
+			setup_level()
+		"dou":   # "double"
+			var g: int = int(last_stats.get("gain", 0))
+			coins += g
+			last_stats["gain"] = g * 2
+			msg = "¡Botones doblados! +%d" % g
+			_result_ad = ""
+			hud.set_result_ad("")
+		"sol":   # "soldiers"
+			ad_soldiers = Monetizacion.AD_SOLDIERS
+			_result_ad = ""
+			hud.set_result_ad("")
+			_save()
+			_on_retry()
+			return
+	if msg == "":
+		return
+	sfx.play("pickup", -2.0, 1.1)
+	sfx.voice("hurra", -2.0, 0.0)
+	hud.toast(msg)
+	_save()
+	if kind == "co_":
+		_apply_soldier_look()
+	_refresh_menu()
 
 
 func _on_shop_buy(key: String) -> void:
@@ -6988,6 +7135,12 @@ func _on_shop_buy(key: String) -> void:
 	# candado del cuartel: lo que ya se tiene se puede seguir poniendo
 	var locked: bool = hq_lock(key) > 0
 	match kind:
+		"bt_":
+			monet.buy(k)
+			return
+		"pv_":
+			monet.open_privacy()
+			return
 		"hq_":
 			if hq_level < Cuartel.MAX_LEVEL:
 				var price0: int = int(Cuartel.LEVELS[hq_level]["price"])
@@ -7032,7 +7185,15 @@ func _on_shop_buy(key: String) -> void:
 				upgrades[k] = int(upgrades.get(k, 0)) + 1
 				ok = true
 		"co_":
+			if corps_trial != "":
+				corps = corps_before
+				corps_trial = ""
+				ok = k == corps   # quitar la prueba ya es un cambio aunque se vuelva al de antes
 			if corps == k:
+				if ok:
+					_save()
+					setup_level()
+					_refresh_menu()
 				return
 			if k == "" or corps_owned.has(k):
 				corps = k
