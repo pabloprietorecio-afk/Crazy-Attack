@@ -90,6 +90,12 @@ const FILES := {
 	"muneca": "muneca", "horda": "horda", "conejos": "conejos",
 	# cascanueces (ronda 11): redoble, castañeteo de dientes de madera y gritos de terror
 	"cascanueces": "cascanueces",
+	# 6 dic: enemigos propios de cada rincón (scripts/locales.gd): enfermeras y doctores locos
+	"enfermeras": "enfermeras", "doctores": "doctores",
+	"arenosos": "arenosos", "obreros": "obreros", "exploradores": "exploradores", "banistas": "banistas",
+	"ovejas": "ovejas", "gnomos": "gnomos", "astronautas": "astronautas", "camareras": "camareras",
+	"bibliotecarias": "bibliotecarias", "acomodadores": "acomodadores", "oficinistas": "oficinistas",
+	"esquiadores": "esquiadores", "mineros": "mineros", "buzos": "buzos",
 	# ronda 12: la pista se rompe bajo el manotazo de un gigante
 	"derrumbe": "derrumbe",
 	# osos: coro de gruñidos al llegar, gruñidos sueltos al acercarse y rugido del oso grande
@@ -118,6 +124,9 @@ const OLD_FILES := {
 	"rugido": "antes/rugido", "roar": "antes/rugido_corto", "grito_muneca": "antes/grito_muneca",
 	"growl": "antes/grunido1", "growl2": "antes/grunido2", "gr1": "antes/grunido1",
 	"gr2": "antes/grunido2", "gr3": "antes/grunido3", "osos": "antes/osos", "v_dolor": "antes/voz_dolor",
+	# 6 dic: conejos rehechos con las tomas originales de Pablo (tools/audio/conejos.py)
+	"conejos": "antes/conejos", "jc1": "antes/jefe_conejo_1", "jc2": "antes/jefe_conejo_2",
+	"jc3": "antes/jefe_conejo_3", "jc4": "antes/jefe_conejo_4",
 }
 var eleven: bool = true
 var _new_set: Dictionary = {}
@@ -387,6 +396,10 @@ func set_eleven(on: bool) -> void:
 		if pl:
 			pl.stop()
 			pl.stream = src[key]
+
+
+func has(name: String) -> bool:
+	return _streams.has(name)
 
 
 func play(name: String, vol_db: float = 0.0, pitch: float = 1.0, min_gap: float = 0.0) -> void:

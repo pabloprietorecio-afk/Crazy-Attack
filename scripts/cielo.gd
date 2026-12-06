@@ -30,6 +30,8 @@ const SKIES := {
 	# tanda 4: rincones nuevos
 	"playa": {"top": "#1C86E8", "low": "#CFF1FF", "lit": "#FFFFFF", "shade": "#C6E2F6"},
 	"jardin": {"top": "#3296EC", "low": "#DDF2FF", "lit": "#FFFFFF", "shade": "#CCDDF0"},
+	# 6 dic: cielo de alta montaña, azul intenso arriba y blanquecino abajo
+	"hielo": {"top": "#2F86E0", "low": "#E6F2FF", "lit": "#FFFFFF", "shade": "#D2E2F6"},
 	# el cuarto de los astronautas: cielo de noche con estrellas, planetas y estrellas fugaces
 	# (sin sol, sin nubes y sin tormentas)
 	"espacio": {"top": "#070A26", "low": "#1E1F5E", "lit": "#FFFFFF", "shade": "#FFFFFF", "night": true},
