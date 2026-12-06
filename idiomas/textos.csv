@@ -1,0 +1,643 @@
+keys,es,en,fr,de,it,pt
+La Plaga de Peluche,La Plaga de Peluche,The Plush Plague,La Peste en Peluche,Die Plüsch-Plage,La Piaga di Peluche,A Praga de Pelúcia
+Desliza para mover el pelotón,Desliza para mover el pelotón,Swipe to move your squad,Glisse pour déplacer ta troupe,"Wische, um deinen Trupp zu bewegen",Scorri per muovere la squadra,Deslize para mover o pelotão
+MISIÓN %d,MISIÓN %d,MISSION %d,MISSION %d,MISSION %d,MISSIONE %d,MISSÃO %d
+MISIÓN %d · %s,MISIÓN %d · %s,MISSION %d · %s,MISSION %d · %s,MISSION %d · %s,MISSIONE %d · %s,MISSÃO %d · %s
+MISIÓN 1,MISIÓN 1,MISSION 1,MISSION 1,MISSION 1,MISSIONE 1,MISSÃO 1
+MISIÓN 1 · Recreo,MISIÓN 1 · Recreo,MISSION 1 · Playtime,MISSION 1 · Récré,MISSION 1 · Pause,MISSIONE 1 · Ricreazione,MISSÃO 1 · Recreio
+JEFE,JEFE,BOSS,BOSS,BOSS,BOSS,CHEFÃO
+CUARTEL,CUARTEL,HQ,QG,HQ,QG,QUARTEL
+OPCIONES,OPCIONES,OPTIONS,OPTIONS,OPTIONEN,OPZIONI,OPÇÕES
+¡A LA CARGA!,¡A LA CARGA!,CHARGE!,À L'ASSAUT !,ANGRIFF!,ALL'ATTACCO!,AO ATAQUE!
+Siesta,Siesta,Nap,Sieste,Nickerchen,Pisolino,Soneca
+Recreo,Recreo,Playtime,Récré,Pause,Ricreazione,Recreio
+Pesadilla,Pesadilla,Nightmare,Cauchemar,Albtraum,Incubo,Pesadelo
+Fácil,Fácil,Easy,Facile,Leicht,Facile,Fácil
+Normal,Normal,Normal,Normal,Normal,Normale,Normal
+Difícil,Difícil,Hard,Difficile,Schwer,Difficile,Difícil
+Cuarto,Cuarto,Bedroom,Chambre,Zimmer,Cameretta,Quarto
+Arenero,Arenero,Sandbox,Bac à sable,Sandkasten,Sabbiera,Caixa de areia
+Ciudad,Ciudad,City,Ville,Stadt,Città,Cidade
+Selva,Selva,Jungle,Jungle,Dschungel,Giungla,Selva
+Playa,Playa,Beach,Plage,Strand,Spiaggia,Praia
+Cojines,Cojines,Cushions,Coussins,Kissen,Cuscini,Almofadas
+Jardín,Jardín,Garden,Jardin,Garten,Giardino,Jardim
+Espacio,Espacio,Space,Espace,Weltall,Spazio,Espaço
+Burger,Burger,Burger,Burger,Burger,Burger,Burger
+Hospital,Hospital,Hospital,Hôpital,Klinik,Ospedale,Hospital
+Librería,Librería,Bookshop,Librairie,Buchladen,Libreria,Livraria
+Cine,Cine,Cinema,Cinéma,Kino,Cinema,Cinema
+Despacho,Despacho,Office,Bureau,Büro,Ufficio,Escritório
+Hielo,Hielo,Ice,Glace,Eis,Ghiaccio,Gelo
+Caverna,Caverna,Cave,Caverne,Höhle,Caverna,Caverna
+Mar,Mar,Sea,Mer,Meer,Mare,Mar
+EL CUARTO,EL CUARTO,THE BEDROOM,LA CHAMBRE,DAS KINDERZIMMER,LA CAMERETTA,O QUARTO
+EL ARENERO,EL ARENERO,THE SANDBOX,LE BAC À SABLE,DER SANDKASTEN,LA SABBIERA,A CAIXA DE AREIA
+LA CIUDAD DE BLOQUES,LA CIUDAD DE BLOQUES,BLOCK CITY,LA VILLE EN BLOCS,DIE BAUKLOTZSTADT,LA CITTÀ DI MATTONCINI,A CIDADE DE BLOCOS
+LA SELVA DE MACETAS,LA SELVA DE MACETAS,THE FLOWERPOT JUNGLE,LA JUNGLE DES POTS,DER BLUMENTOPF-DSCHUNGEL,LA GIUNGLA DEI VASI,A SELVA DE VASOS
+LA PLAYA,LA PLAYA,THE BEACH,LA PLAGE,DER STRAND,LA SPIAGGIA,A PRAIA
+LA MONTAÑA DE COJINES,LA MONTAÑA DE COJINES,CUSHION MOUNTAIN,LA MONTAGNE DE COUSSINS,DER KISSENBERG,LA MONTAGNA DI CUSCINI,A MONTANHA DE ALMOFADAS
+EL JARDÍN,EL JARDÍN,THE GARDEN,LE JARDIN,DER GARTEN,IL GIARDINO,O JARDIM
+EL ESPACIO,EL ESPACIO,OUTER SPACE,L'ESPACE,DAS WELTALL,LO SPAZIO,O ESPAÇO
+LA HAMBURGUESERÍA,LA HAMBURGUESERÍA,THE BURGER JOINT,LE SNACK À BURGERS,DER BURGERLADEN,LA PANINERIA,A HAMBURGUERIA
+EL HOSPITAL,EL HOSPITAL,THE HOSPITAL,L'HÔPITAL,DAS KRANKENHAUS,L'OSPEDALE,O HOSPITAL
+LA LIBRERÍA,LA LIBRERÍA,THE BOOKSHOP,LA LIBRAIRIE,DER BUCHLADEN,LA LIBRERIA,A LIVRARIA
+EL CINE,EL CINE,THE CINEMA,LE CINÉMA,DAS KINO,IL CINEMA,O CINEMA
+EL DESPACHO,EL DESPACHO,THE OFFICE,LE BUREAU,DAS BÜRO,L'UFFICIO,O ESCRITÓRIO
+LA MONTAÑA DE HIELO,LA MONTAÑA DE HIELO,ICE MOUNTAIN,LA MONTAGNE DE GLACE,DER EISBERG,LA MONTAGNA DI GHIACCIO,A MONTANHA DE GELO
+LA CAVERNA,LA CAVERNA,THE CAVE,LA CAVERNE,DIE HÖHLE,LA CAVERNA,A CAVERNA
+EL FONDO DEL MAR,EL FONDO DEL MAR,THE SEABED,LE FOND DE LA MER,DER MEERESGRUND,IL FONDO DEL MARE,O FUNDO DO MAR
+¡Lo más alto del escalafón!,¡Lo más alto del escalafón!,Top of the ranks!,Au sommet de la hiérarchie !,Ganz oben auf der Rangliste!,In cima alla gerarchia!,No topo da hierarquia!
+%d / %d méritos para %s,%d / %d méritos para %s,%d / %d merits to %s,%d / %d mérites pour %s,%d / %d Verdienste bis %s,%d / %d meriti per %s,%d / %d méritos para %s
+¡ASCENSO!,¡ASCENSO!,PROMOTED!,PROMU !,BEFÖRDERT!,PROMOSSO!,PROMOVIDO!
+Ahora eres,Ahora eres,You are now,Tu es maintenant,Du bist jetzt,Ora sei,Agora você é
+CABO,CABO,CORPORAL,CAPORAL,GEFREITER,CAPORALE,CABO
++75 botones de paga,+75 botones de paga,+75 buttons in pay,+75 boutons de solde,+75 Knöpfe Sold,+75 bottoni di paga,+75 botões de soldo
++%d botones de paga,+%d botones de paga,+%d buttons in pay,+%d boutons de solde,+%d Knöpfe Sold,+%d bottoni di paga,+%d botões de soldo
+¡A LA ORDEN!,¡A LA ORDEN!,"YES, SIR!",À VOS ORDRES !,JAWOHL!,AGLI ORDINI!,"SIM, SENHOR!"
+Soldado raso,Soldado raso,Private,Soldat,Soldat,Soldato,Soldado
+Cabo,Cabo,Corporal,Caporal,Gefreiter,Caporale,Cabo
+Cabo primero,Cabo primero,Senior Corporal,Caporal-chef,Obergefreiter,Caporal maggiore,Cabo-adjunto
+Cabo mayor,Cabo mayor,Master Corporal,Caporal-chef 1re classe,Stabsgefreiter,Primo caporal maggiore,Cabo-mor
+Sargento,Sargento,Sergeant,Sergent,Unteroffizier,Sergente,Sargento
+Sargento primero,Sargento primero,Staff Sergeant,Sergent-chef,Feldwebel,Sergente maggiore,Primeiro-sargento
+Brigada,Brigada,Sergeant First Class,Adjudant,Oberfeldwebel,Maresciallo,Sargento-ajudante
+Subteniente,Subteniente,Master Sergeant,Adjudant-chef,Hauptfeldwebel,Maresciallo capo,Subtenente
+Suboficial mayor,Suboficial mayor,Sergeant Major,Major,Stabsfeldwebel,Primo maresciallo,Sargento-mor
+Alférez,Alférez,Second Lieutenant,Sous-lieutenant,Fähnrich,Sottotenente,Aspirante
+Teniente,Teniente,Lieutenant,Lieutenant,Leutnant,Tenente,Tenente
+Capitán,Capitán,Captain,Capitaine,Hauptmann,Capitano,Capitão
+Comandante,Comandante,Major,Commandant,Major,Maggiore,Major
+Teniente coronel,Teniente coronel,Lieutenant Colonel,Lieutenant-colonel,Oberstleutnant,Tenente colonnello,Tenente-coronel
+Coronel,Coronel,Colonel,Colonel,Oberst,Colonnello,Coronel
+General de brigada,General de brigada,Brigadier General,Général de brigade,Brigadegeneral,Generale di brigata,General de brigada
+General de división,General de división,Major General,Général de division,Generalmajor,Generale di divisione,General de divisão
+Teniente general,Teniente general,Lieutenant General,Général de corps d'armée,Generalleutnant,Generale di corpo d'armata,Tenente-general
+General de ejército,General de ejército,General,Général d'armée,General,Generale,General de exército
+PAUSA,PAUSA,PAUSED,PAUSE,PAUSE,PAUSA,PAUSA
+CONTINUAR,CONTINUAR,RESUME,CONTINUER,WEITER,CONTINUA,CONTINUAR
+REINICIAR,REINICIAR,RESTART,RECOMMENCER,NEUSTART,RICOMINCIA,REINICIAR
+MENÚ,MENÚ,MENU,MENU,MENÜ,MENU,MENU
+Música,Música,Music,Musique,Musik,Musica,Música
+Efectos,Efectos,Effects,Effets,Effekte,Effetti,Efeitos
+Efectos y voces,Efectos y voces,Effects and voices,Effets et voix,Effekte und Stimmen,Effetti e voci,Efeitos e vozes
+VOLUMEN,VOLUMEN,VOLUME,VOLUME,LAUTSTÄRKE,VOLUME,VOLUME
+IDIOMA,IDIOMA,LANGUAGE,LANGUE,SPRACHE,LINGUA,IDIOMA
+ELEGIR MISIÓN,ELEGIR MISIÓN,CHOOSE MISSION,CHOISIR LA MISSION,MISSION WÄHLEN,SCEGLI MISSIONE,ESCOLHER MISSÃO
+(ahora la %d),(ahora la %d),(now on %d),(actuelle : %d),(gerade: %d),(ora la %d),(agora a %d)
+GRÁFICOS,GRÁFICOS,GRAPHICS,GRAPHISMES,GRAFIK,GRAFICA,GRÁFICOS
+ALTOS,ALTOS,HIGH,ÉLEVÉS,HOCH,ALTA,ALTOS
+NORMALES,NORMALES,NORMAL,NORMAUX,NORMAL,NORMALE,NORMAIS
+VER FPS,VER FPS,SHOW FPS,VOIR LES FPS,FPS ZEIGEN,MOSTRA FPS,VER FPS
+SÍ,SÍ,ON,OUI,AN,SÌ,SIM
+NO,NO,OFF,NON,AUS,NO,NÃO
+SONIDO,SONIDO,SOUND,SON,TON,SUONO,SOM
+VIBRACIÓN,VIBRACIÓN,VIBRATION,VIBRATION,VIBRATION,VIBRAZIONE,VIBRAÇÃO
+PERSONAJES: %s,PERSONAJES: %s,CHARACTERS: %s,PERSONNAGES : %s,FIGUREN: %s,PERSONAGGI: %s,PERSONAGENS: %s
+DIBUJO 3D,DIBUJO 3D,3D CARTOON,DESSIN 3D,3D-ZEICHNUNG,CARTONE 3D,DESENHO 3D
+VÍDEO,VÍDEO,VIDEO,VIDÉO,VIDEO,VIDEO,VÍDEO
+(al reiniciar),(al reiniciar),(on restart),(au redémarrage),(nach Neustart),(al riavvio),(ao reiniciar)
+RUGIDOS Y GRITOS,RUGIDOS Y GRITOS,ROARS AND SCREAMS,RUGISSEMENTS ET CRIS,BRÜLLEN UND SCHREIE,RUGGITI E URLA,RUGIDOS E GRITOS
+NUEVOS,NUEVOS,NEW,NOUVEAUX,NEU,NUOVI,NOVOS
+ANTERIORES,ANTERIORES,CLASSIC,ANCIENS,ALT,VECCHI,ANTIGOS
+VOLVER,VOLVER,BACK,RETOUR,ZURÜCK,INDIETRO,VOLTAR
+MISIONES,MISIONES,MISSIONS,MISSIONS,MISSIONEN,MISSIONI,MISSÕES
+Misiones %d a %d,Misiones %d a %d,Missions %d to %d,Missions %d à %d,Missionen %d bis %d,Missioni da %d a %d,Missões %d a %d
+%d de %d estrellas,%d de %d estrellas,%d of %d stars,%d étoiles sur %d,%d von %d Sternen,%d stelle su %d,%d de %d estrelas
+¡NUEVA!,¡NUEVA!,NEW!,NOUVEAU !,NEU!,NUOVA!,NOVA!
+¡VICTORIA!,¡VICTORIA!,VICTORY!,VICTOIRE !,SIEG!,VITTORIA!,VITÓRIA!
+"¡OH, NO!","¡OH, NO!","OH, NO!",OH NON !,OH NEIN!,"OH, NO!","AH, NÃO!"
+SIGUIENTE,SIGUIENTE,NEXT,SUIVANT,WEITER,AVANTI,PRÓXIMA
+SIGUIENTE MISIÓN,SIGUIENTE MISIÓN,NEXT MISSION,MISSION SUIVANTE,NÄCHSTE MISSION,PROSSIMA MISSIONE,PRÓXIMA MISSÃO
+REINTENTAR,REINTENTAR,TRY AGAIN,RÉESSAYER,NOCHMAL,RIPROVA,TENTAR DE NOVO
+AL CUARTEL,AL CUARTEL,TO HQ,AU QG,ZUM HQ,AL QG,AO QUARTEL
+Peluches reventados,Peluches reventados,Plushies popped,Peluches éclatées,Geplatzte Plüschtiere,Peluche scoppiati,Pelúcias estouradas
+Soldados vivos,Soldados vivos,Soldiers alive,Soldats en vie,Soldaten am Leben,Soldati vivi,Soldados vivos
+Recorrido,Recorrido,Distance,Parcours,Strecke,Percorso,Percurso
+Botones,Botones,Buttons,Boutons,Knöpfe,Bottoni,Botões
+Méritos,Méritos,Merits,Mérites,Verdienste,Meriti,Méritos
+Méritos (repetida),Méritos (repetida),Merits (replay),Mérites (rejouée),Verdienste (Wiederholung),Meriti (ripetuta),Méritos (repetida)
+Esta misión se resiste. Gana botones en la misión %d y compra refuerzos en el cuartel.,Esta misión se resiste. Gana botones en la misión %d y compra refuerzos en el cuartel.,This mission is a tough one. Earn buttons in mission %d and buy reinforcements at HQ.,Cette mission résiste. Gagne des boutons dans la mission %d et achète des renforts au QG.,Diese Mission ist zäh. Verdiene Knöpfe in Mission %d und kauf Verstärkung im HQ.,Questa missione è dura. Guadagna bottoni nella missione %d e compra rinforzi al QG.,Esta missão está difícil. Ganhe botões na missão %d e compre reforços no quartel.
+JUGAR,JUGAR,PLAY,JOUER,SPIELEN,GIOCA,JOGAR
+NIVEL %d · %s,NIVEL %d · %s,LEVEL %d · %s,NIVEAU %d · %s,STUFE %d · %s,LIVELLO %d · %s,NÍVEL %d · %s
+NIVEL %d,NIVEL %d,LEVEL %d,NIVEAU %d,STUFE %d,LIVELLO %d,NÍVEL %d
+NIVEL 1 · CAMPAMENTO,NIVEL 1 · CAMPAMENTO,LEVEL 1 · CAMP,NIVEAU 1 · CAMPEMENT,STUFE 1 · LAGER,LIVELLO 1 · ACCAMPAMENTO,NÍVEL 1 · ACAMPAMENTO
+Nivel %d,Nivel %d,Level %d,Niveau %d,Stufe %d,Livello %d,Nível %d
+CAMPAMENTO,CAMPAMENTO,CAMP,CAMPEMENT,LAGER,ACCAMPAMENTO,ACAMPAMENTO
+BARRACÓN,BARRACÓN,BARRACKS,BARAQUEMENT,BARACKE,BARACCA,BARRACÃO
+BASE CERCADA,BASE CERCADA,FENCED BASE,BASE CLÔTURÉE,UMZÄUNTE BASIS,BASE RECINTATA,BASE CERCADA
+BASE CON HELIPUERTO,BASE CON HELIPUERTO,BASE WITH HELIPAD,BASE AVEC HÉLIPORT,BASIS MIT HUBSCHRAUBERLANDEPLATZ,BASE CON ELIPORTO,BASE COM HELIPONTO
+FORTALEZA,FORTALEZA,FORTRESS,FORTERESSE,FESTUNG,FORTEZZA,FORTALEZA
+CUARTEL GENERAL,CUARTEL GENERAL,HEADQUARTERS,QUARTIER GÉNÉRAL,HAUPTQUARTIER,QUARTIER GENERALE,QUARTEL-GENERAL
+MEJORAR,MEJORAR,UPGRADE,AMÉLIORER,AUSBAUEN,MIGLIORA,MELHORAR
+CUARTEL AL MÁXIMO,CUARTEL AL MÁXIMO,HQ MAXED OUT,QG AU MAXIMUM,HQ VOLL AUSGEBAUT,QG AL MASSIMO,QUARTEL NO MÁXIMO
+Ya lo tienes todo abierto. ¡A por los peluches!,Ya lo tienes todo abierto. ¡A por los peluches!,Everything is unlocked. Go get those plushies!,Tout est débloqué. Sus aux peluches !,Alles ist freigeschaltet. Auf die Plüschtiere!,Hai sbloccato tutto. Addosso ai peluche!,Já está tudo liberado. Pra cima das pelúcias!
+Abre: %s,Abre: %s,Unlocks: %s,Débloque : %s,Schaltet frei: %s,Sblocca: %s,Libera: %s
+y,y,and,et,und,e,e
+La base gana %s.,La base gana %s.,The base gets %s.,La base reçoit %s.,Die Basis bekommt %s.,La base ottiene %s.,A base ganha %s.
+sargentos de salida,sargentos de salida,starting sergeants,sergents de départ,Start-Unteroffiziere,sergenti di partenza,sargentos iniciais
+capitanes de salida,capitanes de salida,starting captains,capitaines de départ,Start-Hauptleute,capitani di partenza,capitães iniciais
+%s en puertas y armería,%s en puertas y armería,%s in gates and armoury,%s aux portes et à l'armurerie,%s an Toren und in der Waffenkammer,%s nelle porte e in armeria,%s nos portões e no arsenal
+%s para empezar,%s para empezar,%s to start with,%s pour commencer,%s zum Start,%s per iniziare,%s para começar
+"barracón, torre de vigía, campo de tiro y camión","barracón, torre de vigía, campo de tiro y camión","barracks, watchtower, shooting range and truck","baraquement, mirador, stand de tir et camion","Baracke, Wachturm, Schießstand und Lastwagen","baracca, torretta di guardia, poligono di tiro e camion","barracão, torre de vigia, estande de tiro e caminhão"
+"valla con garita y barrera, patio de armas asfaltado, segundo barracón, pista de obstáculos y parque de vehículos","valla con garita y barrera, patio de armas asfaltado, segundo barracón, pista de obstáculos y parque de vehículos","fence with guardhouse and barrier, paved parade ground, second barracks, obstacle course and motor pool","clôture avec guérite et barrière, place d'armes goudronnée, deuxième baraquement, parcours du combattant et parc de véhicules","Zaun mit Wachhäuschen und Schranke, asphaltierter Exerzierplatz, zweite Baracke, Hindernisbahn und Fuhrpark","recinzione con garitta e sbarra, piazza d'armi asfaltata, seconda baracca, percorso a ostacoli e parco veicoli","cerca com guarita e cancela, pátio de armas asfaltado, segundo barracão, pista de obstáculos e garagem de veículos"
+"hangar, helipuerto con helicóptero, radar y farolas","hangar, helipuerto con helicóptero, radar y farolas","hangar, helipad with helicopter, radar and street lights","hangar, héliport avec hélicoptère, radar et lampadaires","Hangar, Landeplatz mit Hubschrauber, Radar und Laternen","hangar, eliporto con elicottero, radar e lampioni","hangar, heliponto com helicóptero, radar e postes de luz"
+"torres de vigía, alambre de espino, búnker de sacos, tanque bajo red de camuflaje y desfile por el patio","torres de vigía, alambre de espino, búnker de sacos, tanque bajo red de camuflaje y desfile por el patio","watchtowers, barbed wire, sandbag bunker, tank under camo net and a parade","miradors, barbelés, bunker en sacs de sable, char sous filet de camouflage et défilé dans la cour","Wachtürme, Stacheldraht, Sandsackbunker, Panzer unter Tarnnetz und eine Parade","torrette di guardia, filo spinato, bunker di sacchi, carro armato sotto rete mimetica e parata in cortile","torres de vigia, arame farpado, bunker de sacos, tanque sob rede de camuflagem e desfile no pátio"
+"edificio de mando con antena y parabólica, banderas y fuegos artificiales","edificio de mando con antena y parabólica, banderas y fuegos artificiales","command building with antenna and satellite dish, flags and fireworks","bâtiment de commandement avec antenne et parabole, drapeaux et feux d'artifice","Kommandogebäude mit Antenne und Satellitenschüssel, Fahnen und Feuerwerk","edificio di comando con antenna e parabola, bandiere e fuochi d'artificio","prédio de comando com antena e parabólica, bandeiras e fogos de artifício"
+ARMERÍA,ARMERÍA,ARMOURY,ARMES,WAFFEN,ARMERIA,ARSENAL
+RECLUTAS,RECLUTAS,RECRUITS,RECRUES,REKRUTEN,RECLUTE,RECRUTAS
+SASTRE,SASTRE,TAILOR,TAILLEUR,UNIFORM,SARTO,ALFAIATE
+MEJORAS,MEJORAS,UPGRADES,BONUS,AUSBAU,BONUS,BÔNUS
+Todo es de un solo uso: los especiales se lanzan en partida con su icono y el arma elegida sale con el pelotón,Todo es de un solo uso: los especiales se lanzan en partida con su icono y el arma elegida sale con el pelotón,Everything is single use: specials are launched in battle with their icon and the chosen weapon goes out with the squad,Tout est à usage unique : les spéciaux se lancent en partie avec leur icône et l'arme choisie part avec la troupe,"Alles ist einmalig: Spezialeinsätze startest du im Spiel mit ihrem Symbol, die gewählte Waffe zieht mit dem Trupp los",Tutto è monouso: gli speciali si lanciano in partita con la loro icona e l'arma scelta parte con la squadra,Tudo é de uso único: os especiais são lançados na partida pelo ícone e a arma escolhida sai com o pelotão
+Soldados de rango con los que empiezas y cuerpos de élite para todo el pelotón,Soldados de rango con los que empiezas y cuerpos de élite para todo el pelotón,Ranked soldiers you start with and elite corps for the whole squad,Soldats gradés pour commencer et corps d'élite pour toute la troupe,Ranghöhere Soldaten zum Start und Elitetruppen für den ganzen Trupp,Soldati graduati con cui inizi e corpi d'élite per tutta la squadra,Soldados graduados para começar e tropas de elite para todo o pelotão
+El color de tus soldaditos de plástico,El color de tus soldaditos de plástico,The colour of your little plastic soldiers,La couleur de tes petits soldats en plastique,Die Farbe deiner Plastiksoldaten,Il colore dei tuoi soldatini di plastica,A cor dos seus soldadinhos de plástico
+Mejoras para siempre. Cada nivel del cuartel deja subir 3 niveles más,Mejoras para siempre. Cada nivel del cuartel deja subir 3 niveles más,Permanent upgrades. Each HQ level lets you go up 3 more levels,Améliorations permanentes. Chaque niveau du QG permet de monter 3 niveaux de plus,Dauerhafter Ausbau. Jede HQ-Stufe erlaubt 3 Stufen mehr,Potenziamenti per sempre. Ogni livello del QG ne sblocca altri 3,Melhorias permanentes. Cada nível do quartel libera mais 3 níveis
+ESPECIALES,ESPECIALES,SPECIALS,SPÉCIAUX,SPEZIAL,SPECIALI,ESPECIAIS
+ACOMPAÑAN AL PELOTÓN,ACOMPAÑAN AL PELOTÓN,SQUAD BACKUP,RENFORTS DE LA TROUPE,BEGLEITEN DEN TRUPP,AFFIANCANO LA SQUADRA,ACOMPANHAM O PELOTÃO
+ARMAS PARA EMPEZAR,ARMAS PARA EMPEZAR,STARTING WEAPONS,ARMES DE DÉPART,STARTWAFFEN,ARMI DI PARTENZA,ARMAS INICIAIS
+SIN ARMA,SIN ARMA,NO WEAPON,SANS ARME,KEINE WAFFE,NESSUN'ARMA,SEM ARMA
+Sales solo con los fusiles. Las armas compradas se guardan para otra misión.,Sales solo con los fusiles. Las armas compradas se guardan para otra misión.,You go out with rifles only. Bought weapons are kept for another mission.,Tu pars avec les fusils seulement. Les armes achetées sont gardées pour une autre mission.,Du ziehst nur mit Gewehren los. Gekaufte Waffen bleiben für eine andere Mission.,Esci solo con i fucili. Le armi comprate restano per un'altra missione.,Você sai só com os fuzis. As armas compradas ficam para outra missão.
+Elegido,Elegido,Selected,Choisi,Gewählt,Scelto,Escolhido
+ELEGIDO,ELEGIDO,SELECTED,CHOISI,GEWÄHLT,SCELTO,ESCOLHIDO
+ELEGIR,ELEGIR,SELECT,CHOISIR,WÄHLEN,SCEGLI,ESCOLHER
+La llevas · tienes %d,La llevas · tienes %d,Equipped · you have %d,Équipée · tu en as %d,Dabei · du hast %d,Equipaggiata · ne hai %d,Equipada · você tem %d
+Tienes %d,Tienes %d,You have %d,Tu en as %d,Du hast %d,Ne hai %d,Você tem %d
+LLEVAR,LLEVAR,EQUIP,ÉQUIPER,MITNEHMEN,EQUIPAGGIA,EQUIPAR
+COMPRAR,COMPRAR,BUY,ACHETER,KAUFEN,COMPRA,COMPRAR
+RANGOS DE SALIDA,RANGOS DE SALIDA,STARTING RANKS,GRADES DE DÉPART,STARTRÄNGE,GRADI DI PARTENZA,PATENTES INICIAIS
+Llevas %d,Llevas %d,You have %d,Tu en as %d,Du hast %d,Ne hai %d,Você tem %d
+MÁXIMO,MÁXIMO,MAX,MAX,MAX,MAX,MÁXIMO
+CUERPOS DE ÉLITE,CUERPOS DE ÉLITE,ELITE CORPS,CORPS D'ÉLITE,ELITETRUPPEN,CORPI D'ÉLITE,TROPAS DE ELITE
+TROPA NORMAL,TROPA NORMAL,REGULAR TROOPS,TROUPE NORMALE,NORMALE TRUPPE,TRUPPA NORMALE,TROPA NORMAL
+"Soldaditos verdes de siempre, sin ventaja. Llevan el color del uniforme.","Soldaditos verdes de siempre, sin ventaja. Llevan el color del uniforme.","The usual little green soldiers, no bonus. They wear the uniform colour.","Les petits soldats verts de toujours, sans bonus. Ils portent la couleur de l'uniforme.","Die üblichen grünen Soldaten, ohne Bonus. Sie tragen die Uniformfarbe.","I soliti soldatini verdi, senza vantaggi. Portano il colore dell'uniforme.","Os soldadinhos verdes de sempre, sem vantagem. Usam a cor do uniforme."
+Puesto,Puesto,Worn,Porté,Angelegt,Indossato,Em uso
+PUESTO,PUESTO,WORN,PORTÉ,ANGELEGT,INDOSSATO,EM USO
+PONER,PONER,WEAR,PORTER,ANLEGEN,INDOSSA,USAR
+Ya es tuyo,Ya es tuyo,Already yours,Déjà à toi,Gehört dir,Già tuo,Já é seu
+BARRACONES,BARRACONES,BARRACKS,BARAQUEMENTS,KASERNE,CASERMA,ALOJAMENTOS
+Empiezas cada misión con 2 soldados más.,Empiezas cada misión con 2 soldados más.,Start each mission with 2 more soldiers.,Tu commences chaque mission avec 2 soldats de plus.,Du startest jede Mission mit 2 Soldaten mehr.,Inizi ogni missione con 2 soldati in più.,Você começa cada missão com mais 2 soldados.
+TALLER,TALLER,WORKSHOP,ATELIER,WERKSTATT,OFFICINA,OFICINA
+Tus soldados hacen un 15 % más de daño.,Tus soldados hacen un 15 % más de daño.,Your soldiers deal 15 % more damage.,Tes soldats font 15 % de dégâts en plus.,Deine Soldaten machen 15 % mehr Schaden.,I tuoi soldati fanno il 15 % di danni in più.,Seus soldados causam 15 % mais dano.
+VERDE,VERDE,GREEN,VERT,GRÜN,VERDE,VERDE
+NIEVE,NIEVE,SNOW,NEIGE,SCHNEE,NEVE,NEVE
+ROJO,ROJO,RED,ROUGE,ROT,ROSSO,VERMELHO
+MORADO,MORADO,PURPLE,VIOLET,LILA,VIOLA,ROXO
+NOCHE,NOCHE,NIGHT,NUIT,NACHT,NOTTE,NOITE
+MISIL,MISIL,MISSILE,MISSILE,RAKETE,MISSILE,MÍSSIL
+Cae del cielo: arrasa una horda o le quita un buen trozo de vida al jefe.,Cae del cielo: arrasa una horda o le quita un buen trozo de vida al jefe.,Falls from the sky: wipes out a horde or takes a big chunk of the boss's health.,Tombe du ciel : rase une horde ou arrache un bon morceau de vie au boss.,Fällt vom Himmel: fegt eine Horde weg oder nimmt dem Boss ein gutes Stück Leben.,Cade dal cielo: spazza via un'orda o toglie un bel pezzo di vita al boss.,Cai do céu: arrasa uma horda ou tira um bom pedaço da vida do chefão.
+TANQUE,TANQUE,TANK,CHAR,PANZER,CARRO ARMATO,TANQUE
+Va delante del pelotón 12 s: dispara obuses y aplasta peluches.,Va delante del pelotón 12 s: dispara obuses y aplasta peluches.,Leads the squad for 12 s: fires shells and squashes plushies.,Passe devant la troupe 12 s : tire des obus et écrase les peluches.,Fährt 12 s vor dem Trupp: feuert Granaten und walzt Plüschtiere platt.,Va davanti alla squadra per 12 s: spara proiettili e schiaccia peluche.,Vai na frente do pelotão por 12 s: dispara obuses e esmaga pelúcias.
+SÚPER SOLDADO,SÚPER SOLDADO,SUPER SOLDIER,SUPER SOLDAT,SUPERSOLDAT,SUPER SOLDATO,SUPERSOLDADO
+Un soldado dorado gigante pelea delante 15 s.,Un soldado dorado gigante pelea delante 15 s.,A giant golden soldier fights up front for 15 s.,Un soldat doré géant se bat devant pendant 15 s.,Ein riesiger goldener Soldat kämpft 15 s an der Spitze.,Un soldato dorato gigante combatte davanti per 15 s.,Um soldado dourado gigante luta na frente por 15 s.
+BOLA DE BOLOS,BOLA DE BOLOS,BOWLING BALL,BOULE DE BOWLING,BOWLINGKUGEL,PALLA DA BOWLING,BOLA DE BOLICHE
+"Una bola gigante llega volando, cae delante del pelotón y arrolla a todo lo que pille en su carril.","Una bola gigante llega volando, cae delante del pelotón y arrolla a todo lo que pille en su carril.","A giant ball flies in, lands in front of the squad and flattens everything in its lane.","Une boule géante arrive en volant, tombe devant la troupe et écrase tout sur sa ligne.","Eine Riesenkugel fliegt heran, landet vor dem Trupp und walzt alles auf ihrer Bahn nieder.","Una palla gigante arriva in volo, cade davanti alla squadra e travolge tutto nella sua corsia.","Uma bola gigante chega voando, cai na frente do pelotão e atropela tudo na sua pista."
+BOMBARDERO,BOMBARDERO,BOMBER,BOMBARDIER,BOMBER,BOMBARDIERE,BOMBARDEIRO
+Un avión de juguete pasa sobre el pelotón y suelta una fila de bombas por todo el camino.,Un avión de juguete pasa sobre el pelotón y suelta una fila de bombas por todo el camino.,A toy plane flies over the squad and drops a line of bombs along the whole path.,Un avion jouet survole la troupe et lâche une rangée de bombes sur tout le chemin.,Ein Spielzeugflugzeug fliegt über den Trupp und wirft eine Bombenreihe über den ganzen Weg.,Un aereo giocattolo sorvola la squadra e sgancia una fila di bombe lungo tutto il percorso.,Um avião de brinquedo passa sobre o pelotão e solta uma fila de bombas por todo o caminho.
+FUEGOS ARTIFICIALES,FUEGOS ARTIFICIALES,FIREWORKS,FEU D'ARTIFICE,FEUERWERK,FUOCHI D'ARTIFICIO,FOGOS DE ARTIFÍCIO
+Una batería de cohetes de feria lanza una lluvia de colores sobre los peluches.,Una batería de cohetes de feria lanza una lluvia de colores sobre los peluches.,A battery of fairground rockets rains colours down on the plushies.,Une batterie de fusées de fête foraine fait pleuvoir des couleurs sur les peluches.,Eine Batterie Jahrmarktsraketen lässt bunte Funken auf die Plüschtiere regnen.,Una batteria di razzi da luna park fa piovere colori sui peluche.,Uma bateria de foguetes de parque de diversões lança uma chuva de cores sobre as pelúcias.
+PERRO DE CUERDA,PERRO DE CUERDA,WIND-UP DOG,CHIEN MÉCANIQUE,AUFZIEHHUND,CANE A MOLLA,CÃO DE CORDA
+"Cae en una caja que revienta contra el suelo. Corre 16 s por delante del pelotón y muerde a los peluches que se acercan, y de paso zarandea a los de al lado.","Cae en una caja que revienta contra el suelo. Corre 16 s por delante del pelotón y muerde a los peluches que se acercan, y de paso zarandea a los de al lado.","Drops in a crate that bursts on the ground. Runs ahead of the squad for 16 s, biting plushies that come close and shaking up the ones nearby.","Tombe dans une caisse qui éclate au sol. Court 16 s devant la troupe, mord les peluches qui approchent et secoue celles d'à côté.","Landet in einer Kiste, die am Boden zerplatzt. Rennt 16 s vor dem Trupp, beißt nahe Plüschtiere und schüttelt die daneben durch.","Arriva in una cassa che si sfascia a terra. Corre 16 s davanti alla squadra, morde i peluche che si avvicinano e scuote quelli accanto.","Cai numa caixa que estoura no chão. Corre 16 s à frente do pelotão, morde as pelúcias que se aproximam e sacode as do lado."
+DRON,DRON,DRONE,DRONE,DROHNE,DRONE,DRONE
+Despega del pelotón y vuela 15 s sobre las hordas: su láser marca a los peluches (reciben un 50 % más de daño) y les suelta granadas pequeñas.,Despega del pelotón y vuela 15 s sobre las hordas: su láser marca a los peluches (reciben un 50 % más de daño) y les suelta granadas pequeñas.,Takes off from the squad and flies over the hordes for 15 s: its laser marks plushies (they take 50 % more damage) and it drops small grenades on them.,Décolle de la troupe et survole les hordes 15 s : son laser marque les peluches (elles subissent 50 % de dégâts en plus) et il leur lâche de petites grenades.,Startet vom Trupp und fliegt 15 s über die Horden: Sein Laser markiert Plüschtiere (sie nehmen 50 % mehr Schaden) und er wirft kleine Granaten ab.,Decolla dalla squadra e vola 15 s sopra le orde: il suo laser marca i peluche (subiscono il 50 % di danni in più) e sgancia piccole granate.,Decola do pelotão e voa 15 s sobre as hordas: seu laser marca as pelúcias (sofrem 50 % mais dano) e solta granadas pequenas nelas.
+MÉDICO,MÉDICO,MEDIC,MÉDECIN,SANITÄTER,MEDICO,MÉDICO
+"Llega en ambulancia con la sirena puesta. Durante 12 s devuelve al pelotón, poco a poco, los soldados que habéis perdido.","Llega en ambulancia con la sirena puesta. Durante 12 s devuelve al pelotón, poco a poco, los soldados que habéis perdido.","Arrives by ambulance with the siren on. For 12 s, bit by bit, gives the squad back the soldiers you lost.","Arrive en ambulance, sirène hurlante. Pendant 12 s, il rend peu à peu à la troupe les soldats perdus.",Kommt mit Blaulicht im Krankenwagen. 12 s lang bringt er dem Trupp nach und nach verlorene Soldaten zurück.,"Arriva in ambulanza a sirene spiegate. Per 12 s restituisce alla squadra, poco a poco, i soldati persi.",Chega de ambulância com a sirene ligada. Durante 12 s devolve aos poucos ao pelotão os soldados perdidos.
+JEEP,JEEP,JEEP,JEEP,JEEP,JEEP,JIPE
+Llega de un salto por encima del pelotón y va a su lado 14 s: su ametralladora barre las hordas de lado a lado y atropella peluches pequeños.,Llega de un salto por encima del pelotón y va a su lado 14 s: su ametralladora barre las hordas de lado a lado y atropella peluches pequeños.,Jumps in over the squad and rides alongside for 14 s: its machine gun sweeps the hordes side to side and it runs over small plushies.,Arrive d'un bond par-dessus la troupe et roule à côté 14 s : sa mitrailleuse balaie les hordes d'un bord à l'autre et il écrase les petites peluches.,Springt über den Trupp und fährt 14 s nebenher: Sein MG fegt die Horden von Seite zu Seite und er überfährt kleine Plüschtiere.,Arriva con un salto sopra la squadra e la affianca per 14 s: la sua mitragliatrice spazza le orde da parte a parte e investe i peluche piccoli.,Chega num salto por cima do pelotão e vai ao lado por 14 s: sua metralhadora varre as hordas de um lado a outro e atropela pelúcias pequenas.
+HELICÓPTERO,HELICÓPTERO,HELICOPTER,HÉLICOPTÈRE,HUBSCHRAUBER,ELICOTTERO,HELICÓPTERO
+"Entra en vuelo rasante y escolta al pelotón 15 s: lanza cohetes al jefe, a los brutos y a los osos grandes, y si no, a la horda más apretada.","Entra en vuelo rasante y escolta al pelotón 15 s: lanza cohetes al jefe, a los brutos y a los osos grandes, y si no, a la horda más apretada.","Swoops in low and escorts the squad for 15 s: fires rockets at the boss, brutes and big bears, or else at the thickest horde.","Arrive en rase-mottes et escorte la troupe 15 s : tire des roquettes sur le boss, les brutes et les gros ours, sinon sur la horde la plus serrée.","Kommt im Tiefflug und begleitet den Trupp 15 s: feuert Raketen auf Boss, Brocken und große Bären, sonst auf die dichteste Horde.","Arriva a volo radente e scorta la squadra per 15 s: lancia razzi al boss, ai bruti e agli orsi grandi, altrimenti all'orda più fitta.","Entra em voo rasante e escolta o pelotão por 15 s: lança foguetes no chefão, nos brutamontes e nos ursos grandes, senão na horda mais apertada."
+INGENIERO,INGENIERO,ENGINEER,INGÉNIEUR,PIONIER,INGEGNERE,ENGENHEIRO
+Monta torretas por delante del pelotón durante 18 s: cada una dispara hasta que la pasáis y él corre a montar la siguiente.,Monta torretas por delante del pelotón durante 18 s: cada una dispara hasta que la pasáis y él corre a montar la siguiente.,"Builds turrets ahead of the squad for 18 s: each one fires until you pass it, and he runs off to build the next.","Monte des tourelles devant la troupe pendant 18 s : chacune tire jusqu'à ce que vous la dépassiez, et il court monter la suivante.","Baut 18 s lang Geschütztürme vor dem Trupp: Jeder feuert, bis ihr vorbei seid, und er rennt los zum nächsten.",Monta torrette davanti alla squadra per 18 s: ognuna spara finché non la superate e lui corre a montare la successiva.,"Monta torretas à frente do pelotão por 18 s: cada uma atira até vocês passarem, e ele corre para montar a próxima."
+SARGENTO DE SALIDA,SARGENTO DE SALIDA,STARTING SERGEANT,SERGENT DE DÉPART,START-UNTEROFFIZIER,SERGENTE DI PARTENZA,SARGENTO INICIAL
+Empiezas cada misión con un sargento más (dispara por 4).,Empiezas cada misión con un sargento más (dispara por 4).,Start each mission with one more sergeant (fires like 4).,Tu commences chaque mission avec un sergent de plus (tire comme 4).,Du startest jede Mission mit einem Unteroffizier mehr (schießt wie 4).,Inizi ogni missione con un sergente in più (spara per 4).,Você começa cada missão com mais um sargento (atira por 4).
+CAPITÁN DE SALIDA,CAPITÁN DE SALIDA,STARTING CAPTAIN,CAPITAINE DE DÉPART,START-HAUPTMANN,CAPITANO DI PARTENZA,CAPITÃO INICIAL
+Empiezas cada misión con un capitán más (dispara por 10).,Empiezas cada misión con un capitán más (dispara por 10).,Start each mission with one more captain (fires like 10).,Tu commences chaque mission avec un capitaine de plus (tire comme 10).,Du startest jede Mission mit einem Hauptmann mehr (schießt wie 10).,Inizi ogni missione con un capitano in più (spara per 10).,Você começa cada missão com mais um capitão (atira por 10).
+INFANTERÍA DE MARINA,INFANTERÍA DE MARINA,MARINE INFANTRY,INFANTERIE DE MARINE,MARINEINFANTERIE,FANTERIA DI MARINA,INFANTARIA DE MARINHA
+Infantería de Marina,Infantería de Marina,Marine infantry,Infanterie de marine,Marineinfanterie,Fanteria di marina,Infantaria de marinha
+RANGERS,RANGERS,RANGERS,RANGERS,RANGERS,RANGERS,RANGERS
+Rangers,Rangers,Rangers,Rangers,Rangers,Rangers,Rangers
+LANCEROS,LANCEROS,LANCEROS,LANCEROS,LANCEROS,LANCEROS,LANCEROS
+Lanceros,Lanceros,Lanceros,Lanceros,Lanceros,Lanceros,Lanceros
+BERSAGLIERI,BERSAGLIERI,BERSAGLIERI,BERSAGLIERI,BERSAGLIERI,BERSAGLIERI,BERSAGLIERI
+Bersaglieri,Bersaglieri,Bersaglieri,Bersaglieri,Bersaglieri,Bersaglieri,Bersaglieri
+BLACK WATCH,BLACK WATCH,BLACK WATCH,BLACK WATCH,BLACK WATCH,BLACK WATCH,BLACK WATCH
+Black Watch,Black Watch,Black Watch,Black Watch,Black Watch,Black Watch,Black Watch
+HOMBRES RANA,HOMBRES RANA,FROGMEN,HOMMES-GRENOUILLES,KAMPFSCHWIMMER,UOMINI RANA,HOMENS-RÃ
+Hombres rana,Hombres rana,Frogmen,Hommes-grenouilles,Kampfschwimmer,Uomini rana,Homens-rã
+GURKHAS,GURKHAS,GURKHAS,GURKHAS,GURKHAS,GURKHA,GURKHAS
+Gurkhas,Gurkhas,Gurkhas,Gurkhas,Gurkhas,Gurkha,Gurkhas
+LEGIÓN EXTRANJERA,LEGIÓN EXTRANJERA,FOREIGN LEGION,LÉGION ÉTRANGÈRE,FREMDENLEGION,LEGIONE STRANIERA,LEGIÃO ESTRANGEIRA
+Legión Extranjera,Legión Extranjera,Foreign Legion,Légion étrangère,Fremdenlegion,Legione Straniera,Legião Estrangeira
+AVISPAS NEGRAS,AVISPAS NEGRAS,BLACK WASPS,GUÊPES NOIRES,SCHWARZE WESPEN,VESPE NERE,VESPAS NEGRAS
+Avispas Negras,Avispas Negras,Black Wasps,Guêpes noires,Schwarze Wespen,Vespe Nere,Vespas Negras
+SAS,SAS,SAS,SAS,SAS,SAS,SAS
+DESEMBARCO AMERICANO,DESEMBARCO AMERICANO,US LANDING FORCE,DÉBARQUEMENT AMÉRICAIN,US-LANDUNGSTRUPPE,SBARCO AMERICANO,DESEMBARQUE AMERICANO
+Desembarco americano,Desembarco americano,US landing force,Débarquement américain,US-Landungstruppe,Sbarco americano,Desembarque americano
+LA LEGIÓN,LA LEGIÓN,SPANISH LEGION,LÉGION ESPAGNOLE,SPANISCHE LEGION,LEGIONE SPAGNOLA,LEGIÃO ESPANHOLA
+La Legión,La Legión,Spanish Legion,Légion espagnole,Spanische Legion,Legione spagnola,Legião Espanhola
+España,España,Spain,Espagne,Spanien,Spagna,Espanha
+EE. UU.,EE. UU.,USA,USA,USA,USA,EUA
+Colombia,Colombia,Colombia,Colombie,Kolumbien,Colombia,Colômbia
+Italia,Italia,Italy,Italie,Italien,Italia,Itália
+Escocia,Escocia,Scotland,Écosse,Schottland,Scozia,Escócia
+Nepal,Nepal,Nepal,Népal,Nepal,Nepal,Nepal
+Francia,Francia,France,France,Frankreich,Francia,França
+Cuba,Cuba,Cuba,Cuba,Kuba,Cuba,Cuba
+Reino Unido,Reino Unido,UK,Royaume-Uni,Großbritannien,Regno Unito,Reino Unido
+Casco azul y flotador. Empiezas cada misión con 3 soldados más.,Casco azul y flotador. Empiezas cada misión con 3 soldados más.,Blue helmet and rubber ring. Start each mission with 3 more soldiers.,Casque bleu et bouée. Tu commences chaque mission avec 3 soldats de plus.,Blauer Helm und Schwimmring. Du startest jede Mission mit 3 Soldaten mehr.,Elmetto blu e salvagente. Inizi ogni missione con 3 soldati in più.,Capacete azul e boia. Você começa cada missão com mais 3 soldados.
+Boina tostada. Las puertas de arma se abren un 25 % antes.,Boina tostada. Las puertas de arma se abren un 25 % antes.,Tan beret. Weapon gates open 25 % sooner.,Béret fauve. Les portes d'arme s'ouvrent 25 % plus tôt.,Hellbraunes Barett. Waffentore öffnen sich 25 % früher.,Basco color sabbia. Le porte delle armi si aprono il 25 % prima.,Boina caramelo. Os portões de arma abrem 25 % antes.
+Pañuelo verde y machete. 20 % más de daño en la selva y el jardín.,Pañuelo verde y machete. 20 % más de daño en la selva y el jardín.,Green bandana and machete. 20 % more damage in the jungle and the garden.,Foulard vert et machette. 20 % de dégâts en plus dans la jungle et le jardin.,Grünes Tuch und Machete. 20 % mehr Schaden im Dschungel und im Garten.,Fazzoletto verde e machete. 20 % di danni in più nella giungla e nel giardino.,Lenço verde e facão. 20 % mais dano na selva e no jardim.
+Sombrero con plumas. El pelotón se mueve de lado un 15 % más rápido.,Sombrero con plumas. El pelotón se mueve de lado un 15 % más rápido.,Feathered hat. The squad moves sideways 15 % faster.,Chapeau à plumes. La troupe se déplace sur le côté 15 % plus vite.,Federhut. Der Trupp bewegt sich 15 % schneller zur Seite.,Cappello piumato. La squadra si sposta di lato il 15 % più veloce.,Chapéu de penas. O pelotão se move de lado 15 % mais rápido.
+Falda escocesa y plumero rojo. Los rugidos les quitan un 30 % menos.,Falda escocesa y plumero rojo. Los rugidos les quitan un 30 % menos.,Kilt and red hackle. Roars take 30 % less from them.,Kilt et plumet rouge. Les rugissements leur coûtent 30 % de moins.,Kilt und roter Federbusch. Gebrüll kostet sie 30 % weniger.,Kilt e pennacchio rosso. I ruggiti tolgono loro il 30 % in meno.,Kilt e penacho vermelho. Os rugidos tiram 30 % menos deles.
+Neopreno y botella de aire. 50 % más de granadas.,Neopreno y botella de aire. 50 % más de granadas.,Wetsuit and air tank. 50 % more grenades.,Combinaison et bouteille d'air. 50 % de grenades en plus.,Neoprenanzug und Pressluftflasche. 50 % mehr Granaten.,Muta e bombola d'aria. Il 50 % di granate in più.,Neoprene e cilindro de ar. 50 % mais granadas.
+Sombrero de ala y cuchillo curvo. Los mordiscos de la horda se llevan un 25 % menos.,Sombrero de ala y cuchillo curvo. Los mordiscos de la horda se llevan un 25 % menos.,Brimmed hat and curved knife. Horde bites take 25 % less.,Chapeau à bord et couteau courbe. Les morsures de la horde en emportent 25 % de moins.,Krempenhut und Krummmesser. Hordenbisse kosten 25 % weniger.,Cappello a tesa e coltello ricurvo. I morsi dell'orda portano via il 25 % in meno.,Chapéu de aba e faca curva. As mordidas da horda levam 25 % menos.
+Quepis blanco. Las puertas malas les quitan un 20 % menos.,Quepis blanco. Las puertas malas les quitan un 20 % menos.,White kepi. Bad gates take 20 % less from them.,Képi blanc. Les mauvaises portes leur coûtent 20 % de moins.,Weißes Käppi. Schlechte Tore kosten sie 20 % weniger.,Képi bianco. Le porte cattive tolgono loro il 20 % in meno.,Quepe branco. Os portões ruins tiram 20 % menos deles.
+"Negro con rayas amarillas. 20 % más de daño a brutos, osos grandes y jefes.","Negro con rayas amarillas. 20 % más de daño a brutos, osos grandes y jefes.","Black with yellow stripes. 20 % more damage to brutes, big bears and bosses.","Noir à rayures jaunes. 20 % de dégâts en plus aux brutes, gros ours et boss.","Schwarz mit gelben Streifen. 20 % mehr Schaden gegen Brocken, große Bären und Bosse.","Nero a strisce gialle. Il 20 % di danni in più a bruti, orsi grandi e boss.","Preto com listras amarelas. 20 % mais dano em brutamontes, ursos grandes e chefões."
+Boina arena y pasamontañas. 10 % más de daño contra todo.,Boina arena y pasamontañas. 10 % más de daño contra todo.,Sand beret and balaclava. 10 % more damage against everything.,Béret sable et cagoule. 10 % de dégâts en plus contre tout.,Sandfarbenes Barett und Sturmhaube. 10 % mehr Schaden gegen alles.,Basco sabbia e passamontagna. Il 10 % di danni in più contro tutto.,Boina areia e balaclava. 10 % mais dano contra tudo.
+Gorra blanca de gala. Lo que cae del cielo les quita un 30 % menos.,Gorra blanca de gala. Lo que cae del cielo les quita un 30 % menos.,White dress cap. Things falling from the sky take 30 % less from them.,Casquette blanche de cérémonie. Ce qui tombe du ciel leur coûte 30 % de moins.,"Weiße Paradenmütze. Was vom Himmel fällt, kostet sie 30 % weniger.",Berretto bianco di gala. Ciò che cade dal cielo toglie loro il 30 % in meno.,Quepe branco de gala. O que cai do céu tira 30 % menos deles.
+Gorrillo con borla roja. Disparan un 12 % más rápido.,Gorrillo con borla roja. Disparan un 12 % más rápido.,Cap with a red tassel. They fire 12 % faster.,Calot à pompon rouge. Ils tirent 12 % plus vite.,Schiffchen mit roter Quaste. Sie schießen 12 % schneller.,Bustina con nappa rossa. Sparano il 12 % più veloce.,Bibico com borla vermelha. Atiram 12 % mais rápido.
+AMETRALLADORA,AMETRALLADORA,MACHINE GUN,MITRAILLEUSE,MASCHINENGEWEHR,MITRAGLIATRICE,METRALHADORA
+LANZALLAMAS,LANZALLAMAS,FLAMETHROWER,LANCE-FLAMMES,FLAMMENWERFER,LANCIAFIAMME,LANÇA-CHAMAS
+GRANADAS,GRANADAS,GRENADES,GRENADES,GRANATEN,GRANATE,GRANADAS
+PISTOLA DE AGUA,PISTOLA DE AGUA,WATER GUN,LANCE À EAU,WASSERPISTOLE,PISTOLA AD ACQUA,PISTOLA D'ÁGUA
+MORTERO,MORTERO,MORTAR,MORTIER,MÖRSER,MORTAIO,MORTEIRO
+LANZACOHETES,LANZACOHETES,ROCKET LAUNCHER,LANCE-ROQUETTES,RAKETENWERFER,LANCIARAZZI,LANÇA-FOGUETES
+LISTA,LISTA,READY,PRÊTE,BEREIT,PRONTA,PRONTA
+LISTO,LISTO,READY,PRÊT,BEREIT,PRONTO,PRONTO
+LISTAS,LISTAS,READY,PRÊTES,BEREIT,PRONTE,PRONTAS
+¡%s!,¡%s!,%s!,%s !,%s!,%s!,%s!
+¡%s %s!,¡%s %s!,%s %s!,%s %s !,%s %s!,%s %s!,%s %s!
+Sales con el artillero de la ametralladora: 300 balas en ráfaga hacia delante.,Sales con el artillero de la ametralladora: 300 balas en ráfaga hacia delante.,You set out with the machine gunner: 300 rounds in bursts straight ahead.,Tu pars avec le mitrailleur : 300 balles en rafale droit devant.,Du startest mit dem MG-Schützen: 300 Schuss im Feuerstoß nach vorn.,Parti con il mitragliere: 300 colpi a raffica in avanti.,Você sai com o metralhador: 300 balas em rajada para a frente.
+Chorro largo que empuja a los peluches hacia atrás y los deja empapados y lentos. Va muy bien contra las hordas que paran al pelotón.,Chorro largo que empuja a los peluches hacia atrás y los deja empapados y lentos. Va muy bien contra las hordas que paran al pelotón.,A long jet that pushes plushies back and leaves them soaked and slow. Great against hordes that stop the squad.,Un long jet qui repousse les peluches et les laisse trempées et lentes. Très efficace contre les hordes qui bloquent la troupe.,"Langer Strahl, der Plüschtiere zurückdrängt und sie nass und langsam macht. Super gegen Horden, die den Trupp aufhalten.",Getto lungo che spinge indietro i peluche e li lascia fradici e lenti. Ottimo contro le orde che fermano la squadra.,Jato longo que empurra as pelúcias para trás e as deixa encharcadas e lentas. Ótimo contra hordas que param o pelotão.
+Fuego de corto alcance en cono: quema a todo lo que tenga delante.,Fuego de corto alcance en cono: quema a todo lo que tenga delante.,Short-range cone of fire: burns everything in front of it.,Feu à courte portée en cône : brûle tout ce qui est devant.,Feuerkegel mit kurzer Reichweite: verbrennt alles davor.,Fuoco a corto raggio a cono: brucia tutto ciò che ha davanti.,Fogo de curto alcance em cone: queima tudo o que estiver na frente.
+"12 bombas que caen donde marca la diana, unos 15 m por delante, y revientan en círculo. Solo dispara si la diana pilla peluches.","12 bombas que caen donde marca la diana, unos 15 m por delante, y revientan en círculo. Solo dispara si la diana pilla peluches.","12 bombs that land where the target marks, about 15 m ahead, and burst in a circle. It only fires if the target catches plushies.","12 bombes qui tombent sur la cible, à environ 15 m devant, et explosent en cercle. Il ne tire que si la cible touche des peluches.","12 Bomben, die etwa 15 m voraus auf der Zielmarke landen und im Kreis explodieren. Feuert nur, wenn Plüschtiere im Ziel sind.","12 bombe che cadono dove segna il bersaglio, circa 15 m avanti, ed esplodono in cerchio. Spara solo se il bersaglio prende peluche.","12 bombas que caem onde o alvo marca, uns 15 m à frente, e explodem em círculo. Só dispara se o alvo pegar pelúcias."
+"8 ráfagas de 6 cohetes en abanico. Hacen mucho daño a brutos, osos grandes y jefes.","8 ráfagas de 6 cohetes en abanico. Hacen mucho daño a brutos, osos grandes y jefes.","8 volleys of 6 rockets in a fan. They do heavy damage to brutes, big bears and bosses.","8 salves de 6 roquettes en éventail. Gros dégâts aux brutes, gros ours et boss.","8 Salven mit je 6 Raketen im Fächer. Viel Schaden gegen Brocken, große Bären und Bosse.","8 raffiche di 6 razzi a ventaglio. Fanno molti danni a bruti, orsi grandi e boss.","8 rajadas de 6 foguetes em leque. Causam muito dano em brutamontes, ursos grandes e chefões."
+BAZUCA,BAZUCA,BAZOOKA,BAZOOKA,BAZOOKA,BAZOOKA,BAZUCA
+FUSIL +25%,FUSIL +25%,RIFLE +25%,FUSIL +25%,GEWEHR +25%,FUCILE +25%,FUZIL +25%
+¡FUSIL +25%!,¡FUSIL +25%!,RIFLE +25%!,FUSIL +25% !,GEWEHR +25%!,FUCILE +25%!,FUZIL +25%!
++%d SARGENTOS,+%d SARGENTOS,+%d SERGEANTS,+%d SERGENTS,+%d UNTEROFFIZIERE,+%d SERGENTI,+%d SARGENTOS
++%d CAPITÁN,+%d CAPITÁN,+%d CAPTAIN,+%d CAPITAINE,+%d HAUPTMANN,+%d CAPITANO,+%d CAPITÃO
+GRANADAS x%d,GRANADAS x%d,GRENADES x%d,GRENADES x%d,GRANATEN x%d,GRANATE x%d,GRANADAS x%d
+BAZUCA nv.%d,BAZUCA nv.%d,BAZOOKA lv.%d,BAZOOKA nv.%d,BAZOOKA St.%d,BAZOOKA lv.%d,BAZUCA nv.%d
+FUSIL +%d%%,FUSIL +%d%%,RIFLE +%d%%,FUSIL +%d%%,GEWEHR +%d%%,FUCILE +%d%%,FUZIL +%d%%
+SUPERDISPARO %ds,SUPERDISPARO %ds,SUPERSHOT %ds,SUPER TIR %ds,SUPERSCHUSS %ds,SUPERCOLPO %ds,SUPERTIRO %ds
+SARG.,SARG.,SGT.,SGT.,UFFZ.,SERG.,SGT.
+CAP.,CAP.,CPT.,CNE.,HPTM.,CAP.,CAP.
+SARGENTO,SARGENTO,SERGEANT,SERGENT,UNTEROFFIZIER,SERGENTE,SARGENTO
+SARGENTOS,SARGENTOS,SERGEANTS,SERGENTS,UNTEROFFIZIERE,SERGENTI,SARGENTOS
+CAPITÁN,CAPITÁN,CAPTAIN,CAPITAINE,HAUPTMANN,CAPITANO,CAPITÃO
+CAPITANES,CAPITANES,CAPTAINS,CAPITAINES,HAUPTLEUTE,CAPITANI,CAPITÃES
+¡+%d %s!,¡+%d %s!,+%d %s!,+%d %s !,+%d %s!,+%d %s!,+%d %s!
++%d SOLDADOS,+%d SOLDADOS,+%d SOLDIERS,+%d SOLDATS,+%d SOLDATEN,+%d SOLDATI,+%d SOLDADOS
+¡BAZUCA!,¡BAZUCA!,BAZOOKA!,BAZOOKA !,BAZOOKA!,BAZOOKA!,BAZUCA!
+¡BAZUCA NV.%d!,¡BAZUCA NV.%d!,BAZOOKA LV.%d!,BAZOOKA NV.%d !,BAZOOKA ST.%d!,BAZOOKA LV.%d!,BAZUCA NV.%d!
+¡SUPERDISPARO!,¡SUPERDISPARO!,SUPERSHOT!,SUPER TIR !,SUPERSCHUSS!,SUPERCOLPO!,SUPERTIRO!
+PEGAMENTO,PEGAMENTO,GLUE,COLLE,KLEBER,COLLA,COLA
+PLAGA,PLAGA,PLAGUE,PESTE,PLAGE,PIAGA,PRAGA
+¡SIN MUNICIÓN!,¡SIN MUNICIÓN!,OUT OF AMMO!,PLUS DE MUNITIONS !,KEINE MUNITION!,MUNIZIONI FINITE!,SEM MUNIÇÃO!
+¡GRANADAS!,¡GRANADAS!,GRENADES!,GRENADES !,GRANATEN!,GRANATE!,GRANADAS!
+SEPARAR,SEPARAR,SPREAD,ÉCARTER,AUSEINANDER,SEPARA,SEPARAR
+JUNTAR,JUNTAR,GATHER,REGROUPER,ZUSAMMEN,UNISCI,JUNTAR
+¡SEPARAOS!,¡SEPARAOS!,SPREAD OUT!,DISPERSEZ-VOUS !,AUSSCHWÄRMEN!,SEPARATEVI!,SEPAREM-SE!
+¡JUNTAOS!,¡JUNTAOS!,FALL IN!,REGROUPEZ-VOUS !,ZUSAMMENRÜCKEN!,SERRATE LE FILE!,JUNTEM-SE!
+LA OSA MADRE,LA OSA MADRE,MAMA BEAR,MAMAN OURSE,MAMA BÄR,MAMMA ORSA,MAMÃE URSA
+OSO GORDINFLÓN,OSO GORDINFLÓN,CHUBBY BEAR,OURS DODU,PUMMELBÄR,ORSO CICCIONE,URSO GORDUCHO
+OSO GRANDE,OSO GRANDE,BIG BEAR,GROS OURS,GROSSER BÄR,ORSO GRANDE,URSO GRANDE
+OSO BRUTO,OSO BRUTO,BRUTE BEAR,OURS BRUTE,BÄRENBROCKEN,ORSO BRUTO,URSO BRUTAMONTES
+MUÑECA GIGANTE,MUÑECA GIGANTE,GIANT DOLL,POUPÉE GÉANTE,RIESENPUPPE,BAMBOLA GIGANTE,BONECA GIGANTE
+CONEJO GIGANTE,CONEJO GIGANTE,GIANT BUNNY,LAPIN GÉANT,RIESENHASE,CONIGLIO GIGANTE,COELHO GIGANTE
+CASCANUECES GIGANTE,CASCANUECES GIGANTE,GIANT NUTCRACKER,CASSE-NOISETTE GÉANT,RIESENNUSSKNACKER,SCHIACCIANOCI GIGANTE,QUEBRA-NOZES GIGANTE
+GIGANTE,GIGANTE,GIANT,GÉANT,RIESE,GIGANTE,GIGANTE
+MUÑECA DE TRAPO,MUÑECA DE TRAPO,RAG DOLL,POUPÉE DE CHIFFON,STOFFPUPPE,BAMBOLA DI PEZZA,BONECA DE PANO
+CONEJO RABIOSO,CONEJO RABIOSO,RABID BUNNY,LAPIN ENRAGÉ,TOLLWUTHASE,CONIGLIO RABBIOSO,COELHO RAIVOSO
+CASCANUECES ZOMBI,CASCANUECES ZOMBI,ZOMBIE NUTCRACKER,CASSE-NOISETTE ZOMBIE,ZOMBIE-NUSSKNACKER,SCHIACCIANOCI ZOMBI,QUEBRA-NOZES ZUMBI
+PAYASO MACABRO,PAYASO MACABRO,CREEPY CLOWN,CLOWN MACABRE,GRUSELCLOWN,PAGLIACCIO MACABRO,PALHAÇO MACABRO
+ROBOT DE CUERDA,ROBOT DE CUERDA,WIND-UP ROBOT,ROBOT MÉCANIQUE,AUFZIEHROBOTER,ROBOT A MOLLA,ROBÔ DE CORDA
+¡ENTRA LA MUÑECA!,¡ENTRA LA MUÑECA!,HERE COMES THE DOLL!,VOICI LA POUPÉE !,DIE PUPPE KOMMT!,ARRIVA LA BAMBOLA!,LÁ VEM A BONECA!
+¡ENTRA EL CONEJO!,¡ENTRA EL CONEJO!,HERE COMES THE BUNNY!,VOICI LE LAPIN !,DER HASE KOMMT!,ARRIVA IL CONIGLIO!,LÁ VEM O COELHO!
+¡ENTRA EL CASCANUECES!,¡ENTRA EL CASCANUECES!,HERE COMES THE NUTCRACKER!,VOICI LE CASSE-NOISETTE !,DER NUSSKNACKER KOMMT!,ARRIVA LO SCHIACCIANOCI!,LÁ VEM O QUEBRA-NOZES!
+¡ENTRA EL PAYASO!,¡ENTRA EL PAYASO!,HERE COMES THE CLOWN!,VOICI LE CLOWN !,DER CLOWN KOMMT!,ARRIVA IL PAGLIACCIO!,LÁ VEM O PALHAÇO!
+¡ENTRA EL ROBOT!,¡ENTRA EL ROBOT!,HERE COMES THE ROBOT!,VOICI LE ROBOT !,DER ROBOTER KOMMT!,ARRIVA IL ROBOT!,LÁ VEM O ROBÔ!
+¡VUELVE EL OSO!,¡VUELVE EL OSO!,THE BEAR IS BACK!,L'OURS REVIENT !,DER BÄR IST ZURÜCK!,TORNA L'ORSO!,O URSO VOLTOU!
+¡CASCANUECES!,¡CASCANUECES!,NUTCRACKERS!,CASSE-NOISETTES !,NUSSKNACKER!,SCHIACCIANOCI!,QUEBRA-NOZES!
+ENFERMERA GIGANTE,ENFERMERA GIGANTE,GIANT NURSE,INFIRMIÈRE GÉANTE,RIESEN-KRANKENSCHWESTER,INFERMIERA GIGANTE,ENFERMEIRA GIGANTE
+¡ENFERMERAS ZOMBIS!,¡ENFERMERAS ZOMBIS!,ZOMBIE NURSES!,INFIRMIÈRES ZOMBIES !,ZOMBIE-SCHWESTERN!,INFERMIERE ZOMBI!,ENFERMEIRAS ZUMBIS!
+DOCTOR LOCO GIGANTE,DOCTOR LOCO GIGANTE,GIANT MAD DOCTOR,DOCTEUR FOU GÉANT,RIESIGER IRRER DOKTOR,DOTTORE PAZZO GIGANTE,MÉDICO MALUCO GIGANTE
+¡DOCTORES LOCOS!,¡DOCTORES LOCOS!,MAD DOCTORS!,DOCTEURS FOUS !,IRRE DOKTOREN!,DOTTORI PAZZI!,MÉDICOS MALUCOS!
+HOMBRE DE ARENA GIGANTE,HOMBRE DE ARENA GIGANTE,GIANT SANDMAN,HOMME DE SABLE GÉANT,RIESIGER SANDMANN,UOMO DI SABBIA GIGANTE,HOMEM DE AREIA GIGANTE
+¡HOMBRES DE ARENA!,¡HOMBRES DE ARENA!,SANDMEN!,HOMMES DE SABLE !,SANDMÄNNER!,UOMINI DI SABBIA!,HOMENS DE AREIA!
+OBRERO GIGANTE,OBRERO GIGANTE,GIANT BUILDER,OUVRIER GÉANT,RIESIGER BAUARBEITER,OPERAIO GIGANTE,OPERÁRIO GIGANTE
+¡OBREROS DE BLOQUES!,¡OBREROS DE BLOQUES!,BLOCK BUILDERS!,OUVRIERS EN BLOCS !,BAUKLOTZ-ARBEITER!,OPERAI DI MATTONCINI!,OPERÁRIOS DE BLOCOS!
+EXPLORADOR GIGANTE,EXPLORADOR GIGANTE,GIANT EXPLORER,EXPLORATEUR GÉANT,RIESIGER FORSCHER,ESPLORATORE GIGANTE,EXPLORADOR GIGANTE
+¡EXPLORADORES ZOMBIS!,¡EXPLORADORES ZOMBIS!,ZOMBIE EXPLORERS!,EXPLORATEURS ZOMBIES !,ZOMBIE-FORSCHER!,ESPLORATORI ZOMBI!,EXPLORADORES ZUMBIS!
+BAÑISTA GIGANTE,BAÑISTA GIGANTE,GIANT BATHER,BAIGNEUR GÉANT,RIESIGER BADEGAST,BAGNANTE GIGANTE,BANHISTA GIGANTE
+¡BAÑISTAS AHOGADOS!,¡BAÑISTAS AHOGADOS!,DROWNED BATHERS!,BAIGNEURS NOYÉS !,ERTRUNKENE BADEGÄSTE!,BAGNANTI ANNEGATI!,BANHISTAS AFOGADOS!
+OVEJA GIGANTE,OVEJA GIGANTE,GIANT SHEEP,MOUTON GÉANT,RIESENSCHAF,PECORA GIGANTE,OVELHA GIGANTE
+¡OVEJAS SIN SUEÑO!,¡OVEJAS SIN SUEÑO!,SLEEPLESS SHEEP!,MOUTONS INSOMNIAQUES !,SCHLAFLOSE SCHAFE!,PECORE INSONNI!,OVELHAS SEM SONO!
+GNOMO GIGANTE,GNOMO GIGANTE,GIANT GNOME,NAIN DE JARDIN GÉANT,RIESENZWERG,GNOMO GIGANTE,GNOMO GIGANTE
+¡GNOMOS ZOMBIS!,¡GNOMOS ZOMBIS!,ZOMBIE GNOMES!,NAINS ZOMBIES !,ZOMBIE-ZWERGE!,GNOMI ZOMBI!,GNOMOS ZUMBIS!
+ASTRONAUTA GIGANTE,ASTRONAUTA GIGANTE,GIANT ASTRONAUT,ASTRONAUTE GÉANT,RIESIGER ASTRONAUT,ASTRONAUTA GIGANTE,ASTRONAUTA GIGANTE
+¡ASTRONAUTAS ZOMBIS!,¡ASTRONAUTAS ZOMBIS!,ZOMBIE ASTRONAUTS!,ASTRONAUTES ZOMBIES !,ZOMBIE-ASTRONAUTEN!,ASTRONAUTI ZOMBI!,ASTRONAUTAS ZUMBIS!
+CAMARERA GIGANTE,CAMARERA GIGANTE,GIANT WAITRESS,SERVEUSE GÉANTE,RIESIGE KELLNERIN,CAMERIERA GIGANTE,GARÇONETE GIGANTE
+¡CAMARERAS EN PATINES!,¡CAMARERAS EN PATINES!,ROLLER-SKATE WAITRESSES!,SERVEUSES EN PATINS !,KELLNERINNEN AUF ROLLSCHUHEN!,CAMERIERE SUI PATTINI!,GARÇONETES DE PATINS!
+BIBLIOTECARIA GIGANTE,BIBLIOTECARIA GIGANTE,GIANT LIBRARIAN,BIBLIOTHÉCAIRE GÉANTE,RIESIGE BIBLIOTHEKARIN,BIBLIOTECARIA GIGANTE,BIBLIOTECÁRIA GIGANTE
+¡SILENCIO! ¡BIBLIOTECARIAS!,¡SILENCIO! ¡BIBLIOTECARIAS!,SHHH! LIBRARIANS!,SILENCE ! BIBLIOTHÉCAIRES !,PSST! BIBLIOTHEKARINNEN!,SILENZIO! BIBLIOTECARIE!,SILÊNCIO! BIBLIOTECÁRIAS!
+ACOMODADOR GIGANTE,ACOMODADOR GIGANTE,GIANT USHER,OUVREUR GÉANT,RIESIGER PLATZANWEISER,MASCHERA GIGANTE,LANTERNINHA GIGANTE
+¡ACOMODADORES ZOMBIS!,¡ACOMODADORES ZOMBIS!,ZOMBIE USHERS!,OUVREURS ZOMBIES !,ZOMBIE-PLATZANWEISER!,MASCHERE ZOMBI!,LANTERNINHAS ZUMBIS!
+OFICINISTA GIGANTE,OFICINISTA GIGANTE,GIANT OFFICE WORKER,EMPLOYÉ DE BUREAU GÉANT,RIESIGER BÜROANGESTELLTER,IMPIEGATO GIGANTE,FUNCIONÁRIO GIGANTE
+¡OFICINISTAS ZOMBIS!,¡OFICINISTAS ZOMBIS!,ZOMBIE OFFICE WORKERS!,EMPLOYÉS ZOMBIES !,ZOMBIE-BÜROHENGSTE!,IMPIEGATI ZOMBI!,FUNCIONÁRIOS ZUMBIS!
+ESQUIADOR GIGANTE,ESQUIADOR GIGANTE,GIANT SKIER,SKIEUR GÉANT,RIESIGER SKIFAHRER,SCIATORE GIGANTE,ESQUIADOR GIGANTE
+¡ESQUIADORES CONGELADOS!,¡ESQUIADORES CONGELADOS!,FROZEN SKIERS!,SKIEURS GELÉS !,ERFRORENE SKIFAHRER!,SCIATORI CONGELATI!,ESQUIADORES CONGELADOS!
+MINERO GIGANTE,MINERO GIGANTE,GIANT MINER,MINEUR GÉANT,RIESIGER BERGMANN,MINATORE GIGANTE,MINEIRO GIGANTE
+¡MINEROS ZOMBIS!,¡MINEROS ZOMBIS!,ZOMBIE MINERS!,MINEURS ZOMBIES !,ZOMBIE-BERGLEUTE!,MINATORI ZOMBI!,MINEIROS ZUMBIS!
+BUZO GIGANTE,BUZO GIGANTE,GIANT DIVER,PLONGEUR GÉANT,RIESIGER TAUCHER,SUB GIGANTE,MERGULHADOR GIGANTE
+¡BUZOS AHOGADOS!,¡BUZOS AHOGADOS!,DROWNED DIVERS!,PLONGEURS NOYÉS !,ERTRUNKENE TAUCHER!,SUB ANNEGATI!,MERGULHADORES AFOGADOS!
+¡SUMA!,¡SUMA!,BONUS!,BONUS !,BONUS!,BONUS!,BÔNUS!
+¡CERRADA!,¡CERRADA!,LOCKED!,FERMÉE !,ZU!,CHIUSA!,FECHADA!
+¡ESQUIVADO!,¡ESQUIVADO!,DODGED!,ESQUIVÉ !,AUSGEWICHEN!,SCHIVATO!,DESVIOU!
+¡COMBO x%d!,¡COMBO x%d!,COMBO x%d!,COMBO x%d !,KOMBO x%d!,COMBO x%d!,COMBO x%d!
+¡CUIDADO!,¡CUIDADO!,LOOK OUT!,ATTENTION !,VORSICHT!,ATTENZIONE!,CUIDADO!
+¡FUERA DE AQUÍ!,¡FUERA DE AQUÍ!,GET OUT OF HERE!,DÉGAGE !,VERSCHWINDE!,FUORI DI QUI!,FORA DAQUI!
+¡AVIÓN ENEMIGO!,¡AVIÓN ENEMIGO!,ENEMY PLANE!,AVION ENNEMI !,FEINDFLUGZEUG!,AEREO NEMICO!,AVIÃO INIMIGO!
+¡PLAF!,¡PLAF!,SPLAT!,PLAF !,PLATSCH!,SPLAT!,PLAFT!
+¡PLAF! -%d,¡PLAF! -%d,SPLAT! -%d,PLAF ! -%d,PLATSCH! -%d,SPLAT! -%d,PLAFT! -%d
+¡OSOS RODANDO!,¡OSOS RODANDO!,ROLLING BEARS!,OURS QUI ROULENT !,ROLLENDE BÄREN!,ORSI ROTOLANTI!,URSOS ROLANDO!
+¡ARROLLADOS!,¡ARROLLADOS!,FLATTENED!,ÉCRASÉS !,ÜBERROLLT!,TRAVOLTI!,ATROPELADOS!
+¡ARROLLADOS! -%d,¡ARROLLADOS! -%d,FLATTENED! -%d,ÉCRASÉS ! -%d,ÜBERROLLT! -%d,TRAVOLTI! -%d,ATROPELADOS! -%d
+¡PUM!,¡PUM!,BOOM!,BOUM !,BUMM!,BUM!,BUM!
+¡AVIÓN EN PICADO!,¡AVIÓN EN PICADO!,DIVE BOMBER!,AVION EN PIQUÉ !,STURZFLUG!,AEREO IN PICCHIATA!,AVIÃO EM MERGULHO!
+¡GLOBO A LA VISTA!,¡GLOBO A LA VISTA!,BALLOON AHOY!,BALLON EN VUE !,BALLON IN SICHT!,PALLONE IN VISTA!,BALÃO À VISTA!
+¡GLOBO REVENTADO!,¡GLOBO REVENTADO!,BALLOON POPPED!,BALLON ÉCLATÉ !,BALLON GEPLATZT!,PALLONE SCOPPIATO!,BALÃO ESTOURADO!
+¡OSOS AL ATAQUE!,¡OSOS AL ATAQUE!,BEARS ATTACK!,LES OURS ATTAQUENT !,BÄRENANGRIFF!,ORSI ALL'ATTACCO!,URSOS AO ATAQUE!
+¡MANOTAZO!,¡MANOTAZO!,SWAT!,BAFFE !,PRANKENHIEB!,ZAMPATA!,PANCADA!
+¡FUERA!,¡FUERA!,OUT!,DEHORS !,RAUS!,FUORI!,FORA!
+¡IIIIH!,¡IIIIH!,EEEEK!,IIIIH !,IIIIH!,IIIIH!,IIIIH!
+¡FURIA!,¡FURIA!,RAGE!,FURIE !,WUT!,FURIA!,FÚRIA!
+¡K.O.!,¡K.O.!,K.O.!,K.-O. !,K.O.!,K.O.!,NOCAUTE!
+¡MISIL!,¡MISIL!,MISSILE!,MISSILE !,RAKETE!,MISSILE!,MÍSSIL!
+¡BOMBARDERO!,¡BOMBARDERO!,BOMBER!,BOMBARDIER !,BOMBER!,BOMBARDIERE!,BOMBARDEIRO!
+¡BOLA DE BOLOS!,¡BOLA DE BOLOS!,BOWLING BALL!,BOULE DE BOWLING !,BOWLINGKUGEL!,PALLA DA BOWLING!,BOLA DE BOLICHE!
+¡PLENO!,¡PLENO!,STRIKE!,STRIKE !,STRIKE!,STRIKE!,STRIKE!
+¡FUEGOS ARTIFICIALES!,¡FUEGOS ARTIFICIALES!,FIREWORKS!,FEU D'ARTIFICE !,FEUERWERK!,FUOCHI D'ARTIFICIO!,FOGOS DE ARTIFÍCIO!
+¡TANQUE!,¡TANQUE!,TANK!,CHAR !,PANZER!,CARRO ARMATO!,TANQUE!
+¡SÚPER SOLDADO!,¡SÚPER SOLDADO!,SUPER SOLDIER!,SUPER SOLDAT !,SUPERSOLDAT!,SUPER SOLDATO!,SUPERSOLDADO!
+¡JEEP!,¡JEEP!,JEEP!,JEEP !,JEEP!,JEEP!,JIPE!
+¡HELICÓPTERO!,¡HELICÓPTERO!,HELICOPTER!,HÉLICOPTÈRE !,HUBSCHRAUBER!,ELICOTTERO!,HELICÓPTERO!
+¡PERRO AL ATAQUE!,¡PERRO AL ATAQUE!,DOG ATTACK!,CHIEN À L'ATTAQUE !,"HUND, FASS!",CANE ALL'ATTACCO!,CÃO AO ATAQUE!
+¡DRON!,¡DRON!,DRONE!,DRONE !,DROHNE!,DRONE!,DRONE!
+¡MÉDICO!,¡MÉDICO!,MEDIC!,MÉDECIN !,SANITÄTER!,MEDICO!,MÉDICO!
+¡INGENIERO!,¡INGENIERO!,ENGINEER!,INGÉNIEUR !,PIONIER!,INGEGNERE!,ENGENHEIRO!
+¡OJO!,¡OJO!,WATCH OUT!,GARE !,ACHTUNG!,OCCHIO!,OLHO VIVO!
+¡CARGA!,¡CARGA!,CHARGE!,CHARGE !,ANGRIFF!,CARICA!,INVESTIDA!
+¡TRITURADOS!,¡TRITURADOS!,CRUSHED!,BROYÉS !,ZERMALMT!,STRITOLATI!,TRITURADOS!
+¡SORPRESA!,¡SORPRESA!,SURPRISE!,SURPRISE !,ÜBERRASCHUNG!,SORPRESA!,SURPRESA!
+¡SORPRESA! -%d,¡SORPRESA! -%d,SURPRISE! -%d,SURPRISE ! -%d,ÜBERRASCHUNG! -%d,SORPRESA! -%d,SURPRESA! -%d
+¡BUM! -%d,¡BUM! -%d,BOOM! -%d,BOUM ! -%d,BUMM! -%d,BUM! -%d,BUM! -%d
+"JUGAR
+MISIÓN 1","JUGAR
+MISIÓN 1","PLAY
+MISSION 1","JOUER
+MISSION 1","SPIELEN
+MISSION 1","GIOCA
+MISSIONE 1","JOGAR
+MISSÃO 1"
+Cocina,Cocina,Kitchen,Cuisine,Küche,Cucina,Cozinha
+Feria,Feria,Fair,Fête foraine,Jahrmarkt,Luna park,Parque
+Encantada,Encantada,Haunted,Hantée,Spukhaus,Stregata,Assombrada
+Fábrica,Fábrica,Factory,Usine,Fabrik,Fabbrica,Fábrica
+LA COCINA,LA COCINA,THE KITCHEN,LA CUISINE,DIE KÜCHE,LA CUCINA,A COZINHA
+LA FERIA,LA FERIA,THE FAIRGROUND,LA FÊTE FORAINE,DER JAHRMARKT,IL LUNA PARK,O PARQUE DE DIVERSÕES
+LA CASA ENCANTADA,LA CASA ENCANTADA,THE HAUNTED HOUSE,LA MAISON HANTÉE,DAS SPUKHAUS,LA CASA STREGATA,A CASA ASSOMBRADA
+LA FÁBRICA DE JUGUETES,LA FÁBRICA DE JUGUETES,THE TOY FACTORY,L'USINE DE JOUETS,DIE SPIELZEUGFABRIK,LA FABBRICA DI GIOCATTOLI,A FÁBRICA DE BRINQUEDOS
+HUEVO GIGANTE,HUEVO GIGANTE,GIANT EGG,ŒUF GÉANT,RIESENEI,UOVO GIGANTE,OVO GIGANTE
+¡HUEVOS ZOMBIS!,¡HUEVOS ZOMBIS!,ZOMBIE EGGS!,ŒUFS ZOMBIES !,ZOMBIE-EIER!,UOVA ZOMBI!,OVOS ZUMBIS!
+ZANAHORIA GIGANTE,ZANAHORIA GIGANTE,GIANT CARROT,CAROTTE GÉANTE,RIESENKAROTTE,CAROTA GIGANTE,CENOURA GIGANTE
+¡VERDURAS ZOMBIS!,¡VERDURAS ZOMBIS!,ZOMBIE VEGGIES!,LÉGUMES ZOMBIES !,ZOMBIE-GEMÜSE!,VERDURE ZOMBI!,LEGUMES ZUMBIS!
+ALGODÓN GIGANTE,ALGODÓN GIGANTE,GIANT CANDY FLOSS,BARBE À PAPA GÉANTE,RIESIGE ZUCKERWATTE,ZUCCHERO FILATO GIGANTE,ALGODÃO-DOCE GIGANTE
+¡ALGODONES ZOMBIS!,¡ALGODONES ZOMBIS!,ZOMBIE CANDY FLOSS!,BARBES À PAPA ZOMBIES !,ZOMBIE-ZUCKERWATTE!,ZUCCHERI FILATI ZOMBI!,ALGODÕES-DOCES ZUMBIS!
+MURCIÉLAGO GIGANTE,MURCIÉLAGO GIGANTE,GIANT BAT,CHAUVE-SOURIS GÉANTE,RIESENFLEDERMAUS,PIPISTRELLO GIGANTE,MORCEGO GIGANTE
+¡MURCIÉLAGOS!,¡MURCIÉLAGOS!,BATS!,CHAUVES-SOURIS !,FLEDERMÄUSE!,PIPISTRELLI!,MORCEGOS!
+MOMIA GIGANTE,MOMIA GIGANTE,GIANT MUMMY,MOMIE GÉANTE,RIESENMUMIE,MUMMIA GIGANTE,MÚMIA GIGANTE
+¡MOMIAS!,¡MOMIAS!,MUMMIES!,MOMIES !,MUMIEN!,MUMMIE!,MÚMIAS!
+JUGUETE GIGANTE,JUGUETE GIGANTE,GIANT TOY,JOUET GÉANT,RIESENSPIELZEUG,GIOCATTOLO GIGANTE,BRINQUEDO GIGANTE
+¡JUGUETES A MEDIO MONTAR!,¡JUGUETES A MEDIO MONTAR!,HALF-BUILT TOYS!,JOUETS À MOITIÉ MONTÉS !,HALBFERTIGE SPIELZEUGE!,GIOCATTOLI MEZZI MONTATI!,BRINQUEDOS MEIO MONTADOS!
+Volcán,Volcán,Volcano,Volcan,Vulkan,Vulcano,Vulcão
+Polo Norte,Polo Norte,North Pole,Pôle Nord,Nordpol,Polo Nord,Polo Norte
+Castillo,Castillo,Castle,Château,Burg,Castello,Castelo
+Barco,Barco,Ship,Bateau,Schiff,Nave,Navio
+EL CASTILLO,EL CASTILLO,THE CASTLE,LE CHÂTEAU,DIE BURG,IL CASTELLO,O CASTELO
+EL BARCO PIRATA,EL BARCO PIRATA,THE PIRATE SHIP,LE BATEAU PIRATE,DAS PIRATENSCHIFF,LA NAVE PIRATA,O NAVIO PIRATA
+EL VOLCÁN,EL VOLCÁN,THE VOLCANO,LE VOLCAN,DER VULKAN,IL VULCANO,O VULCÃO
+EL POLO NORTE,EL POLO NORTE,THE NORTH POLE,LE PÔLE NORD,DER NORDPOL,IL POLO NORD,O POLO NORTE
+ESQUELETO GIGANTE,ESQUELETO GIGANTE,GIANT SKELETON,SQUELETTE GÉANT,RIESENSKELETT,SCHELETRO GIGANTE,ESQUELETO GIGANTE
+¡ESQUELETOS!,¡ESQUELETOS!,SKELETONS!,SQUELETTES !,SKELETTE!,SCHELETRI!,ESQUELETOS!
+FANTASMA GIGANTE,FANTASMA GIGANTE,GIANT GHOST,FANTÔME GÉANT,RIESENGESPENST,FANTASMA GIGANTE,FANTASMA GIGANTE
+¡FANTASMAS!,¡FANTASMAS!,GHOSTS!,FANTÔMES !,GESPENSTER!,FANTASMI!,FANTASMAS!
+PIRATA GIGANTE,PIRATA GIGANTE,GIANT PIRATE,PIRATE GÉANT,RIESENPIRAT,PIRATA GIGANTE,PIRATA GIGANTE
+¡AL ABORDAJE!,¡AL ABORDAJE!,BOARD THEM!,À L'ABORDAGE !,ENTERN!,ALL'ARREMBAGGIO!,ABORDAR!
+LORO GIGANTE,LORO GIGANTE,GIANT PARROT,PERROQUET GÉANT,RIESENPAPAGEI,PAPPAGALLO GIGANTE,PAPAGAIO GIGANTE
+¡LOROS ZOMBIS!,¡LOROS ZOMBIS!,ZOMBIE PARROTS!,PERROQUETS ZOMBIES !,ZOMBIE-PAPAGEIEN!,PAPPAGALLI ZOMBI!,PAPAGAIOS ZUMBIS!
+DINOSAURIO GIGANTE,DINOSAURIO GIGANTE,GIANT DINOSAUR,DINOSAURE GÉANT,RIESENDINO,DINOSAURO GIGANTE,DINOSSAURO GIGANTE
+¡CRÍAS DE DINOSAURIO!,¡CRÍAS DE DINOSAURIO!,BABY DINOSAURS!,BÉBÉS DINOSAURES !,DINO-BABYS!,CUCCIOLI DI DINOSAURO!,FILHOTES DE DINOSSAURO!
+DUENDE GIGANTE,DUENDE GIGANTE,GIANT ELF,LUTIN GÉANT,RIESENWICHTEL,ELFO GIGANTE,DUENDE GIGANTE
+¡DUENDES ZOMBIS!,¡DUENDES ZOMBIS!,ZOMBIE ELVES!,LUTINS ZOMBIES !,ZOMBIE-WICHTEL!,ELFI ZOMBI!,DUENDES ZUMBIS!
+BOTONES,BOTONES,BUTTONS,BOUTONS,KNÖPFE,BOTTONI,BOTÕES
+▶ DOBLAR BOTONES,▶ DOBLAR BOTONES,▶ DOUBLE BUTTONS,▶ DOUBLER LES BOUTONS,▶ KNÖPFE VERDOPPELN,▶ RADDOPPIA BOTTONI,▶ DOBRAR BOTÕES
+▶ DOBLAR BOTONES (+%d),▶ DOBLAR BOTONES (+%d),▶ DOUBLE BUTTONS (+%d),▶ DOUBLER LES BOUTONS (+%d),▶ KNÖPFE VERDOPPELN (+%d),▶ RADDOPPIA BOTTONI (+%d),▶ DOBRAR BOTÕES (+%d)
+▶ REINTENTAR CON +%d SOLDADOS,▶ REINTENTAR CON +%d SOLDADOS,▶ RETRY WITH +%d SOLDIERS,▶ REJOUER AVEC +%d SOLDATS,▶ NOCHMAL MIT +%d SOLDATEN,▶ RIPROVA CON +%d SOLDATI,▶ TENTAR COM +%d SOLDADOS
+Más botones para el cuartel: un anuncio corto o un paquete de la tienda de Google Play,Más botones para el cuartel: un anuncio corto o un paquete de la tienda de Google Play,More buttons for HQ: a short ad or a pack from the Google Play store,Plus de boutons pour le QG : une courte pub ou un pack de la boutique Google Play,Mehr Knöpfe fürs HQ: eine kurze Werbung oder ein Paket aus dem Google Play Store,Più bottoni per il QG: una breve pubblicità o un pacchetto dal Google Play Store,Mais botões para o quartel: um anúncio curto ou um pacote da Google Play
+▶ GRATIS,▶ GRATIS,▶ FREE,▶ GRATUIT,▶ GRATIS,▶ GRATIS,▶ GRÁTIS
+GRATIS,GRATIS,FREE,GRATUIT,GRATIS,GRATIS,GRÁTIS
+▶ PROBAR,▶ PROBAR,▶ TRY,▶ ESSAYER,▶ TESTEN,▶ PROVA,▶ TESTAR
+¡+%d SOLDADOS DE REFUERZO!,¡+%d SOLDADOS DE REFUERZO!,+%d BACKUP SOLDIERS!,+%d SOLDATS EN RENFORT !,+%d SOLDATEN VERSTÄRKUNG!,+%d SOLDATI DI RINFORZO!,+%d SOLDADOS DE REFORÇO!
+De prueba en la próxima misión,De prueba en la próxima misión,On trial next mission,À l'essai à la prochaine mission,Zum Testen in der nächsten Mission,In prova nella prossima missione,Em teste na próxima missão
+%d BOTONES GRATIS,%d BOTONES GRATIS,%d FREE BUTTONS,%d BOUTONS GRATUITS,%d KNÖPFE GRATIS,%d BOTTONI GRATIS,%d BOTÕES GRÁTIS
+"Mira un anuncio corto entero. Los anuncios también te dan especiales, armas para empezar y cuerpos de élite de prueba.","Mira un anuncio corto entero. Los anuncios también te dan especiales, armas para empezar y cuerpos de élite de prueba.","Watch a short ad to the end. Ads also give you specials, starting weapons and elite corps on trial.","Regarde une courte pub en entier. Les pubs te donnent aussi des spéciaux, des armes de départ et des corps d'élite à l'essai.","Schau eine kurze Werbung ganz an. Werbung gibt dir auch Spezialeinsätze, Startwaffen und Elitetruppen zum Testen.","Guarda una breve pubblicità fino in fondo. Le pubblicità danno anche speciali, armi di partenza e corpi d'élite in prova.","Assista a um anúncio curto inteiro. Os anúncios também dão especiais, armas iniciais e tropas de elite em teste."
+Te quedan %d anuncios hoy,Te quedan %d anuncios hoy,%d ads left today,Il te reste %d pubs aujourd'hui,Heute noch %d Werbungen,Ti restano %d pubblicità oggi,Restam %d anúncios hoje
+Mañana más,Mañana más,More tomorrow,Plus demain,Morgen mehr,Altre domani,Mais amanhã
+"▶ VER
+ANUNCIO","▶ VER
+ANUNCIO","▶ WATCH
+AD","▶ VOIR
+LA PUB","▶ WERBUNG
+ANSEHEN","▶ GUARDA
+PUBBLICITÀ","▶ VER
+ANÚNCIO"
+PAQUETES,PAQUETES,PACKS,PACKS,PAKETE,PACCHETTI,PACOTES
+%s botones para el cuartel. Cualquier compra quita para siempre los anuncios entre misiones.,%s botones para el cuartel. Cualquier compra quita para siempre los anuncios entre misiones.,%s buttons for HQ. Any purchase removes the ads between missions for good.,%s boutons pour le QG. Tout achat supprime pour toujours les pubs entre les missions.,%s Knöpfe fürs HQ. Jeder Kauf entfernt die Werbung zwischen Missionen für immer.,%s bottoni per il QG. Qualsiasi acquisto toglie per sempre le pubblicità tra le missioni.,%s botões para o quartel. Qualquer compra remove para sempre os anúncios entre missões.
+PRIVACIDAD DE LOS ANUNCIOS,PRIVACIDAD DE LOS ANUNCIOS,AD PRIVACY,CONFIDENTIALITÉ DES PUBS,WERBE-DATENSCHUTZ,PRIVACY DELLE PUBBLICITÀ,PRIVACIDADE DOS ANÚNCIOS
+Cambia lo que aceptaste sobre los anuncios.,Cambia lo que aceptaste sobre los anuncios.,Change what you agreed to about ads.,Modifie ce que tu as accepté pour les pubs.,"Ändere, was du bei der Werbung erlaubt hast.",Cambia ciò che hai accettato sulle pubblicità.,Altere o que você aceitou sobre os anúncios.
+¡+%s botones!,¡+%s botones!,+%s buttons!,+%s boutons !,+%s Knöpfe!,+%s bottoni!,+%s botões!
+¡+%d botones!,¡+%d botones!,+%d buttons!,+%d boutons !,+%d Knöpfe!,+%d bottoni!,+%d botões!
+¡%s para la próxima misión!,¡%s para la próxima misión!,%s for the next mission!,%s pour la prochaine mission !,%s für die nächste Mission!,%s per la prossima missione!,%s para a próxima missão!
+¡%s para empezar la próxima misión!,¡%s para empezar la próxima misión!,%s to start the next mission!,%s pour commencer la prochaine mission !,%s zum Start der nächsten Mission!,%s per iniziare la prossima missione!,%s para começar a próxima missão!
+¡%s de prueba en la próxima misión!,¡%s de prueba en la próxima misión!,%s on trial next mission!,%s à l'essai à la prochaine mission !,%s zum Testen in der nächsten Mission!,%s in prova nella prossima missione!,%s em teste na próxima missão!
+¡Botones doblados! +%d,¡Botones doblados! +%d,Buttons doubled! +%d,Boutons doublés ! +%d,Knöpfe verdoppelt! +%d,Bottoni raddoppiati! +%d,Botões dobrados! +%d
+PUÑADO DE BOTONES,PUÑADO DE BOTONES,HANDFUL OF BUTTONS,POIGNÉE DE BOUTONS,HANDVOLL KNÖPFE,MANCIATA DI BOTTONI,PUNHADO DE BOTÕES
+SACO DE BOTONES,SACO DE BOTONES,SACK OF BUTTONS,SAC DE BOUTONS,SACK VOLL KNÖPFE,SACCO DI BOTTONI,SACO DE BOTÕES
+COFRE DE BOTONES,COFRE DE BOTONES,CHEST OF BUTTONS,COFFRE DE BOUTONS,KNOPFTRUHE,FORZIERE DI BOTTONI,BAÚ DE BOTÕES
+ARCÓN DEL GENERAL,ARCÓN DEL GENERAL,GENERAL'S TRUNK,MALLE DU GÉNÉRAL,TRUHE DES GENERALS,BAULE DEL GENERALE,ARCA DO GENERAL
++33 % más botones por euro,+33 % más botones por euro,+33 % more buttons per euro,+33 % de boutons en plus par euro,+33 % mehr Knöpfe pro Euro,+33 % di bottoni in più per euro,+33 % mais botões por euro
++47 % más botones por euro,+47 % más botones por euro,+47 % more buttons per euro,+47 % de boutons en plus par euro,+47 % mehr Knöpfe pro Euro,+47 % di bottoni in più per euro,+47 % mais botões por euro
++67 % más botones por euro,+67 % más botones por euro,+67 % more buttons per euro,+67 % de boutons en plus par euro,+67 % mehr Knöpfe pro Euro,+67 % di bottoni in più per euro,+67 % mais botões por euro
+Ya has visto todos los anuncios de hoy. ¡Mañana más!,Ya has visto todos los anuncios de hoy. ¡Mañana más!,You've watched all of today's ads. More tomorrow!,Tu as vu toutes les pubs du jour. D'autres demain !,Du hast alle Werbungen von heute gesehen. Morgen mehr!,Hai visto tutte le pubblicità di oggi. Altre domani!,Você já viu todos os anúncios de hoje. Amanhã tem mais!
+El anuncio aún se está cargando. Prueba en unos segundos.,El anuncio aún se está cargando. Prueba en unos segundos.,The ad is still loading. Try again in a few seconds.,La pub est encore en chargement. Réessaie dans quelques secondes.,Die Werbung lädt noch. Versuch es in ein paar Sekunden.,La pubblicità si sta ancora caricando. Riprova tra qualche secondo.,O anúncio ainda está carregando. Tente em alguns segundos.
+Los anuncios no están disponibles.,Los anuncios no están disponibles.,Ads are not available.,Les pubs ne sont pas disponibles.,Werbung ist nicht verfügbar.,Le pubblicità non sono disponibili.,Os anúncios não estão disponíveis.
+Hay que ver el anuncio entero para llevarse el premio.,Hay que ver el anuncio entero para llevarse el premio.,Watch the whole ad to get the reward.,Il faut regarder la pub en entier pour gagner la récompense.,"Schau die ganze Werbung an, um die Belohnung zu bekommen.",Devi guardare tutta la pubblicità per ottenere il premio.,É preciso ver o anúncio inteiro para ganhar o prêmio.
+No se ha podido cargar el anuncio. Prueba en un rato.,No se ha podido cargar el anuncio. Prueba en un rato.,The ad couldn't load. Try again later.,Impossible de charger la pub. Réessaie plus tard.,Die Werbung konnte nicht laden. Versuch es später.,Impossibile caricare la pubblicità. Riprova più tardi.,Não foi possível carregar o anúncio. Tente mais tarde.
+ANUNCIO DE PRUEBA,ANUNCIO DE PRUEBA,TEST AD,PUB DE TEST,TESTWERBUNG,PUBBLICITÀ DI PROVA,ANÚNCIO DE TESTE
+"ANUNCIO NORMAL
+DE PRUEBA","ANUNCIO NORMAL
+DE PRUEBA","REGULAR
+TEST AD","PUB NORMALE
+DE TEST","NORMALE
+TESTWERBUNG","PUBBLICITÀ NORMALE
+DI PROVA","ANÚNCIO NORMAL
+DE TESTE"
+No se puede comprar ahora mismo. Prueba en un rato.,No se puede comprar ahora mismo. Prueba en un rato.,Can't buy right now. Try again later.,Achat impossible pour l'instant. Réessaie plus tard.,Kaufen geht gerade nicht. Versuch es später.,Non puoi comprare ora. Riprova più tardi.,Não dá para comprar agora. Tente mais tarde.
+Compra de prueba: no se ha cobrado nada.,Compra de prueba: no se ha cobrado nada.,Test purchase: nothing was charged.,Achat de test : rien n'a été facturé.,Testkauf: Es wurde nichts berechnet.,Acquisto di prova: non è stato addebitato nulla.,Compra de teste: nada foi cobrado.
+La tienda de Google Play no responde. Prueba en un rato.,La tienda de Google Play no responde. Prueba en un rato.,The Google Play store isn't responding. Try again later.,La boutique Google Play ne répond pas. Réessaie plus tard.,Der Google Play Store antwortet nicht. Versuch es später.,Il Google Play Store non risponde. Riprova più tardi.,A Google Play não está respondendo. Tente mais tarde.
+Compra cancelada.,Compra cancelada.,Purchase cancelled.,Achat annulé.,Kauf abgebrochen.,Acquisto annullato.,Compra cancelada.
+La compra no se ha completado.,La compra no se ha completado.,The purchase wasn't completed.,L'achat n'a pas abouti.,Der Kauf wurde nicht abgeschlossen.,L'acquisto non è stato completato.,A compra não foi concluída.
+Pago pendiente: los botones llegarán cuando se confirme.,Pago pendiente: los botones llegarán cuando se confirme.,Payment pending: the buttons will arrive once it's confirmed.,Paiement en attente : les boutons arriveront une fois confirmé.,"Zahlung ausstehend: Die Knöpfe kommen, sobald sie bestätigt ist.",Pagamento in sospeso: i bottoni arriveranno appena confermato.,Pagamento pendente: os botões chegam quando for confirmado.
+ELIGE TU IDIOMA,ELIGE TU IDIOMA,CHOOSE YOUR LANGUAGE,CHOISIS TA LANGUE,WÄHLE DEINE SPRACHE,SCEGLI LA TUA LINGUA,ESCOLHA SEU IDIOMA
+GALERÍA DE TIRO,GALERÍA DE TIRO,SHOOTING GALLERY,STAND DE TIR,SCHIESSSTAND,POLIGONO DI TIRO,GALERIA DE TIRO
+Puntería,Puntería,Aim,Précision,Zielen,Mira,Pontaria
+Agilidad,Agilidad,Agility,Agilité,Wendigkeit,Agilità,Agilidade
+Reflejos,Reflejos,Reflexes,Réflexes,Reflexe,Riflessi,Reflexos
+Ritmo,Ritmo,Rhythm,Rythme,Rhythmus,Ritmo,Ritmo
+Armas relucientes,Armas relucientes,Shiny weapons,Armes rutilantes,Blitzblanke Waffen,Armi lucenti,Armas reluzentes
+de daño,de daño,damage,de dégâts,Schaden,di danno,de dano
+de velocidad de lado,de velocidad de lado,sideways speed,de vitesse latérale,Seitentempo,di velocità laterale,de velocidade lateral
+de bajas por golpes y mordiscos,de bajas por golpes y mordiscos,losses from hits and bites,de pertes par coups et morsures,Verluste durch Schläge und Bisse,di perdite da colpi e morsi,de baixas por golpes e mordidas
+de cadencia de tiro,de cadencia de tiro,fire rate,de cadence de tir,Feuerrate,di cadenza di tiro,de cadência de tiro
+de alcance de tiro,de alcance de tiro,firing range,de portée de tir,Reichweite,di gittata,de alcance de tiro
+"Toca las dianas antes de que se escondan.
+¡A los soldaditos amigos no!","Toca las dianas antes de que se escondan.
+¡A los soldaditos amigos no!","Tap the targets before they hide.
+Not the friendly soldiers!","Touche les cibles avant qu'elles se cachent.
+Pas les petits soldats amis !","Tippe die Ziele an, bevor sie verschwinden.
+Aber nicht die befreundeten Soldaten!","Tocca i bersagli prima che si nascondano.
+Non i soldatini amici!","Toque nos alvos antes que se escondam.
+Nos soldadinhos amigos não!"
+PISTA DE OBSTÁCULOS,PISTA DE OBSTÁCULOS,OBSTACLE COURSE,PARCOURS D'OBSTACLES,HINDERNISPARCOURS,PERCORSO A OSTACOLI,PISTA DE OBSTÁCULOS
+"Desliza el dedo y pasa por los huecos
+de los sacos, el alambre y las ruedas.","Desliza el dedo y pasa por los huecos
+de los sacos, el alambre y las ruedas.","Swipe and go through the gaps
+in the sandbags, the wire and the tyres.","Glisse le doigt et passe par les trous
+des sacs, des barbelés et des pneus.","Wische und lauf durch die Lücken
+zwischen Säcken, Draht und Reifen.","Scorri il dito e passa nei varchi
+tra sacchi, filo spinato e pneumatici.","Deslize o dedo e passe pelos vãos
+dos sacos, do arame e dos pneus."
+ESQUIVA PELUCHES,ESQUIVA PELUCHES,DODGE THE PLUSHIES,ESQUIVE LES PELUCHES,PLÜSCH AUSWEICHEN,SCHIVA I PELUCHE,DESVIE DAS PELÚCIAS
+"Mueve al soldado y esquiva los peluches
+de trapo y los sacos que caen.","Mueve al soldado y esquiva los peluches
+de trapo y los sacos que caen.","Move the soldier and dodge the rag plushies
+and the falling sandbags.","Déplace le soldat et esquive les peluches
+en chiffon et les sacs qui tombent.","Bewege den Soldaten und weiche den Stoffpuppen
+und fallenden Säcken aus.","Muovi il soldato e schiva i peluche
+di stoffa e i sacchi che cadono.","Mova o soldado e desvie das pelúcias
+de pano e dos sacos que caem."
+MARCHA AL COMPÁS,MARCHA AL COMPÁS,MARCH TO THE BEAT,MARCHE EN RYTHME,IM GLEICHSCHRITT,MARCIA A TEMPO,MARCHA NO COMPASSO
+"Toca a la izquierda o a la derecha
+justo cuando la bota llega a la raya.","Toca a la izquierda o a la derecha
+justo cuando la bota llega a la raya.","Tap left or right
+just as the boot reaches the line.","Touche à gauche ou à droite
+pile quand la botte arrive sur la ligne.","Tippe links oder rechts,
+genau wenn der Stiefel die Linie erreicht.","Tocca a sinistra o a destra
+proprio quando lo stivale arriva alla riga.","Toque à esquerda ou à direita
+bem quando a bota chega à linha."
+LIMPIEZA DEL CUARTEL,LIMPIEZA DEL CUARTEL,BARRACKS CLEAN-UP,CORVÉE DE NETTOYAGE,KASERNENPUTZ,PULIZIA DELLA CASERMA,LIMPEZA DO QUARTEL
+"Frota las manchas y el relleno de peluche
+hasta que el suelo brille.","Frota las manchas y el relleno de peluche
+hasta que el suelo brille.","Scrub the stains and the plush stuffing
+until the floor shines.","Frotte les taches et le rembourrage de peluche
+jusqu'à ce que le sol brille.","Schrubbe Flecken und Plüschfüllung weg,
+bis der Boden glänzt.","Strofina le macchie e l'imbottitura dei peluche
+finché il pavimento brilla.","Esfregue as manchas e o enchimento de pelúcia
+até o chão brilhar."
+ENTRENAMIENTO,ENTRENAMIENTO,TRAINING,ENTRAÎNEMENT,TRAINING,ADDESTRAMENTO,TREINAMENTO
+ENTRENAR,ENTRENAR,TRAIN,S'ENTRAÎNER,TRAINIEREN,ALLENATI,TREINAR
+"Cada minijuego sube una cualidad de todo el pelotón: +1 % por nivel, hasta +10 %. Cuantas más estrellas, antes se sube. El primer intento del día de cada uno es gratis.","Cada minijuego sube una cualidad de todo el pelotón: +1 % por nivel, hasta +10 %. Cuantas más estrellas, antes se sube. El primer intento del día de cada uno es gratis.","Each minigame boosts one skill of the whole squad: +1% per level, up to +10%. The more stars, the faster you level up. Your first try of the day at each one is free.","Chaque mini-jeu améliore une qualité de toute la troupe : +1 % par niveau, jusqu'à +10 %. Plus tu gagnes d'étoiles, plus vite tu montes. Le premier essai du jour de chacun est gratuit.","Jedes Minispiel verbessert eine Fähigkeit des ganzen Trupps: +1 % pro Stufe, bis +10 %. Je mehr Sterne, desto schneller steigst du auf. Der erste Versuch des Tages ist jeweils gratis.","Ogni minigioco migliora una qualità di tutta la squadra: +1% per livello, fino a +10%. Più stelle, prima sali. Il primo tentativo del giorno di ognuno è gratis.","Cada minijogo melhora uma qualidade de todo o pelotão: +1% por nível, até +10%. Quanto mais estrelas, mais rápido sobe. A primeira tentativa do dia de cada um é grátis."
+VOLVER AL CUARTEL,VOLVER AL CUARTEL,BACK TO HQ,RETOUR AU QG,ZURÜCK ZUM QUARTIER,TORNA IN CASERMA,VOLTAR AO QUARTEL
+NIVEL MÁXIMO,NIVEL MÁXIMO,MAX LEVEL,NIVEAU MAX,MAX. STUFE,LIVELLO MAX,NÍVEL MÁXIMO
+NIVEL %d · ★ %d/%d para el %d,NIVEL %d · ★ %d/%d para el %d,LEVEL %d · ★ %d/%d to %d,NIVEAU %d · ★ %d/%d pour le %d,STUFE %d · ★ %d/%d bis %d,LIVELLO %d · ★ %d/%d per il %d,NÍVEL %d · ★ %d/%d para o %d
+Nivel %d · ★ %d/%d para el %d,Nivel %d · ★ %d/%d para el %d,Level %d · ★ %d/%d to %d,Niveau %d · ★ %d/%d pour le %d,Stufe %d · ★ %d/%d bis %d,Livello %d · ★ %d/%d per il %d,Nível %d · ★ %d/%d para o %d
+Nivel máximo: %s,Nivel máximo: %s,Max level: %s,Niveau max : %s,Max. Stufe: %s,Livello max: %s,Nível máximo: %s
+"ENTRENAR
+GRATIS","ENTRENAR
+GRATIS","TRAIN
+FREE","S'ENTRAÎNER
+GRATUIT","TRAINIEREN
+GRATIS","ALLENATI
+GRATIS","TREINAR
+GRÁTIS"
+"ENTRENAR
+%d","ENTRENAR
+%d","TRAIN
+%d","S'ENTRAÎNER
+%d","TRAINIEREN
+%d","ALLENATI
+%d","TREINAR
+%d"
+▶ ANUNCIO,▶ ANUNCIO,▶ AD,▶ PUB,▶ WERBUNG,▶ PUBBLICITÀ,▶ ANÚNCIO
+Te faltan botones. Gana más en las misiones%s.,Te faltan botones. Gana más en las misiones%s.,Not enough buttons. Earn more in missions%s.,Il te manque des boutons. Gagne-en plus en mission%s.,Dir fehlen Knöpfe. Verdiene mehr in Missionen%s.,Ti mancano bottoni. Guadagnane altri nelle missioni%s.,Faltam botões. Ganhe mais nas missões%s.
+ o mira un anuncio, o mira un anuncio, or watch an ad, ou regarde une pub, oder schau Werbung, o guarda una pubblicità, ou veja um anúncio
+¡BIEN HECHO!,¡BIEN HECHO!,WELL DONE!,BIEN JOUÉ !,GUT GEMACHT!,BEN FATTO!,MUITO BEM!
+OTRA VEZ,OTRA VEZ,AGAIN,ENCORE,NOCHMAL,ANCORA,DE NOVO
+▶ OTRA VEZ CON UN ANUNCIO,▶ OTRA VEZ CON UN ANUNCIO,▶ AGAIN WITH AN AD,▶ ENCORE AVEC UNE PUB,▶ NOCHMAL MIT WERBUNG,▶ ANCORA CON UNA PUBBLICITÀ,▶ DE NOVO COM UM ANÚNCIO
+"OTRA VEZ
+GRATIS","OTRA VEZ
+GRATIS","AGAIN
+FREE","ENCORE
+GRATUIT","NOCHMAL
+GRATIS","ANCORA
+GRATIS","DE NOVO
+GRÁTIS"
+"OTRA VEZ
+%d","OTRA VEZ
+%d","AGAIN
+%d","ENCORE
+%d","NOCHMAL
+%d","ANCORA
+%d","DE NOVO
+%d"
+¡YA!,¡YA!,GO!,PARTEZ !,LOS!,VIA!,JÁ!
+Aciertos: %d de %d · Dianas: %d%s,Aciertos: %d de %d · Dianas: %d%s,Hits: %d of %d · Bullseyes: %d%s,Touchés : %d sur %d · Mouches : %d%s,Treffer: %d von %d · Volltreffer: %d%s,Colpi a segno: %d su %d · Centri: %d%s,Acertos: %d de %d · Na mosca: %d%s
+"
+Amigos tocados: %d","
+Amigos tocados: %d","
+Friends hit: %d","
+Amis touchés : %d","
+Freunde getroffen: %d","
+Amici colpiti: %d","
+Amigos atingidos: %d"
+Pasos limpios: %d de %d,Pasos limpios: %d de %d,Clean passes: %d of %d,Passages réussis : %d sur %d,Saubere Durchgänge: %d von %d,Passaggi puliti: %d su %d,Passagens limpas: %d de %d
+Golpes recibidos: %d · Esquivados: %d,Golpes recibidos: %d · Esquivados: %d,Hits taken: %d · Dodged: %d,Coups reçus : %d · Esquivés : %d,Treffer kassiert: %d · Ausgewichen: %d,Colpi subiti: %d · Schivati: %d,Golpes recebidos: %d · Desviados: %d
+Compás: %d %% · Perfectos: %d de %d,Compás: %d %% · Perfectos: %d de %d,Timing: %d %% · Perfect: %d of %d,Rythme : %d %% · Parfaits : %d sur %d,Takt: %d %% · Perfekt: %d von %d,Tempo: %d %% · Perfetti: %d su %d,Compasso: %d %% · Perfeitos: %d de %d
+Suelo limpio: %d %%,Suelo limpio: %d %%,Floor clean: %d %%,Sol propre : %d %%,Boden sauber: %d %%,Pavimento pulito: %d %%,Chão limpo: %d %%
+"¡OTRA VEZ, RECLUTA!","¡OTRA VEZ, RECLUTA!","AGAIN, RECRUIT!","ENCORE, BLEU !","NOCHMAL, REKRUT!","ANCORA, RECLUTA!","DE NOVO, RECRUTA!"
+¡NO ESTÁ MAL!,¡NO ESTÁ MAL!,NOT BAD!,PAS MAL !,NICHT SCHLECHT!,NIENTE MALE!,NADA MAL!
+¡DE MATRÍCULA!,¡DE MATRÍCULA!,TOP MARKS!,PARFAIT !,SPITZENKLASSE!,DA MEDAGLIA!,NOTA DEZ!
+"¡SUBE A NIVEL %d!
+%s: %s","¡SUBE A NIVEL %d!
+%s: %s","LEVEL %d REACHED!
+%s: %s","NIVEAU %d ATTEINT !
+%s : %s","STUFE %d ERREICHT!
+%s: %s","SALI AL LIVELLO %d!
+%s: %s","SUBIU PARA O NÍVEL %d!
+%s: %s"
+¡ES UN AMIGO! -1,¡ES UN AMIGO! -1,THAT'S A FRIEND! -1,C'EST UN AMI ! -1,DAS IST EIN FREUND! -1,È UN AMICO! -1,É UM AMIGO! -1
+¡DIANA!,¡DIANA!,BULLSEYE!,EN PLEIN DANS LE MILLE !,VOLLTREFFER!,CENTRO!,NA MOSCA!
+AMIGO,AMIGO,FRIEND,AMI,FREUND,AMICO,AMIGO
+¡LIMPIO!,¡LIMPIO!,CLEAN!,NICKEL !,SAUBER!,PULITO!,LIMPO!
+¡AY!,¡AY!,OUCH!,AÏE !,AUA!,AHI!,AI!
+¡UN!,¡UN!,LEFT!,UNE !,LINKS!,UNO!,UM!
+¡DOS!,¡DOS!,RIGHT!,DEUX !,ZWO!,DUE!,DOIS!
+FALLO,FALLO,MISS,RATÉ,DANEBEN,MANCATO,ERROU
+¡PERFECTO!,¡PERFECTO!,PERFECT!,PARFAIT !,PERFEKT!,PERFETTO!,PERFEITO!
+BIEN,BIEN,GOOD,BIEN,GUT,BENE,BOM
+¡%d SEGUIDOS!,¡%d SEGUIDOS!,%d IN A ROW!,%d D'AFFILÉE !,%d IN FOLGE!,%d DI FILA!,%d SEGUIDOS!
+IZQ,IZQ,L,G,L,SX,E
+DER,DER,R,D,R,DX,D
+¡TODO RELUCIENTE!,¡TODO RELUCIENTE!,SPOTLESS!,TOUT BRILLE !,BLITZBLANK!,TUTTO SPLENDENTE!,TUDO BRILHANDO!
+¡RELUCIENTE!,¡RELUCIENTE!,SHINY!,ÇA BRILLE !,GLÄNZEND!,SPLENDENTE!,BRILHANDO!
