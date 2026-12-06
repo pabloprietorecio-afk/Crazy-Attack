@@ -273,6 +273,8 @@ var gates: Array = []
 var zombies: Array = []
 var groups: Array = []
 var boss: Dictionary = {}
+## titán de las misiones múltiplos de 5 (6 dic, scripts/titan.gd); null en las demás
+var titan: Titan = null
 var bosses: Array = []             # jefes del nivel (relevos); el que pelea es boss
 var boss_eat_timer: float = 0.0
 var growl_t: float = 1.0           # cuándo gruñe el próximo oso que se acerca
@@ -915,6 +917,9 @@ func setup_level() -> void:
 	rockets.clear()
 	boss = {}
 	bosses.clear()
+	if titan != null:
+		titan.clear()
+	titan = null
 	b_pos.clear(); b_vel.clear(); b_life.clear(); b_dmg.clear(); b_col.clear()
 	rng.seed = level * 7919 + _dl() * 31 + seed_offset * 104729
 	wrng.seed = level * 92821 + _dl() * 13 + seed_offset * 7177
@@ -1056,7 +1061,11 @@ func setup_level() -> void:
 			since_group = 0 if with_group else since_group + 1
 		flip = not flip
 		z -= rng.randf_range(17.0, 23.0)
-	_make_boss(d)
+	if Titan.kind_for(level) != "" and test_roster.is_empty():
+		titan = Titan.new(self, Titan.kind_for(level))
+		titan.make(d)
+	else:
+		_make_boss(d)
 	xrng.seed = level * 15485863 + _dl() * 7919 + seed_offset * 31337
 	_place_brutes(d)
 	_place_giants()
@@ -2251,6 +2260,9 @@ func _step_squad(delta: float) -> void:
 		if squad_z <= z_stop:
 			squad_z = z_stop
 			state = State.BOSS
+			if titan != null:
+				titan.arrive()
+				return
 			boss["active"] = true
 			boss["tstate"] = "fight"
 			_boss_toughen(boss)
@@ -2529,6 +2541,9 @@ func _step_zombies(delta: float) -> void:
 
 
 func _step_boss(delta: float) -> void:
+	if titan != null:
+		titan.step(delta)
+		return
 	if boss.is_empty() or boss["dead"]:
 		return
 	_step_bench(delta)
@@ -2844,7 +2859,10 @@ func _step_fire(delta: float) -> void:
 		if not rank_pos.is_empty() and rng.randf() < rank_share:
 			from = rank_pos[rng.randi() % rank_pos.size()] + Vector3(0.2, 0.85, -0.6)
 		b_pos.append(from)
-		b_vel.append(Vector3(0, 0, -BULLET_SPEED))
+		if titan != null and titan.fighting():
+			b_vel.append(Vector3(0, titan.aim_vy(from, BULLET_SPEED), -BULLET_SPEED))
+		else:
+			b_vel.append(Vector3(0, 0, -BULLET_SPEED))
 		b_life.append(RANGE / BULLET_SPEED + 0.25)
 		b_dmg.append(dmg)
 		b_col.append(Color(0, 0, 0, 0))
@@ -2984,6 +3002,9 @@ func _group_dec(gi: int) -> void:
 
 func _kill_boss() -> void:
 	if boss["dead"]:
+		return
+	if titan != null:
+		titan.die()
 		return
 	if _bosses_left() > 1:
 		_boss_ko()
@@ -3342,7 +3363,13 @@ func _update_camera(delta: float) -> void:
 	# 5 dic (Pablo): en la pelea del jefe se queda la misma cámara de la marcha (antes cambiaba de
 	# ángulo y se alejaba de golpe y no le convencía). Solo si el jefe, al acercarse, se saldría
 	# por arriba, la cámara retrocede poco a poco por su mismo eje, sin cambiar la inclinación.
-	if state == State.BOSS and not boss.is_empty() and not boss["dead"]:
+	var tcam: Array = titan.camera([desired, look, fov]) if titan != null and state == State.BOSS else []
+	if not tcam.is_empty():
+		desired = tcam[0]
+		look = tcam[1]
+		fov = tcam[2]
+		boss_dolly = 0.0
+	elif state == State.BOSS and not boss.is_empty() and not boss["dead"]:
 		var bn: Node3D = boss["node"]
 		var top := Vector3(bn.position.x, bn.scale.y * (1.3 if boss["parts"].has("toon") else 0.95), bn.position.z)
 		var f: Vector3 = (look - desired).normalized()
@@ -9972,6 +9999,8 @@ func _bot() -> void:
 			var eo: float = absf(float(cands[k]) - ex)
 			if eo < EYE_SAFE + 0.2:
 				scores[k] -= 80.0 * (1.0 - eo / (EYE_SAFE + 0.2)) + 20.0
+	if titan != null:
+		titan.bot_scores(cands, scores, r)
 	# gigante de un lado a punto de golpear: a la otra mitad de la pista
 	for gg in giants:
 		if int(gg["state"]) != 1 or _bot_ignores("g" + str(gg["z"])):
