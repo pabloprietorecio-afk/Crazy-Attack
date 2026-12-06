@@ -26,7 +26,9 @@ const KINDS := {
 		"frame": [304, 384, -0.16, 2.0], "height": 1.7, "sound": "doctores", "speed": 0.95, "brute": 5.0},
 }
 ## Módulos de otros hilos (preload del script); se añaden aquí debajo
-const MODULES: Array = []
+const MODULES: Array = [
+	preload("res://scripts/locales_casa.gd"),
+]
 
 static var _cache: Dictionary = {}
 

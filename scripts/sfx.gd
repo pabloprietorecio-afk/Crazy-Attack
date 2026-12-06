@@ -92,6 +92,9 @@ const FILES := {
 	"cascanueces": "cascanueces",
 	# 6 dic: enemigos propios de cada rincón (scripts/locales.gd): enfermeras y doctores locos
 	"enfermeras": "enfermeras", "doctores": "doctores",
+	"arenosos": "arenosos", "obreros": "obreros", "exploradores": "exploradores", "banistas": "banistas",
+	"ovejas": "ovejas", "gnomos": "gnomos", "astronautas": "astronautas", "camareras": "camareras",
+	"bibliotecarias": "bibliotecarias", "acomodadores": "acomodadores", "oficinistas": "oficinistas",
 	# ronda 12: la pista se rompe bajo el manotazo de un gigante
 	"derrumbe": "derrumbe",
 	# osos: coro de gruñidos al llegar, gruñidos sueltos al acercarse y rugido del oso grande

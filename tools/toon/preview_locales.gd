@@ -60,7 +60,8 @@ func _initialize() -> void:
 			Locales.pose(r, k, "walk", [0.0, 0.3, 0.62][v])
 	var cam := Camera3D.new()
 	cam.fov = 30.0
-	cam.transform = Transform3D.IDENTITY.looking_at(Vector3(0, 0.72, 0) - Vector3(0, 1.6, 4.2 + kinds.size() * 1.6)).translated(Vector3(0, 1.6, 4.2 + kinds.size() * 1.6))
+	var cp := Vector3(0, 1.5, 2.6 + kinds.size() * 2.3)
+	cam.transform = Transform3D.IDENTITY.looking_at(Vector3(0, 0.8, 0) - cp).translated(cp)
 	host.add_child(cam)
 	cam.current = true
 
