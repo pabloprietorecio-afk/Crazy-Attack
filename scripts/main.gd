@@ -484,9 +484,7 @@ func _ready() -> void:
 	hud.shop_buy.connect(_on_shop_buy)
 	hud.special_pressed.connect(use_special)
 	hud.maneuver_pressed.connect(maneuver)
-	hud.lang_changed.connect(func() -> void:
-		hud.menu_mission.text = tr("MISIÓN %d") % level
-		_refresh_menu())
+	hud.lang_pressed.connect(func() -> void: open_lang_selector(false))
 	monet = Monetizacion.new()
 	monet.skip_save = skip_save   # las pruebas no gastan el cupo de anuncios del día
 	add_child(monet)
@@ -513,21 +511,62 @@ func _ready() -> void:
 	_refresh_menu()
 	setup_level()
 	hud.show_menu(level)
-	_show_oso_splash()
+	var splash: Node = _show_oso_splash()
+	# 6 dic: la primera vez, el selector de idioma (carta de presentación) con el paracaidista del
+	# idioma del móvil cayendo en cuanto se va el sello de OsoStudio
+	if not Idioma.chosen() and get_tree().current_scene == self:
+		var sel := open_lang_selector(false)
+		if splash:
+			splash.finished.connect(func() -> void:
+				if is_instance_valid(sel):
+					sel.drop_now())
+		else:
+			sel.drop_now()
+
+
+## Selector de idioma con el paracaidista (scripts/selector_idioma.gd). Desde OPCIONES se abre
+## encima; al cerrarlo se vuelve a OPCIONES. La caída del primer arranque la lanza drop_now().
+var lang_sel: SelectorIdioma
+
+
+func open_lang_selector(auto: bool) -> SelectorIdioma:
+	if is_instance_valid(lang_sel):
+		return lang_sel
+	var was_opt: bool = hud.is_options_shown()
+	hud.options.visible = false
+	# el selector lleva su propio logo: el menú de detrás se esconde mientras está abierto
+	hud.visible = false
+	lang_sel = SelectorIdioma.new(self)
+	add_child(lang_sel)
+	lang_sel.closed.connect(func() -> void:
+		hud.visible = true
+		_on_lang_changed()
+		if was_opt:
+			hud.show_options())
+	lang_sel.open(auto)
+	return lang_sel
+
+
+## Textos montados a trozos que hay que rehacer al cambiar de idioma
+func _on_lang_changed() -> void:
+	hud.call("_relang")
+	hud.menu_mission.text = tr("MISIÓN %d") % level
+	_refresh_menu()
 
 
 ## Sello de OsoStudio al arrancar, el mismo de A Chess Way (Pablo, 6 dic). Va en una capa por encima de todo; debajo
 ## ya está el menú montado, así que al fundirse se ve el menú. Solo cuando el juego arranca de verdad (escena
 ## principal): las pruebas que cargan main.tscn a mano no lo ven.
-func _show_oso_splash() -> void:
+func _show_oso_splash() -> Node:
 	if get_tree().current_scene != self:
-		return
+		return null
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	add_child(layer)
 	var splash := OsoSplash.new()
 	layer.add_child(splash)
 	splash.finished.connect(layer.queue_free)
+	return splash
 
 
 # ------------------------------------------------------------ guardado

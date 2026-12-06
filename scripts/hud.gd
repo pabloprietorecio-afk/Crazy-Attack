@@ -28,7 +28,7 @@ signal volumes_changed(music: float, fx: float)   # ronda 15: opciones (0..1)
 signal shop_opened
 signal shop_buy(key: String)
 signal special_pressed(key: String)
-signal lang_changed   # 6 dic: idioma elegido en OPCIONES
+signal lang_pressed   # 6 dic: botón IDIOMA de OPCIONES (abre el selector de banderas)
 signal maneuver_pressed(kind: String)   # 5 dic: esquivas, separar («abrir») o juntar el pelotón
 signal shop_ad(tag: String)              # 6 dic: botón de anuncio con premio en el cuartel
 signal result_ad_pressed                 # 6 dic: anuncio con premio en la pantalla de resultado
@@ -2346,10 +2346,8 @@ func _build_options() -> void:
 	lang_btn = btn("", C_BLUE, 30)
 	lang_btn.custom_minimum_size = Vector2(0, 110)
 	lang_btn.pressed.connect(func() -> void:
-		Idioma.next()
-		_relang()
-		lang_changed.emit()
-		_click())
+		_click()
+		lang_pressed.emit())
 	v.add_child(lang_btn)
 	_relang()
 	var sp := Control.new()

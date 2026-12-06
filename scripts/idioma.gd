@@ -38,6 +38,12 @@ static func start() -> void:
 	TranslationServer.set_locale(code)
 
 
+## true si ya se eligió idioma alguna vez (si no, al arrancar sale el selector)
+static func chosen() -> bool:
+	var cf := ConfigFile.new()
+	return cf.load(CFG) == OK and String(cf.get_value("i", "lang", "")) != ""
+
+
 static func current() -> String:
 	var c: String = TranslationServer.get_locale().substr(0, 2)
 	return c if c in codes() else "es"
