@@ -83,9 +83,6 @@ const FILES := {
 	"v_hurra": "voz_hurra", "v_yeah": "voz_yeah", "v_grito": "voz_grito",
 	"v_huh": "voz_huh", "v_dolor": "voz_dolor", "v_victoria": "voz_victoria",
 	"v_oh": "voz_oh",
-	# 6 dic: «¡hurra!» del pelotón en cada idioma (selector de idioma, tools/audio/hurras_idiomas.py)
-	"hurra_es": "hurra_es", "hurra_en": "hurra_en", "hurra_fr": "hurra_fr", "hurra_de": "hurra_de",
-	"hurra_it": "hurra_it", "hurra_pt": "hurra_pt",
 	# explosión y salida de la bazuca grabadas (Freedoom, BSD; ver assets/audio/LICENCIAS.md)
 	"boom": "explosion", "rocket": "bazuca",
 	# llegada de cada tanda: caja de música de la muñeca, gemido en masa de los peluches
