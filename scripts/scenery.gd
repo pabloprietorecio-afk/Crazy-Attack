@@ -14,14 +14,17 @@ extends RefCounted
 ## 6 dic: hospital, librería, cine y despacho (decorado en rincones_oficios.gd)
 ## 6 dic: castillo, barco pirata, volcán y Polo Norte (decorado en rincones_tanda7.gd)
 ## 6 dic: montaña de hielo, caverna y fondo marino (decorado en rincones_extremos.gd)
+## 6 dic (tarde): cocina, feria nocturna, casa encantada y fábrica de juguetes (rincones_tanda6.gd)
 const THEMES := ["cuarto", "arenero", "ciudad", "selva", "playa", "cojines", "jardin", "espacio", "hamburgueseria",
 	"hospital", "libreria", "cine", "despacho",
+	"cocina", "feria", "encantada", "fabrica",
 	"castillo", "barco", "volcan", "polo",
 	"hielo", "caverna", "fondo_marino"]
 const NAMES := {"cuarto": "EL CUARTO", "arenero": "EL ARENERO", "ciudad": "LA CIUDAD DE BLOQUES", "selva": "LA SELVA DE MACETAS",
 	"playa": "LA PLAYA", "cojines": "LA MONTAÑA DE COJINES", "jardin": "EL JARDÍN", "espacio": "EL ESPACIO",
 	"hamburgueseria": "LA HAMBURGUESERÍA", "hospital": "EL HOSPITAL", "libreria": "LA LIBRERÍA", "cine": "EL CINE",
 	"despacho": "EL DESPACHO",
+	"cocina": "LA COCINA", "feria": "LA FERIA", "encantada": "LA CASA ENCANTADA", "fabrica": "LA FÁBRICA DE JUGUETES",
 	"castillo": "EL CASTILLO", "barco": "EL BARCO PIRATA", "volcan": "EL VOLCÁN", "polo": "EL POLO NORTE",
 	"hielo": "LA MONTAÑA DE HIELO", "caverna": "LA CAVERNA", "fondo_marino": "EL FONDO DEL MAR"}
 const LOW := -7.0       # suelo de abajo (= BRIDGE_H de main.gd)
@@ -54,6 +57,10 @@ const ENV := {
 	"hielo": {"bg": "#DCEEFF", "fog": "#E6F2FF", "fog_d": 0.0022, "amb": Color(0.82, 0.9, 1.0), "amb_e": 0.62, "sun": Color(1.0, 0.97, 0.92), "sun_e": 1.25},
 	"caverna": {"bg": "#1E1830", "fog": "#2A2240", "fog_d": 0.0045, "amb": Color(0.72, 0.66, 1.0), "amb_e": 0.62, "sun": Color(1.0, 0.86, 0.66), "sun_e": 1.05},
 	"fondo_marino": {"bg": "#0E5E8E", "fog": "#1A7CAA", "fog_d": 0.0058, "amb": Color(0.6, 0.86, 1.0), "amb_e": 0.66, "sun": Color(0.82, 0.96, 1.0), "sun_e": 1.15},
+	"cocina": {"bg": "#F4EEE2", "fog": "#F2ECE0", "fog_d": 0.0018, "amb": Color(1.0, 0.95, 0.88), "amb_e": 0.6, "sun": Color(1.0, 0.95, 0.86), "sun_e": 1.25},
+	"feria": {"bg": "#2A1E5E", "fog": "#2A2060", "fog_d": 0.002, "amb": Color(0.78, 0.7, 1.0), "amb_e": 0.75, "sun": Color(1.0, 0.84, 0.7), "sun_e": 0.95},
+	"encantada": {"bg": "#2E1E3E", "fog": "#3A2A4E", "fog_d": 0.0026, "amb": Color(0.78, 0.72, 1.0), "amb_e": 0.72, "sun": Color(0.85, 0.88, 1.0), "sun_e": 0.95},
+	"fabrica": {"bg": "#D8DEE6", "fog": "#C9D0DA", "fog_d": 0.0018, "amb": Color(0.9, 0.93, 1.0), "amb_e": 0.6, "sun": Color(1.0, 0.95, 0.86), "sun_e": 1.2},
 }
 
 static var _mesh_cache: Dictionary = {}
@@ -116,6 +123,14 @@ func build(theme: String) -> void:
 			RinconesExtremos.caverna(self)
 		"fondo_marino":
 			RinconesExtremos.fondo_marino(self)
+		"cocina":
+			RinconesTanda6.cocina(self)
+		"feria":
+			RinconesTanda6.feria(self)
+		"encantada":
+			RinconesTanda6.encantada(self)
+		"fabrica":
+			RinconesTanda6.fabrica(self)
 	_extras(theme)
 	_finish()
 
