@@ -125,7 +125,8 @@ const UNIFORMS := [
 ## lleva puesto como un uniforme; todo el pelotón cambia de gorro y equipo (MeshKit._corps_gear,
 ## hojas en assets/toon/elite_<cuerpo>_run.png) y gana una ventaja pequeña. Solo uno a la vez.
 ## Los de EE. UU. con marca registrada van con nombre genérico (los Marines registraron «Marines»;
-## la Armada, «Navy SEALs» y «SEAL Team»). Sin escudos, banderas ni emblemas.
+## la Armada, «Navy SEALs» y «SEAL Team»). Sin escudos ni emblemas; desde el 6 dic el abanderado
+## lleva la bandera del país del cuerpo (scripts/bandera.gd).
 const CORPS := [
 	{"key": "marina", "name": "INFANTERÍA DE MARINA", "from": "España", "price": 800, "desc": "Casco azul y flotador. Empiezas cada misión con 3 soldados más."},
 	{"key": "rangers", "name": "RANGERS", "from": "EE. UU.", "price": 1000, "desc": "Boina tostada. Las puertas de arma se abren un 25 % antes."},
@@ -302,6 +303,9 @@ var level_root: Node3D
 var cam: Camera3D
 var shake: float = 0.0
 var soldiers_mm: MultiMeshInstance3D
+# abanderado (6 dic): el soldado del centro lleva la bandera del país de las tropas (scripts/bandera.gd)
+var flag_bearer: Node3D
+var flag_o: Vector3 = Vector3.ZERO   # sitio del abanderado dentro del pelotón (se desliza)
 # soldados de rango: van en primera fila, más grandes y de otro color, y disparan por varios
 const RANKS := [
 	{"set": "sargento3d", "name": "SARGENTO", "plural": "SARGENTOS", "fire": 4.0, "scale": 1.3},
@@ -733,6 +737,8 @@ func _mesh_inst(mesh: Mesh, mat: Material, pos: Vector3, parent: Node3D, shadows
 
 ## Hoja del soldadito según el ajuste de dibujo 3D / vídeo (se aplica en cada nivel).
 func _apply_soldier_look() -> void:
+	if flag_bearer != null:
+		flag_bearer.set_country(flag_bearer.country_of(corps))
 	if soldier_mat == null:
 		return
 	var key: String = "soldado3d" if toon_on and _has_set("soldado3d", "run") else "soldado"
@@ -841,6 +847,10 @@ func _build_squad_nodes() -> void:
 		soldiers_mm.multimesh = mm
 	soldiers_mm.extra_cull_margin = 400.0
 	add_child(soldiers_mm)
+	flag_bearer = preload("res://scripts/bandera.gd").new()
+	flag_bearer.visible = false
+	add_child(flag_bearer)
+	flag_bearer.set_country(flag_bearer.country_of(corps))
 	var bm := MultiMesh.new()
 	bm.transform_format = MultiMesh.TRANSFORM_3D
 	bm.use_custom_data = true
@@ -3199,6 +3209,26 @@ func _sync_soldiers(delta: float) -> void:
 		else:
 			var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * max(s, 0.01) * SOLDIER_VIS)
 			mm.set_instance_transform(i, Transform3D(basis, Vector3(squad_x + o.x, hop, squad_z + o.z)))
+	# abanderado: el soldado de delante más centrado (así no lo tapa nadie); el mástil, en su
+	# mano derecha. Si cambia de soldado, la bandera se desliza hasta él.
+	if flag_bearer != null:
+		flag_bearer.visible = n > 0
+		if n > 0:
+			var fb: int = 0
+			var best: float = 1e9
+			for i in n:
+				var oi: Vector3 = offs[i]
+				var sc_i: float = oi.z + absf(oi.x) * 0.9
+				if sc_i < best:
+					best = sc_i
+					fb = i
+			var fo: Vector3 = offs[fb]
+			# si cambia el de delante, la bandera pasa al nuevo deslizándose (sin saltos)
+			flag_o = flag_o.lerp(fo, minf(delta * 8.0, 1.0)) if delta > 0.0 and flag_o.distance_to(fo) < 2.5 else fo
+			fo = flag_o
+			var fhop: float = abs(sin(t * 13.0 + fb * 0.73)) * (0.09 if moving else 0.03) * 0.5
+			var fsc: float = max(ease(float(pops[fb]), -2.4), 0.01) if soldier_sprite else 1.0
+			flag_bearer.step(delta, Vector3(squad_x + fo.x + 0.15 * fsc, fhop, squad_z + fo.z + 0.05), fsc, moving, target_x - squad_x)
 	_sync_ranks(nr, moving)
 	var wp := Vector3(squad_x, 1.2, squad_z - squad_radius() - 0.3 - (1.2 if nr > 0 else 0.0))
 	var sp: Vector2 = _screen(wp)
