@@ -2221,6 +2221,7 @@ func _end(won: bool) -> void:
 	state = State.END
 	result_won = won
 	_laser_clear()
+	_gaze_clear()
 	hud.pause_btn.visible = false
 	hud.set_weapons("")
 	hud.set_ammo(0, 0)
@@ -2771,6 +2772,9 @@ func _step_boss(delta: float) -> void:
 		_animate_bear(boss, delta, 0.0)
 		hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, head_h))
 		return
+	if _step_gaze(delta):
+		hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, head_h))
+		return
 	var pos: Vector3 = boss["pos"]
 	var dist: float = squad_z - pos.z
 	var reach: float = float(boss["r"]) + squad_radius() * 0.8
@@ -2821,7 +2825,7 @@ func _step_boss(delta: float) -> void:
 			"muneca":
 				boss["throw_cd"] = cd * 2.2 * rng.randf_range(0.85, 1.15)
 				_doll_scream()
-			"cascanueces", "payaso", "robot":
+			"cascanueces", "payaso", "robot", "ventrilocuo":
 				boss["throw_cd"] = cd * 2.0 * rng.randf_range(0.85, 1.15)
 				_new_boss_attack(look)
 			"conejo":
@@ -4000,10 +4004,13 @@ func _bunny_voice(vol_db: float = 0.0) -> void:
 
 ## Alarido de un jefe (furia o derrota): el conejo con su voz, los demás con el rugido corto.
 func _boss_cry(b: Dictionary) -> void:
-	if String(b.get("look", "")) == "conejo":
-		_bunny_voice()
-	else:
-		sfx.play("roar", 0.0, 0.8)
+	match String(b.get("look", "")):
+		"conejo":
+			_bunny_voice()
+		"ventrilocuo":
+			sfx.play("ventri_risa", 0.0, rng.randf_range(0.95, 1.05))
+		_:
+			sfx.play("roar", 0.0, 0.8)
 
 
 ## El oso grande ruge al acercarse: se para a rugir, sale una onda expansiva por el suelo y
@@ -4506,7 +4513,11 @@ func _pose_ia(zb: Dictionary, p: Dictionary, u: float, eat: float, amp: float) -
 		-sin(a + 0.6) * 0.07 * walking - side * sw_load * 0.1)))
 	# boca: algo abierta, jadea, muerde y ruge
 	var roar: float = clamp(float(zb.get("roar", 0.0)), 0.0, 1.0)
-	var jaw: float = minf(0.04 + 0.03 * sin(t * 5.0 + ph) + bite * 0.2 + sw_load * 0.18 + laser * 0.15 + roar * 0.25, 0.22)
+	# ventrílocuo: castañeteo antes de la dentellada (clack) y boca de par en par al saltar
+	var clack: float = clamp(float(zb.get("clack", 0.0)), 0.0, 1.0)
+	var open_jaw: float = clamp(float(zb.get("bite_open", 0.0)), 0.0, 1.0)
+	var jaw: float = minf(0.04 + 0.03 * sin(t * 5.0 + ph) + bite * 0.2 + sw_load * 0.18 + laser * 0.15 + roar * 0.25
+		+ clack * (0.5 + 0.5 * sin(t * (16.0 + 22.0 * clack))) * 0.16 + open_jaw * 0.22, 0.22)
 	sk.set_bone_pose_rotation(2, Quaternion.from_euler(Vector3(jaw, 0, 0)))
 	# orejas o coletas: muelle con retraso respecto al paso; se agitan al golpear
 	if p.get("ears", false):
@@ -6382,9 +6393,11 @@ const BOSS_LOOKS := {
 	"cascanueces": {"name": "CASCANUECES ZOMBI", "scale": 7.2, "head": 2.8, "enter": "¡ENTRA EL CASCANUECES!"},
 	"payaso": {"name": "PAYASO MACABRO", "scale": 8.2, "head": 2.4, "enter": "¡ENTRA EL PAYASO!"},
 	"robot": {"name": "ROBOT DE CUERDA", "scale": 6.2, "head": 2.6, "enter": "¡ENTRA EL ROBOT!"},
+	# 7 dic: primero de los siete personajes nuevos de IA (dentellada y mirada del ojo amarillo)
+	"ventrilocuo": {"name": "MUÑECO DE VENTRÍLOCUO", "scale": 8.0, "head": 2.5, "enter": "¡ENTRA EL VENTRÍLOCUO!"},
 }
 ## Por turnos según la misión (5 dic): uno de 5 a 9 y dos desde la 10
-const PARTNER_TURN := ["muneca", "conejo", "cascanueces", "payaso", "robot"]
+const PARTNER_TURN := ["muneca", "conejo", "cascanueces", "payaso", "robot", "ventrilocuo"]
 
 
 ## Cuadrilátero de lucha libre al final de la regla: lona, faldón, postes con almohadillas y
@@ -6482,7 +6495,7 @@ func _make_partner(look: String, slot: int, d: Dictionary) -> void:
 	var parts: Dictionary
 	if ia_conejo and MeshKit.ia_has(look):
 		parts = MeshKit.ia_rig(look)
-	elif look == "muneca" or look == "payaso":
+	elif look == "muneca" or look == "payaso" or look == "ventrilocuo":
 		parts = MeshKit.toon_doll_rig()
 	elif look == "cascanueces":
 		parts = MeshKit.toon_nutcracker_rig()
@@ -6501,7 +6514,7 @@ func _make_partner(look: String, slot: int, d: Dictionary) -> void:
 	bosses.append({
 		"node": node, "parts": parts, "pos": bench, "hp": hp, "max": hp, "r": 2.9,
 		"speed": 0.6 * float(d["speed"]) * (1.25 if look == "conejo" else 1.0), "name": info["name"],
-		"look": look, "pose_kind": ("muneca" if look == "payaso" else ("oso" if look == "robot" else look)), "base_scale": info["scale"], "head_h": info["head"],
+		"look": look, "pose_kind": ("muneca" if (look == "payaso" or look == "ventrilocuo") else ("oso" if look == "robot" else look)), "base_scale": info["scale"], "head_h": info["head"],
 		"active": false, "dead": false, "ph": 0.0, "walk": rng.randf(), "squash": 0.0, "flash": 0.0,
 		"tilt": 0.0, "twist": 0.0, "twist_t": 2.0, "lunge": 0.0, "eat": 0.0, "rabid": false, "big": true,
 		"color": MeshKit.STUFFING, "bench": bench, "tstate": "bench", "tags": 0, "fresh": true, "roars": 2,
@@ -6569,6 +6582,7 @@ func _tag_out() -> void:
 		if _charge_strip != null and is_instance_valid(_charge_strip):
 			_charge_strip.visible = false
 	_laser_clear()
+	_gaze_clear()
 	if not out.has("bench"):
 		out["bench"] = Vector3(0.0, 0.0, z_stop - 27.0)
 	sfx.play("growl2", 0.0, 0.5)
@@ -6586,6 +6600,8 @@ func _tag_in(inn: Dictionary) -> void:
 	hud.shout_text(String(BOSS_LOOKS.get(inn["look"], {}).get("enter", "¡VUELVE EL OSO!")), Color("#FF9A1F"), 64)
 	if inn["look"] == "conejo":
 		_bunny_voice()
+	elif inn["look"] == "ventrilocuo":
+		sfx.play("ventri_risa", 1.0, rng.randf_range(0.95, 1.05))
 	else:
 		sfx.play("roar", 0.0, 0.9 if inn["look"] == "oso" else 1.3)
 	if inn["look"] == "muneca":
@@ -11409,16 +11425,22 @@ func _new_boss_attack(look: String) -> void:
 			else:
 				for k in (2 if _dl() < 2 else 3):
 					_cbomb_launch(k)
+		"ventrilocuo":
+			if alt:
+				_charge_start(false, true)
+			else:
+				_gaze_start()
 
 
 # ---- embestida (cascanueces en línea recta, robot en zigzag)
 
-func _charge_start(zig: bool) -> void:
+func _charge_start(zig: bool, bite: bool = false) -> void:
 	_atk_n += 1
 	boss["ch_id"] = _atk_n
 	boss["ch_t"] = 0.0
 	boss["ch_x"] = clamp(squad_x, -TRACK_HALF + CHARGE_HALF, TRACK_HALF - CHARGE_HALF)
 	boss["ch_zig"] = zig
+	boss["ch_bite"] = bite
 	boss["ch_hit"] = false
 	boss["ch_wind"] = float(CHARGE_WIND[_dl()]) / (1.0 + boss_rage * 0.4)
 	boss["ch_from"] = boss["pos"]
@@ -11439,14 +11461,17 @@ func _charge_start(zig: bool) -> void:
 		_charge_strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		level_root.add_child(_charge_strip)
 	_charge_strip.visible = true
-	if zig:
+	if bite:
+		# ventrílocuo: castañetea la mandíbula antes de saltar a morder
+		sfx.play("ventri_dentellada", -1.0, 1.0)
+	elif zig:
 		sfx.play("laser_carga", -2.0, 0.55)
 		sfx.play("growl2", -4.0, 1.4, 0.2)
 	else:
 		sfx.play("cascanueces", 0.0, 0.8)
 	var sp: Vector2 = _head_screen(boss, float(boss.get("head_h", 2.6)))
 	if sp.x >= 0.0:
-		hud.float_text("¡CARGA!", sp + Vector2(0, 80), Hud.C_LOSS, Hud.F_H2)
+		hud.float_text("¡DENTELLADA!" if bite else "¡CARGA!", sp + Vector2(0, 80), Hud.C_LOSS, Hud.F_H2)
 
 
 ## Devuelve true mientras dura (el jefe no hace otra cosa)
@@ -11461,6 +11486,7 @@ func _step_charge(delta: float) -> bool:
 	var from: Vector3 = boss["pos"]
 	var lx: float = boss["ch_x"]
 	var zig: bool = boss["ch_zig"]
+	var bite: bool = bool(boss.get("ch_bite", false))
 	var end := Vector3(lx, 0.0, squad_z - squad_radius() * 0.5 - 1.0)
 	var move: float = 0.0
 	var strip_a: float = 0.0
@@ -11470,29 +11496,43 @@ func _step_charge(delta: float) -> bool:
 		node.position = from + Vector3(sin(ct * 45.0) * 0.1 * w, 0.0, -0.6 * w)
 		if zig:
 			node.rotation.y = sin(ct * 14.0) * 0.25 * w
+		# ventrílocuo: la mandíbula suelta castañetea cada vez más rápido antes del salto
+		if bite:
+			boss["clack"] = w
 		strip_a = 0.18 + 0.2 * absf(sin(ct * 12.0))
 	elif ct < wind + CHARGE_DASH:
 		var u: float = (ct - wind) / CHARGE_DASH
 		var p: Vector3 = from.lerp(end, u)
 		if zig:
 			p.x += sin(u * PI * 3.0) * 1.4 * (1.0 - u)
+		if bite:
+			# salta con la boca abierta y cae encima de la fila
+			p.y = sin(u * PI) * 2.6
+			boss["clack"] = 0.0
+			boss["bite_open"] = 1.0
 		node.position = p
 		node.rotation.y = 0.0
 		move = 2.5
 		strip_a = 0.4
 		if not bool(boss["ch_hit"]) and u >= 0.8:
 			boss["ch_hit"] = true
-			_lane_hit(lx, CHARGE_HALF, CHARGE_K, "¡TRITURADOS!" if not zig else "¡ARROLLADOS!")
+			_lane_hit(lx, CHARGE_HALF, CHARGE_K * (1.15 if bite else 1.0), "¡MORDIDOS!" if bite else ("¡TRITURADOS!" if not zig else "¡ARROLLADOS!"))
 			shake = max(shake, 0.6)
 			boss["squash"] = 0.8
+			if bite:
+				sfx.play("ventri_dentellada", 2.0, 1.25)
 	elif ct < wind + CHARGE_DASH + CHARGE_BACK:
 		var u2: float = (ct - wind - CHARGE_DASH) / CHARGE_BACK
 		node.position = end.lerp(from, u2 * u2 * (3.0 - 2.0 * u2))
 		move = 1.0
+		if bite:
+			boss["bite_open"] = 1.0 - u2
 	else:
 		node.position = from
 		node.rotation.y = 0.0
 		boss["ch_t"] = -1.0
+		boss["clack"] = 0.0
+		boss["bite_open"] = 0.0
 		boss["throw_cd"] = max(float(boss.get("throw_cd", 0.0)), 1.0)
 		if _charge_strip != null and is_instance_valid(_charge_strip):
 			_charge_strip.visible = false
@@ -11531,6 +11571,163 @@ func _lane_hit(lx: float, half: float, k: float, txt: String) -> void:
 	if sp.x >= 0.0:
 		hud.float_text("%s -%d" % [tr(txt), before - count], sp + Vector2(0, -60), Hud.C_LOSS, Hud.F_H2, 70.0)
 	sfx.voice("oh")
+
+
+# ---- mirada del ojo amarillo (ventrílocuo)
+
+## Enfoca al pelotón con un cono de luz amarilla que lo persigue despacio: quien se quede dentro
+## GAZE_LOCK segundos se queda tieso como un muñeco de madera. Se esquiva moviéndose de lado.
+const GAZE_TIME := [2.6, 2.8, 3.0, 3.2]     # lo que dura la mirada
+const GAZE_LOCK := [1.9, 1.7, 1.5, 1.4]     # segundos dentro del cono antes del castigo
+const GAZE_RAD := 1.9                       # radio del círculo en el suelo
+const GAZE_SPEED := 2.5                     # m/s con los que el foco sigue al pelotón
+const GAZE_K := 0.16                        # parte del pelotón que se queda de madera
+var _gz: Dictionary = {}
+
+
+func _gaze_start() -> void:
+	_gaze_clear()
+	_atk_n += 1
+	var parts: Dictionary = boss["parts"]
+	var head: Node3D = parts["head_at"] if parts.has("ia") else parts["neck"]
+	var eye: Vector3 = (parts["eyes"] as Array)[1] if parts.has("ia") and not (parts["eyes"] as Array).is_empty() else Vector3(0.1, 0.2, 0.2)
+	var glow := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.035
+	sm.height = 0.07
+	sm.radial_segments = 12
+	sm.rings = 6
+	glow.mesh = sm
+	var gm := StandardMaterial3D.new()
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	gm.albedo_color = Color(1.0, 0.85, 0.2)
+	gm.disable_fog = true
+	glow.material_override = gm
+	glow.position = eye
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	head.add_child(glow)
+	# haz de luz: un cono muy abierto que va del ojo al suelo
+	var beam := MeshInstance3D.new()
+	beam.mesh = MeshKit.cylinder(1.0, 1.0, 14)
+	var bm := gm.duplicate()
+	bm.albedo_color = Color(0.9, 0.72, 0.12, 0.3)
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beam.material_override = bm
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(beam)
+	# círculo en el suelo que avisa de dónde cae la mirada
+	var ring := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = GAZE_RAD
+	cm.bottom_radius = GAZE_RAD
+	cm.height = 0.04
+	cm.radial_segments = 32
+	ring.mesh = cm
+	var rm := StandardMaterial3D.new()
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rm.albedo_color = Color(1.0, 0.85, 0.2, 0.3)
+	rm.no_depth_test = true
+	rm.render_priority = 9
+	ring.material_override = rm
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(ring)
+	var light := SpotLight3D.new()
+	light.light_color = Color(1.0, 0.86, 0.3)
+	light.spot_range = 36.0
+	light.spot_angle = 14.0
+	light.light_energy = 2.4
+	level_root.add_child(light)
+	_gz = {"owner": boss, "glow": glow, "beam": beam, "beam_m": bm, "ring": ring, "ring_m": rm,
+		"light": light, "x": boss["pos"].x, "t": 0.0, "lock": 0.0, "hits": 0}
+	boss["gz_t"] = 0.0
+	sfx.play("ventri_mirada", -2.0, 1.0)
+	var sp: Vector2 = _head_screen(boss, float(boss.get("head_h", 2.5)))
+	if sp.x >= 0.0:
+		hud.float_text("¡TE MIRA!", sp + Vector2(0, 80), Hud.C_LOSS, Hud.F_H2)
+
+
+func _gaze_clear() -> void:
+	if _gz.is_empty():
+		return
+	for key in ["glow", "beam", "ring", "light"]:
+		var n: Variant = _gz[key]
+		if is_instance_valid(n):
+			(n as Node).queue_free()
+	_gz = {}
+
+
+## Devuelve true mientras dura (el ventrílocuo se queda clavado mirando)
+func _step_gaze(delta: float) -> bool:
+	if _gz.is_empty() or not is_same(_gz["owner"], boss) or boss["dead"]:
+		if not _gz.is_empty():
+			_gaze_clear()
+		return false
+	var gt: float = float(_gz["t"]) + delta
+	_gz["t"] = gt
+	boss["gz_t"] = gt
+	if gt >= float(GAZE_TIME[_dl()]):
+		_gaze_clear()
+		boss["gz_t"] = -1.0
+		boss["throw_cd"] = maxf(float(boss.get("throw_cd", 0.0)), 0.9)
+		return false
+	# el foco persigue al pelotón, pero despacio: se escapa moviéndose de lado
+	var gx: float = float(_gz["x"])
+	gx = move_toward(gx, clampf(squad_x, -TRACK_HALF + 0.6, TRACK_HALF - 0.6), GAZE_SPEED * delta)
+	_gz["x"] = gx
+	var c := Vector3(gx, 0.0, squad_z)
+	var ring: Node3D = _gz["ring"]
+	ring.position = Vector3(gx, 0.1, squad_z)
+	var glow: Node3D = _gz["glow"]
+	var from: Vector3 = glow.global_position
+	glow.scale = Vector3.ONE * (0.85 + 0.2 * sin(t * 14.0))
+	_beam_place(_gz["beam"], from, c + Vector3(0, 0.1, 0), 0.34)
+	var light: SpotLight3D = _gz["light"]
+	light.position = from
+	light.look_at_from_position(from, c, Vector3.UP)
+	# cuánto del pelotón está dentro del círculo
+	var n: int = mini(count, offs.size())
+	var inside: int = 0
+	for k in n:
+		var o: Vector3 = offs[k]
+		if Vector2(squad_x + o.x - gx, o.z).length() < GAZE_RAD:
+			inside += 1
+	var caught: bool = n > 0 and float(inside) / float(n) > 0.25
+	var lock: float = float(_gz["lock"])
+	lock = maxf(lock + (delta if caught else -delta * 1.6), 0.0)
+	_gz["lock"] = lock
+	var u: float = clampf(lock / float(GAZE_LOCK[_dl()]), 0.0, 1.0)
+	# el círculo pasa de amarillo a rojo según se completa el conjuro
+	var col := Color(1.0, lerpf(0.85, 0.15, u), lerpf(0.2, 0.1, u), 0.25 + 0.3 * u + 0.08 * sin(t * 12.0))
+	(_gz["ring_m"] as StandardMaterial3D).albedo_color = col
+	(_gz["beam_m"] as StandardMaterial3D).albedo_color = Color(col.r, col.g, col.b, 0.22 + 0.2 * u)
+	light.light_energy = 2.2 + 2.0 * u
+	if lock >= float(GAZE_LOCK[_dl()]):
+		_gz["lock"] = 0.0
+		_gz["hits"] = int(_gz["hits"]) + 1
+		_gaze_hit(c)
+	_animate_bear(boss, delta, 0.0)
+	return true
+
+
+## Los soldados que seguían dentro del cono se quedan tiesos de madera
+func _gaze_hit(c: Vector3) -> void:
+	var lost: int = _crush_in_circle(c, GAZE_RAD, GAZE_K * float(DIFF[_dl()]["eat"]))
+	Fx.sparks(level_root, c + Vector3(0, 0.8, 0), Color("#FFD23F"), 22)
+	Fx.confetti(level_root, c + Vector3(0, 0.6, 0), Color("#9A6A3A"), 18)
+	Fx.smoke(level_root, c + Vector3(0, 0.3, 0), 8)
+	sfx.play("ventri_mirada", 1.0, 1.35)
+	sfx.play("thud", -1.0, 0.8, 0.1)
+	shake = maxf(shake, 0.45)
+	_vibrate(70)
+	var sp: Vector2 = _screen(c + Vector3(0, 1.6, 0))
+	if sp.x >= 0.0:
+		if lost <= 0:
+			hud.float_text("¡ESQUIVADO!", sp, Hud.C_CYAN, Hud.F_BODY, 70.0)
+		else:
+			hud.float_text(tr("¡DE MADERA! -%d") % lost, sp, Hud.C_LOSS, Hud.F_H2, 70.0)
 
 
 # ---- caja sorpresa del payaso
