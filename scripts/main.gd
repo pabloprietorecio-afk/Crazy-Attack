@@ -46,25 +46,35 @@ const SAVE_PATH := "user://crazy_attack.cfg"
 ## si hay que volver atrás.
 ##  sp_k: parte del fuego de los especiales que cuenta para la vida del jefe al entrar a pelear
 ##  mis_boss: parte de la vida del jefe que se lleva un misil
+##  sp_boss: parte del daño de los especiales comprados que le llega al jefe (6 dic; antes, guardándolos
+##  para él, la pelea duraba 7-8 s y no se perdía nunca)
 const TIER := [0, 2, 3]
 const DIFF := [
 	# Siesta: un 30 % del camino hacia el Recreo de antes (antes: hp 0,7, horde_t 0,6, eat 0,5…)
 	{"hp": 0.83, "speed": 0.92, "bad": 0.54, "reward": 0.8, "count": 0.91, "horde_t": 0.9, "eat": 0.61,
 		"boss_t": 12.3, "mini_t": 2.15, "both_bad": 0.05, "minus": [0.13, 0.3], "ball_cd": 2.9, "ball_hit": 0.23, "ball_speed": 8.6, "roar": 0.06,
-		"brute_t": 1.75, "brute_p": 0.33, "giant_t": 1.15, "giant_hit": 0.33, "sky_hit": 0.14, "balloon_t": 2.4, "sp_k": 0.5, "mis_boss": 0.12},
+		"brute_t": 1.75, "brute_p": 0.33, "giant_t": 1.15, "giant_hit": 0.33, "sky_hit": 0.14, "balloon_t": 2.4, "sp_k": 0.5, "mis_boss": 0.12, "sp_boss": 0.35},
 	# Recreo de antes (endurecido en la ronda 8); sin uso desde el 4 dic
 	{"hp": 1.12, "speed": 1.07, "bad": 0.75, "reward": 1.0, "count": 1.05, "horde_t": 1.6, "eat": 0.88,
 		"boss_t": 13.0, "mini_t": 3.0, "both_bad": 0.15, "minus": [0.2, 0.42], "ball_cd": 2.3, "ball_hit": 0.3, "ball_speed": 10.0, "roar": 0.09,
-		"brute_t": 2.3, "brute_p": 0.4, "giant_t": 1.5, "giant_hit": 0.4, "sky_hit": 0.18, "balloon_t": 3.1, "sp_k": 0.5, "mis_boss": 0.12},
+		"brute_t": 2.3, "brute_p": 0.4, "giant_t": 1.5, "giant_hit": 0.4, "sky_hit": 0.18, "balloon_t": 3.1, "sp_k": 0.5, "mis_boss": 0.12, "sp_boss": 0.3},
 	# Pesadilla de antes = Recreo desde el 4 dic
 	{"hp": 1.35, "speed": 1.15, "bad": 0.85, "reward": 1.5, "count": 1.15, "horde_t": 1.9, "eat": 0.95,
 		"boss_t": 12.0, "mini_t": 3.6, "both_bad": 0.2, "minus": [0.25, 0.45], "ball_cd": 1.9, "ball_hit": 0.27, "ball_speed": 11.0, "roar": 0.12,
-		"brute_t": 2.6, "brute_p": 0.45, "giant_t": 1.8, "giant_hit": 0.5, "sky_hit": 0.24, "balloon_t": 3.7, "sp_k": 0.5, "mis_boss": 0.12},
+		"brute_t": 2.6, "brute_p": 0.45, "giant_t": 1.8, "giant_hit": 0.5, "sky_hit": 0.24, "balloon_t": 3.7, "sp_k": 0.5, "mis_boss": 0.12, "sp_boss": 0.15},
 	# Pesadilla nueva: todo más duro y los especiales cunden menos contra el jefe
 	{"hp": 1.45, "speed": 1.18, "bad": 0.87, "reward": 1.6, "count": 1.2, "horde_t": 2.1, "eat": 1.0,
 		"boss_t": 13.0, "mini_t": 3.9, "both_bad": 0.22, "minus": [0.26, 0.47], "ball_cd": 1.8, "ball_hit": 0.28, "ball_speed": 11.3, "roar": 0.13,
-		"brute_t": 2.8, "brute_p": 0.47, "giant_t": 2.0, "giant_hit": 0.52, "sky_hit": 0.26, "balloon_t": 4.1, "sp_k": 0.7, "mis_boss": 0.09},
+		"brute_t": 2.8, "brute_p": 0.47, "giant_t": 2.0, "giant_hit": 0.52, "sky_hit": 0.26, "balloon_t": 4.1, "sp_k": 0.7, "mis_boss": 0.09, "sp_boss": 0.25},
 ]
+
+
+## Nivel con el que crece la vida de hordas, puertas, barriles, brutos y jefes (6 dic): igual a la
+## misión hasta la 12 y luego sube más despacio. Lo que dan las puertas y los barriles sigue con la
+## misión (bajarlo también hacía las misiones más difíciles). Antes, en Recreo, el bot ganaba el 46 %
+## de la 11 a la 13 y el 26 % de la 14 a la 22.
+func _lvd() -> int:
+	return level if level <= 12 else 12 + int(float(level - 12) * 0.4)
 
 
 ## Fila de DIFF (y de las demás tablas por dificultad) del modo elegido
@@ -75,6 +85,7 @@ var state: int = State.MENU
 var autoplay: bool = false
 var bot_error: float = 0.0   # probabilidad de que el bot elija la puerta peor (simula a un jugador)
 var bot_specials: bool = false   # solo pruebas: el bot lanza los especiales que tenga (tests/balance.gd)
+var bot_specials_boss: bool = false   # solo pruebas: los guarda todos para el jefe (solo_jefe en balance.gd)
 var seed_offset: int = 0     # solo pruebas: otra semilla para el mismo nivel
 var _bot_choice: Dictionary = {}
 var skip_save: bool = false
@@ -93,6 +104,12 @@ var vol_fx: float = 1.0
 var fail_n: int = 0
 const FAILS_TIP := 3
 var upgrades: Dictionary = {"cuartel": 0, "taller": 0, "sarg": 0, "cap": 0}
+# 6 dic: niveles de los minijuegos de entrenamiento del cuartel (scripts/entrenamiento.gd, que los
+# guarda aparte); cada nivel es +1 % de su cualidad: tiro = daño, marcha = cadencia, obstaculos =
+# velocidad de lado, esquivar = menos bajas por golpes y mordiscos, limpiar = alcance
+var train_lv: Dictionary = {}
+var entreno: Entrenamiento
+var trng := RandomNumberGenerator.new()   # dado propio del entrenamiento (no mueve el del nivel)
 # tienda: especiales de un solo uso (se lanzan en partida con su icono), insignias (soldados de
 # rango con los que se empieza cada nivel) y uniformes (color de los soldaditos)
 const SPECIALS := {
@@ -125,7 +142,8 @@ const UNIFORMS := [
 ## lleva puesto como un uniforme; todo el pelotón cambia de gorro y equipo (MeshKit._corps_gear,
 ## hojas en assets/toon/elite_<cuerpo>_run.png) y gana una ventaja pequeña. Solo uno a la vez.
 ## Los de EE. UU. con marca registrada van con nombre genérico (los Marines registraron «Marines»;
-## la Armada, «Navy SEALs» y «SEAL Team»). Sin escudos, banderas ni emblemas.
+## la Armada, «Navy SEALs» y «SEAL Team»). Sin escudos ni emblemas; desde el 6 dic el abanderado
+## lleva la bandera del país del cuerpo (scripts/bandera.gd).
 const CORPS := [
 	{"key": "marina", "name": "INFANTERÍA DE MARINA", "from": "España", "price": 800, "desc": "Casco azul y flotador. Empiezas cada misión con 3 soldados más."},
 	{"key": "rangers", "name": "RANGERS", "from": "EE. UU.", "price": 1000, "desc": "Boina tostada. Las puertas de arma se abren un 25 % antes."},
@@ -218,6 +236,9 @@ const WET_SLOW := 0.45
 var water_jet_mesh: CylinderMesh
 var heavy: Dictionary = {}     # artillero con su arma pesada
 var b_col: Array = []          # color de cada trazadora (alfa 0: la del pelotón)
+var _sp_hit: bool = false     # el daño que se está aplicando viene de un especial comprado
+var _sp_launch: bool = false  # el cohete que se lanza ahora es de un especial (tanque, súper, helicóptero)
+var b_sp: Array = []           # bala de un especial comprado (súper soldado, jeep, torreta): ver SP_BOSS
 var _wgate_last: int = -9      # índice de la última pareja de puertas con arma
 var _wgate_n: int = 0
 var _wdisplay: Dictionary = {}
@@ -230,8 +251,11 @@ const BRUTES := {
 	"cascanueces": {"name": "CASCANUECES GIGANTE", "scale": 4.6},
 }
 var nut_shout: bool = false   # el aviso de los cascanueces sale una vez por nivel
+var _local_n: int = 0   # turno de los enemigos propios del rincón (Locales)
+var _local_shout: Dictionary = {}   # avisos ya dados en esta misión
 var xrng := RandomNumberGenerator.new()   # dado propio de brutos y gigantes
 var giants: Array = []
+var flank: Flanco   # ataque por el flanco con puntería (scripts/flanco.gd)
 var room_toys: Array = []   # ronda 13: peluches sentados contra las paredes del cuarto (Plush)
 var _toy_beat: float = 0.0
 var giant_mat: StandardMaterial3D
@@ -270,6 +294,8 @@ var gates: Array = []
 var zombies: Array = []
 var groups: Array = []
 var boss: Dictionary = {}
+## titán de las misiones múltiplos de 5 (6 dic, scripts/titan.gd); null en las demás
+var titan: Titan = null
 var bosses: Array = []             # jefes del nivel (relevos); el que pelea es boss
 var boss_eat_timer: float = 0.0
 var growl_t: float = 1.0           # cuándo gruñe el próximo oso que se acerca
@@ -302,6 +328,9 @@ var level_root: Node3D
 var cam: Camera3D
 var shake: float = 0.0
 var soldiers_mm: MultiMeshInstance3D
+# abanderado (6 dic): el soldado del centro lleva la bandera del país de las tropas (scripts/bandera.gd)
+var flag_bearer: Node3D
+var flag_o: Vector3 = Vector3.ZERO   # sitio del abanderado dentro del pelotón (se desliza)
 # soldados de rango: van en primera fila, más grandes y de otro color, y disparan por varios
 const RANKS := [
 	{"set": "sargento3d", "name": "SARGENTO", "plural": "SARGENTOS", "fire": 4.0, "scale": 1.3},
@@ -335,6 +364,12 @@ var soldier_mat: ShaderMaterial
 var soldier_quad: QuadMesh
 var bullets_mm: MultiMeshInstance3D
 var hud: Hud
+# 6 dic: anuncios con recompensa y compra de botones (scripts/monetizacion.gd)
+var monet: Monetizacion
+var ad_soldiers: int = 0        # soldados de más en la próxima misión (anuncio al perder)
+var corps_trial: String = ""    # cuerpo de élite de prueba para una misión (anuncio)
+var corps_before: String = ""   # el que se llevaba antes de la prueba
+var _result_ad: String = ""     # premio del botón de anuncio del resultado ("double" o "soldiers")
 var sfx: Sfx
 var fx: Fx
 var bear_parts_cache: Array = []
@@ -406,7 +441,9 @@ var zshadow_mat: StandardMaterial3D
 
 
 func _ready() -> void:
+	Idioma.start()
 	_load()
+	MeshKit.seg_k = 1.5 if gfx_high else 1.0
 	ui_font = load("res://assets/fonts/LilitaOne-Regular.ttf")
 	sfx = Sfx.new()
 	add_child(sfx)
@@ -433,21 +470,22 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.play_pressed.connect(_on_play)
-	hud.next_pressed.connect(_on_next)
-	hud.retry_pressed.connect(_on_retry)
+	# 6 dic: al salir de la pantalla de resultado puede tocar un anuncio normal (Monetizacion)
+	hud.next_pressed.connect(func() -> void: _after_result(_on_next))
+	hud.retry_pressed.connect(func() -> void: _after_result(_on_retry))
 	hud.menu_pressed.connect(_on_menu)
 	hud.difficulty_changed.connect(_on_difficulty)
 	hud.scene_changed.connect(_on_scene)
 	hud.mission_chosen.connect(_on_mission)
-	hud.tip_play.connect(_on_tip_play)
+	hud.tip_play.connect(func(lv: int) -> void: _after_result(func() -> void: _on_tip_play(lv)))
 	hud.volumes_changed.connect(func(m: float, fx: float) -> void:
 		vol_music = m
 		vol_fx = fx
 		sfx.set_volumes(m, fx)
 		_save())
-	hud.tip_shop.connect(func() -> void:
+	hud.tip_shop.connect(func() -> void: _after_result(func() -> void:
 		_on_menu()
-		_on_shop_open())
+		_on_shop_open()))
 	hud.pause_pressed.connect(pause_game)
 	hud.resume_pressed.connect(resume_game)
 	hud.settings_changed.connect(_on_settings)
@@ -464,6 +502,28 @@ func _ready() -> void:
 	hud.shop_buy.connect(_on_shop_buy)
 	hud.special_pressed.connect(use_special)
 	hud.maneuver_pressed.connect(maneuver)
+	hud.lang_pressed.connect(func() -> void: open_lang_selector(false))
+	monet = Monetizacion.new()
+	monet.skip_save = skip_save   # las pruebas no gastan el cupo de anuncios del día
+	add_child(monet)
+	monet.coins_granted.connect(_on_coins_granted)
+	monet.ad_rewarded.connect(_on_ad_rewarded)
+	monet.notice.connect(func(t2: String) -> void: hud.toast(t2))
+	monet.changed.connect(func() -> void:
+		if hud.is_shop_shown():
+			_refresh_shop())
+	hud.shop_ad.connect(func(tag: String) -> void: monet.show_ad(tag))
+	hud.result_ad_pressed.connect(func() -> void:
+		if _result_ad != "":
+			monet.show_ad(_result_ad))
+	entreno = Entrenamiento.new()
+	entreno.setup(self)
+	hud.root.add_child(entreno)
+	hud.training_pressed.connect(entreno.open)
+	entreno.changed.connect(func() -> void:
+		if hud.shop.visible:
+			_refresh_shop()
+		hud.set_top(level, difficulty, coins))
 	hud.sfx = sfx
 	hud.set_settings(sound_on, vibration_on, toon_on)
 	hud.set_sounds(eleven_on)
@@ -478,12 +538,122 @@ func _ready() -> void:
 	setup_level()
 	hud.show_menu(level)
 	hud.intro_pressed.connect(play_intro)
-	if not intro_seen and not skip_save:
-		play_intro()
+	var splash: Node = _show_oso_splash()
+	# 6 dic: la primera vez, el selector de idioma (carta de presentación) con el paracaidista del
+	# idioma del móvil cayendo en cuanto se va el sello de OsoStudio
+	if not Idioma.chosen() and _app_start():
+		var sel := open_lang_selector(false)
+		if is_instance_valid(title_intro):
+			# con la intro del título delante, el paracaidista cae cuando la intro termina
+			title_intro.finished.connect(func() -> void:
+				if is_instance_valid(sel):
+					sel.drop_now())
+		elif splash:
+			splash.finished.connect(func() -> void:
+				if is_instance_valid(sel):
+					sel.drop_now())
+		else:
+			sel.drop_now()
 
 
-## Intro de los villanos riendo (scripts/intro.gd): sola en el primer arranque y con VER INTRO
-## en Opciones. Va por encima del menú y se salta tocando.
+## Selector de idioma con el paracaidista (scripts/selector_idioma.gd). Desde OPCIONES se abre
+## encima; al cerrarlo se vuelve a OPCIONES. La caída del primer arranque la lanza drop_now().
+var lang_sel: SelectorIdioma
+
+
+func open_lang_selector(auto: bool) -> SelectorIdioma:
+	if is_instance_valid(lang_sel):
+		return lang_sel
+	var was_opt: bool = hud.is_options_shown()
+	hud.options.visible = false
+	# el selector lleva su propio logo: el menú de detrás se esconde mientras está abierto
+	hud.visible = false
+	lang_sel = SelectorIdioma.new(self)
+	add_child(lang_sel)
+	lang_sel.closed.connect(func() -> void:
+		hud.visible = true
+		_on_lang_changed()
+		if was_opt:
+			hud.show_options())
+	lang_sel.open(auto)
+	return lang_sel
+
+
+## Textos montados a trozos que hay que rehacer al cambiar de idioma
+func _on_lang_changed() -> void:
+	hud.call("_relang")
+	hud.menu_mission.text = tr("MISIÓN %d") % level
+	_refresh_menu()
+
+
+var title_intro: Node = null   # intro del título TOY WAR Z mientras se ve
+
+
+## Sello de OsoStudio al arrancar, el mismo de A Chess Way (Pablo, 6 dic). Va en una capa por encima de todo; debajo
+## ya está el menú montado, así que al fundirse se ve el menú. Solo cuando el juego arranca de verdad (escena
+## principal): las pruebas que cargan main.tscn a mano no lo ven.
+## true si es el arranque de verdad del juego (no una prueba que carga main.tscn a mano): o es la escena principal
+## o la ha montado la escena de arranque (scripts/arranque.gd).
+func _app_start() -> bool:
+	return get_tree().current_scene == self or get_tree().has_meta("arranque")
+
+
+func _show_oso_splash() -> Node:
+	if not _app_start():
+		return null
+	if get_tree().has_meta("arranque"):
+		# 7 dic: el sello ya lo enseñó la escena de arranque mientras cargaba; aquí solo la intro del título, que
+		# arranca arranque.gd al quitar la pantalla de carga
+		title_intro = _show_title_intro()
+		return null
+	# debajo del sello, la intro del título: ya está montada cuando el sello se funde y arranca entonces
+	var intro := _show_title_intro()
+	title_intro = intro
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	add_child(layer)
+	var splash := OsoSplash.new()
+	layer.add_child(splash)
+	splash.leaving.connect(func() -> void:
+		intro.target_rect = _menu_logo_rect()
+		intro.play())
+	splash.finished.connect(layer.queue_free)
+	return splash
+
+
+## Dónde se ve el logo del título en el menú (la intro acaba encima de él). Vacío si no lo encuentra.
+func _menu_logo_rect() -> Rect2:
+	var stack: Array[Node] = [hud]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is TextureRect and (n as TextureRect).is_visible_in_tree():
+			var tr := n as TextureRect
+			if tr.texture and tr.texture.resource_path.ends_with("logo_toywarz.png"):
+				var r := tr.get_global_rect()
+				var ts := tr.texture.get_size()
+				var k := minf(r.size.x / ts.x, r.size.y / ts.y)
+				var sz := ts * k
+				return Rect2(r.get_center() - sz * 0.5, sz)
+		stack.append_array(n.get_children())
+	return Rect2()
+
+
+## Intro del título «TOY WAR Z» tras el sello de OsoStudio (Pablo, 6 dic): cada palabra sale de los anillos con un
+## cañonazo (scripts/intro_titulo.gd). Un toque la salta; al acabar se abre un iris y queda el menú.
+func _show_title_intro() -> IntroTitulo:
+	var layer := CanvasLayer.new()
+	layer.layer = 99
+	add_child(layer)
+	var intro := IntroTitulo.new()
+	intro.muted = not sound_on
+	layer.add_child(intro)
+	intro.tree_exited.connect(layer.queue_free)
+	return intro
+
+
+## 7 dic: la intro de los villanos ya no sale sola al arrancar (ahora van el sello, la intro del
+## título y el selector de idioma); queda en VER INTRO de Opciones hasta que Pablo decida.
+## Intro de los villanos riendo (scripts/intro.gd), por encima del menú; se salta tocando.
 func play_intro() -> void:
 	if get_node_or_null("Intro"):
 		return
@@ -585,7 +755,8 @@ func _save() -> void:
 	cf.set_value("p", "uniforms", uniforms_owned)
 	cf.set_value("p", "uniform", uniform)
 	cf.set_value("p", "corps_owned", corps_owned)
-	cf.set_value("p", "corps", corps)
+	# un cuerpo de prueba (anuncio) no se guarda como puesto
+	cf.set_value("p", "corps", corps if corps_trial == "" else corps_before)
 	cf.set_value("s", "sound", sound_on)
 	cf.set_value("s", "vibration", vibration_on)
 	cf.set_value("s", "toon", toon_on)
@@ -626,6 +797,8 @@ func _apply_gfx() -> void:
 	if sun_light:
 		sun_light.shadow_blur = 0.8 if gfx_high else 0.6
 	Fx.set_quality(gfx_high)
+	# piezas redondas con más lados (se nota al montar el siguiente nivel)
+	MeshKit.seg_k = 1.5 if gfx_high else 1.0
 	RenderingServer.global_shader_parameter_set("sprite_lod_bias", -0.4 if gfx_high else 0.0)
 	if hud:
 		hud.set_gfx(gfx_high, show_fps)
@@ -734,6 +907,8 @@ func _mesh_inst(mesh: Mesh, mat: Material, pos: Vector3, parent: Node3D, shadows
 
 ## Hoja del soldadito según el ajuste de dibujo 3D / vídeo (se aplica en cada nivel).
 func _apply_soldier_look() -> void:
+	if flag_bearer != null:
+		flag_bearer.set_country(flag_bearer.country_of(corps))
 	if soldier_mat == null:
 		return
 	var key: String = "soldado3d" if toon_on and _has_set("soldado3d", "run") else "soldado"
@@ -754,7 +929,7 @@ func _apply_soldier_look() -> void:
 	var hq: float = 1.2 * (0.87 / 0.73 if key == "soldado3d" else 1.0)
 	soldier_quad.size = Vector2(hq * float(m["w"]) / float(m["h"]), hq)
 	soldier_quad.center_offset = Vector3(0, hq * 0.5, 0)
-	soldier_mat.set_shader_parameter("atlas", m["tex"])
+	soldier_mat.set_shader_parameter("atlas", _anim_tex(m))
 	soldier_mat.set_shader_parameter("grid", Vector2(float(m["cols"]), float(m["rows"])))
 	soldier_mat.set_shader_parameter("frames", float(m["frames"]))
 	# los cuerpos llevan sus propios colores: el uniforme de color solo tiñe a la tropa normal
@@ -780,7 +955,7 @@ func _build_rank_nodes() -> void:
 		q.center_offset = Vector3(0, hq * 0.5, 0)
 		var rmat := ShaderMaterial.new()
 		rmat.shader = load("res://shaders/sprite_mm.gdshader")
-		rmat.set_shader_parameter("atlas", m["tex"])
+		rmat.set_shader_parameter("atlas", _anim_tex(m))
 		rmat.set_shader_parameter("grid", Vector2(float(m["cols"]), float(m["rows"])))
 		rmat.set_shader_parameter("frames", float(m["frames"]))
 		var rm := MultiMesh.new()
@@ -842,6 +1017,10 @@ func _build_squad_nodes() -> void:
 		soldiers_mm.multimesh = mm
 	soldiers_mm.extra_cull_margin = 400.0
 	add_child(soldiers_mm)
+	flag_bearer = preload("res://scripts/bandera.gd").new()
+	flag_bearer.visible = false
+	add_child(flag_bearer)
+	flag_bearer.set_country(flag_bearer.country_of(corps))
 	var bm := MultiMesh.new()
 	bm.transform_format = MultiMesh.TRANSFORM_3D
 	bm.use_custom_data = true
@@ -904,7 +1083,10 @@ func setup_level() -> void:
 	rockets.clear()
 	boss = {}
 	bosses.clear()
-	b_pos.clear(); b_vel.clear(); b_life.clear(); b_dmg.clear(); b_col.clear()
+	if titan != null:
+		titan.clear()
+	titan = null
+	b_pos.clear(); b_vel.clear(); b_life.clear(); b_dmg.clear(); b_col.clear(); b_sp.clear()
 	rng.seed = level * 7919 + _dl() * 31 + seed_offset * 104729
 	wrng.seed = level * 92821 + _dl() * 13 + seed_offset * 7177
 	# 5 dic: rrng no tenía semilla y mueve el bamboleo de los osos rodando: el bot no repetía
@@ -986,6 +1168,8 @@ func setup_level() -> void:
 		Flames.inst.clear()
 	_corpse_reset()
 	nut_shout = false
+	_local_n = 0
+	_local_shout.clear()
 	_build_track()
 	# secuencia del nivel: puertas alternadas con acciones (hordas, barriles, obstáculos, casillas, cajas)
 	var z: float = -26.0
@@ -1043,10 +1227,17 @@ func setup_level() -> void:
 			since_group = 0 if with_group else since_group + 1
 		flip = not flip
 		z -= rng.randf_range(17.0, 23.0)
-	_make_boss(d)
+	if Titan.kind_for(level) != "" and test_roster.is_empty():
+		titan = Titan.new(self, Titan.kind_for(level))
+		titan.make(d)
+	else:
+		_make_boss(d)
 	xrng.seed = level * 15485863 + _dl() * 7919 + seed_offset * 31337
 	_place_brutes(d)
 	_place_giants()
+	if flank == null:
+		flank = Flanco.new(self)
+	flank.plan()
 	srng.seed = level * 49157 + _dl() * 101 + seed_offset * 2741
 	_place_sky()
 	total_enemies = zombies.size() + 1
@@ -1071,6 +1262,11 @@ func _build_track() -> void:
 		cielo = Cielo.new()
 		level_root.add_child(cielo)
 		cielo.setup(cam, env_res, sun_light, sfx, theme, level * 131 + seed_offset * 17 + _dl())
+	# 6 dic: nevada, motas que brillan o burbujas alrededor de la cámara (scripts/ambiente.gd)
+	if Ambiente.has(theme):
+		var amb := Ambiente.new()
+		level_root.add_child(amb)
+		amb.setup(theme)
 	# los muñecos gigantes sentados son solo del cuarto infantil (Pablo, 4 dic): cada rincón
 	# tiene sus propios adornos
 	var slots: Array = _toy_slots(total) if room else []
@@ -1456,7 +1652,7 @@ func _weapon_op(d: Dictionary) -> Dictionary:
 		opts.append("lanzacohetes")
 	var key: String = opts[wrng.randi() % opts.size()]
 	var sdps: float = 1.25 * (1.0 + 0.15 * int(upgrades["taller"]))
-	var hp: float = max(5.0, _exp * sdps * [1.35, 1.7, 2.0, 2.3][_dl()] * (1.0 + 0.03 * level))
+	var hp: float = max(5.0, _exp * sdps * [1.35, 1.7, 2.0, 2.3][_dl()] * (1.0 + 0.03 * _lvd()))
 	return {"op": "w", "w": key, "v": int(ceil(hp)), "hp": hp, "max": hp, "open": false}
 
 
@@ -1575,7 +1771,7 @@ func _make_weapon_gate_node(x: float, z: float, g: Dictionary) -> Dictionary:
 			holder.add_child(spin)
 	var title := Label3D.new()
 	title.font = ui_font
-	title.text = String(WEAPONS[key]["name"]) + (" x%d" % GRENADE_AMMO if key == "granadas" else "")
+	title.text = tr(String(WEAPONS[key]["name"])) + (" x%d" % GRENADE_AMMO if key == "granadas" else "")
 	title.font_size = 50
 	title.outline_size = 18
 	title.modulate = Color("#FFE9A8")
@@ -1614,7 +1810,7 @@ func _shoot_weapon_gate(g: Dictionary, side: int, dmg: float, p: Vector3) -> voi
 		return
 	# abierta: el cristal salta en pedazos y el arma queda girando, lista para cogerla
 	op["open"] = true
-	l.text = "¡%s!" % String(WEAPONS[op["w"]].get("ready", "LISTA"))
+	l.text = tr("¡%s!") % tr(String(WEAPONS[op["w"]].get("ready", "LISTA")))
 	l.font_size = 110
 	l.modulate = Color("#B6FF3B")
 	vis["pulse"] = 1.0
@@ -1631,12 +1827,12 @@ func _shoot_weapon_gate(g: Dictionary, side: int, dmg: float, p: Vector3) -> voi
 	sfx.play("gate_good", -4.0, 1.4)
 	var sp: Vector2 = _screen(np)
 	if sp.x >= 0.0:
-		hud.float_text("¡%s %s!" % [String(WEAPONS[op["w"]]["name"]), String(WEAPONS[op["w"]].get("ready", "LISTA"))], sp + Vector2(0, -90), Hud.C_LIME, Hud.F_H2)
+		hud.float_text(tr("¡%s %s!") % [tr(String(WEAPONS[op["w"]]["name"])), tr(String(WEAPONS[op["w"]].get("ready", "LISTA")))], sp + Vector2(0, -90), Hud.C_LIME, Hud.F_H2)
 
 
 ## Coste en daño de subir un punto una puerta; cada punto cuesta un poco más.
 func _gate_cost(gained: int) -> float:
-	return (3.0 + level * 1.0) * float(DIFF[_dl()]["hp"]) * (1.0 + 0.06 * gained)
+	return (3.0 + _lvd() * 1.0) * float(DIFF[_dl()]["hp"]) * (1.0 + 0.06 * gained)
 
 
 ## Puertas de suma o resta por cruzar que están a tiro (en orden, de la más cercana).
@@ -1726,7 +1922,7 @@ func _nightmare_early() -> float:
 
 
 func _make_group(z: float, d: Dictionary) -> void:
-	var n: int = int((9 + level * 2.5 + rng.randi_range(0, 6)) * float(d["count"]) * lerp(0.5, 1.0, _prog))
+	var n: int = int((9 + _lvd() * 2.5 + rng.randi_range(0, 6)) * float(d["count"]) * lerp(0.5, 1.0, _prog))
 	n = clamp(n, 3, 48)
 	# las primeras hordas son pequeñas: se empieza con un soldado
 	if _prog < 0.2:
@@ -1738,7 +1934,7 @@ func _make_group(z: float, d: Dictionary) -> void:
 	# esperado (un poco más en cada nivel); ya no depende del nivel a secas, que en los
 	# niveles altos hacía imposibles las primeras hordas con pocos soldados
 	var sdps: float = 1.25 * (1.0 + 0.15 * int(upgrades["taller"]))
-	var hold: float = float(d["horde_t"]) * lerp(0.6, 1.0, _prog) * (1.0 + 0.04 * (level - 1)) * (1.0 + NM_HOLD * _nightmare_early())
+	var hold: float = float(d["horde_t"]) * lerp(0.6, 1.0, _prog) * (1.0 + 0.04 * (_lvd() - 1)) * (1.0 + NM_HOLD * _nightmare_early())
 	var hp_base: float = max(1.2 * float(d["hp"]), _exp * sdps * hold / float(n))
 	grp["plan"] = _exp * sdps
 	_exp = max(_exp * 0.93, 1.0)
@@ -1751,6 +1947,13 @@ func _make_group(z: float, d: Dictionary) -> void:
 		# ronda 11: la mitad de las tandas de muñecas pasan a ser de cascanueces (desde el nivel 2);
 		# sale del mismo dado, así que el resto del nivel no cambia
 		look = "cascanueces" if level >= 2 and roll > 0.825 else "muneca"
+		# 6 dic (Pablo: «más personajes pequeños acordes al paisaje»): en los rincones con enemigos
+		# propios (scripts/locales.gd), estas tandas son de los del rincón, por turnos. Sin dados
+		# nuevos: el trazado del nivel no cambia
+		var locs: Array = Locales.for_theme(theme)
+		if not locs.is_empty():
+			look = locs[_local_n % locs.size()]
+			_local_n += 1
 	if look == "conejo":
 		# una tanda entera de conejos rabiosos llega mucho antes: menos conejos (misma vida
 		# cada uno), para que no sea una trampa con un pelotón pequeño
@@ -1788,7 +1991,9 @@ func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi
 	elif rabid and _has_set("conejo"):
 		set_name = "conejo"
 	elif kind == "small":
-		if look == "cascanueces" and _has_set("cascanueces3d"):
+		if Locales.has(look) and _has_set(look + "3d"):
+			set_name = look + "3d"
+		elif look == "cascanueces" and _has_set("cascanueces3d"):
 			set_name = "cascanueces3d"
 		elif look == "muneca" and toon_on and _has_set("muneca3d"):
 			set_name = "muneca3d"
@@ -1828,6 +2033,8 @@ func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi
 		"color": MeshKit.STUFFING,
 	}
 	node.rotation.y = rng.randf_range(-0.4, 0.4)
+	if Locales.has(look):
+		zb["speed"] = float(zb["speed"]) * float(Locales.def(look).get("speed", 1.0))
 	zombies.append(zb)
 	return zb
 
@@ -1861,7 +2068,7 @@ func _make_boss(d: Dictionary) -> void:
 		node.scale = Vector3.ONE * (10.0 if big else 9.0)
 	else:
 		node.scale = Vector3.ONE * sc
-	var hp: float = (220.0 + level * 150.0) * float(d["hp"]) * (1.4 if big else 1.0)
+	var hp: float = (220.0 + _lvd() * 150.0) * float(d["hp"]) * (1.4 if big else 1.0)
 	# (el círculo verde del suelo se cambió por el cuadrilátero de los relevos: Pablo no lo entendía)
 	_build_ring()
 	boss = {
@@ -1896,6 +2103,12 @@ func start_run() -> void:
 	sfx.voice("huh", -1.0, 0.0)
 	# nombre del rincón de la casa donde pasa el nivel
 	hud.shout_text(String(Scenery.NAMES.get(theme, "")), Color("#FFE23B"), 56)
+	# 6 dic: refuerzos del anuncio de la pantalla de derrota
+	if ad_soldiers > 0:
+		count += ad_soldiers
+		peak_count = maxi(peak_count, count)
+		hud.shout_text(tr("¡+%d SOLDADOS DE REFUERZO!") % ad_soldiers, Hud.C_GAIN, 52)
+		ad_soldiers = 0
 	# arma para empezar (armería): se gasta ahora y el artillero sale al poco de arrancar
 	_arm_wait = -1.0
 	if arm_pick != "" and int(arms.get(arm_pick, 0)) > 0:
@@ -2067,11 +2280,16 @@ func _end(won: bool) -> void:
 			tip = lvl_played - 1
 		sfx.play("lose")
 		get_tree().create_timer(0.7, true, false, true).timeout.connect(func() -> void: sfx.say("derrota", 3))
-	# entre misiones, un cántico del pelotón cuando han callado la fanfarria y el sargento
-	get_tree().create_timer(5.0, true, false, true).timeout.connect(func() -> void:
+	# entre misiones, cuando han callado la fanfarria y el sargento: si se ha ganado, una cadencia
+	# del pelotón; si se ha perdido, la música por los caídos (empieza antes, con su redoble)
+	get_tree().create_timer(5.0 if won else 3.0, true, false, true).timeout.connect(func() -> void:
 		if state == State.END or state == State.MENU:
-			sfx.coro_between())
+			sfx.coro_between(won))
 	coins += gain
+	# el cuerpo de élite de prueba (anuncio) dura una misión
+	if corps_trial != "":
+		corps = corps_before
+		corps_trial = ""
 	var progress: int = int(clamp(-squad_z / level_len, 0.0, 1.0) * 100.0)
 	# graduación (ronda 14): méritos de la misión y, si toca, ascenso con su paga
 	var m_gain: int = Grados.merits_for(won, stars, lvl_played, progress, difficulty)
@@ -2099,14 +2317,35 @@ func _end(won: bool) -> void:
 	get_tree().create_timer(1.6 if won else 1.0, true, false, true).timeout.connect(show_result_now)
 
 
+## Sale de la pantalla de resultado, con un anuncio normal antes si toca (nunca en partida)
+func _after_result(f: Callable) -> void:
+	if state == State.END and monet and not autoplay:
+		monet.interstitial_then(f)
+	else:
+		f.call()
+
+
 func show_result_now() -> void:
 	hud.show_result(result_won, last_stats)
+	if monet and not autoplay:
+		monet.mission_done()
+	# 6 dic: anuncio con premio: doblar los botones de la victoria o reintentar con refuerzos
+	_result_ad = ""
+	var g: int = int(last_stats.get("gain", 0))
+	if monet and monet.ads_available():
+		if result_won and g > 0:
+			_result_ad = "double"
+		elif not result_won:
+			_result_ad = "soldiers"
+	hud.set_result_ad("" if _result_ad == "" else (tr("▶ DOBLAR BOTONES (+%d)") % g if _result_ad == "double" else tr("▶ REINTENTAR CON +%d SOLDADOS") % Monetizacion.AD_SOLDIERS))
 
 
 # ------------------------------------------------------------ entrada
 
 func _unhandled_input(event: InputEvent) -> void:
 	if state != State.RUN and state != State.BOSS:
+		return
+	if flank != null and flank.input(event):
 		return
 	if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
 		var w: float = get_viewport().get_visible_rect().size.x
@@ -2120,7 +2359,15 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	t += delta
 	_step_room_toys(delta)
-	if state == State.RUN or state == State.BOSS:
+	if state == State.RUN and flank != null and flank.step(delta):
+		# ataque por el flanco: la marcha se para y solo se apunta (scripts/flanco.gd)
+		_step_road(delta)
+		_update_weapons_hud()
+		if count <= 0:
+			count = 0
+			flank.clear()
+			_end(false)
+	elif state == State.RUN or state == State.BOSS:
 		if autoplay:
 			_bot()
 		_step_squad(delta)
@@ -2182,6 +2429,13 @@ func _track_count(delta: float) -> void:
 	peak_count = max(peak_count, count)
 	if count != _count_seen:
 		var dn: int = count - _count_seen
+		# entrenamiento «esquiva peluches»: una parte de las bajas por golpes y mordiscos se
+		# salva (las puertas de resta ya han puesto _count_seen al día y no entran aquí)
+		if dn < 0 and count > 0 and (state == State.RUN or state == State.BOSS) and train_k("esquivar") > 0.0:
+			var save_f: float = float(-dn) * train_k("esquivar")
+			var saved: int = int(save_f) + (1 if trng.randf() < save_f - floor(save_f) else 0)
+			count += saved
+			dn += saved
 		_count_seen = count
 		if dn > 0:
 			gained_total += dn
@@ -2212,7 +2466,7 @@ func _step_squad(delta: float) -> void:
 		# juntos ocupan menos: pueden pegarse más al borde (así se esquiva a un gigante)
 		r *= 1.0 - 0.6 * _man_k()
 	var lim: float = max(TRACK_HALF - r * 0.85, 0.0)
-	squad_x = lerp(squad_x, clamp(target_x, -lim, lim), min(delta * (11.5 if corps == "bersaglieri" else 10.0), 1.0))
+	squad_x = lerp(squad_x, clamp(target_x, -lim, lim), min(delta * (11.5 if corps == "bersaglieri" else 10.0) * (1.0 + train_k("obstaculos")), 1.0))
 	if state == State.RUN:
 		# al chocar con el enemigo (horda u oso intermedio) el pelotón se para y pelea quieto
 		var halt: bool = squad_engaged or horde_contact
@@ -2221,6 +2475,9 @@ func _step_squad(delta: float) -> void:
 		if squad_z <= z_stop:
 			squad_z = z_stop
 			state = State.BOSS
+			if titan != null:
+				titan.arrive()
+				return
 			boss["active"] = true
 			boss["tstate"] = "fight"
 			_boss_toughen(boss)
@@ -2249,7 +2506,7 @@ func _fit_weapon_gate(g: Dictionary) -> void:
 		var op: Dictionary = g["left"] if side == 0 else g["right"]
 		if op["op"] != "w" or op["open"] or op.get("hit", false):
 			continue
-		var hp: float = max(5.0, dps() * float(WGATE_T[_dl()]) * (1.0 + 0.02 * level) * (0.75 if corps == "rangers" else 1.0))
+		var hp: float = max(5.0, dps() * float(WGATE_T[_dl()]) * (1.0 + 0.02 * _lvd()) * (0.75 if corps == "rangers" else 1.0))
 		op["hp"] = hp
 		op["max"] = hp
 		var v: int = int(ceil(hp))
@@ -2371,6 +2628,13 @@ func _step_zombies(delta: float) -> void:
 						if not nut_shout:
 							nut_shout = true
 							hud.shout_text("¡CASCANUECES!", Color("#FF5A4E"), 64)
+					elif Locales.has(look):
+						var ld: Dictionary = Locales.def(look)
+						var snd: String = String(ld.get("sound", ""))
+						sfx.play(snd if snd != "" and sfx.has(snd) else "horda", -2.0, rng.randf_range(0.95, 1.05), 1.5)
+						if not _local_shout.has(look):
+							_local_shout[look] = true
+							hud.shout_text(String(ld.get("shout", "")), Color("#FF5A4E"), 64)
 					else:
 						sfx.play("muneca" if look == "muneca" else "conejos", -3.0, rng.randf_range(0.95, 1.05), 1.5)
 			else:
@@ -2492,6 +2756,9 @@ func _step_zombies(delta: float) -> void:
 
 
 func _step_boss(delta: float) -> void:
+	if titan != null:
+		titan.step(delta)
+		return
 	if boss.is_empty() or boss["dead"]:
 		return
 	_step_bench(delta)
@@ -2770,7 +3037,7 @@ func _enemy_ahead() -> bool:
 		if tg["dead"]:
 			continue
 		var dd: float = squad_z - float(tg["pos"].z)
-		if dd > -1.0 and dd < RANGE:
+		if dd > -1.0 and dd < shot_range():
 			return true
 	# también se dispara a las puertas de suma o resta que hay por delante
 	return not _shootable_gates().is_empty()
@@ -2778,7 +3045,18 @@ func _enemy_ahead() -> bool:
 
 func dps() -> float:
 	var troops: float = float(count) + float(ranks[0]) * (float(RANKS[0]["fire"]) - 1.0) + float(ranks[1]) * (float(RANKS[1]["fire"]) - 1.0)
-	return troops * 1.25 * (1.0 + 0.15 * int(upgrades["taller"])) * (1.0 + gun_bonus) * (1.5 if super_timer > 0.0 else 1.0)
+	return troops * 1.25 * (1.0 + 0.15 * int(upgrades["taller"])) * (1.0 + gun_bonus) * (1.5 if super_timer > 0.0 else 1.0) \
+		* (1.0 + train_k("tiro")) * (1.0 + train_k("marcha"))
+
+
+## Bonificación del entrenamiento del cuartel (0..0,10)
+func train_k(key: String) -> float:
+	return 0.01 * float(clampi(int(train_lv.get(key, 0)), 0, 10))
+
+
+## Alcance de tiro (limpiar el cuartel: armas relucientes)
+func shot_range() -> float:
+	return RANGE * (1.0 + train_k("limpiar"))
 
 
 func _step_fire(delta: float) -> void:
@@ -2787,7 +3065,7 @@ func _step_fire(delta: float) -> void:
 	# disparo solo hacia delante: cada soldado tira recto; apuntar es mover el pelotón
 	if not _enemy_ahead():
 		return
-	var bps: float = min(float(count) * 2.0, 70.0) * (1.6 if super_timer > 0.0 else 1.0)
+	var bps: float = min(float(count) * 2.0, 70.0) * (1.6 if super_timer > 0.0 else 1.0) * (1.0 + train_k("marcha"))
 	var dmg: float = dps() / bps
 	if corps == "legion":
 		bps *= 1.12   # La Legión: más balas, cada una con el mismo daño
@@ -2807,10 +3085,14 @@ func _step_fire(delta: float) -> void:
 		if not rank_pos.is_empty() and rng.randf() < rank_share:
 			from = rank_pos[rng.randi() % rank_pos.size()] + Vector3(0.2, 0.85, -0.6)
 		b_pos.append(from)
-		b_vel.append(Vector3(0, 0, -BULLET_SPEED))
-		b_life.append(RANGE / BULLET_SPEED + 0.25)
+		if titan != null and titan.fighting():
+			b_vel.append(Vector3(0, titan.aim_vy(from, BULLET_SPEED), -BULLET_SPEED))
+		else:
+			b_vel.append(Vector3(0, 0, -BULLET_SPEED))
+		b_life.append(shot_range() / BULLET_SPEED + 0.25)
 		b_dmg.append(dmg)
 		b_col.append(Color(0, 0, 0, 0))
+		b_sp.append(false)
 		if flashes < 3:
 			flashes += 1
 			fx.emit(from, Fx.K_SPARK, [Color(3.0, 2.4, 0.8)], 1, 0.0, 0.5, 0.06, 0.0, 0.0, 2.2, 0.0)
@@ -2862,7 +3144,9 @@ func _step_bullets(delta: float) -> void:
 					impacts += 1
 					fx.emit(p, Fx.K_PUFF, [Color("#F2EEE8"), tg.get("color", Color.WHITE)], 2, 0.5, 2.0, 0.35, -3.0, 0.4, 0.6, 2.0)
 					fx.emit(p, Fx.K_SPARK, [Color(4.0, 3.2, 1.4), Color(3.5, 3.5, 4.0)], 2, 0.5, 3.0, 0.14, 0.0, 0.0, 2.0, 1.0)
+				_sp_hit = bool(b_sp[i])
 				_damage(tg, float(b_dmg[i]))
+				_sp_hit = false
 				sfx.play("fump", -12.0, rng.randf_range(0.9, 1.1), 0.05)
 				break
 		if hit or float(b_life[i]) <= 0.0:
@@ -2871,6 +3155,7 @@ func _step_bullets(delta: float) -> void:
 			b_life.remove_at(i)
 			b_dmg.remove_at(i)
 			b_col.remove_at(i)
+			b_sp.remove_at(i)
 		i -= 1
 	var mm: MultiMesh = bullets_mm.multimesh
 	var n: int = min(b_pos.size(), MAX_BULLETS)
@@ -2920,7 +3205,7 @@ func _kill_zombie(zb: Dictionary, by_bullet: bool) -> void:
 		combo_timer = 0.7
 		sfx.play("pop", -3.0, 1.0 + min(combo, 12) * 0.0595)
 		if combo >= 5 and combo % 5 == 0:
-			hud.shout_text("¡COMBO x%d!" % combo)
+			hud.shout_text(tr("¡COMBO x%d!") % combo)
 			if combo % 10 == 0:
 				sfx.voice("hurra", -4.0)
 			_vibrate(40)
@@ -2947,6 +3232,9 @@ func _group_dec(gi: int) -> void:
 
 func _kill_boss() -> void:
 	if boss["dead"]:
+		return
+	if titan != null:
+		titan.die()
 		return
 	if _bosses_left() > 1:
 		_boss_ko()
@@ -2997,6 +3285,8 @@ func _bot_roll(key: String) -> float:
 func maneuver(kind: String) -> void:
 	if state != State.RUN and state != State.BOSS:
 		return
+	if flank != null and flank.busy():
+		return   # en el ataque por el flanco solo se apunta
 	if man_cd > 0.0 or count <= 0:
 		return
 	man_kind = kind
@@ -3122,9 +3412,9 @@ func _add_corpse(p: Vector3) -> void:
 	mm.visible_instance_count = mini(mm.visible_instance_count + 1, CORPSE_MAX)
 
 
-func _vibrate(ms: int) -> void:
+func _vibrate(ms: int, amplitude: float = -1.0) -> void:
 	if vibration_on and OS.has_feature("mobile"):
-		Input.vibrate_handheld(ms)
+		Input.vibrate_handheld(ms, amplitude)
 
 
 # ------------------------------------------------------------ dibujo
@@ -3175,6 +3465,8 @@ func _sync_soldiers(delta: float) -> void:
 		var s: float = ease(pp, -2.4) * (1.0 + 0.25 * sin(pp * PI))
 		var hop: float = abs(sin(t * 13.0 + i * 0.73)) * (0.09 if moving else 0.03)
 		var yaw: float = sin(t * 3.0 + i) * 0.08 + (squad_x - target_x) * 0.04
+		if flank != null and flank.cb > 0.0:
+			yaw += flank.soldier_yaw()
 		if soldier_sprite:
 			var ss: float = max(s, 0.01)
 			mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * ss), Vector3(squad_x + o.x, hop * 0.5, squad_z + o.z)))
@@ -3194,6 +3486,26 @@ func _sync_soldiers(delta: float) -> void:
 		else:
 			var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * max(s, 0.01) * SOLDIER_VIS)
 			mm.set_instance_transform(i, Transform3D(basis, Vector3(squad_x + o.x, hop, squad_z + o.z)))
+	# abanderado: el soldado de delante más centrado (así no lo tapa nadie); el mástil, en su
+	# mano derecha. Si cambia de soldado, la bandera se desliza hasta él.
+	if flag_bearer != null:
+		flag_bearer.visible = n > 0
+		if n > 0:
+			var fb: int = 0
+			var best: float = 1e9
+			for i in n:
+				var oi: Vector3 = offs[i]
+				var sc_i: float = oi.z + absf(oi.x) * 0.9
+				if sc_i < best:
+					best = sc_i
+					fb = i
+			var fo: Vector3 = offs[fb]
+			# si cambia el de delante, la bandera pasa al nuevo deslizándose (sin saltos)
+			flag_o = flag_o.lerp(fo, minf(delta * 8.0, 1.0)) if delta > 0.0 and flag_o.distance_to(fo) < 2.5 else fo
+			fo = flag_o
+			var fhop: float = abs(sin(t * 13.0 + fb * 0.73)) * (0.09 if moving else 0.03) * 0.5
+			var fsc: float = max(ease(float(pops[fb]), -2.4), 0.01) if soldier_sprite else 1.0
+			flag_bearer.step(delta, Vector3(squad_x + fo.x + 0.15 * fsc, fhop, squad_z + fo.z + 0.05), fsc, moving, target_x - squad_x)
 	_sync_ranks(nr, moving)
 	var wp := Vector3(squad_x, 1.2, squad_z - squad_radius() - 0.3 - (1.2 if nr > 0 else 0.0))
 	var sp: Vector2 = _screen(wp)
@@ -3285,7 +3597,13 @@ func _update_camera(delta: float) -> void:
 	# 5 dic (Pablo): en la pelea del jefe se queda la misma cámara de la marcha (antes cambiaba de
 	# ángulo y se alejaba de golpe y no le convencía). Solo si el jefe, al acercarse, se saldría
 	# por arriba, la cámara retrocede poco a poco por su mismo eje, sin cambiar la inclinación.
-	if state == State.BOSS and not boss.is_empty() and not boss["dead"]:
+	var tcam: Array = titan.camera([desired, look, fov]) if titan != null and state == State.BOSS else []
+	if not tcam.is_empty():
+		desired = tcam[0]
+		look = tcam[1]
+		fov = tcam[2]
+		boss_dolly = 0.0
+	elif state == State.BOSS and not boss.is_empty() and not boss["dead"]:
 		var bn: Node3D = boss["node"]
 		var top := Vector3(bn.position.x, bn.scale.y * (1.3 if boss["parts"].has("toon") else 0.95), bn.position.z)
 		var f: Vector3 = (look - desired).normalized()
@@ -3301,6 +3619,11 @@ func _update_camera(delta: float) -> void:
 	else:
 		boss_dolly = lerpf(boss_dolly, 0.0, minf(delta * 1.2, 1.0))
 	desired -= (look - desired).normalized() * boss_dolly
+	if flank != null and flank.cb > 0.0:
+		var fc: Array = flank.camera(desired, look, fov)
+		desired = fc[0]
+		look = fc[1]
+		fov = fc[2]
 	var k: float = min(delta * 5.0, 1.0)
 	fov_kick = max(fov_kick - delta * 9.0, 0.0)
 	cam.fov = lerp(cam.fov - fov_kick_prev, fov, k) + fov_kick
@@ -3359,7 +3682,7 @@ func _build_bear(variant: int) -> Dictionary:
 
 
 func _make_miniboss(z: float, d: Dictionary) -> void:
-	var hp_base: float = (3.0 + level * 1.1) * float(d["hp"])
+	var hp_base: float = (3.0 + _lvd() * 1.1) * float(d["hp"])
 	var zb := _spawn_zombie(Vector3(rng.randf_range(-1.5, 1.5), 0, z), "big", hp_base, d, -1)
 	zb["name"] = "OSO GRANDE"
 
@@ -3388,7 +3711,7 @@ func _make_barrel(z: float, d: Dictionary) -> void:
 	elif reward == "capitan":
 		_exp += float(_rank_gift(1)) * float(RANKS[1]["fire"])
 	var x: float = [-2.2, 0.0, 2.2][rng.randi() % 3]
-	var hp: float = (22.0 + level * 12.0) * float(d["hp"]) * lerp(0.5, 1.0, _prog)
+	var hp: float = (22.0 + _lvd() * 12.0) * float(d["hp"]) * lerp(0.5, 1.0, _prog)
 	hp *= {"sargento": 1.4, "capitan": 2.0}.get(reward, 1.0)
 	var node := Node3D.new()
 	level_root.add_child(node)
@@ -3417,7 +3740,7 @@ func _make_barrel(z: float, d: Dictionary) -> void:
 		l.modulate = Color("#FFD23F") if reward == "sargento" else Color("#9CC3FF")
 	node.add_child(l)
 	var names := {"bazuca": "BAZUCA", "fusil": "FUSIL +25%", "tropas": "+%d" % (8 + level * 2),
-		"sargento": "+%d SARGENTOS" % _rank_gift(0), "capitan": "+%d CAPITÁN" % _rank_gift(1), "granadas": "GRANADAS x%d" % GRENADE_AMMO}
+		"sargento": tr("+%d SARGENTOS") % _rank_gift(0), "capitan": tr("+%d CAPITÁN") % _rank_gift(1), "granadas": tr("GRANADAS x%d") % GRENADE_AMMO}
 	var b := {"node": node, "mesh": mi, "label": l, "pos": node.position, "hp": hp, "max": hp, "r": 1.1 if reward in ["sargento", "capitan"] else 0.85,
 		"reward": reward, "title": names[reward], "dead": false, "squash": 0.0, "flash": 0.0}
 	_barrel_label(b)
@@ -3426,7 +3749,7 @@ func _make_barrel(z: float, d: Dictionary) -> void:
 
 func _barrel_label(b: Dictionary) -> void:
 	var lb: Label3D = b["label"]
-	lb.text = "%s\n%d" % [b["title"], int(ceil(max(float(b["hp"]), 0.0)))]
+	lb.text = "%s\n%d" % [tr(String(b["title"])), int(ceil(max(float(b["hp"]), 0.0)))]
 
 
 func _make_crate(z: float) -> void:
@@ -3549,14 +3872,14 @@ func _update_weapons_hud() -> void:
 		return
 	var parts: Array = []
 	if bazooka_lv > 0:
-		parts.append("BAZUCA nv.%d" % bazooka_lv)
+		parts.append(tr("BAZUCA nv.%d") % bazooka_lv)
 	if gun_bonus > 0.0:
-		parts.append("FUSIL +%d%%" % int(round(gun_bonus * 100.0)))
+		parts.append(tr("FUSIL +%d%%") % int(round(gun_bonus * 100.0)))
 	if super_timer > 0.0:
-		parts.append("SUPERDISPARO %ds" % int(ceil(super_timer)))
+		parts.append(tr("SUPERDISPARO %ds") % int(ceil(super_timer)))
 	for ri in 2:
 		if int(ranks[ri]) > 0:
-			parts.append("%d %s" % [ranks[ri], "SARG." if ri == 0 else "CAP."])
+			parts.append("%d %s" % [ranks[ri], tr("SARG." if ri == 0 else "CAP.")])
 	hud.set_weapons("   ".join(parts))
 	hud.set_ammo(grenades, grenades_max)
 	if heavy.is_empty():
@@ -3927,14 +4250,14 @@ func _grant_barrel(b: Dictionary) -> void:
 	match String(b["reward"]):
 		"bazuca":
 			bazooka_lv += 1
-			hud.shout_text("¡BAZUCA!" if bazooka_lv == 1 else "¡BAZUCA NV.%d!" % bazooka_lv, Color("#FF9A1F"), 76)
+			hud.shout_text("¡BAZUCA!" if bazooka_lv == 1 else tr("¡BAZUCA NV.%d!") % bazooka_lv, Color("#FF9A1F"), 76)
 		"fusil":
 			gun_bonus += 0.25
 			hud.shout_text("¡FUSIL +25%!", Color("#7DF9FF"), 76)
 		"tropas":
 			var n: int = 8 + level * 2
 			count += n
-			hud.shout_text("+%d SOLDADOS" % n, Color("#7DFF8A"), 70)
+			hud.shout_text(tr("+%d SOLDADOS") % n, Color("#7DFF8A"), 70)
 		"sargento", "capitan":
 			var ri: int = 0 if String(b["reward"]) == "sargento" else 1
 			var ng: int = _rank_gift(ri)
@@ -3942,7 +4265,7 @@ func _grant_barrel(b: Dictionary) -> void:
 			count += ng
 			_rank_seen = count
 			var rk: Dictionary = RANKS[ri]
-			hud.shout_text("¡+%d %s!" % [ng, rk["plural"] if ng > 1 else rk["name"]], Color("#FFD23F") if ri == 0 else Color("#7FB2FF"), 70)
+			hud.shout_text(tr("¡+%d %s!") % [ng, tr(rk["plural"] if ng > 1 else rk["name"])], Color("#FFD23F") if ri == 0 else Color("#7FB2FF"), 70)
 			sfx.voice("hurra", -2.0)
 		"granadas":
 			_add_grenades()
@@ -4056,24 +4379,35 @@ func _place_brutes(d: Dictionary) -> void:
 		placed += 1
 
 
+## Nombre y escala del bruto de cada tanda (los enemigos propios de cada rincón, en Locales)
+func _brute_info(look: String) -> Dictionary:
+	if Locales.has(look):
+		var ld: Dictionary = Locales.def(look)
+		return {"name": String(ld.get("name", "GIGANTE")), "scale": float(ld.get("brute", 5.0))}
+	return BRUTES.get(look, BRUTES["oso"])
+
+
 func _spawn_brute(pos: Vector3, look: String, d: Dictionary) -> void:
 	var parts: Dictionary
-	match look:
-		"muneca":
-			parts = MeshKit.toon_doll_rig()
-		"conejo":
-			parts = MeshKit.toon_bunny_rig()
-		"cascanueces":
-			parts = MeshKit.toon_nutcracker_rig()
-		_:
-			parts = MeshKit.toon_bear_rig(0)
-			look = "oso"
-	var info: Dictionary = BRUTES[look]
+	if Locales.has(look):
+		parts = Locales.rig(look)
+	else:
+		match look:
+			"muneca":
+				parts = MeshKit.toon_doll_rig()
+			"conejo":
+				parts = MeshKit.toon_bunny_rig()
+			"cascanueces":
+				parts = MeshKit.toon_nutcracker_rig()
+			_:
+				parts = MeshKit.toon_bear_rig(0)
+				look = "oso"
+	var info: Dictionary = _brute_info(look)
 	var node: Node3D = parts["root"]
 	level_root.add_child(node)
 	node.position = pos
 	node.scale = Vector3.ONE * float(info["scale"])
-	var hp: float = (3.0 + level * 1.1) * float(d["hp"]) * 6.0
+	var hp: float = (3.0 + _lvd() * 1.1) * float(d["hp"]) * 6.0
 	zombies.append({
 		"node": node, "parts": parts, "pos": pos, "kind": "big", "hp": hp, "max": hp,
 		"speed": 0.8 * float(d["speed"]) * (1.3 if look == "conejo" else 1.0),
@@ -4111,7 +4445,7 @@ func _animate_brute(zb: Dictionary, delta: float, move: float) -> void:
 		for mi in p["meshes"]:
 			(mi as MeshInstance3D).set_instance_shader_parameter("flash", fl * 0.08)
 	zb["flash"] = fl
-	var base: float = float(zb.get("base_scale", BRUTES[kind]["scale"]))
+	var base: float = float(zb.get("base_scale", _brute_info(kind)["scale"]))
 	var sq: float = zb["squash"]
 	(zb["node"] as Node3D).scale = Vector3(base * (1.0 + sq * 0.05), base * (1.0 - sq * 0.07), base * (1.0 + sq * 0.05))
 	zb["squash"] = max(sq - delta * 6.0, 0.0)
@@ -4274,10 +4608,18 @@ func _place_giants() -> void:
 ## Tanda 4: en la playa, un pulpo; en la montaña de cojines, un dragón de peluche; en el
 ## jardín, un topo minero; en el espacio, un marciano (scripts/gigantes_nuevos.gd).
 const GIANT_LOOKS := {"arenero": "cangrejo", "ciudad": "robot", "selva": "gorila",
-	"playa": "pulpo", "cojines": "dragon", "jardin": "topo", "espacio": "marciano"}
+	"playa": "pulpo", "cojines": "dragon", "jardin": "topo", "espacio": "marciano", "hamburgueseria": "hamburguesa",
+	"hospital": "momia", "libreria": "libro", "cine": "palomitas", "despacho": "grapadora",
+	"castillo": "caballero", "barco": "capitan", "volcan": "trex", "polo": "muneco_nieve",
+	"hielo": "yeti", "caverna": "murcielago", "fondo_marino": "tiburon",
+	"cocina": "tostadora", "feria": "payaso_feria", "encantada": "calabaza", "fabrica": "grua"}
 # escala de la malla y altura del modelo (para que asome lo mismo por el borde de la pista)
 const GIANT_FIT := {"oso": [10.0, 1.55], "muneca": [8.8, 1.85], "cangrejo": [10.5, 1.05], "robot": [9.0, 1.6], "gorila": [9.5, 1.55],
-	"pulpo": [10.0, 1.3], "dragon": [9.5, 1.6], "topo": [10.0, 1.5], "marciano": [9.0, 1.7]}
+	"pulpo": [10.0, 1.3], "dragon": [9.5, 1.6], "topo": [10.0, 1.5], "marciano": [9.0, 1.7], "hamburguesa": [10.0, 1.45],
+	"momia": [9.5, 1.55], "libro": [9.5, 1.5], "palomitas": [9.5, 1.6], "grapadora": [10.0, 1.45],
+	"caballero": [9.5, 1.6], "capitan": [9.5, 1.6], "trex": [9.5, 1.55], "muneco_nieve": [8.6, 2.0],
+	"yeti": [9.5, 1.7], "murcielago": [9.5, 1.75], "tiburon": [9.5, 1.65],
+	"tostadora": [10.0, 1.45], "payaso_feria": [9.5, 1.7], "calabaza": [9.5, 1.6], "grua": [9.5, 1.6]}
 
 
 func _giant_look(k: int) -> String:
@@ -4380,6 +4722,26 @@ func _giant_rise(g: Dictionary) -> void:
 			rig = GigantesNuevos.topo_rig()
 		"marciano":
 			rig = GigantesNuevos.marciano_rig()
+		"hamburguesa":
+			rig = GigantesNuevos.hamburguesa_rig()
+		"momia":
+			rig = GigantesNuevos.momia_rig()
+		"libro":
+			rig = GigantesNuevos.libro_rig()
+		"palomitas":
+			rig = GigantesNuevos.palomitas_rig()
+		"grapadora":
+			rig = GigantesNuevos.grapadora_rig()
+		"caballero", "capitan", "trex", "muneco_nieve":
+			rig = GigantesTanda7.rig(String(g["look"]))
+		"yeti":
+			rig = GigantesExtremos.yeti_rig()
+		"murcielago":
+			rig = GigantesExtremos.murcielago_rig()
+		"tiburon":
+			rig = GigantesExtremos.tiburon_rig()
+		"tostadora", "payaso_feria", "calabaza", "grua":
+			rig = GigantesTanda6.rig(String(g["look"]))
 		_:
 			rig = MeshKit.toon_bear_rig(2)
 	var node: Node3D = rig["root"]
@@ -4436,6 +4798,45 @@ func _giant_rise(g: Dictionary) -> void:
 			sfx.play("clac", 0.0, 1.4)
 		"dragon", "topo":
 			sfx.play("rugido", 0.0, 0.85)
+		"hamburguesa":
+			sfx.play("rugido", 0.0, 0.95)
+			sfx.play("clac", -2.0, 0.8)
+		"momia", "palomitas":
+			sfx.play("rugido", 0.0, 0.8)
+		"yeti":
+			sfx.play("rugido", 1.0, 0.78)
+		"murcielago":
+			sfx.play("rugido", -1.0, 1.25)
+			sfx.play("clac", -3.0, 1.6)
+		"tiburon":
+			sfx.play("rugido", 0.0, 0.85)
+			sfx.play("clac", 0.0, 0.75)
+		"libro", "grapadora":
+			sfx.play("rugido", 0.0, 0.9)
+			sfx.play("clac", -1.0, 0.7 if String(g["look"]) == "libro" else 1.2)
+		"caballero":
+			sfx.play("rugido", 0.0, 0.8)
+			sfx.play("clac", 0.0, 0.6)
+		"capitan":
+			sfx.play("rugido", 0.0, 0.78)
+		"trex":
+			sfx.play("rugido", 2.0, 0.72)
+			sfx.play("roar", -2.0, 0.85)
+		"muneco_nieve":
+			sfx.play("rugido", 0.0, 0.95)
+		"tostadora":
+			# ¡clinc! y escupe tostadas quemadas por encima de la pista
+			sfx.play("clac", 2.0, 1.3)
+			sfx.play("rugido", -2.0, 1.0)
+			Fx.confetti(level_root, Vector3(side * (TRACK_HALF + 1.0), 6.0, gz - 1.5), Color("#8A5A2A"), 18, 1.4)
+		"payaso_feria":
+			sfx.play("rugido", 0.0, 1.1)
+			sfx.play("roar", -4.0, 1.4)
+		"calabaza":
+			sfx.play("rugido", 0.0, 0.78)
+		"grua":
+			sfx.play("clac", 2.0, 0.6)
+			sfx.play("rugido", -3.0, 0.75)
 		_:
 			sfx.play("rugido", 0.0, 0.72)
 	sfx.say("gigante", 2)
@@ -4550,6 +4951,70 @@ func _road_look() -> Dictionary:
 			return {"top": Scenery.tex("piedras", 1.0 / 6.5, 0.9), "under": Scenery.tex("tierra", 1.0 / 6.0, 0.95),
 				"edge": Scenery.flat_mat(Color("#B9B3A6"), 0.8), "tint": Color(0.4, 0.32, 0.22),
 				"dust": [Color("#C9B79A"), Color("#8A6A3E"), Color("#6E9E4A")]}
+		"hamburgueseria":
+			return {"top": Scenery.tex("formica", 1.0 / 7.0, 0.3), "under": Scenery.tex("vinilo", 1.0 / 3.2, 0.45),
+				"edge": Scenery.flat_mat(Color("#DCE3EC"), 0.12), "tint": Color(0.3, 0.45, 0.45),
+				"dust": [Color("#6FD6CE"), Color("#D81E33"), Color("#FFF3DA")]}
+		"hospital":
+			return {"top": Scenery.tex("gasa", 1.0 / 8.6, 0.95, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("colchon", 1.0 / 2.4, 0.4),
+				"edge": Scenery.flat_mat(Color("#F8F8F4"), 0.9), "tint": Color(0.45, 0.6, 0.75),
+				"dust": [Color("#FBFAF6"), Color("#7FC4F2"), Color("#E8E0CC")]}
+		"libreria":
+			return {"top": Scenery.tex("lomos", 1.0 / 8.6, 0.55, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("cantos", 1.0 / 3.0, 0.8),
+				"edge": Scenery.flat_mat(Color("#E2B44C"), 0.35), "tint": Color(0.5, 0.35, 0.25),
+				"dust": [Color("#F2E6C8"), Color("#8E1E2A"), Color("#E2B44C")]}
+		"cine":
+			return {"top": Scenery.tex("pelicula", 1.0 / 8.6, 0.5, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("terciopelo", 1.0 / 6.0, 0.8),
+				"edge": Scenery.flat_mat(Color("#E2B44C"), 0.3), "tint": Color(0.3, 0.2, 0.2),
+				"dust": [Color("#2A1E18"), Color("#B0122A"), Color("#FFF1C8")]}
+		"cocina":
+			return {"top": Scenery.tex("cocina_tabla", 1.0 / 8.6, 0.6, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("cocina_marmol", 1.0 / 10.0, 0.15),
+				"edge": Scenery.flat_mat(Color("#C9935A"), 0.5), "tint": Color(0.5, 0.36, 0.22),
+				"dust": [Color("#E8C08A"), Color("#B0824A"), Color("#F4F2EE")]}
+		"feria":
+			return {"top": Scenery.tex("feria_tablas", 1.0 / 8.6, 0.75, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("feria_madera", 1.0 / 7.0, 0.6),
+				"edge": Scenery.flat_mat(Color("#E2B44C"), 0.3), "tint": Color(0.4, 0.22, 0.16),
+				"dust": [Color("#F4E6C4"), Color("#D8283A"), Color("#B98A5A")]}
+		"encantada":
+			return {"top": Scenery.tex("encantada_alfombra", 1.0 / 8.6, 0.95, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("encantada_boiserie", 1.0 / 7.0, 0.55),
+				"edge": Scenery.flat_mat(Color("#2A160C"), 0.5), "tint": Color(0.25, 0.14, 0.22),
+				"dust": [Color("#7A2E6E"), Color("#4A3424"), Color("#8A8A90")]}
+		"fabrica":
+			return {"top": Scenery.tex("fabrica_cinta", 1.0 / 8.6, 0.7, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.flat_mat(Color("#1E2024"), 0.8),
+				"edge": Scenery.flat_mat(Color("#5A6472"), 0.35), "tint": Color(0.2, 0.2, 0.24),
+				"dust": [Color("#3A3D44"), Color("#8E959E"), Color("#F2C21A")]}
+		"despacho":
+			return {"top": Scenery.tex("teclado", 1.0 / 8.6, 0.5, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("folios", 1.0 / 3.0, 0.85),
+				"edge": Scenery.flat_mat(Color("#2E3038"), 0.4), "tint": Color(0.4, 0.42, 0.48),
+				"dust": [Color("#F6F4EE"), Color("#C8CCD6"), Color("#3A7BD5")]}
+		"castillo":
+			return {"top": Scenery.tex("castillo_adarve", 1.0 / 8.6, 0.9, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("castillo_muro", 1.0 / 7.0, 0.9),
+				"edge": Scenery.flat_mat(Color("#C9C0AE"), 0.9), "tint": Color(0.45, 0.42, 0.38),
+				"dust": [Color("#B4AA98"), Color("#8E8678"), Color("#D8CFBC")]}
+		"barco":
+			return {"top": Scenery.tex("barco_cubierta", 1.0 / 8.6, 0.75, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("barco_casco", 1.0 / 7.0, 0.6),
+				"edge": Scenery.flat_mat(Color("#C89A5E"), 0.5), "tint": Color(0.3, 0.2, 0.14),
+				"dust": [Color("#C8965E"), Color("#8A5A32"), Color("#2A2626")]}
+		"volcan":
+			return {"top": RinconesTanda7._rock_mat(1.0 / 8.6, true), "under": RinconesTanda7._rock_mat(1.0 / 6.0, false),
+				"edge": Scenery.flat_mat(Color("#3A3236"), 0.9), "tint": Color(0.9, 0.35, 0.1),
+				"dust": [Color("#3A3236"), Color("#FF6A1A"), Color("#5A4A44")]}
+		"polo":
+			return {"top": Scenery.tex("polo_hielo", 1.0 / 8.6, 0.15, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("polo_nieve", 1.0 / 6.0, 0.7),
+				"edge": Scenery.flat_mat(Color("#F4F9FF"), 0.7), "tint": Color(0.5, 0.7, 0.9),
+				"dust": [Color("#F4F9FF"), Color("#BFE6F6"), Color("#DDEEFF")]}
+		"hielo":
+			return {"top": Scenery.tex("hielo_pista", 1.0 / (TRACK_HALF * 2.0), 0.12, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("nieve", 1.0 / 9.0, 0.8, Color("#E4EEFA")),
+				"edge": Scenery.flat_mat(Color("#F4F8FF"), 0.8), "tint": Color(0.35, 0.55, 0.8),
+				"dust": [Color("#FFFFFF"), Color("#CFEFFF"), Color("#9BDDFF")]}
+		"caverna":
+			return {"top": Scenery.tex("vias_mina", 1.0 / (TRACK_HALF * 2.0), 0.7, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("roca_cueva", 1.0 / 9.0, 0.85),
+				"edge": Scenery.flat_mat(Color("#5E3E24"), 0.8), "tint": Color(0.3, 0.25, 0.35),
+				"dust": [Color("#6A5A74"), Color("#8A7A6A"), Color("#B06EFF")]}
+		"fondo_marino":
+			return {"top": Scenery.tex("cubierta", 1.0 / (TRACK_HALF * 2.0), 0.8, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("coral_roca", 1.0 / 7.0, 0.9, Color("#D8C8C0")),
+				"edge": Scenery.flat_mat(Color("#6E5A4A"), 0.8), "tint": Color(0.25, 0.4, 0.45),
+				"dust": [Color("#E8D4A0"), Color("#9A7550"), Color("#FF7E8E")]}
 		"espacio":
 			return {"top": Scenery.tex("panel", 1.0 / 4.0, 0.4), "under": Scenery.flat_mat(Color("#2A2E44"), 0.5),
 				"edge": Scenery.flat_mat(Color("#FFC21A"), 0.45), "tint": Color(0.2, 0.22, 0.3),
@@ -5068,7 +5533,7 @@ func _ball_land(dr: Dictionary) -> void:
 		print("  plaf t=", snappedf(t, 0.1), " perdidos=", lost, " quedan=", count, " x=", snappedf(float(dr["x"]), 0.1), " pelotón_x=", snappedf(squad_x, 0.1))
 	var sp: Vector2 = _screen(c + Vector3(0, 1.6, 0))
 	if sp.x >= 0.0:
-		hud.float_text("¡PLAF!" if lost == 0 else "¡PLAF! -%d" % lost, sp, Hud.C_LOSS, Hud.F_H2, 70.0)
+		hud.float_text("¡PLAF!" if lost == 0 else tr("¡PLAF! -%d") % lost, sp, Hud.C_LOSS, Hud.F_H2, 70.0)
 	# se levanta como un oso zombi más
 	var d: Dictionary = DIFF[_dl()]
 	# poca vida: un oso con mucha vida muerde a muchos soldados al llegar
@@ -5171,7 +5636,7 @@ func _roller_hit(ro: Dictionary) -> void:
 	var sp: Vector2 = _screen(p + Vector3(0, 1.6, 0))
 	if sp.x >= 0.0:
 		if lost > 0:
-			hud.float_text("¡ARROLLADOS! -%d" % lost, sp, Hud.C_LOSS, Hud.F_H2, 70.0)
+			hud.float_text(tr("¡ARROLLADOS! -%d") % lost, sp, Hud.C_LOSS, Hud.F_H2, 70.0)
 		else:
 			hud.float_text("¡ESQUIVADO!", sp, Hud.C_CYAN, Hud.F_BODY, 70.0)
 
@@ -5639,7 +6104,7 @@ func _give_weapon(key: String, at: Vector3) -> void:
 			heavy["cd"] = 0.4
 			heavy["salvo"] = 0
 			heavy["salvo_t"] = 0.0
-	hud.shout_text("¡%s!" % String(WEAPONS[key]["name"]), Color(WEAPONS[key]["color"]), 76)
+	hud.shout_text(tr("¡%s!") % tr(String(WEAPONS[key]["name"])), Color(WEAPONS[key]["color"]), 76)
 	sfx.voice("hurra", -1.0)
 
 
@@ -5745,6 +6210,7 @@ func _heavy_minigun(delta: float, firing: bool) -> void:
 		b_life.append(RANGE / BULLET_SPEED + 0.25)
 		b_dmg.append(mdps / MG_RATE)
 		b_col.append(Color(1.0, 0.9, 0.35))
+		b_sp.append(false)
 		heavy["kick"] = 1.0
 		if not flashed:
 			flashed = true
@@ -5969,7 +6435,7 @@ func _build_ring() -> void:
 	_mesh_inst(disc2, _mat(Color("#FFD23F"), 0.7), Vector3(0, 0.08, zc), ring, false)
 	var star := Label3D.new()
 	star.font = ui_font
-	star.text = "CRAZY\nATTACK"
+	star.text = "TOY\nWAR Z"
 	star.font_size = 150
 	star.pixel_size = 0.01
 	star.line_spacing = -30.0
@@ -6049,7 +6515,7 @@ func _make_partner(look: String, slot: int, d: Dictionary) -> void:
 	var bench := Vector3(6.2 if slot == 0 else -6.2, 0.0, z_stop - 29.0 + (0.0 if slot == 0 else 0.0))
 	node.position = bench
 	node.scale = Vector3.ONE * float(info["scale"])
-	var hp: float = (220.0 + level * 150.0) * float(d["hp"])
+	var hp: float = (220.0 + _lvd() * 150.0) * float(d["hp"])
 	bosses.append({
 		"node": node, "parts": parts, "pos": bench, "hp": hp, "max": hp, "r": 2.9,
 		"speed": 0.6 * float(d["speed"]) * (1.25 if look == "conejo" else 1.0), "name": info["name"],
@@ -6064,10 +6530,8 @@ func _make_partner(look: String, slot: int, d: Dictionary) -> void:
 ## tanque, súper soldado y ametralladora (con todo a la vez la pelea ya no es un suspiro)
 func _fight_dps() -> float:
 	var extra: float = 0.0
-	if not hero.is_empty():
-		extra += max(dps() * 0.8, 14.0 + level * 4.0)
-	if not tank.is_empty():
-		extra += max(25.0 + level * 6.0, dps() * 0.9) / 0.75
+	# (6 dic) el tanque y el súper soldado ya no suben la vida del jefe al entrar: su daño al jefe
+	# se recorta con sp_boss, como el de todos los especiales, los lance antes o durante la pelea
 	if not heavy.is_empty() and String(heavy["kind"]) == "ametralladora":
 		extra += max(dps() * 0.9, 14.0 + level * 5.0)
 	return dps() + extra * float(DIFF[_dl()]["sp_k"])
@@ -6631,21 +7095,25 @@ func _hq_opens(lv: int) -> String:
 		var key: String = String(k).substr(3)
 		match kind:
 			"sp_":
-				var sn: String = String(SPECIALS[key]["name"])
-				names.append(sn.substr(0, 1) + sn.substr(1).to_lower())
+				names.append(_cap1(tr(String(SPECIALS[key]["name"]))))
 			"in_":
-				names.append("sargentos de salida" if key == "sarg" else "capitanes de salida")
+				names.append(tr("sargentos de salida" if key == "sarg" else "capitanes de salida"))
 			"co_":
-				names.append(_corps_short(key))
+				names.append(tr(_corps_short(key)))
 			"ar_":
-				var wn: String = String(WEAPONS[key]["name"])
+				var wn: String = _cap1(tr(String(WEAPONS[key]["name"])))
 				# las armas nuevas del cuartel salen además en las puertas de arma
 				var new_arm: bool = key in ["agua", "mortero", "lanzacohetes"]
-				names.append(wn.substr(0, 1) + wn.substr(1).to_lower() + (" en puertas y armería" if new_arm else " para empezar"))
+				names.append(tr("%s en puertas y armería" if new_arm else "%s para empezar") % wn)
 	var txt: String = ""
 	for i in names.size():
-		txt += ("" if i == 0 else (" y " if i == names.size() - 1 else ", ")) + String(names[i])
-	return txt + ".\nLa base gana " + String(HQ_LOOK[lv]) + "."
+		txt += ("" if i == 0 else (" %s " % tr("y") if i == names.size() - 1 else ", ")) + String(names[i])
+	return txt + ".\n" + tr("La base gana %s.") % tr(String(HQ_LOOK[lv]))
+
+
+## «MISIL» -> «Misil» (los nombres de la tienda van en mayúsculas)
+static func _cap1(s: String) -> String:
+	return s.substr(0, 1) + s.substr(1).to_lower()
 
 
 func _corps_short(key: String) -> String:
@@ -6678,6 +7146,9 @@ func _mejora_lock(key: String) -> int:
 
 
 func _refresh_shop() -> void:
+	# 6 dic: con anuncios disponibles, los de un uso se pueden llevar gratis (o probar si tienen
+	# candado) y los cuerpos de élite probar en una misión
+	var ads: bool = monet != null and monet.ads_available()
 	# armería: especiales de un solo uso
 	# (5 dic) en dos secciones: los de un golpe y los que van un rato con el pelotón
 	var esp: Array = [{"section": "ESPECIALES"}]
@@ -6701,9 +7172,10 @@ func _refresh_shop() -> void:
 		var take: bool = an > 0 and not picked
 		esp.append({"key": "ar_" + ak, "title": WEAPONS[ak]["name"], "desc": a["desc"], "icon": _icon(ak),
 			"lock": 0 if an > 0 else hq_lock("ar_" + ak),
-			"badge": ("La llevas · tienes %d" % an) if picked else ("Tienes %d" % an),
-			"btn": "LLEVAR" if take else "COMPRAR\n%d" % ap, "color": Hud.C_BLUE if take else Hud.C_GREEN,
-			"enabled": take or coins >= ap, "selected": picked})
+			"badge": (tr("La llevas · tienes %d") % an) if picked else (tr("Tienes %d") % an),
+			"btn": "LLEVAR" if take else tr("COMPRAR") + "\n%d" % ap, "color": Hud.C_BLUE if take else Hud.C_GREEN,
+			"enabled": take or coins >= ap, "selected": picked,
+			"ad": "ar_" + ak if ads else "", "ad_btn": "▶ PROBAR" if hq_lock("ar_" + ak) > 0 else "▶ GRATIS"})
 	# reclutas: rangos de salida y cuerpos de élite
 	var rec: Array = [{"section": "RANGOS DE SALIDA"}]
 	for k in ["sarg", "cap"]:
@@ -6713,7 +7185,7 @@ func _refresh_shop() -> void:
 		var full: bool = have >= int(INSIGNIA_MAX[k])
 		rec.append({"key": "in_" + k, "title": e2["name"], "desc": e2["desc"], "icon": _icon("sargento" if k == "sarg" else "capitan"),
 			"lock": 0 if full else hq_lock("in_" + k),
-			"badge": "Llevas %d" % have, "btn": "MÁXIMO" if full else "MEJORAR\n%d" % c2,
+			"badge": tr("Llevas %d") % have, "btn": "MÁXIMO" if full else tr("MEJORAR") + "\n%d" % c2,
 			"color": Hud.C_OFF if full else Hud.C_ORANGE, "enabled": not full and coins >= c2})
 	rec.append({"section": "CUERPOS DE ÉLITE"})
 	rec.append({"key": "co_", "title": "TROPA NORMAL", "desc": "Soldaditos verdes de siempre, sin ventaja. Llevan el color del uniforme.",
@@ -6725,10 +7197,12 @@ func _refresh_shop() -> void:
 		var have2: bool = corps_owned.has(ck)
 		var worn: bool = corps == ck
 		var cp: int = c["price"]
-		rec.append({"key": "co_" + ck, "title": "%s (%s)" % [c["name"], c["from"]], "desc": c["desc"], "icon": _icon("elite_" + ck),
-			"lock": 0 if have2 else hq_lock("co_" + ck),
-			"badge": "Puesto" if worn else ("Ya es tuyo" if have2 else ""),
-			"btn": "PUESTO" if worn else ("PONER" if have2 else "COMPRAR\n%d" % cp),
+		var trial: bool = corps_trial == ck
+		rec.append({"key": "co_" + ck, "title": "%s (%s)" % [tr(c["name"]), tr(c["from"])], "desc": c["desc"], "icon": _icon("elite_" + ck),
+			"lock": 0 if have2 or trial else hq_lock("co_" + ck),
+			"ad": "co_" + ck if ads and not have2 and not trial else "", "ad_btn": "▶ PROBAR",
+			"badge": "De prueba en la próxima misión" if trial else ("Puesto" if worn else ("Ya es tuyo" if have2 else "")),
+			"btn": "PUESTO" if worn else ("PONER" if have2 else tr("COMPRAR") + "\n%d" % cp),
 			"color": Hud.C_OFF if worn else (Hud.C_BLUE if have2 else Hud.C_GREEN),
 			"enabled": not worn and (have2 or coins >= cp), "selected": worn})
 	# sastre: uniformes
@@ -6740,7 +7214,7 @@ func _refresh_shop() -> void:
 		var price2: int = u["price"]
 		uni.append({"key": "un_" + key, "title": u["name"], "icon": _icon("soldado"), "hsv": u["hsv"],
 			"badge": "Puesto" if on else ("Ya es tuyo" if owned else ""),
-			"btn": "PUESTO" if on else ("PONER" if owned else "COMPRAR\n%d" % price2),
+			"btn": "PUESTO" if on else ("PONER" if owned else tr("COMPRAR") + "\n%d" % price2),
 			"color": Hud.C_OFF if on else (Hud.C_BLUE if owned else Hud.C_GREEN),
 			"enabled": not on and (owned or coins >= price2), "selected": on})
 	# mejoras para siempre (antes, los dos botones naranjas del menú)
@@ -6753,13 +7227,13 @@ func _refresh_shop() -> void:
 		var lk: int = _mejora_lock(mk)
 		var top: bool = lk > Cuartel.MAX_LEVEL
 		mej.append({"key": "mj_" + mk, "title": m[1], "desc": m[2], "icon": _icon(m[3]), "lock": 0 if top else lk,
-			"badge": "Nivel %d" % int(upgrades.get(mk, 0)), "btn": "MÁXIMO" if top else "MEJORAR\n%d" % mc,
+			"badge": tr("Nivel %d") % int(upgrades.get(mk, 0)), "btn": "MÁXIMO" if top else tr("MEJORAR") + "\n%d" % mc,
 			"color": Hud.C_OFF if top else Hud.C_ORANGE, "enabled": not top and coins >= mc})
-	hud.set_shop({"armeria": esp, "reclutas": rec, "sastre": uni, "mejoras": mej}, coins)
+	hud.set_shop({"armeria": esp, "reclutas": rec, "sastre": uni, "mejoras": mej, "botones": _botones_cards(ads)}, coins)
 	var next: Dictionary = {}
 	if hq_level < Cuartel.MAX_LEVEL:
 		var nd: Dictionary = Cuartel.LEVELS[hq_level]
-		next = {"name": "NIVEL %d · %s" % [hq_level + 1, nd["name"]], "price": int(nd["price"]),
+		next = {"name": tr("NIVEL %d · %s") % [hq_level + 1, tr(nd["name"])], "price": int(nd["price"]),
 			"opens": _hq_opens(hq_level + 1), "enabled": coins >= int(nd["price"])}
 	hud.set_hq(hq_level, String(Cuartel.LEVELS[hq_level - 1]["name"]), next)
 	hud.cuartel.set_state(hq_level, corps_owned, corps, _hq_ranks())
@@ -6768,8 +7242,99 @@ func _refresh_shop() -> void:
 func _special_card(k: String) -> Dictionary:
 	var e: Dictionary = SPECIALS[k]
 	var price: int = e["price"]
+	var ads: bool = monet != null and monet.ads_available()
 	return {"key": "sp_" + k, "title": e["name"], "desc": e["desc"], "icon": _icon(k), "lock": hq_lock("sp_" + k),
-		"badge": "Tienes %d" % int(specials[k]), "btn": "COMPRAR\n%d" % price, "color": Hud.C_GREEN, "enabled": coins >= price}
+		"badge": tr("Tienes %d") % int(specials[k]), "btn": tr("COMPRAR") + "\n%d" % price, "color": Hud.C_GREEN, "enabled": coins >= price,
+		"ad": "sp_" + k if ads else "", "ad_btn": "▶ PROBAR" if hq_lock("sp_" + k) > 0 else "▶ GRATIS"}
+
+
+## 6 dic: pestaña BOTONES del cuartel: botones gratis con un anuncio y paquetes de Google Play
+func _botones_cards(ads: bool) -> Array:
+	var out: Array = [{"section": "GRATIS"}]
+	var left: int = monet.ads_left() if monet else 0
+	out.append({"key": "ad:coins", "title": tr("%d BOTONES GRATIS") % Monetizacion.AD_COINS,
+		"desc": "Mira un anuncio corto entero. Los anuncios también te dan especiales, armas para empezar y cuerpos de élite de prueba.",
+		"icon": null, "coin_icon": true, "badge": (tr("Te quedan %d anuncios hoy") % left) if left > 0 else "Mañana más",
+		"btn": "▶ VER\nANUNCIO", "enabled": ads})
+	out.append({"section": "PAQUETES"})
+	var can: bool = monet != null and monet.can_buy()
+	for p in Monetizacion.PACKS:
+		var id: String = p["id"]
+		out.append({"key": "bt_" + id, "title": String(p["name"]), "desc": tr("%s botones para el cuartel. Cualquier compra quita para siempre los anuncios entre misiones.") % _miles(int(p["coins"])),
+			"icon": null, "coin_icon": true, "badge": String(p["extra"]), "btn": monet.price_of(id) if monet else String(p["price"]),
+			"color": Hud.C_ORANGE, "enabled": can})
+	if monet and monet.privacy_required():
+		out.append({"key": "pv_", "title": "PRIVACIDAD DE LOS ANUNCIOS", "desc": "Cambia lo que aceptaste sobre los anuncios.",
+			"icon": _icon("soldado"), "btn": "OPCIONES", "color": Hud.C_BLUE})
+	return out
+
+
+func _miles(n: int) -> String:
+	var t: String = str(n)
+	var out: String = ""
+	while t.length() > 3:
+		out = "." + t.right(3) + out
+		t = t.left(t.length() - 3)
+	return t + out
+
+
+func _on_coins_granted(n: int, _why: String) -> void:
+	coins += n
+	_save()
+	sfx.play("pickup", -2.0, 1.1)
+	sfx.voice("hurra", -2.0, 0.0)
+	hud.toast(tr("¡+%s botones!") % _miles(n))
+	_refresh_menu()
+
+
+## Premio de un anuncio visto entero
+func _on_ad_rewarded(tag: String) -> void:
+	var kind: String = tag.substr(0, 3)
+	var k: String = tag.substr(3)
+	var msg: String = ""
+	match kind:
+		"coi":   # "coins"
+			coins += Monetizacion.AD_COINS
+			msg = tr("¡+%d botones!") % Monetizacion.AD_COINS
+		"sp_":
+			if specials.has(k):
+				specials[k] = int(specials[k]) + 1
+				msg = tr("¡%s para la próxima misión!") % tr(String(SPECIALS[k]["name"]))
+		"ar_":
+			if arms.has(k):
+				arms[k] = int(arms[k]) + 1
+				arm_pick = k
+				msg = tr("¡%s para empezar la próxima misión!") % tr(String(WEAPONS[k]["name"]))
+		"co_":
+			if corps_trial == "":
+				corps_before = corps
+			corps_trial = k
+			corps = k
+			msg = tr("¡%s de prueba en la próxima misión!") % tr(_corps_short(k)).to_upper()
+			setup_level()
+		"dou":   # "double"
+			var g: int = int(last_stats.get("gain", 0))
+			coins += g
+			last_stats["gain"] = g * 2
+			msg = tr("¡Botones doblados! +%d") % g
+			_result_ad = ""
+			hud.set_result_ad("")
+		"sol":   # "soldiers"
+			ad_soldiers = Monetizacion.AD_SOLDIERS
+			_result_ad = ""
+			hud.set_result_ad("")
+			_save()
+			_on_retry()
+			return
+	if msg == "":
+		return
+	sfx.play("pickup", -2.0, 1.1)
+	sfx.voice("hurra", -2.0, 0.0)
+	hud.toast(msg)
+	_save()
+	if kind == "co_":
+		_apply_soldier_look()
+	_refresh_menu()
 
 
 func _on_shop_buy(key: String) -> void:
@@ -6780,6 +7345,12 @@ func _on_shop_buy(key: String) -> void:
 	# candado del cuartel: lo que ya se tiene se puede seguir poniendo
 	var locked: bool = hq_lock(key) > 0
 	match kind:
+		"bt_":
+			monet.buy(k)
+			return
+		"pv_":
+			monet.open_privacy()
+			return
 		"hq_":
 			if hq_level < Cuartel.MAX_LEVEL:
 				var price0: int = int(Cuartel.LEVELS[hq_level]["price"])
@@ -6824,7 +7395,15 @@ func _on_shop_buy(key: String) -> void:
 				upgrades[k] = int(upgrades.get(k, 0)) + 1
 				ok = true
 		"co_":
+			if corps_trial != "":
+				corps = corps_before
+				corps_trial = ""
+				ok = k == corps   # quitar la prueba ya es un cambio aunque se vuelva al de antes
 			if corps == k:
+				if ok:
+					_save()
+					setup_level()
+					_refresh_menu()
 				return
 			if k == "" or corps_owned.has(k):
 				corps = k
@@ -6932,6 +7511,8 @@ func _special_on(key: String) -> Dictionary:
 func use_special(key: String) -> void:
 	if state != State.RUN and state != State.BOSS:
 		return
+	if flank != null and flank.busy():
+		return   # en el ataque por el flanco solo se apunta
 	if int(specials.get(key, 0)) <= 0:
 		return
 	if not _special_on(key).is_empty():
@@ -7786,7 +8367,9 @@ func _tank_fire(tg: Dictionary) -> void:
 	var spd: float = 28.0
 	# compensa la caída del cohete (3,5 m/s²) para que llegue al blanco
 	var v: Vector3 = (tp - muzzle).normalized() * spd + Vector3(0, 3.5 * (dist / spd) * 0.5, 0)
+	_sp_launch = true
 	_fire_rocket(muzzle, v, max(25.0 + level * 6.0, dps() * 0.9), 2.4)
+	_sp_launch = false
 	fx.emit(muzzle, Fx.K_PUFF, [Color(3.0, 1.8, 0.5), Color(2.8, 1.2, 0.3)], 6, 1.0, 3.5, 0.25, 0.0, 0.2, 1.6, 3.0)
 	Fx.smoke(level_root, muzzle, 4)
 	tank["kick"] = 1.0
@@ -7893,6 +8476,7 @@ func _step_hero(delta: float) -> void:
 			b_life.append(RANGE / BULLET_SPEED + 0.25)
 			b_dmg.append(hdps / 12.0)
 			b_col.append(Color(0, 0, 0, 0))
+			b_sp.append(true)
 			if not flashed:
 				flashed = true
 				fx.emit(muzzle, Fx.K_SPARK, [Color(3.4, 2.8, 0.9)], 3, 0.5, 2.5, 0.08, 0.0, 0.0, 3.2, 0.0)
@@ -7900,7 +8484,9 @@ func _step_hero(delta: float) -> void:
 		hero["rk"] = float(hero["rk"]) - delta
 		if float(hero["rk"]) <= 0.0:
 			hero["rk"] = 1.3
+			_sp_launch = true
 			_fire_rocket(muzzle + Vector3(0, 0.2, -0.4))
+			_sp_launch = false
 	_crush_small(p, 1.0, 1.2, "fump")
 
 
@@ -7957,6 +8543,7 @@ func _ally_bullet(from: Vector3, dir: Vector3, dmg: float) -> void:
 	b_life.append(RANGE / BULLET_SPEED + 0.25)
 	b_dmg.append(dmg)
 	b_col.append(Color(0, 0, 0, 0))
+	b_sp.append(true)
 
 
 ## Lado del pelotón con más sitio hasta el borde de la pista (1 derecha, -1 izquierda)
@@ -8285,7 +8872,9 @@ func _step_heli(delta: float) -> void:
 		var tp: Vector3 = aim + Vector3(rng.randf_range(-0.6, 0.6), 0.0, rng.randf_range(-0.6, 0.6))
 		var dist: float = muzzle.distance_to(tp)
 		var v: Vector3 = (tp - muzzle).normalized() * 30.0 + Vector3(0, 3.5 * (dist / 30.0) * 0.5, 0)
+		_sp_launch = true
 		_fire_rocket(muzzle, v, rdmg, 1.5, 2.0, bfrac)
+		_sp_launch = false
 	sfx.play("rocket", 0.0, 0.8)
 
 
@@ -8718,7 +9307,9 @@ func _step_drone_drops(delta: float) -> void:
 		node.position = p
 		node.rotation += Vector3(8.0, 3.0, 0.0) * delta
 		if p.y <= 0.25:
+			_sp_hit = true
 			_drone_blast(Vector3(p.x, 0.0, p.z))
+			_sp_hit = false
 			node.queue_free()
 			drone_drops.remove_at(i)
 		i -= 1
@@ -9336,7 +9927,7 @@ func _fire_rocket(from: Vector3, vel: Vector3 = Vector3.ZERO, dmg: float = -1.0,
 	# recto hacia delante, con un pequeño arco
 	var v := Vector3(rng.randf_range(-0.4, 0.4), 2.2, -17.0) if vel == Vector3.ZERO else vel
 	var life: float = RANGE / 17.0 + 0.2 if vel == Vector3.ZERO else RANGE / max(-v.z, 4.0) + 0.3
-	rockets.append({"node": node, "pos": from, "vel": v, "life": life, "dmg": (8.0 + level * 3.0) * (1.0 + gun_bonus) if dmg < 0.0 else dmg, "big_k": big_k, "boss_frac": boss_frac})
+	rockets.append({"node": node, "pos": from, "vel": v, "life": life, "dmg": (8.0 + level * 3.0) * (1.0 + gun_bonus) if dmg < 0.0 else dmg, "big_k": big_k, "boss_frac": boss_frac, "sp": _sp_launch})
 	sfx.play("rocket", -3.0, rng.randf_range(0.85, 1.0), 0.08)
 
 
@@ -9364,7 +9955,9 @@ func _step_rockets(delta: float) -> void:
 				close = true
 				break
 		if close or p.y < 0.1 or float(rk["life"]) <= 0.0:
+			_sp_hit = bool(rk.get("sp", false))
 			_explode(p, float(rk["dmg"]), float(rk.get("big_k", 1.0)), float(rk.get("boss_frac", 0.0)))
+			_sp_hit = false
 			node.queue_free()
 			rockets.remove_at(i)
 		i -= 1
@@ -9399,6 +9992,13 @@ func _damage(tg: Dictionary, dmg: float) -> void:
 		dmg *= 1.25 if (bool(tg.get("big", false)) or is_same(tg, boss) or tg.has("giant")) else 1.5
 	if corps != "":
 		dmg *= _corps_dmg(tg)
+	# 6 dic (Pablo: «es más fácil vencer a los enemigos finales que llegar hasta ellos»): guardando
+	# los especiales para el jefe, la pelea bajaba de 30-45 s a 7-8 s y no se perdía nunca. Contra el
+	# jefe, lo que hacen los especiales que disparan según la fuerza del pelotón (tanque, súper soldado,
+	# helicóptero, jeep, torreta, dron) cuenta solo en parte (sp_boss); en el camino, entero. El misil,
+	# las bombas, la bola, los fuegos y el perro quitan una parte fija de su vida (mis_boss) y no cambian
+	if _sp_hit and is_same(tg, boss):
+		dmg *= float(DIFF[_dl()]["sp_boss"])
 	tg["hp"] = float(tg["hp"]) - dmg
 	tg["squash"] = 1.0
 	tg["flash"] = 1.0
@@ -9501,9 +10101,21 @@ const SPRITE_SETS := {
 }
 
 
+## Definición de un conjunto de sprites: los de SPRITE_SETS y los de los enemigos propios de
+## cada rincón ("<tipo>3d", hojas en assets/toon/<tipo>_walk y _die)
+func _set_def(set_name: String) -> Dictionary:
+	if SPRITE_SETS.has(set_name):
+		return SPRITE_SETS[set_name]
+	var k: String = set_name.trim_suffix("3d")
+	return {"dir": "res://assets/toon/" + k + "_%s", "anims": ["walk", "die"], "height": float(Locales.def(k).get("height", 1.6))}
+
+
 func _load_bear_sprites() -> void:
-	for set_name in SPRITE_SETS:
-		var def: Dictionary = SPRITE_SETS[set_name]
+	var names: Array = SPRITE_SETS.keys()
+	for k in Locales.all():
+		names.append(String(k) + "3d")
+	for set_name in names:
+		var def: Dictionary = _set_def(set_name)
 		var anims: Dictionary = {}
 		for anim in def["anims"]:
 			var base: String = String(def["dir"]) % anim
@@ -9513,11 +10125,33 @@ func _load_bear_sprites() -> void:
 			if typeof(meta) != TYPE_DICTIONARY:
 				continue
 			var m: Dictionary = meta
-			m["tex"] = _sheet_tex(base + ".png")
+			# 7 dic (arranque rápido): la hoja no se carga aquí; la carga _anim_tex() la primera vez que hace falta,
+			# y mientras tanto se van cargando todas en otros hilos (_preload_sheets). Cargarlas aquí eran 80 hojas
+			# (216 megapíxeles) en el arranque: segundos de pantalla en blanco en el móvil.
+			m["tex"] = null
+			m["path"] = base + ".png"
 			anims[anim] = m
 		if not anims.is_empty():
 			sprite_sets[set_name] = anims
 	bear_sprites = sprite_sets.get("oso", {})
+	_preload_sheets.call_deferred()
+
+
+## Pide en segundo plano (otros hilos) todas las hojas que aún no están cargadas, para que al salir un personaje
+## nuevo en la partida no haya tirón.
+func _preload_sheets() -> void:
+	for set_name in sprite_sets:
+		for anim in sprite_sets[set_name]:
+			var m: Dictionary = sprite_sets[set_name][anim]
+			if m.get("tex") == null and m.has("path") and not _sheet_cache.has(m["path"]):
+				ResourceLoader.load_threaded_request(m["path"], "", true)
+
+
+## Textura de una animación de sprite_sets; si aún no está, la carga (o recoge la que se cargó en otro hilo).
+func _anim_tex(m: Dictionary) -> Texture2D:
+	if m.get("tex") == null and m.has("path"):
+		m["tex"] = _sheet_tex(m["path"])
+	return m.get("tex")
 
 
 ## Hoja del cuerpo de élite que se lleva (y se sueltan las de los demás)
@@ -9573,19 +10207,18 @@ static var _sheet_cache: Dictionary = {}
 func _sheet_tex(path: String) -> Texture2D:
 	if _sheet_cache.has(path):
 		return _sheet_cache[path]
-	var tex: Texture2D = load(path)
+	var tex: Texture2D
+	var st := ResourceLoader.load_threaded_get_status(path)
+	if st == ResourceLoader.THREAD_LOAD_LOADED or st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		tex = ResourceLoader.load_threaded_get(path)
+	else:
+		tex = load(path)
 	if tex == null or not path.begins_with("res://assets/toon/"):
 		return tex
-	var img: Image = tex.get_image()
-	if img == null:
-		return tex
-	if img.is_compressed():
-		img.decompress()
-	if not img.has_mipmaps():
-		img.generate_mipmaps()
-	var it := ImageTexture.create_from_image(img)
-	_sheet_cache[path] = it
-	return it
+	# arranque más rápido (7 dic): las hojas de assets/toon/ se importan ya con mipmaps (mipmaps/generate=true en
+	# sus .import, lo comprueba tests/test_arranque.gd), así que no se copian ni se les generan aquí
+	_sheet_cache[path] = tex
+	return tex
 
 
 func _has_set(set_name: String, anim: String = "walk") -> bool:
@@ -9594,11 +10227,11 @@ func _has_set(set_name: String, anim: String = "walk") -> bool:
 
 func _apply_anim(sp: Sprite3D, set_name: String, anim: String) -> void:
 	var m: Dictionary = sprite_sets[set_name][anim]
-	sp.texture = m["tex"]
+	sp.texture = _anim_tex(m)
 	sp.hframes = int(m["cols"])
 	sp.vframes = int(m["rows"])
 	# altura fija por personaje (el nodo lleva además su escala); los pies en el suelo
-	sp.pixel_size = float(SPRITE_SETS[set_name]["height"]) / float(m["h"])
+	sp.pixel_size = float(_set_def(set_name)["height"]) / float(m["h"])
 	sp.offset = Vector2(0, float(m["h"]) * 0.5)
 
 
@@ -9734,6 +10367,8 @@ func _bot_specials() -> void:
 		for k in SPECIALS:
 			use_special(k)
 		return
+	if bot_specials_boss:
+		return
 	var big_near: bool = false
 	var horde_near: bool = false
 	for zb in zombies:
@@ -9824,6 +10459,8 @@ func _bot() -> void:
 			var eo: float = absf(float(cands[k]) - ex)
 			if eo < EYE_SAFE + 0.2:
 				scores[k] -= 80.0 * (1.0 - eo / (EYE_SAFE + 0.2)) + 20.0
+	if titan != null:
+		titan.bot_scores(cands, scores, r)
 	# gigante de un lado a punto de golpear: a la otra mitad de la pista
 	for gg in giants:
 		if int(gg["state"]) != 1 or _bot_ignores("g" + str(gg["z"])):
@@ -10910,7 +11547,7 @@ func _lane_hit(lx: float, half: float, k: float, txt: String) -> void:
 	sfx.play("squelch", -2.0, 0.9, 0.1)
 	_vibrate(80)
 	if sp.x >= 0.0:
-		hud.float_text("%s -%d" % [txt, before - count], sp + Vector2(0, -60), Hud.C_LOSS, Hud.F_H2, 70.0)
+		hud.float_text("%s -%d" % [tr(txt), before - count], sp + Vector2(0, -60), Hud.C_LOSS, Hud.F_H2, 70.0)
 	sfx.voice("oh")
 
 
@@ -11004,7 +11641,7 @@ func _step_jacks(delta: float) -> void:
 					lost = _crush_in_circle(c, JACK_RAD, float(DIFF[_dl()]["sky_hit"]) * 1.15)
 				var sp: Vector2 = _screen(c + Vector3(0, 2.0, 0))
 				if sp.x >= 0.0:
-					hud.float_text("¡ESQUIVADO!" if lost == 0 else "¡SORPRESA! -%d" % lost, sp, Hud.C_CYAN if lost == 0 else Hud.C_LOSS, Hud.F_H2, 70.0)
+					hud.float_text("¡ESQUIVADO!" if lost == 0 else tr("¡SORPRESA! -%d") % lost, sp, Hud.C_CYAN if lost == 0 else Hud.C_LOSS, Hud.F_H2, 70.0)
 		else:
 			# el muelle se estira con rebote y luego todo se hunde en el suelo
 			var u: float = jt - warn
@@ -11086,7 +11723,7 @@ func _step_cbombs(delta: float) -> void:
 			var lost: int = _crush_in_circle(c, CBOMB_RAD, float(DIFF[_dl()]["sky_hit"]))
 			var sp: Vector2 = _screen(c + Vector3(0, 2.0, 0))
 			if sp.x >= 0.0 and lost > 0:
-				hud.float_text("¡BUM! -%d" % lost, sp, Hud.C_LOSS, Hud.F_H2, 70.0)
+				hud.float_text(tr("¡BUM! -%d") % lost, sp, Hud.C_LOSS, Hud.F_H2, 70.0)
 		i -= 1
 
 

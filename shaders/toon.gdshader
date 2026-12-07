@@ -5,7 +5,7 @@ render_mode unshaded, cull_back;
 // borde iluminado en el contorno y destello al recibir disparos. La luz es fija (la del sol
 // de la escena) para que se vean igual en cualquier móvil. Color y tipo en el color del
 // vértice: COLOR.a * 10 = 0 tela/pelo, 1 plástico duro (brillo), 3 brilla (ojo), 4 mate oscuro,
-// 5 relleno de algodón.
+// 5 relleno de algodón, 6 plástico blando de los soldaditos.
 
 uniform vec3 light_dir = vec3(-0.29, 0.79, 0.54);
 uniform vec3 shade_col : source_color = vec3(0.42, 0.33, 0.6);
@@ -60,6 +60,10 @@ void fragment() {
 			float fz = vnoise(q) * 0.6 + vnoise(q * 2.13 + 7.1) * 0.4;
 			float fade = 1.0 - clamp(length(fwidth(q)) * 0.35, 0.0, 1.0);
 			base *= 1.0 + (fz - 0.5) * 0.34 * fade;
+		}
+		if (kind == 6) {
+			// plástico blando de los soldaditos: solo manchas suaves (sin pelusa)
+			base *= 0.93 + 0.14 * vnoise(lp * 14.0);
 		}
 		if (kind == 5) {
 			// relleno de algodón: bolitas blancas con relieve (ruido en la luz)

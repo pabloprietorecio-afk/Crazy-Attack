@@ -6,7 +6,9 @@ las suyas en ElevenLabs (textos en rondas/ia3d_siete/sonidos_elevenlabs.md), se 
 mismo nombre de archivo.
 
     pip install kokoro-onnx soundfile          # y ffmpeg en el sistema
-    python3 tools/audio/risas.py MODELO.onnx CARPETA_VOCES
+    python3 tools/audio/risas.py MODELO.onnx CARPETA_VOCES [villano ...]
+
+Con villanos, solo reescribe sus risas (y el coro); sin ellos, todo.
 
 CARPETA_VOCES: los .bin de voices/ de huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX.
 
@@ -34,6 +36,7 @@ RISAS = {
     "gorila": ("am_onyx", "en-us", "Huh huh huh, mwahahaha!", -4.0, "acrusher=bits=10:mode=log:aa=1"),
     "oso": ("em_alex", "es", "¡Ja, ja, ja, ja, ja, ja!", -5.0, "acrusher=bits=9:mode=log:aa=1"),
     "payaso": ("am_michael", "en-us", "Hyuk hyuk hyuk, ha ha ha ha!", 3.0, "vibrato=f=5:d=0.4"),
+    "ventrilocuo": ("bm_george", "en-gb", "Ha ha ha ha ha ha!", -2.0, "tremolo=f=7:d=0.3,vibrato=f=4:d=0.3"),
     "jefe": ("am_onyx", "en-us", "Mwahahahahaha!", -7.0, "acrusher=bits=8:mode=log:aa=1"),
 }
 
@@ -109,7 +112,8 @@ def main() -> int:
     for who in RISAS:
         w = risa(tts, who, tmp)
         wavs.append(w)
-        to_ogg(w, os.path.join(ROOT, "risa_%s.ogg" % who), -15.0)
+        if len(sys.argv) <= 3 or who in sys.argv[3:]:
+            to_ogg(w, os.path.join(ROOT, "risa_%s.ogg" % who), -15.0)
     # coro: todas a la vez, cada una con un pequeño retraso para que no arranquen en seco
     ins = []
     parts = []
@@ -121,6 +125,8 @@ def main() -> int:
     ff(*ins, "-filter_complex", ";".join(parts) + ";" + mix + "amix=inputs=%d:normalize=0:duration=longest[o]" % len(wavs),
        "-map", "[o]", "-ac", "1", coro)
     to_ogg(coro, os.path.join(ROOT, "risas_coro.ogg"), -14.0)
+    if len(sys.argv) > 3:
+        return 0
     cw = os.path.join(tmp, "cajita.wav")
     cajita(cw)
     ff("-i", cw, "-af", SALA, "-ac", "1", cw + ".r.wav")

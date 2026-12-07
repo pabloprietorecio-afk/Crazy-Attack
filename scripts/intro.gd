@@ -15,13 +15,17 @@ signal finished
 ## (diccionario con root/hip/neck/jaw/arms/legs como los de MeshKit), su risa
 ## (assets/audio/risa_<risa>.ogg) y su altura en pantalla.
 const VILLANOS := [
-	{"rig": "ia:muneca", "risa": "muneca", "alto": 1.35, "nombre": "LA MUÑECA"},
-	{"rig": "ia:cascanueces", "risa": "cascanueces", "alto": 1.45, "nombre": "EL CASCANUECES"},
-	{"rig": "ia:payaso", "risa": "payaso", "alto": 1.4, "nombre": "EL PAYASO"},
-	{"rig": "cangrejo", "risa": "cangrejo", "alto": 1.0, "nombre": "EL CANGREJO"},
-	{"rig": "ia:robot", "risa": "robot", "alto": 1.7, "nombre": "EL ROBOT"},
-	{"rig": "ia:oso", "risa": "oso", "alto": 1.9, "nombre": "EL OSO"},
-	{"rig": "gorila", "risa": "gorila", "alto": 2.0, "nombre": "EL GORILA"},
+	# fila 0 = delante (pequeños), 1 = en medio, 2 = detrás (los grandes)
+	{"rig": "ia:muneca", "risa": "muneca", "alto": 1.3, "fila": 0},
+	{"rig": "ia:conejo_gris", "risa": "conejo", "alto": 1.2, "fila": 0},
+	{"rig": "ia:ventrilocuo", "risa": "ventrilocuo", "alto": 1.35, "fila": 0},
+	{"rig": "cangrejo", "risa": "cangrejo", "alto": 1.0, "fila": 0},
+	{"rig": "ia:cascanueces", "risa": "cascanueces", "alto": 1.6, "fila": 1},
+	{"rig": "ia:payaso", "risa": "payaso", "alto": 1.55, "fila": 1},
+	{"rig": "ia:robot", "risa": "robot", "alto": 1.6, "fila": 1},
+	{"rig": "ia:oso", "risa": "oso", "alto": 2.0, "fila": 2},
+	{"rig": "ia:oso_pardo", "risa": "oso", "alto": 2.0, "fila": 2},
+	{"rig": "gorila", "risa": "gorila", "alto": 2.1, "fila": 2},
 ]
 
 const T_DARK := 1.2       # cuarto a oscuras
@@ -241,14 +245,10 @@ func _rest_of(rig: Dictionary) -> Dictionary:
 
 func _build_cast() -> void:
 	# formato vertical: dos filas, los pequeños delante y los grandes detrás asomando entre ellos
-	var front: Array = []
-	var back: Array = []
+	var rows: Array = [[], [], []]
 	for v in VILLANOS:
-		if float(v["alto"]) < 1.5:
-			front.append(v)
-		else:
-			back.append(v)
-	for row in [[back, -1.4, 1.75], [front, 0.0, 1.25]]:
+		(rows[int(v["fila"])] as Array).append(v)
+	for row in [[rows[2], -2.3, 1.7], [rows[1], -1.15, 1.35], [rows[0], 0.0, 1.1]]:
 		var vs: Array = row[0]
 		var n: int = vs.size()
 		for i in n:
@@ -306,6 +306,20 @@ func _build_overlay() -> void:
 	_logo.visible = false
 	_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_logo)
+	# 7 dic: el juego pasó a llamarse TOY WAR Z: si está su logo, se usa en vez del texto
+	if ResourceLoader.exists("res://assets/ui/logo_toywarz.png"):
+		_logo.text = ""
+		var lt := TextureRect.new()
+		lt.texture = load("res://assets/ui/logo_toywarz.png")
+		lt.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		lt.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		lt.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		lt.offset_left = 30
+		lt.offset_right = -30
+		lt.offset_top = 90
+		lt.offset_bottom = 90 + 340
+		lt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_logo.add_child(lt)
 	_skip_lbl = Label.new()
 	_skip_lbl.text = "Toca para saltar"
 	_skip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

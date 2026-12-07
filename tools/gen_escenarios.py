@@ -108,7 +108,7 @@ def sand():
 
 def sand_trail():
     """Camino de arena apretada y húmeda con las huellas de un camión de juguete."""
-    n = 512
+    n = 512 * S
     x, y = grid(n)
     big = noise(n, n, 3.0)
     grain = noise(n, n, 0.25)
@@ -119,8 +119,8 @@ def sand_trail():
     for cx in (0.25 * n, 0.75 * n):
         w = 0.085 * n
         d = np.abs(x - cx)
-        inside = np.clip((w - d) / 6.0, 0, 1)
-        chev = ((y + d * 0.9) % 32) < 14
+        inside = np.clip((w - d) / (6.0 * S), 0, 1)
+        chev = ((y + d * 0.9) % (32 * S)) < 14 * S
         tread += inside * np.where(chev, 1.0, 0.45)
     tread = np.clip(tread, 0, 1)
     h -= tread * 0.55
@@ -129,7 +129,7 @@ def sand_trail():
     sp = R.uniform(size=(n, n))
     col = np.where((sp < 0.01)[..., None], col * 0.7, col)
     save(col, 'arena_camino')
-    normals(h, 10.0, 'arena_camino')
+    normals(h, 10.0 * S, 'arena_camino')
 
 
 def grass():
@@ -324,7 +324,7 @@ def leaf(name, n_w, n_h, lobes, holes):
 
 def fern():
     """Fronda de helecho: tallo central con foliolos a los dos lados (RGBA)."""
-    w, h = 128, 256
+    w, h = 128 * S, 256 * S
     x, y = grid(h, w)
     u = (x / w - 0.5) * 2.0
     v = 1.0 - y / h
@@ -360,7 +360,10 @@ def _main_hd(funcs):
 
 if __name__ == '__main__':
     if _main_hd({'arena': sand, 'cesped': grass, 'asfalto': asphalt, 'placa': baseplate, 'tierra': soil, 'musgo': moss,
-                 'ladrillo': bricks, 'terracota': terracotta}):
+                 'ladrillo': bricks, 'terracota': terracotta, 'arena_camino': sand_trail,
+                 'hoja': lambda: leaf('hoja', 256 * S, 512 * S, lobes=False, holes=False),
+                 'hoja_partida': lambda: leaf('hoja_partida', 256 * S, 512 * S, lobes=True, holes=True),
+                 'helecho': fern}):
         raise SystemExit
     sand(); sand_trail(); grass()
     asphalt(); baseplate(); bricks(); window()

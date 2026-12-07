@@ -20,7 +20,7 @@ var _boss_on: bool = false
 ## Rugidos y chillidos ensordecedores (ronda 10): todo lo demás va por el bus "Juego", que se
 ## apaga y se ahoga (filtro de graves) mientras ruge el jefe; los rugidos y los gritos de
 ## dolor van directos al principal y se oyen por encima de todo.
-const LOUD := ["rugido", "roar", "grito_muneca", "v_dolor", "v_grito"]
+const LOUD := ["rugido", "roar", "grito_muneca", "v_dolor", "v_grito", "titan_paso", "titan_golpe", "titan_rugido", "titan_caida", "titan_rugido_corto", "titan_rugido_muere"]
 var _bus: int = -1
 var _lp: AudioEffectLowPassFilter
 var _duck_tw: Tween
@@ -90,6 +90,15 @@ const FILES := {
 	"muneca": "muneca", "horda": "horda", "conejos": "conejos",
 	# cascanueces (ronda 11): redoble, castañeteo de dientes de madera y gritos de terror
 	"cascanueces": "cascanueces",
+	# 6 dic: enemigos propios de cada rincón (scripts/locales.gd): enfermeras y doctores locos
+	"enfermeras": "enfermeras", "doctores": "doctores",
+	"arenosos": "arenosos", "obreros": "obreros", "exploradores": "exploradores", "banistas": "banistas",
+	"ovejas": "ovejas", "gnomos": "gnomos", "astronautas": "astronautas", "camareras": "camareras",
+	"bibliotecarias": "bibliotecarias", "acomodadores": "acomodadores", "oficinistas": "oficinistas",
+	# castillo, barco pirata, volcán y Polo Norte (tools/gen_audio_tanda7.py)
+	"esqueletos": "esqueletos", "fantasmas": "fantasmas", "piratas": "piratas", "loros": "loros",
+	"crias": "crias", "duendes": "duendes",
+	"esquiadores": "esquiadores", "mineros": "mineros", "buzos": "buzos",
 	# ronda 12: la pista se rompe bajo el manotazo de un gigante
 	"derrumbe": "derrumbe",
 	# osos: coro de gruñidos al llegar, gruñidos sueltos al acercarse y rugido del oso grande
@@ -107,6 +116,13 @@ const FILES := {
 	"zarpazo": "zarpazo", "laser_carga": "laser_carga", "laser": "laser",
 	# ronda 16: ficha rota que se arrastra hasta el pelotón y trueno de la tormenta del cielo
 	"arrastre": "arrastre", "trueno": "trueno", "arranque": "arranque",
+	# 6 dic: truenos nuevos (onda de choque): dos cercanos que se alternan y uno lejano
+	"trueno_2": "trueno_2", "trueno_lejos": "trueno_lejos",
+	# 6 dic: titán de las misiones múltiplos de 5 (tools/audio/titan.py, scripts/titan.gd)
+	"titan_paso": "titan_paso", "titan_golpe": "titan_golpe", "titan_rugido": "titan_rugido",
+	"titan_retumbo": "titan_retumbo", "titan_carga": "titan_carga", "titan_lanza": "titan_lanza",
+	"titan_madera": "titan_madera", "titan_bloque": "titan_bloque", "titan_caida": "titan_caida",
+	"titan_rugido_corto": "titan_rugido_corto", "titan_rugido_muere": "titan_rugido_muere",
 }
 const LOOPS := ["music", "boss_music", "tension"]
 ## Interruptor de la pausa (ronda 13): Pablo teme que los de ElevenLabs suenen demasiado
@@ -116,10 +132,26 @@ const OLD_FILES := {
 	"rugido": "antes/rugido", "roar": "antes/rugido_corto", "grito_muneca": "antes/grito_muneca",
 	"growl": "antes/grunido1", "growl2": "antes/grunido2", "gr1": "antes/grunido1",
 	"gr2": "antes/grunido2", "gr3": "antes/grunido3", "osos": "antes/osos", "v_dolor": "antes/voz_dolor",
+	# 6 dic: conejos rehechos con las tomas originales de Pablo (tools/audio/conejos.py)
+	"conejos": "antes/conejos", "jc1": "antes/jefe_conejo_1", "jc2": "antes/jefe_conejo_2",
+	"jc3": "antes/jefe_conejo_3", "jc4": "antes/jefe_conejo_4",
 }
 var eleven: bool = true
 var _new_set: Dictionary = {}
 var _old_set: Dictionary = {}
+
+
+## Genera los sonidos sintetizados y carga los archivos en la caché, sin montar nada. La escena de arranque
+## (scripts/arranque.gd, 7 dic) la llama en otro hilo mientras se ve el sello y la pantalla de carga, para que montar
+## el juego no tenga que esperar este segundo largo.
+static func prebuild() -> void:
+	if not _cache.is_empty():
+		return
+	var tmp := Sfx.new()
+	tmp._build_streams()
+	tmp._load_files()
+	_cache = tmp._streams
+	tmp.free()
 
 
 func _ready() -> void:
@@ -196,6 +228,9 @@ func _ready() -> void:
 		if not ResourceLoader.exists(path4):
 			break
 		_coros.append(load(path4))
+	_n_cad = n_cad
+	if ResourceLoader.exists("res://assets/audio/caidos.ogg"):
+		caidos = load("res://assets/audio/caidos.ogg")
 	_coro_weights.clear()
 	for i in _coros.size():
 		_coro_weights.append(CAD_WEIGHT if i < n_cad else 1)
@@ -384,6 +419,10 @@ func set_eleven(on: bool) -> void:
 			pl.stream = src[key]
 
 
+func has(name: String) -> bool:
+	return _streams.has(name)
+
+
 func play(name: String, vol_db: float = 0.0, pitch: float = 1.0, min_gap: float = 0.0) -> void:
 	if muted or not _streams.has(name):
 		return
@@ -456,14 +495,38 @@ func next_coro() -> AudioStream:
 	return _coros[_coro_last]
 
 
-## Entre misiones (pantalla del resultado y menú): un cántico entero que no corta nada del juego
-func coro_between() -> void:
-	if muted or _coros.is_empty() or camp.playing:
+## Entre misiones (pantalla del resultado y menú): un cántico entero que no corta nada del juego.
+## 6 dic, Pablo: «cuando se pierde se siguen cantando las cadencias; es mejor una música de
+## soldados caídos, y cadencias militares si se ha ganado». Al ganar suena una de sus cadencias
+## (cadencia_N, sin coros); al perder, caidos.ogg (redoble apagado y toque de silencio,
+## tools/audio/caidos.py) y ningún cántico.
+var _n_cad: int = 0
+var _cad_last: int = -1
+var caidos: AudioStream = null
+
+
+func coro_between(won: bool = true) -> void:
+	if muted or camp.playing:
+		return
+	var st: AudioStream = null
+	var vol: float = CHANT_DB - 2.0
+	if not won:
+		st = caidos
+		vol = CHANT_DB - 3.0
+	elif _n_cad > 0:
+		var k: int = randi() % _n_cad
+		if _n_cad > 1 and k == _cad_last:
+			k = (k + 1) % _n_cad
+		_cad_last = k
+		st = _coros[k]
+	elif not _coros.is_empty():
+		st = next_coro()
+	if st == null:
 		return
 	if _camp_tw:
 		_camp_tw.kill()
-	camp.stream = next_coro()
-	camp.volume_db = CHANT_DB - 2.0
+	camp.stream = st
+	camp.volume_db = vol
 	camp.play()
 
 
