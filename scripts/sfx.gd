@@ -141,6 +141,19 @@ var _new_set: Dictionary = {}
 var _old_set: Dictionary = {}
 
 
+## Genera los sonidos sintetizados y carga los archivos en la caché, sin montar nada. La escena de arranque
+## (scripts/arranque.gd, 7 dic) la llama en otro hilo mientras se ve el sello y la pantalla de carga, para que montar
+## el juego no tenga que esperar este segundo largo.
+static func prebuild() -> void:
+	if not _cache.is_empty():
+		return
+	var tmp := Sfx.new()
+	tmp._build_streams()
+	tmp._load_files()
+	_cache = tmp._streams
+	tmp.free()
+
+
 func _ready() -> void:
 	if not _cache.is_empty():
 		_streams = _cache
