@@ -87,3 +87,12 @@ ElevenLabs: conviene comprobarlas antes de publicar.
 `caidos.ogg` es el «Taps» (toque de silencio, Daniel Butterfield, 1862, dominio público) con un
 redoble de caja y cuerdas graves, escrito en `tools/audio/caidos.py` y tocado con FluidSynth y
 la fuente de sonidos FluidR3_GM (licencia MIT). Suena en el resultado cuando se pierde.
+
+## Titán (6 dic)
+
+`titan_paso.ogg` (pisada gigante), `titan_madera.ogg` (madera que se parte), `titan_golpe.ogg` (puñetazo contra el suelo), `titan_caida.ogg` (caída, alargada con capas de la misma toma y de la pisada), `titan_rugido*.ogg` y `rugido_ep_*.ogg` (rugidos) salen de sonidos
+pregrabados de Epidemic Sound (https://www.epidemicsound.com) que Pablo eligió y mandó como
+grabaciones de pantalla; se recortan con `tools/audio/titan_pablo.py`. **Pendiente:** Pablo
+tiene que confirmar que su suscripción de Epidemic Sound cubre su uso en un juego publicado
+antes de sacarlo en Play. `titan_bloque` parte de Freedoom
+(dspunch, dsbdcls, dsdorcls, dsstnmov, dshoof; licencia BSD de arriba), y `titan_retumbo`, `titan_carga` y `titan_lanza` son síntesis propia (`tools/audio/titan.py`).

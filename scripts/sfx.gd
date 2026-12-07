@@ -20,7 +20,7 @@ var _boss_on: bool = false
 ## Rugidos y chillidos ensordecedores (ronda 10): todo lo demás va por el bus "Juego", que se
 ## apaga y se ahoga (filtro de graves) mientras ruge el jefe; los rugidos y los gritos de
 ## dolor van directos al principal y se oyen por encima de todo.
-const LOUD := ["rugido", "roar", "grito_muneca", "v_dolor", "v_grito"]
+const LOUD := ["rugido", "roar", "grito_muneca", "v_dolor", "v_grito", "titan_paso", "titan_golpe", "titan_rugido", "titan_caida", "titan_rugido_corto", "titan_rugido_muere"]
 var _bus: int = -1
 var _lp: AudioEffectLowPassFilter
 var _duck_tw: Tween
@@ -118,6 +118,11 @@ const FILES := {
 	"arrastre": "arrastre", "trueno": "trueno", "arranque": "arranque",
 	# 6 dic: truenos nuevos (onda de choque): dos cercanos que se alternan y uno lejano
 	"trueno_2": "trueno_2", "trueno_lejos": "trueno_lejos",
+	# 6 dic: titán de las misiones múltiplos de 5 (tools/audio/titan.py, scripts/titan.gd)
+	"titan_paso": "titan_paso", "titan_golpe": "titan_golpe", "titan_rugido": "titan_rugido",
+	"titan_retumbo": "titan_retumbo", "titan_carga": "titan_carga", "titan_lanza": "titan_lanza",
+	"titan_madera": "titan_madera", "titan_bloque": "titan_bloque", "titan_caida": "titan_caida",
+	"titan_rugido_corto": "titan_rugido_corto", "titan_rugido_muere": "titan_rugido_muere",
 }
 const LOOPS := ["music", "boss_music", "tension"]
 ## Interruptor de la pausa (ronda 13): Pablo teme que los de ElevenLabs suenen demasiado
@@ -134,6 +139,19 @@ const OLD_FILES := {
 var eleven: bool = true
 var _new_set: Dictionary = {}
 var _old_set: Dictionary = {}
+
+
+## Genera los sonidos sintetizados y carga los archivos en la caché, sin montar nada. La escena de arranque
+## (scripts/arranque.gd, 7 dic) la llama en otro hilo mientras se ve el sello y la pantalla de carga, para que montar
+## el juego no tenga que esperar este segundo largo.
+static func prebuild() -> void:
+	if not _cache.is_empty():
+		return
+	var tmp := Sfx.new()
+	tmp._build_streams()
+	tmp._load_files()
+	_cache = tmp._streams
+	tmp.free()
 
 
 func _ready() -> void:

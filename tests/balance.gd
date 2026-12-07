@@ -6,7 +6,8 @@ extends SceneTree
 ## cuerpo=K juega con ese cuerpo de élite puesto, p. ej. cuerpo=legion; arma=K sale con esa arma
 ## de la armería, p. ej. arma=agua; hq=N pone el cuartel en el nivel N, que abre armas en las puertas;
 ## solo_jefe guarda los especiales para la pelea del jefe; cada línea dice si se perdió en el camino o
-## contra el jefe: fase=camino|jefe, pelea=segundos contra el jefe, llega=soldados con los que llegó)
+## contra el jefe: fase=camino|jefe, pelea=segundos contra el jefe, llega=soldados con los que llegó;
+## entreno=N pone los cinco minijuegos del cuartel en el nivel N, de 0 a 10)
 
 var runs: Array = []
 var idx: int = -1
@@ -23,6 +24,8 @@ var specials: Dictionary = {}   # especiales=M,T,S: el bot empieza con esos misi
 var corps: String = ""   # cuerpo=K: cuerpo de élite puesto
 var arm: String = ""     # arma=K: arma de la armería con la que sale
 var hq: int = 1          # hq=N: nivel del cuartel
+var train: int = 0       # entreno=N: nivel de los minijuegos de entrenamiento
+var scene: String = ""   # escena=K: juega en ese rincón (p. ej. escena=cuarto) para separar rincón y nivel
 var boss_only: bool = false   # solo_jefe: guarda los especiales para el jefe (como suele hacer un jugador)
 var boss_n: int = 0
 var t_boss: float = -1.0  # cuándo empezó la pelea del jefe (state 2), para saber dónde se pierde
@@ -66,6 +69,10 @@ func _initialize() -> void:
 			corps = a.substr(7)
 		elif a.begins_with("arma="):
 			arm = a.substr(5)
+		elif a.begins_with("entreno="):
+			train = int(a.substr(8))
+		elif a.begins_with("escena="):
+			scene = a.substr(7)
 		elif a == "solo_jefe":
 			boss_only = true
 		elif a.begins_with("hq="):
@@ -110,6 +117,9 @@ func _next() -> void:
 		ad[arm] = 1
 		main.set("arm_pick", arm)
 	main.set("hq_level", hq)
+	main.set("train_lv", {"tiro": train, "obstaculos": train, "esquivar": train, "marcha": train, "limpiar": train})
+	if scene != "":
+		main.set("scene_pick", scene)
 	main.call("setup_level")
 	main.call("start_run")
 	main.connect("finished", _on_finished)
