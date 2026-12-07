@@ -2366,6 +2366,31 @@ const IA_SPECS := {
 		"brazos_p": [Vector3(-0.2, 0.04, 0.0), Vector3(0.2, 0.04, 0.0)], "brazos": [0.2, -0.27, 0.07, -0.12],
 		"piernas_p": [Vector3(-0.13, -0.27, 0.0), Vector3(0.13, -0.27, 0.0)], "piernas": -0.27,
 		"ojos": [Vector3(-0.06, 0.24, 0.2), Vector3(0.07, 0.24, 0.2)], "lean": -0.1, "sat": 1.12, "brillo": 1.2, "propia": 0.32},
+	# 7 dic: oso pardo, conejo gris y ventrílocuo (aún sin papel en la partida; listos para jefes)
+	"oso_pardo": {"glb": "res://modelos_ia/oso_pardo.glb", "alto": 1.1,
+		"cadera": Vector3(0, -0.25, 0), "cuello_p": Vector3(0, 0.03, 0.0), "cuello": [0.0, 0.08],
+		"boca_p": Vector3(0, 0.12, 0.12), "boca": [0.15, 0.24, 0.05, 0.12, 0.1],
+		"orejas_p": [], "orejas": [],
+		"brazos_p": [Vector3(-0.2, 0.02, 0.0), Vector3(0.2, 0.02, 0.0)], "brazos": [0.18, -0.25, 0.05, -1.0],
+		"piernas_p": [Vector3(-0.12, -0.25, 0.0), Vector3(0.12, -0.25, 0.0)], "piernas": -0.25,
+		"ojos": [Vector3(-0.13, 0.18, 0.25), Vector3(0.08, 0.24, 0.25)], "lean": -0.15, "sat": 1.15, "brillo": 1.2, "propia": 0.32},
+	"conejo_gris": {"glb": "res://modelos_ia/conejo_gris.glb", "alto": 1.05,
+		"cadera": Vector3(0, -0.25, 0), "cuello_p": Vector3(0, 0.03, 0.0), "cuello": [0.0, 0.07],
+		"boca_p": Vector3(0, 0.11, 0.08), "boca": [0.12, 0.2, 0.04, 0.11, 0.1],
+		"orejas_p": [Vector3(-0.12, 0.3, 0.0), Vector3(0.1, 0.3, 0.0)], "orejas": [0.26, 0.34, 0.06, 0.12],
+		"brazos_p": [Vector3(-0.18, 0.02, 0.0), Vector3(0.18, 0.02, 0.0)], "brazos": [0.17, -0.2, 0.05, -1.0],
+		"piernas_p": [Vector3(-0.13, -0.25, 0.0), Vector3(0.13, -0.25, 0.0)], "piernas": -0.25,
+		"ojos": [Vector3(-0.1, 0.18, 0.2), Vector3(0.08, 0.18, 0.2)], "lean": -0.12, "sat": 1.15, "brillo": 1.22, "propia": 0.32},
+	"ventrilocuo": {"glb": "res://modelos_ia/ventrilocuo.glb", "alto": 1.1,
+		"cadera": Vector3(0, -0.22, 0), "cuello_p": Vector3(0, 0.17, 0.0), "cuello": [0.15, 0.2],
+		# el muñeco de ventrílocuo tiene la mandíbula suelta: la boca abre de verdad
+		"boca_p": Vector3(0, 0.27, 0.06), "boca": [0.08, 0.15, 0.2, 0.27, 0.08],
+		"orejas_p": [], "orejas": [],
+		"brazos_p": [Vector3(-0.17, 0.1, 0.0), Vector3(0.17, 0.1, 0.0)], "brazos": [0.17, -0.32, 0.12, -1.0],
+		"piernas_p": [Vector3(-0.08, -0.22, 0.0), Vector3(0.08, -0.22, 0.0)], "piernas": -0.22,
+		"ojos": [Vector3(-0.06, 0.38, 0.12), Vector3(0.05, 0.37, 0.12)], "lean": -0.12, "sat": 1.12, "brillo": 1.2, "propia": 0.32,
+		# la peana negra que la IA puso bajo los pies
+		"cortar": [AABB(Vector3(-1.0, -1.0, -1.0), Vector3(2.0, 0.52, 2.0))]},
 }
 const IA_HIP_Y := 0.3
 
