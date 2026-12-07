@@ -1,4 +1,4 @@
-# Personajes para pasar a 3D (un .png en tools/ia3d por línea). Se salta los que ya tienen  (6 dic)
+# Personajes para pasar a 3D (un .png en tools/ia3d por línea). Se salta los que ya tienen  (7 dic)
 # modelo en modelos_ia/. Orden = prioridad (se para al acabarse la cuota de GPU del día).
 conejo_jefe_pie
 oso_jefe
