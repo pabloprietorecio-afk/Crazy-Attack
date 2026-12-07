@@ -18,21 +18,19 @@ const PER_LV := 0.01
 const SAVE_PATH := "user://entrenamiento.cfg"
 const DUR := 25.0
 const GAMES := [
-	{"key": "tiro", "name": "GALERÍA DE TIRO", "qual": "Puntería", "what": "de daño",
-		"how": "Toca las dianas antes de que se escondan.\n¡A los soldaditos amigos no!", "col": Color("#E8344E")},
+	{"key": "tiro", "name": "GALERÍA DE TIRO", "qual": "Tiro rápido", "what": "de daño",
+		"how": "Apunta con el joystick y dispara con el botón.\nSolo a los peluches: ¡a los amigos no!", "col": Color("#E8344E")},
+	{"key": "punteria", "name": "PUNTERÍA", "qual": "Pulso firme", "what": "de daño a jefes y gigantes",
+		"how": "Lleva la mira a la diana. Mantén el botón para\ncontener la respiración y suéltalo para disparar.", "col": Color("#FFC233")},
 	{"key": "obstaculos", "name": "PISTA DE OBSTÁCULOS", "qual": "Agilidad", "what": "de velocidad de lado",
 		"how": "Desliza el dedo y pasa por los huecos\nde los sacos, el alambre y las ruedas.", "col": Color("#F2A93B")},
 	{"key": "esquivar", "name": "ESQUIVA PELUCHES", "qual": "Reflejos", "what": "de bajas por golpes y mordiscos",
 		"how": "Mueve al soldado y esquiva los peluches\nde trapo y los sacos que caen.", "col": Color("#B04BE0")},
 	{"key": "marcha", "name": "MARCHA AL COMPÁS", "qual": "Ritmo", "what": "de cadencia de tiro",
-		"how": "Toca a la izquierda o a la derecha\njusto cuando la bota llega a la raya.", "col": Color("#2FA8FF")},
+		"how": "Toca izquierda, centro o derecha cuando la nota\nllegue a la raya. A la par: los dos lados a la vez.", "col": Color("#2FA8FF")},
 	{"key": "limpiar", "name": "LIMPIEZA DEL CUARTEL", "qual": "Armas relucientes", "what": "de alcance de tiro",
 		"how": "Frota las manchas y el relleno de peluche\nhasta que el suelo brille.", "col": Color("#3FBF3F")},
 ]
-# marcha (tools/gen_audio_entreno.py): 112 ppm, 4 golpes de baqueta y 44 tiempos
-const BPM := 112.0
-const COUNT_IN := 4
-const BEATS := 44
 const NOTE_FALL := 1.5        # segundos que tarda una bota en bajar hasta la raya
 const WIN_PERFECT := 0.075
 const WIN_GOOD := 0.16
@@ -106,7 +104,7 @@ func _ready() -> void:
 	var th: Font = load("res://assets/fonts/LilitaOne-Regular.ttf")
 	if th:
 		_font = th
-	for k in ["entreno_pisada", "entreno_diana", "entreno_frotar", "entreno_silbato"]:
+	for k in ["entreno_pisada", "entreno_diana", "entreno_frotar", "entreno_silbato", "entreno_pifia"]:
 		var p: String = "res://assets/audio/%s.ogg" % k
 		if ResourceLoader.exists(p):
 			_snd[k] = load(p)
@@ -445,6 +443,7 @@ func _build_game() -> void:
 	field.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	field.mouse_filter = Control.MOUSE_FILTER_STOP
 	field.clip_contents = true
+	field.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	field.draw.connect(_draw_field)
 	field.gui_input.connect(_field_input)
 	add_child(field)
@@ -608,6 +607,8 @@ func _start(k: String) -> void:
 	match k:
 		"tiro":
 			_tiro_init()
+		"punteria":
+			_pun_init()
 		"obstaculos":
 			_obs_init()
 		"esquivar":
@@ -623,6 +624,10 @@ func _start(k: String) -> void:
 func _stop_game() -> void:
 	if _music and _music.playing:
 		_music.stop()
+	if _mel and _mel.playing:
+		_mel.stop()
+	_touches.clear()
+	fire_down = false
 	phase = 2 if game != "" else 0
 	set_process(false)
 
@@ -648,11 +653,15 @@ func _process(delta: float) -> void:
 				_snd_play("entreno_silbato", -4.0)
 	elif phase == 1:
 		gt += delta
-		var dur: float = _dur()
-		time_bar.value = clampf(1.0 - gt / dur, 0.0, 1.0)
+		if game != "punteria" and game != "marcha":
+			time_bar.value = clampf(1.0 - gt / _dur(), 0.0, 1.0)
+	elif game == "punteria":
+		gt += delta   # la mira sigue temblando en el resultado
 	match game:
 		"tiro":
 			_tiro_step(delta)
+		"punteria":
+			_pun_step(delta)
 		"obstaculos":
 			_obs_step(delta)
 		"esquivar":
@@ -669,6 +678,8 @@ func _process(delta: float) -> void:
 
 
 func _dur() -> float:
+	if game == "punteria":
+		return 9999.0
 	if game == "marcha":
 		return float(g.get("dur", DUR))
 	return DUR
@@ -691,6 +702,8 @@ func _update_score() -> void:
 	match game:
 		"tiro":
 			score_lbl.text = "%d/%d" % [int(g.get("hits", 0)), int(g.get("n", 0))]
+		"punteria":
+			score_lbl.text = tr("%d PUNTOS") % int(g.get("points", 0))
 		"obstaculos":
 			score_lbl.text = "%d/%d" % [int(g.get("ok", 0)), int(g.get("rows", 0))]
 		"esquivar":
@@ -712,9 +725,13 @@ func _update_score() -> void:
 func _stars() -> int:
 	match game:
 		"tiro":
+			# cada amigo tocado resta dos aciertos; los certeros suman un cuarto
 			var n: float = maxf(float(g["n"]), 1.0)
-			var r: float = (float(g["hits"]) + 0.25 * float(g["bulls"])) / n
-			return 3 if r >= 0.9 else (2 if r >= 0.7 else (1 if r >= 0.5 else 0))
+			var r: float = (float(g["hits"]) + 0.25 * float(g["bulls"]) - 2.0 * float(g["friends"])) / n
+			return 3 if r >= 0.85 else (2 if r >= 0.65 else (1 if r >= 0.45 else 0))
+		"punteria":
+			var pts: int = int(g["points"])
+			return 3 if pts >= 50 else (2 if pts >= 40 else (1 if pts >= 28 else 0))
 		"obstaculos":
 			var r2: float = float(g["ok"]) / maxf(float(g["rows"]), 1.0)
 			return 3 if r2 >= 0.95 else (2 if r2 >= 0.8 else (1 if r2 >= 0.6 else 0))
@@ -733,13 +750,15 @@ func _stars() -> int:
 func _result_text() -> String:
 	match game:
 		"tiro":
-			return tr("Aciertos: %d de %d · Dianas: %d%s") % [g["hits"], g["n"], g["bulls"], (tr("\nAmigos tocados: %d") % g["friends"]) if int(g["friends"]) > 0 else ""]
+			return tr("Aciertos: %d de %d · Certeros: %d%s") % [g["hits"], g["n"], g["bulls"], (tr("\nAmigos tocados: %d") % g["friends"]) if int(g["friends"]) > 0 else ""]
+		"punteria":
+			return tr("Puntos: %d de %d") % [g["points"], PUN_TARGETS * 10]
 		"obstaculos":
 			return tr("Pasos limpios: %d de %d") % [g["ok"], g["rows"]]
 		"esquivar":
 			return tr("Golpes recibidos: %d · Esquivados: %d") % [ESQ_LIVES - int(g["lives"]), g["dodged"]]
 		"marcha":
-			return tr("Compás: %d %% · Perfectos: %d de %d") % [int(round(_mar_acc() * 100.0)), g["perfect"], (g["notes"] as Array).size()]
+			return "\"" + tr(String(g["title"])) + "\"\n" + tr("Compás: %d %% · Perfectos: %d de %d") % [int(round(_mar_acc() * 100.0)), g["perfect"], (g["notes"] as Array).size()]
 		"limpiar":
 			return tr("Suelo limpio: %d %%") % int(round(_lim_clean() * 100.0))
 	return ""
@@ -749,6 +768,8 @@ func _score_num() -> int:
 	match game:
 		"tiro":
 			return int(g["hits"]) * 2 + int(g["bulls"])
+		"punteria":
+			return int(g["points"])
 		"obstaculos":
 			return int(g["ok"])
 		"esquivar":
@@ -766,6 +787,8 @@ func _finish() -> void:
 	phase = 2
 	if _music.playing and game != "marcha":
 		_music.stop()
+	_touches.clear()
+	fire_down = false
 	var s: int = _stars()
 	_stars_won = s
 	var k: String = game
@@ -887,10 +910,6 @@ func _on_press(p: Vector2) -> void:
 		# en la marcha se puede tocar ya durante la entrada (sin efecto)
 		return
 	match game:
-		"tiro":
-			_tiro_shoot(p)
-		"marcha":
-			_mar_tap(p)
 		"limpiar":
 			_lim_rub(p, Vector2.ZERO)
 
@@ -944,9 +963,9 @@ func _draw_sprite(base: String, row: int, f: int, foot: Vector2, h: float, mod: 
 	var src := Rect2((idx % cols) * float(sh["w"]), (idx / cols) * float(sh["h"]), float(sh["w"]), float(sh["h"]))
 	var w: float = h * float(sh["w"]) / float(sh["h"])
 	if rot != 0.0 or flip:
-		field.draw_set_transform(foot, rot, Vector2(-1.0 if flip else 1.0, 1.0))
+		_xf_local(foot, rot, Vector2(-1.0 if flip else 1.0, 1.0))
 		field.draw_texture_rect_region(sh["tex"], Rect2(-w * 0.5, -h, w, h), src, mod)
-		field.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_xf_reset()
 	else:
 		field.draw_texture_rect_region(sh["tex"], Rect2(foot.x - w * 0.5, foot.y - h, w, h), src, mod)
 
@@ -959,9 +978,9 @@ func _draw_floor(name: String, tile: float, oy: float = 0.0, mod: Color = Color.
 	var r: Rect2 = rect if rect.size.x > 0.0 else Rect2(Vector2.ZERO, field.size)
 	var k: float = tile / float(tx.get_width())
 	var off: float = fposmod(oy, tile)
-	field.draw_set_transform(Vector2(r.position.x, r.position.y + off - tile), 0.0, Vector2(k, k))
+	_xf_local(Vector2(r.position.x, r.position.y + off - tile), 0.0, Vector2(k, k))
 	field.draw_texture_rect(tx, Rect2(0, 0, r.size.x / k, (r.size.y + tile * 2.0) / k), true, mod)
-	field.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_xf_reset()
 
 
 func _snd_play(name: String, db: float = 0.0, pitch: float = 1.0, gap: float = 0.0) -> void:
@@ -1034,9 +1053,9 @@ func _draw_parts() -> void:
 			0:
 				field.draw_circle(p, r, c)
 			1:   # astilla de madera / trozo de saco: rectángulo que gira
-				field.draw_set_transform(p, float(q["rot"]), Vector2.ONE)
+				_xf_local(p, float(q["rot"]), Vector2.ONE)
 				field.draw_rect(Rect2(-r, -r * 0.35, r * 2.0, r * 0.7), c)
-				field.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				_xf_reset()
 			2:   # burbuja de jabón
 				field.draw_arc(p, r, 0.0, TAU, 16, c, 2.0, true)
 				field.draw_circle(p + Vector2(-r * 0.35, -r * 0.35), r * 0.22, Color(1, 1, 1, c.a))
@@ -1065,20 +1084,36 @@ func _star_shape(c: Vector2, r: float, col: Color) -> void:
 	field.draw_colored_polygon(pts, col)
 
 
+## Transformación de dibujo «de fondo» (cámara de la calle, zoom de la mira, temblor) y las
+## locales (giros de figuras, sombras) que se componen encima
+var _xf: Transform2D = Transform2D.IDENTITY
+
+
+func _xf_reset() -> void:
+	field.draw_set_transform_matrix(_xf)
+
+
+func _xf_local(pos: Vector2, rot: float, scl: Vector2) -> void:
+	field.draw_set_transform_matrix(_xf * Transform2D(rot, scl, 0.0, pos))
+
+
 func _shadow(p: Vector2, rx: float, ry: float, a: float = 0.28) -> void:
-	field.draw_set_transform(p, 0.0, Vector2(1.0, ry / rx))
+	_xf_local(p, 0.0, Vector2(1.0, ry / rx))
 	field.draw_circle(Vector2.ZERO, rx, Color(0, 0, 0, a))
-	field.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_xf_reset()
 
 
 func _draw_field() -> void:
 	var sh := Vector2.ZERO
 	if shake > 0.0:
 		sh = Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * shake * 22.0
-	field.draw_set_transform(sh, 0.0, Vector2.ONE)
+	_xf = Transform2D(0.0, sh)
+	_xf_reset()
 	match game:
 		"tiro":
 			_tiro_draw()
+		"punteria":
+			_pun_draw()
 		"obstaculos":
 			_obs_draw()
 		"esquivar":
@@ -1094,203 +1129,1098 @@ func _draw_field() -> void:
 	field.draw_rect(Rect2(0, top_h, field.size.x, 30), Color(0.06, 0.09, 0.18, 0.25))
 
 
+# ============================================================ mando: joystick y botón de disparo
+# 7 dic (Pablo): «se apunta con una mira con joystick izquierdo y se dispara con botón derecho».
+# Joystick flotante (nace donde se apoya el dedo en la mitad izquierda) y botón grande a la
+# derecha. Varios dedos a la vez (también para tocar a la par en la marcha).
+
+const JOY_R := 120.0
+const FIRE_R := 104.0
+var _touches: Dictionary = {}       # índice del dedo -> "joy" | "fire" | "pad"
+var joy_v: Vector2 = Vector2.ZERO   # -1..1
+var joy_c: Vector2 = Vector2.ZERO   # centro del joystick (donde se apoyó el dedo)
+var joy_k: Vector2 = Vector2.ZERO   # bola del joystick
+var fire_down: bool = false
+var fire_hold: float = 0.0
+
+
+func _uses_pad() -> bool:
+	return game == "tiro" or game == "punteria" or game == "marcha"
+
+
+func _pad_y() -> float:
+	return field.size.y - 215.0 - _safe_bottom()
+
+
+func _joy_home() -> Vector2:
+	return Vector2(175.0, _pad_y())
+
+
+func _fire_c() -> Vector2:
+	return Vector2(field.size.x - 165.0, _pad_y())
+
+
+func _input(ev: InputEvent) -> void:
+	if not visible or not field.visible or not _uses_pad() or end_box.visible:
+		return
+	var idx: int = -1
+	var pos := Vector2.ZERO
+	var kind: int = 0   # 1 pulsa, 2 suelta, 3 arrastra
+	if ev is InputEventScreenTouch:
+		var st: InputEventScreenTouch = ev
+		idx = st.index
+		pos = st.position
+		kind = 1 if st.pressed else 2
+	elif ev is InputEventScreenDrag:
+		var sd: InputEventScreenDrag = ev
+		idx = sd.index
+		pos = sd.position
+		kind = 3
+	elif not DisplayServer.is_touchscreen_available() and ev is InputEventMouseButton:
+		var mb: InputEventMouseButton = ev
+		if mb.button_index != MOUSE_BUTTON_LEFT:
+			return
+		idx = 100
+		pos = mb.position
+		kind = 1 if mb.pressed else 2
+	elif not DisplayServer.is_touchscreen_available() and ev is InputEventMouseMotion:
+		if not _touches.has(100):
+			return
+		idx = 100
+		pos = (ev as InputEventMouseMotion).position
+		kind = 3
+	else:
+		return
+	pos = field.get_global_transform_with_canvas().affine_inverse() * pos
+	get_viewport().set_input_as_handled()
+	if kind == 1:
+		if game == "marcha":
+			_touches[idx] = "pad"
+			if phase == 1:
+				var lane: int = clampi(int(pos.x / (field.size.x / 3.0)), 0, 2)
+				_mar_tap(lane)
+			return
+		if pos.x < field.size.x * 0.5:
+			_touches[idx] = "joy"
+			joy_c = Vector2(clampf(pos.x, JOY_R * 0.8, field.size.x * 0.5 - JOY_R * 0.5), clampf(pos.y, field.size.y * 0.45, field.size.y - JOY_R * 0.8))
+			joy_k = joy_c
+			joy_v = Vector2.ZERO
+		else:
+			_touches[idx] = "fire"
+			fire_down = true
+			fire_hold = 0.0
+			if phase == 1:
+				_fire_press()
+	elif kind == 2:
+		var who: String = String(_touches.get(idx, ""))
+		_touches.erase(idx)
+		if who == "joy":
+			joy_v = Vector2.ZERO
+			joy_k = joy_c
+		elif who == "fire":
+			fire_down = false
+			if phase == 1:
+				_fire_release()
+	elif kind == 3 and String(_touches.get(idx, "")) == "joy":
+		var d: Vector2 = pos - joy_c
+		if d.length() > JOY_R:
+			# si el dedo se va lejos, el joystick le sigue (no hay que volver al centro)
+			joy_c += d.normalized() * (d.length() - JOY_R)
+			d = pos - joy_c
+		joy_k = joy_c + d
+		joy_v = d / JOY_R
+
+
+func _reset_pad() -> void:
+	_touches.clear()
+	joy_v = Vector2.ZERO
+	joy_c = _joy_home()
+	joy_k = joy_c
+	fire_down = false
+	fire_hold = 0.0
+
+
+## Respuesta suave: el centro del joystick afina, el borde corre
+func _joy_vel() -> Vector2:
+	return joy_v * joy_v.length()
+
+
+func _fire_press() -> void:
+	if game == "tiro":
+		_tiro_shoot()
+	elif game == "punteria":
+		# solo cuenta la pulsación hecha con la diana ya en juego (no la que venía de la anterior)
+		g["armed"] = (g["bullet"] as Dictionary).is_empty() and float(g["wait"]) <= 0.0
+
+
+func _fire_release() -> void:
+	if game == "punteria":
+		_pun_shoot()
+
+
+func _draw_pad(fire_label: String, hold_k: float = -1.0) -> void:
+	var c: Vector2 = joy_c if _touches.values().has("joy") else _joy_home()
+	var k: Vector2 = joy_k if _touches.values().has("joy") else c
+	# base del joystick: disco oscuro con aro y flechas
+	field.draw_circle(c + Vector2(0, 6), JOY_R + 6.0, Color(0, 0, 0, 0.25))
+	field.draw_circle(c, JOY_R, Color(0.08, 0.11, 0.22, 0.62))
+	field.draw_arc(c, JOY_R, 0.0, TAU, 64, Color(1, 1, 1, 0.55), 5.0, true)
+	field.draw_arc(c, JOY_R * 0.55, 0.0, TAU, 48, Color(1, 1, 1, 0.12), 3.0, true)
+	for i in 4:
+		var a: float = i * PI / 2.0
+		var tip: Vector2 = c + Vector2.from_angle(a) * (JOY_R - 16.0)
+		var tri := PackedVector2Array([tip, tip - Vector2.from_angle(a) * 20.0 + Vector2.from_angle(a + PI / 2.0) * 13.0,
+			tip - Vector2.from_angle(a) * 20.0 - Vector2.from_angle(a + PI / 2.0) * 13.0])
+		field.draw_colored_polygon(tri, Color(1, 1, 1, 0.5))
+	field.draw_circle(k + Vector2(0, 8), 56.0, Color(0, 0, 0, 0.3))
+	field.draw_circle(k, 56.0, Color("#E9EEF8"))
+	field.draw_circle(k, 46.0, Color("#C9D3E6"))
+	field.draw_arc(k, 56.0, 0.0, TAU, 40, Color("#1B2A4A"), 5.0, true)
+	field.draw_circle(k + Vector2(-16, -18), 12.0, Color(1, 1, 1, 0.8))
+	# botón de disparo: rojo de juguete con canto, se hunde al pulsar
+	var f: Vector2 = _fire_c()
+	var down: float = 8.0 if fire_down else 0.0
+	field.draw_circle(f + Vector2(0, 14), FIRE_R, Color("#7A1222"))
+	field.draw_circle(f + Vector2(0, down), FIRE_R, Color("#E8344E") if not fire_down else Color("#C92A42"))
+	field.draw_arc(f + Vector2(0, down), FIRE_R, 0.0, TAU, 56, Color("#1B2A4A"), 6.0, true)
+	field.draw_arc(f + Vector2(-8, -8 + down), FIRE_R * 0.78, PI * 1.05, PI * 1.55, 16, Color(1, 1, 1, 0.45), 8.0, true)
+	var cc: Vector2 = f + Vector2(0, down - 14)
+	field.draw_arc(cc, 30.0, 0.0, TAU, 32, Color.WHITE, 6.0, true)
+	for i in 4:
+		var a2: float = i * PI / 2.0
+		field.draw_line(cc + Vector2.from_angle(a2) * 18.0, cc + Vector2.from_angle(a2) * 44.0, Color.WHITE, 6.0)
+	var lw: float = _font.get_string_size(fire_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+	field.draw_string_outline(_font, cc + Vector2(-lw * 0.5, 72), fire_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, 10, Hud.NAVY)
+	field.draw_string(_font, cc + Vector2(-lw * 0.5, 72), fire_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color.WHITE)
+	# aliento de la puntería: arco que se vacía alrededor del botón
+	if hold_k >= 0.0:
+		field.draw_arc(f + Vector2(0, down), FIRE_R + 16.0, -PI / 2.0, -PI / 2.0 + TAU * hold_k, 48,
+			Color("#7DF9FF") if hold_k > 0.25 else Color("#FF6B6B"), 10.0, true)
+
+
 # ============================================================ 1. GALERÍA DE TIRO
-# Dianas de madera que se levantan y se esconden; cartones con un soldadito amigo que no hay
-# que tocar. Sube la puntería (daño).
+# 7 dic (Pablo): «como los entrenamientos de las pelis del FBI: en un escenario saldrán figuras de
+# enemigo a los que habrá que disparar rápidamente porque desaparecen, y entre los enemigos
+# aparecen amigos a los que no hay que disparar». Calle de decorado de contrachapado con tres
+# tramos (casa de ladrillo, tienda de madera y almacén de chapa) que la cámara recorre; las
+# figuras asoman por ventanas, puertas y detrás de bidones, coches y cajas. Sube el daño.
+
+const TIRO_MAG := 8
+const TIRO_ENEMIES := [["res://assets/toon/oso_walk", 0], ["res://assets/toon/conejo_walk", 0],
+	["res://assets/toon/muneca_walk", 0], ["res://assets/toon/cascanueces_walk", 0]]
+const TIRO_FRIENDS := ["icon_soldado", "icon_sargento", "icon_medico", "icon_ingeniero", "icon_perro", "icon_capitan"]
+
 
 func _tiro_init() -> void:
-	g = {"targets": [], "spawn": 0.3, "n": 0, "hits": 0, "bulls": 0, "friends": 0, "shots": [], "sx": field.size.x * 0.5,
-		"cool": 0.0, "aim": Vector2(field.size.x * 0.5, field.size.y * 0.4), "recoil": 0.0}
+	var W: float = field.size.x
+	var H: float = field.size.y
+	field.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	var fy0: float = 205.0 + _safe_top()
+	var cy: float = _pad_y() - 165.0          # canto de la barra del puesto de tiro
+	var fy1: float = fy0 + (cy - fy0) * 0.66   # pie de las fachadas
+	var slots: Array = []
+	var covers: Array = []
+	var floor_h: float = (fy1 - fy0 - 40.0) * 0.5
+	for sec in 3:
+		var ox: float = sec * W
+		match sec:
+			0:   # casa de ladrillo: dos pisos de tres ventanas
+				for fl in 2:
+					for i in 3:
+						var wx: float = ox + W * (0.2 + 0.3 * i)
+						var wy: float = fy0 + 40.0 + fl * floor_h + floor_h * 0.12
+						if fl == 1 and i == 1:
+							slots.append(_tiro_slot("door", Rect2(wx - 80.0, fy1 - floor_h * 0.92, 160.0, floor_h * 0.92), sec, fl))
+						else:
+							slots.append(_tiro_slot("win", Rect2(wx - 72.0, wy, 144.0, floor_h * 0.62), sec, fl))
+			1:   # tienda de madera: escaparate abajo, dos ventanas arriba
+				for i in 2:
+					slots.append(_tiro_slot("win", Rect2(ox + W * (0.28 + 0.44 * i) - 72.0, fy0 + 52.0, 144.0, floor_h * 0.6), sec, 0))
+				slots.append(_tiro_slot("win", Rect2(ox + W * 0.12, fy1 - floor_h * 0.78, W * 0.4, floor_h * 0.55), sec, 1))
+				slots.append(_tiro_slot("door", Rect2(ox + W * 0.62, fy1 - floor_h * 0.92, 160.0, floor_h * 0.92), sec, 1))
+			2:   # almacén de chapa: portón grande y ventanucos
+				for i in 3:
+					slots.append(_tiro_slot("win", Rect2(ox + W * (0.18 + 0.32 * i) - 60.0, fy0 + 60.0, 120.0, floor_h * 0.5), sec, 0))
+				slots.append(_tiro_slot("door", Rect2(ox + W * 0.3, fy1 - floor_h * 1.0, W * 0.4, floor_h * 1.0), sec, 1))
+		# parapetos en la calle (dos por tramo)
+		var kinds: Array = [["bidones", "coche"], ["cajas", "sacos"], ["coche", "bidones"]][sec]
+		for j in 2:
+			var cx: float = ox + W * (0.27 + 0.48 * j) + rng.randf_range(-30.0, 30.0)
+			var base_y: float = fy1 + (cy - fy1) * (0.55 + 0.25 * j)
+			var cw: float = 210.0 if kinds[j] == "coche" else 170.0
+			var ch: float = 120.0 if kinds[j] == "coche" else 110.0
+			var cv := {"kind": kinds[j], "r": Rect2(cx - cw * 0.5, base_y - ch, cw, ch)}
+			covers.append(cv)
+			var s := _tiro_slot("cover", Rect2(cx - 72.0, base_y - ch - 150.0, 144.0, 190.0), sec, 2)
+			s["cover"] = covers.size() - 1
+			slots.append(s)
+	g = {"slots": slots, "covers": covers, "fy0": fy0, "fy1": fy1, "cy": cy, "cam": 0.0, "sec": 0,
+		"spawn": 0.8, "n": 0, "hits": 0, "bulls": 0, "friends": 0, "escaped": 0, "aim": Vector2(W * 0.5, (fy0 + fy1) * 0.5),
+		"mag": TIRO_MAG, "reload": 0.0, "cool": 0.0, "recoil": 0.0, "shots": [], "holes": [], "hurt": 0.0}
+	_reset_pad()
+
+
+func _tiro_slot(kind: String, r: Rect2, sec: int, layer: int) -> Dictionary:
+	return {"kind": kind, "r": r, "sec": sec, "layer": layer, "fig": {}, "open": 0.0}
 
 
 func _tiro_step(delta: float) -> void:
 	var W: float = field.size.x
-	var H: float = field.size.y
-	var interval: float = 1.0 - 0.035 * L
-	var life: float = 1.75 - 0.07 * L
 	g["cool"] = maxf(float(g["cool"]) - delta, 0.0)
-	g["recoil"] = maxf(float(g["recoil"]) - delta * 5.0, 0.0)
-	if phase == 1 and gt < DUR - 0.6:
-		g["spawn"] = float(g["spawn"]) - delta
-		if float(g["spawn"]) <= 0.0:
-			g["spawn"] = interval * rng.randf_range(0.75, 1.25)
-			var friend: bool = rng.randf() < 0.12 + 0.015 * L and int(g["n"]) > 2
-			var r: float = 66.0 - 2.2 * L
-			# no encima de otra diana
-			var pos := Vector2.ZERO
-			for tries in 12:
-				pos = Vector2(rng.randf_range(90.0, W - 90.0), rng.randf_range(H * 0.24, H * 0.6))
-				var ok: bool = true
-				for tg in g["targets"]:
-					if (tg["p"] as Vector2).distance_to(pos) < 190.0:
-						ok = false
-				if ok:
-					break
-			g["targets"].append({"p": pos, "r": r, "t": 0.0, "life": life * (1.2 if friend else 1.0), "friend": friend,
-				"hit": false, "fall": 0.0, "slide": rng.randf_range(-1, 1) * (12.0 * maxf(L - 3, 0)) })
+	g["recoil"] = maxf(float(g["recoil"]) - delta * 6.0, 0.0)
+	g["hurt"] = maxf(float(g["hurt"]) - delta * 2.0, 0.0)
+	for i in range(g["shots"].size() - 1, -1, -1):
+		var sh: Dictionary = g["shots"][i]
+		sh["life"] = float(sh["life"]) - delta
+		if float(sh["life"]) <= 0.0:
+			g["shots"].remove_at(i)
+	if float(g["reload"]) > 0.0:
+		g["reload"] = float(g["reload"]) - delta
+		if float(g["reload"]) <= 0.0:
+			g["mag"] = TIRO_MAG
+			_snd_play("clac", -4.0, 0.7)
+	# la mira se mueve con el joystick
+	var aim: Vector2 = g["aim"]
+	aim += _joy_vel() * (1050.0 + 25.0 * L) * delta
+	aim.x = clampf(aim.x, 40.0, W - 40.0)
+	aim.y = clampf(aim.y, float(g["fy0"]) - 20.0, float(g["cy"]) - 10.0)
+	g["aim"] = aim
+	# tramo actual: ocho segundos en cada uno y un paseo de cámara de un segundo
+	var seg: float = DUR / 3.0
+	var sec: int = clampi(int(gt / seg), 0, 2) if phase >= 1 else 0
+	var into: float = gt - sec * seg
+	var pan: bool = sec > 0 and into < 1.0
+	var cam_t: float = float(sec) * W - (1.0 - smoothstep(0.0, 1.0, into)) * W if pan else float(sec) * W
+	g["cam"] = cam_t
+	g["sec"] = sec
+	for s in g["slots"]:
+		var f: Dictionary = s["fig"]
+		var want_open: bool = not f.is_empty()
+		s["open"] = move_toward(float(s["open"]), 1.0 if want_open else 0.0, delta * 7.0)
+		if f.is_empty():
+			continue
+		f["t"] = float(f["t"]) + delta
+		if bool(f["hit"]):
+			f["fall"] = float(f["fall"]) + delta
+			if float(f["fall"]) > 0.45:
+				s["fig"] = {}
+			continue
+		var life: float = float(f["life"])
+		if float(f["t"]) > life + 0.18:
+			if not bool(f["friend"]):
+				# el enemigo se ha escondido sin recibir: «te ha dado»
+				g["escaped"] = int(g["escaped"]) + 1
+				g["hurt"] = 1.0
+				shake = maxf(shake, 0.35)
+				_snd_play("pew", -6.0, 0.6)
+				_float("¡TE HA DADO!", (s["r"] as Rect2).get_center() - Vector2(cam_t, 40.0), Hud.C_LOSS, 40)
+			s["fig"] = {}
+	if phase != 1:
+		return
+	# nuevas figuras en el tramo que se ve (no durante el paseo ni al final)
+	g["spawn"] = float(g["spawn"]) - delta
+	if not pan and into < seg - 0.9 and float(g["spawn"]) <= 0.0:
+		g["spawn"] = (0.95 - 0.035 * L) * rng.randf_range(0.7, 1.2)
+		var free: Array = []
+		for s in g["slots"]:
+			if int(s["sec"]) == sec and (s["fig"] as Dictionary).is_empty() and float(s["open"]) <= 0.01:
+				free.append(s)
+		if not free.is_empty():
+			var s2: Dictionary = free[rng.randi() % free.size()]
+			var friend: bool = rng.randf() < 0.2 + 0.01 * L and int(g["n"]) > 1
+			var art: Variant = TIRO_FRIENDS[rng.randi() % TIRO_FRIENDS.size()] if friend else TIRO_ENEMIES[rng.randi() % TIRO_ENEMIES.size()]
+			s2["fig"] = {"t": -0.12, "life": (1.55 - 0.07 * L) * (1.25 if friend else 1.0), "friend": friend, "art": art,
+				"hit": false, "fall": 0.0, "tilt": rng.randf_range(-0.04, 0.04)}
 			if not friend:
 				g["n"] = int(g["n"]) + 1
+			_snd_play("clac", -12.0, 1.4)
 			_update_score()
-	for i in range(g["targets"].size() - 1, -1, -1):
-		var tg: Dictionary = g["targets"][i]
-		tg["t"] = float(tg["t"]) + delta
-		var p: Vector2 = tg["p"]
-		p.x = clampf(p.x + float(tg["slide"]) * delta, 80.0, W - 80.0)
-		tg["p"] = p
-		if bool(tg["hit"]):
-			tg["fall"] = float(tg["fall"]) + delta
-			if float(tg["fall"]) > 0.6:
-				g["targets"].remove_at(i)
-		elif float(tg["t"]) > float(tg["life"]) + 0.2:
-			g["targets"].remove_at(i)
-	for i in range(g["shots"].size() - 1, -1, -1):
-		var s: Dictionary = g["shots"][i]
-		s["life"] = float(s["life"]) - delta
-		if float(s["life"]) <= 0.0:
-			g["shots"].remove_at(i)
-	# el tirador se arrima poco a poco hacia donde se dispara
-	g["sx"] = lerpf(float(g["sx"]), clampf((g["aim"] as Vector2).x, W * 0.25, W * 0.75), minf(delta * 4.0, 1.0))
 
 
-## Cuánto asoma la diana (0 escondida, 1 de pie)
-func _tiro_up(tg: Dictionary) -> float:
-	var t: float = float(tg["t"])
-	var life: float = float(tg["life"])
-	if bool(tg["hit"]):
-		return clampf(1.0 - float(tg["fall"]) / 0.3, 0.0, 1.0)
-	if t < 0.15:
-		return t / 0.15
-	if t > life:
-		return clampf(1.0 - (t - life) / 0.2, 0.0, 1.0)
+## Cuánto asoma la figura (0 escondida, 1 entera)
+func _tiro_up(f: Dictionary) -> float:
+	if f.is_empty():
+		return 0.0
+	var t: float = float(f["t"])
+	if bool(f["hit"]):
+		return clampf(1.0 - float(f["fall"]) / 0.3, 0.0, 1.0)
+	if t < 0.0:
+		return 0.0
+	if t < 0.16:
+		return smoothstep(0.0, 1.0, t / 0.16)
+	if t > float(f["life"]):
+		return clampf(1.0 - (t - float(f["life"])) / 0.18, 0.0, 1.0)
 	return 1.0
 
 
-func _tiro_shoot(p: Vector2) -> void:
-	if float(g["cool"]) > 0.0:
+## Rectángulo de la tabla de la figura en coordenadas del mundo
+func _tiro_board(s: Dictionary) -> Rect2:
+	var r: Rect2 = s["r"]
+	var up: float = _tiro_up(s["fig"])
+	match String(s["kind"]):
+		"win":
+			var h: float = minf(r.size.y * 0.95, 190.0)
+			var w: float = minf(h * 0.78, r.size.x * 0.9)
+			var bottom: float = r.end.y + h * (1.0 - up)
+			return Rect2(r.get_center().x - w * 0.5, bottom - h + 6.0, w, h)
+		"door":
+			var h2: float = r.size.y * 0.86
+			var w2: float = minf(h2 * 0.62, r.size.x * 0.8)
+			return Rect2(r.get_center().x - w2 * 0.5, r.end.y - h2, w2, h2)
+		_:
+			var cv: Dictionary = g["covers"][int(s["cover"])]
+			var cr: Rect2 = cv["r"]
+			var h3: float = 190.0
+			var w3: float = 145.0
+			var top: float = cr.position.y + 40.0 - (h3 - 10.0) * up
+			return Rect2(r.get_center().x - w3 * 0.5, top, w3, h3)
+
+
+func _tiro_shoot() -> void:
+	if float(g["cool"]) > 0.0 or float(g["reload"]) > 0.0:
 		return
-	g["cool"] = 0.14
-	g["aim"] = p
+	if int(g["mag"]) <= 0:
+		g["reload"] = 1.0
+		return
+	g["cool"] = 0.17
+	g["mag"] = int(g["mag"]) - 1
 	g["recoil"] = 1.0
-	var H: float = field.size.y
-	var from := Vector2(float(g["sx"]) + 14.0, H - 250.0)
-	g["shots"].append({"a": from, "b": p, "life": 0.09})
-	_snd_play("pew", -8.0, rng.randf_range(0.9, 1.1))
-	# la diana más cercana (de delante a atrás) que esté de pie bajo el dedo
-	var best_i: int = -1
-	var best_d: float = INF
-	for i in g["targets"].size():
-		var tg: Dictionary = g["targets"][i]
-		if bool(tg["hit"]) or _tiro_up(tg) < 0.6:
+	var aim: Vector2 = g["aim"]
+	var cam: float = float(g["cam"])
+	var wp: Vector2 = aim + Vector2(cam, 0)
+	g["shots"].append({"b": aim, "life": 0.08})
+	_snd_play("pew", -6.0, rng.randf_range(0.85, 1.0))
+	if int(g["mag"]) == 0:
+		g["reload"] = 1.05
+		_float("¡RECARGA!", _fire_c() + Vector2(0, -150), Hud.C_YELLOW, 36)
+	# la figura de delante que esté bajo la mira (parapetos de la calle primero)
+	var best: Dictionary = {}
+	var best_layer: int = -1
+	for s in g["slots"]:
+		var f: Dictionary = s["fig"]
+		if f.is_empty() or bool(f["hit"]) or _tiro_up(f) < 0.55:
 			continue
-		var c: Vector2 = (tg["p"] as Vector2) + Vector2(0, -float(tg["r"]) - 40.0)
-		var d: float = c.distance_to(p)
-		if d < float(tg["r"]) * 1.12 and d < best_d:
-			best_d = d
-			best_i = i
-	if best_i < 0:
-		_burst(p, Color(0.78, 0.68, 0.5, 0.8), 6, 140.0, 8.0, 300.0, 0.45, 4)
+		var br: Rect2 = _tiro_board(s)
+		if br.grow(6.0).has_point(wp) and int(s["layer"]) > best_layer:
+			best = s
+			best_layer = int(s["layer"])
+	if best.is_empty():
+		var holes: Array = g["holes"]
+		holes.append(wp)
+		if holes.size() > 40:
+			holes.pop_front()
+		_burst(aim, Color(0.75, 0.62, 0.48, 0.8), 6, 160.0, 8.0, 500.0, 0.4, 1)
 		_snd_play("clac", -10.0, 0.8)
 		return
-	var hit: Dictionary = g["targets"][best_i]
-	hit["hit"] = true
-	var c2: Vector2 = (hit["p"] as Vector2) + Vector2(0, -float(hit["r"]) - 40.0)
-	if bool(hit["friend"]):
+	var f2: Dictionary = best["fig"]
+	f2["hit"] = true
+	var br2: Rect2 = _tiro_board(best)
+	var c: Vector2 = Vector2(aim.x, aim.y)
+	if bool(f2["friend"]):
 		g["friends"] = int(g["friends"]) + 1
-		g["hits"] = maxi(int(g["hits"]) - 1, 0)
-		_float("¡ES UN AMIGO! -1", c2 + Vector2(0, -40), Hud.C_LOSS, 42)
+		_float("¡ES UN AMIGO!", c + Vector2(0, -60), Hud.C_LOSS, 44)
 		_voice("oh")
-		shake = 0.35
-		_burst(c2, Color("#3FBF3F"), 14, 380.0, 9.0, 900.0, 0.7, 1)
+		shake = 0.4
+		_burst(c, Color("#3FA8FF"), 14, 380.0, 9.0, 900.0, 0.7, 1)
 	else:
-		var bull: bool = best_d < float(hit["r"]) * 0.3
 		g["hits"] = int(g["hits"]) + 1
-		if bull:
+		# en la cabeza (tercio de arriba de la tabla): certero
+		var head: bool = wp.y < br2.position.y + br2.size.y * 0.36
+		if head:
 			g["bulls"] = int(g["bulls"]) + 1
-			_float("¡DIANA!", c2 + Vector2(0, -50), Hud.C_YELLOW, 52)
-			_burst(c2, Color("#FFE23B"), 8, 300.0, 16.0, 0.0, 0.5, 3)
+			_float("¡CERTERO!", c + Vector2(0, -60), Hud.C_YELLOW, 46)
+			_burst(c, Color("#FFE23B"), 6, 280.0, 16.0, 0.0, 0.5, 3)
 		else:
-			_float("+1", c2 + Vector2(0, -40), Hud.C_GAIN, 44)
-		_burst(c2, Color("#C98B4E"), 16, 460.0, 10.0, 1100.0, 0.8, 1)
-		_burst(c2, Color("#F4EFE6"), 8, 360.0, 7.0, 1100.0, 0.6, 1)
-		_snd_play("entreno_diana", -4.0, rng.randf_range(0.95, 1.08))
+			_float("+1", c + Vector2(0, -50), Hud.C_GAIN, 44)
+		_burst(c, Color("#C98B4E"), 16, 460.0, 10.0, 1100.0, 0.8, 1)
+		_burst(c, Color("#E8DCC4"), 8, 360.0, 6.0, 1100.0, 0.6, 1)
+		_snd_play("entreno_diana", -4.0, rng.randf_range(0.9, 1.05))
 	_update_score()
 
 
 func _tiro_draw() -> void:
 	var W: float = field.size.x
 	var H: float = field.size.y
-	# campo de tiro: césped al fondo, talud de tierra con tablones y grava delante
-	_draw_floor("cesped", 300.0, 0.0, Color(0.85, 0.95, 0.8))
-	var bank := Rect2(0, H * 0.12, W, H * 0.09)
-	_draw_floor("arena", 260.0, 0.0, Color(0.78, 0.62, 0.45), bank)
-	_draw_floor("madera_refugio", 160.0, 0.0, Color(0.95, 0.9, 0.85), Rect2(0, H * 0.12, W, H * 0.04))
-	field.draw_rect(Rect2(0, H * 0.21, W, 14), Color(0, 0, 0, 0.18))
-	# carriles marcados con cal
-	for i in 5:
-		var x: float = W * (0.1 + 0.2 * i)
-		field.draw_line(Vector2(x, H * 0.22), Vector2(W * 0.5 + (x - W * 0.5) * 1.6, H * 0.8), Color(1, 1, 1, 0.22), 5.0, true)
-	# dianas de atrás adelante
-	var ts: Array = (g["targets"] as Array).duplicate()
-	ts.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a["p"] as Vector2).y < (b["p"] as Vector2).y)
-	for tg in ts:
-		_tiro_target(tg)
-	# parapeto de sacos terreros y el tirador
-	var py: float = H - 200.0
-	_draw_floor("grava", 220.0, 0.0, Color(0.9, 0.9, 0.88), Rect2(0, py, W, H - py))
-	_sandbags(Rect2(0, py - 46.0, W, 70.0), 9)
-	for s in g["shots"]:
-		var a: Vector2 = s["a"]
-		var b: Vector2 = s["b"]
-		field.draw_line(a, b, Color(1.0, 0.95, 0.6, 0.9), 6.0, true)
-		field.draw_line(a, b, Color(1, 1, 1, 0.9), 2.0, true)
-		field.draw_circle(a, 22.0, Color(1.0, 0.85, 0.3, 0.85))
-	var sx: float = float(g["sx"])
-	_shadow(Vector2(sx, H - 70.0), 70.0, 22.0)
-	_draw_sprite("res://assets/toon/soldado_run", 1, int(gt * 12.0) % 2 if float(g["recoil"]) > 0.3 else 0, Vector2(sx, H - 60.0 + float(g["recoil"]) * 8.0), 250.0)
-	# punto de mira donde se tocó
+	var cam: float = float(g["cam"])
+	var fy0: float = g["fy0"]
+	var fy1: float = g["fy1"]
+	var cy: float = g["cy"]
+	# fondo del hangar donde está montada la calle de entrenamiento
+	field.draw_rect(Rect2(0, 0, W, fy0 + 30.0), Color("#2B3348"))
+	_tex_poly(Rect2(-cam * 0.3, 0, W * 3.0, fy0 + 30.0), "chapa", 220.0, Color(0.42, 0.46, 0.56))
+	for k in 4:
+		var lx: float = fposmod(k * 300.0 - cam * 0.3, W + 300.0) - 150.0
+		field.draw_circle(Vector2(lx, fy0 - 40.0), 26.0, Color(1.0, 0.95, 0.75, 0.9))
+		field.draw_circle(Vector2(lx, fy0 - 40.0), 50.0, Color(1.0, 0.95, 0.7, 0.12))
+	_xf = Transform2D(0.0, Vector2(-cam, 0))
+	_xf_reset()
+	# acera y calle
+	_tex_poly(Rect2(cam - 10.0, fy1 - 6.0, W + 20.0, 60.0), "hormigon", 160.0, Color(0.92, 0.9, 0.86))
+	_tex_poly(Rect2(cam - 10.0, fy1 + 54.0, W + 20.0, cy - fy1), "asfalto", 300.0, Color(0.85, 0.86, 0.9))
+	field.draw_rect(Rect2(cam - 10.0, fy1 + 50.0, W + 20.0, 10.0), Color(0.55, 0.55, 0.52))
+	for k in 6:
+		var dx: float = floor(cam / 260.0) * 260.0 + k * 260.0
+		field.draw_rect(Rect2(dx, (fy1 + cy) * 0.5 + 30.0, 130.0, 12.0), Color(1, 1, 1, 0.65))
+	# tres fachadas
+	for sec in 3:
+		if absf(sec * W - cam) < W + 10.0:
+			_tiro_facade(sec)
+	for s in g["slots"]:
+		if String(s["kind"]) != "cover" and absf(int(s["sec"]) * W - cam) < W + 10.0:
+			_tiro_slot_draw(s)
+	# agujeros de bala en las paredes
+	for hp in g["holes"]:
+		field.draw_circle(hp, 6.0, Color(0.1, 0.08, 0.07, 0.85))
+		field.draw_arc(hp, 7.0, 0.0, TAU, 12, Color(1, 1, 1, 0.25), 2.0, true)
+	# figuras de la calle y sus parapetos, de atrás adelante
+	for s in g["slots"]:
+		if String(s["kind"]) == "cover" and absf(int(s["sec"]) * W - cam) < W + 10.0:
+			_tiro_fig(s)
+			_tiro_cover(g["covers"][int(s["cover"])])
+	_xf = Transform2D.IDENTITY
+	_xf_reset()
+	# barra del puesto de tiro
+	_tex_poly(Rect2(0, cy, W, H - cy), "madera", 260.0, Color(0.78, 0.6, 0.45))
+	field.draw_rect(Rect2(0, cy, W, 22.0), Color("#8B5A2B"))
+	field.draw_rect(Rect2(0, cy, W, 6.0), Color(1, 1, 1, 0.25))
+	field.draw_rect(Rect2(0, cy + 22.0, W, 14.0), Color(0, 0, 0, 0.3))
+	# disparos y fusil apuntando a la mira
 	var aim: Vector2 = g["aim"]
-	field.draw_arc(aim, 34.0, 0.0, TAU, 32, Color(1, 1, 1, 0.55), 4.0, true)
-	field.draw_line(aim - Vector2(48, 0), aim - Vector2(20, 0), Color(1, 1, 1, 0.55), 4.0)
-	field.draw_line(aim + Vector2(48, 0), aim + Vector2(20, 0), Color(1, 1, 1, 0.55), 4.0)
+	var root := Vector2(W * 0.56, H + 60.0)
+	var dir: Vector2 = (aim - root).normalized()
+	var rec: float = float(g["recoil"])
+	var tip: Vector2 = root - dir * rec * 30.0 + dir * 520.0
+	for sh in g["shots"]:
+		field.draw_line(tip, sh["b"], Color(1.0, 0.95, 0.6, 0.85), 6.0, true)
+		field.draw_line(tip, sh["b"], Color(1, 1, 1, 0.9), 2.0, true)
+	if rec > 0.6:
+		field.draw_circle(tip, 34.0, Color(1.0, 0.8, 0.3, 0.8))
+		field.draw_circle(tip, 18.0, Color(1, 1, 0.85))
+	_rifle(root - dir * rec * 30.0, dir)
+	# mira
+	var hot: bool = false
+	for s in g["slots"]:
+		var f: Dictionary = s["fig"]
+		if not f.is_empty() and not bool(f["hit"]) and _tiro_up(f) > 0.55 and _tiro_board(s).has_point(aim + Vector2(cam, 0)):
+			hot = true
+	var mc: Color = Color("#FF3B4E") if hot else Color.WHITE
+	field.draw_arc(aim, 38.0, 0.0, TAU, 40, Color(0, 0, 0, 0.5), 9.0, true)
+	field.draw_arc(aim, 38.0, 0.0, TAU, 40, mc, 4.0, true)
+	for i in 4:
+		var a: float = i * PI / 2.0
+		field.draw_line(aim + Vector2.from_angle(a) * 16.0, aim + Vector2.from_angle(a) * 54.0, Color(0, 0, 0, 0.5), 8.0)
+		field.draw_line(aim + Vector2.from_angle(a) * 16.0, aim + Vector2.from_angle(a) * 54.0, mc, 4.0)
+	field.draw_circle(aim, 4.0, mc)
+	# golpe recibido: borde rojo
+	if float(g["hurt"]) > 0.0:
+		var hc := Color(0.9, 0.05, 0.1, 0.45 * float(g["hurt"]))
+		field.draw_rect(Rect2(0, 0, W, H), hc, false, 40.0)
+	# balas del cargador junto al botón
+	var f2: Vector2 = _fire_c()
+	for i in TIRO_MAG:
+		var bx: float = f2.x - 120.0 + i * 30.0
+		var by: float = f2.y - FIRE_R - 62.0
+		var full: bool = i < int(g["mag"])
+		field.draw_rect(Rect2(bx, by, 14, 34), Color("#C9A13B") if full else Color(0.2, 0.22, 0.3, 0.7))
+		field.draw_circle(Vector2(bx + 7, by), 7.0, Color("#B87333") if full else Color(0.2, 0.22, 0.3, 0.7))
+	if float(g["reload"]) > 0.0:
+		field.draw_arc(f2, FIRE_R + 16.0, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - float(g["reload"]) / 1.05), 40, Hud.C_YELLOW, 10.0, true)
+	_draw_pad(tr("FUEGO"))
 
 
-func _tiro_target(tg: Dictionary) -> void:
-	var up: float = _tiro_up(tg)
-	if up <= 0.01:
+## Polígono con textura en coordenadas del mundo (las piezas casan entre sí)
+func _tex_poly(r: Rect2, tex: String, tile: float, mod: Color = Color.WHITE) -> void:
+	var tx: Texture2D = _t(tex)
+	var pts := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+	if tx == null:
+		field.draw_colored_polygon(pts, mod)
 		return
-	var p: Vector2 = tg["p"]
-	var r: float = float(tg["r"])
-	# palo, sombra y la diana, que se levanta abatiéndose (escala vertical)
-	_shadow(p + Vector2(0, 6), r * 0.8, r * 0.22, 0.25)
-	field.draw_rect(Rect2(p.x - 7, p.y - 46.0 * up, 14, 46.0 * up), Color("#7A4E2A"))
-	field.draw_rect(Rect2(p.x - 7, p.y - 46.0 * up, 5, 46.0 * up), Color("#9C6A3C"))
-	var c := Vector2(p.x, p.y - 40.0 - r * up)
-	var rot: float = 0.0
-	if bool(tg["hit"]):
-		rot = float(tg["fall"]) * 3.0
-	field.draw_set_transform(c, rot, Vector2(1.0, up))
-	if bool(tg["friend"]):
-		# cartón con un soldadito amigo pintado y marco azul
-		var rr := Rect2(-r * 0.85, -r * 1.05, r * 1.7, r * 2.1)
-		field.draw_rect(rr.grow(6), Color("#1B2A4A"))
-		field.draw_rect(rr, Color("#DCE8F5"))
-		field.draw_rect(rr.grow(-6), Color("#2FA8FF"), false, 6.0)
-		var ic: Texture2D = _t("icon_soldado")
-		if ic:
-			field.draw_texture_rect(ic, Rect2(-r * 0.8, -r * 0.95, r * 1.6, r * 1.6), false)
-		field.draw_string(_font, Vector2(-r * 0.8, r * 0.95), tr("AMIGO"), HORIZONTAL_ALIGNMENT_CENTER, r * 1.6, int(r * 0.42), Color("#1B2A4A"))
+	var uvs := PackedVector2Array()
+	for p in pts:
+		uvs.append(p / tile)
+	field.draw_colored_polygon(pts, mod, uvs, tx)
+
+
+func _tiro_facade(sec: int) -> void:
+	var W: float = field.size.x
+	var ox: float = sec * W
+	var fy0: float = g["fy0"]
+	var fy1: float = g["fy1"]
+	var r := Rect2(ox, fy0, W, fy1 - fy0)
+	match sec:
+		0:
+			_tex_poly(r, "ladrillo", 200.0, Color(1.0, 0.92, 0.88))
+			field.draw_rect(Rect2(ox, fy0, W, 26.0), Color("#5B3A2E"))
+			field.draw_rect(Rect2(ox, (fy0 + fy1) * 0.5 + 4.0, W, 16.0), Color("#D9CDB8"))
+		1:
+			_tex_poly(r, "madera_refugio", 150.0, Color(1.0, 0.9, 0.78))
+			field.draw_rect(Rect2(ox, fy0, W, 30.0), Color("#3E5C3A"))
+			# toldo a rayas sobre el escaparate
+			var ay: float = fy1 - (fy1 - fy0) * 0.5 + 6.0
+			for k in 8:
+				var col: Color = Color("#E8344E") if k % 2 == 0 else Color("#F6F1E4")
+				var x0: float = ox + 40.0 + k * (W - 80.0) / 8.0
+				var pts := PackedVector2Array([Vector2(x0, ay), Vector2(x0 + (W - 80.0) / 8.0, ay), Vector2(x0 + (W - 80.0) / 8.0 + 8.0, ay + 54.0), Vector2(x0 + 8.0, ay + 54.0)])
+				field.draw_colored_polygon(pts, col)
+			field.draw_rect(Rect2(ox + 40.0, ay + 50.0, W - 72.0, 8.0), Color(0, 0, 0, 0.25))
+			var sign := tr("TIENDA")
+			var sw: float = _font.get_string_size(sign, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
+			field.draw_rect(Rect2(ox + W * 0.5 - sw * 0.5 - 20.0, ay - 64.0, sw + 40.0, 54.0), Color("#1B2A4A"))
+			field.draw_string(_font, Vector2(ox + W * 0.5 - sw * 0.5, ay - 22.0), sign, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Hud.C_YELLOW)
+		2:
+			_tex_poly(r, "chapa", 180.0, Color(0.8, 0.88, 0.92))
+			field.draw_rect(Rect2(ox, fy0, W, 24.0), Color("#56603A"))
+			field.draw_rect(Rect2(ox + 30.0, fy0 + 30.0, 16.0, fy1 - fy0 - 30.0), Color(0.3, 0.33, 0.36))
+			field.draw_rect(Rect2(ox + W - 46.0, fy0 + 30.0, 16.0, fy1 - fy0 - 30.0), Color(0.3, 0.33, 0.36))
+	# separación entre decorados: puntal de madera
+	field.draw_rect(Rect2(ox - 8.0, fy0 - 10.0, 16.0, fy1 - fy0 + 20.0), Color("#6B4A2B"))
+	field.draw_rect(Rect2(ox - 8.0, fy0 - 10.0, 5.0, fy1 - fy0 + 20.0), Color(1, 1, 1, 0.15))
+
+
+func _tiro_slot_draw(s: Dictionary) -> void:
+	var r: Rect2 = s["r"]
+	var op: float = float(s["open"])
+	var sec: int = int(s["sec"])
+	var wall: String = ["ladrillo", "madera_refugio", "chapa"][sec]
+	var wall_tile: float = [200.0, 150.0, 180.0][sec]
+	var wall_mod: Color = [Color(1.0, 0.92, 0.88), Color(1.0, 0.9, 0.78), Color(0.8, 0.88, 0.92)][sec]
+	# hueco oscuro con un poco de luz de dentro
+	field.draw_rect(r, Color("#151A26"))
+	field.draw_rect(Rect2(r.position, Vector2(r.size.x, r.size.y * 0.35)), Color(0.25, 0.22, 0.2, 0.6))
+	if String(s["kind"]) == "win":
+		_tiro_fig(s)
+		# la pared tapa la parte de la figura que aún no ha subido
+		var band: float = minf(200.0, float(g["fy1"]) - r.end.y - 6.0)
+		if band > 0.0:
+			_tex_poly(Rect2(r.position.x - 4.0, r.end.y, r.size.x + 8.0, band), wall, wall_tile, wall_mod)
+		# marco, alféizar y contraventanas (se abren antes de que asome la figura)
+		field.draw_rect(r.grow(4.0), Color("#F2EEE4"), false, 9.0)
+		field.draw_rect(Rect2(r.position.x - 14.0, r.end.y, r.size.x + 28.0, 14.0), Color("#E2DACB"))
+		field.draw_rect(Rect2(r.position.x - 14.0, r.end.y + 14.0, r.size.x + 28.0, 6.0), Color(0, 0, 0, 0.25))
+		var sh_w: float = r.size.x * 0.5
+		for side in 2:
+			var hx: float = r.position.x if side == 0 else r.end.x
+			var w: float = sh_w * (1.0 - op * 1.75)
+			var d: float = -1.0 if side == 0 else 1.0
+			var col: Color = [Color("#2F7D4A"), Color("#2A6FB0"), Color("#9C3B2E")][sec]
+			if w > 0.0:
+				var x0: float = hx if side == 0 else hx - w
+				field.draw_rect(Rect2(x0, r.position.y, w, r.size.y), col)
+				for k in 5:
+					field.draw_line(Vector2(x0 + 4.0, r.position.y + 12.0 + k * r.size.y / 5.0), Vector2(x0 + w - 4.0, r.position.y + 12.0 + k * r.size.y / 5.0), col.darkened(0.3), 3.0)
+			else:
+				# abierta: pegada a la pared, vista de canto
+				var w2: float = minf(-w, sh_w * 0.7)
+				var x1: float = hx + d * 6.0 if side == 1 else hx - 6.0 - w2
+				field.draw_rect(Rect2(x1, r.position.y, w2, r.size.y), col.darkened(0.15))
 	else:
-		field.draw_circle(Vector2(4, 6), r, Color(0, 0, 0, 0.25))
-		var cols: Array = [Color("#F6F1E4"), Color("#E8344E"), Color("#F6F1E4"), Color("#E8344E"), Color("#1B2A4A")]
-		for i in 5:
-			field.draw_circle(Vector2.ZERO, r * (1.0 - i * 0.19), cols[i])
-		field.draw_arc(Vector2.ZERO, r, 0.0, TAU, 40, Color("#1B2A4A"), 5.0, true)
-		field.draw_circle(Vector2(-r * 0.35, -r * 0.4), r * 0.16, Color(1, 1, 1, 0.35))
-		# aviso de que se va a esconder: anillo que se acaba
-		if not bool(tg["hit"]):
-			var left: float = clampf(1.0 - float(tg["t"]) / float(tg["life"]), 0.0, 1.0)
-			field.draw_arc(Vector2.ZERO, r + 10.0, -PI / 2.0, -PI / 2.0 + TAU * left, 40, Color(1, 0.9, 0.3, 0.9), 6.0, true)
-	field.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_tiro_fig(s)
+		# puerta: hoja de madera que se abre hacia dentro (se estrecha)
+		var dw: float = r.size.x * (1.0 - op * 0.85)
+		_tex_poly(Rect2(r.position.x, r.position.y, dw, r.size.y), "madera", 160.0, Color(0.62, 0.42, 0.28))
+		if dw > 30.0:
+			field.draw_rect(Rect2(r.position.x + dw * 0.15, r.position.y + r.size.y * 0.1, dw * 0.7, r.size.y * 0.35), Color(0, 0, 0, 0.18), false, 4.0)
+			field.draw_rect(Rect2(r.position.x + dw * 0.15, r.position.y + r.size.y * 0.55, dw * 0.7, r.size.y * 0.35), Color(0, 0, 0, 0.18), false, 4.0)
+			field.draw_circle(Vector2(r.position.x + dw - 18.0, r.get_center().y), 7.0, Color("#E6C34A"))
+		field.draw_rect(r.grow(5.0), Color("#F2EEE4"), false, 10.0)
+
+
+## Figura de contrachapado: peluche zombi (enemigo) o soldadito amigo pintados
+func _tiro_fig(s: Dictionary) -> void:
+	var f: Dictionary = s["fig"]
+	if f.is_empty() or _tiro_up(f) <= 0.01:
+		return
+	var b: Rect2 = _tiro_board(s)
+	var rot: float = float(f["tilt"])
+	if bool(f["hit"]):
+		rot += float(f["fall"]) * 2.4 * (1.0 if int(s["sec"]) % 2 == 0 else -1.0)
+	var pivot := Vector2(b.get_center().x, b.end.y)
+	_xf_local(pivot, rot, Vector2.ONE)
+	var lb := Rect2(b.position - pivot, b.size)
+	# sombra, tabla con canto y la pintura encima
+	field.draw_rect(Rect2(lb.position + Vector2(8, 8), lb.size), Color(0, 0, 0, 0.3))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#E7D3B0")
+	sb.set_corner_radius_all(22)
+	sb.border_color = Color("#6B4A2B")
+	sb.set_border_width_all(6)
+	sb.anti_aliasing = true
+	field.draw_style_box(sb, lb)
+	var inner: Rect2 = lb.grow(-12.0)
+	if bool(f["friend"]):
+		var ic: Texture2D = _t(String(f["art"]))
+		if ic:
+			var sz: float = minf(inner.size.x, inner.size.y * 0.9)
+			field.draw_texture_rect(ic, Rect2(inner.get_center().x - sz * 0.5, inner.end.y - sz - 6.0, sz, sz), false)
+	else:
+		var art: Array = f["art"]
+		var sh: Dictionary = _sheet(String(art[0]))
+		if not sh.is_empty():
+			var hh: float = inner.size.y * 1.02
+			var ww: float = hh * float(sh["w"]) / float(sh["h"])
+			if ww > inner.size.x * 1.15:
+				ww = inner.size.x * 1.15
+				hh = ww * float(sh["h"]) / float(sh["w"])
+			var fi: int = int(float(f["t"]) * 8.0) % 4 if not bool(f["hit"]) else 0
+			var src := Rect2(fi * float(sh["w"]), 0, float(sh["w"]), float(sh["h"]))
+			field.draw_texture_rect_region(sh["tex"], Rect2(inner.get_center().x - ww * 0.5, inner.end.y - hh, ww, hh), src)
+	# vetas y clavos de la tabla
+	field.draw_circle(lb.position + Vector2(16, 16), 4.0, Color("#8A8F96"))
+	field.draw_circle(Vector2(lb.end.x - 16, lb.position.y + 16), 4.0, Color("#8A8F96"))
+	_xf_reset()
+
+
+func _tiro_cover(cv: Dictionary) -> void:
+	var r: Rect2 = cv["r"]
+	_shadow(Vector2(r.get_center().x, r.end.y), r.size.x * 0.55, 18.0, 0.35)
+	match String(cv["kind"]):
+		"bidones":
+			for i in 2:
+				var br := Rect2(r.position.x + i * r.size.x * 0.5 + 4.0, r.position.y, r.size.x * 0.5 - 8.0, r.size.y)
+				var col: Color = Color("#2A6FB0") if i == 0 else Color("#C8402E")
+				field.draw_rect(br, col)
+				field.draw_rect(Rect2(br.position, Vector2(br.size.x * 0.25, br.size.y)), Color(1, 1, 1, 0.18))
+				field.draw_rect(Rect2(br.end.x - br.size.x * 0.2, br.position.y, br.size.x * 0.2, br.size.y), Color(0, 0, 0, 0.2))
+				for k in 3:
+					field.draw_rect(Rect2(br.position.x, br.position.y + 8.0 + k * br.size.y * 0.38, br.size.x, 7.0), col.darkened(0.35))
+				field.draw_rect(br, Color("#1B2A4A"), false, 4.0)
+		"coche":
+			var body := PackedVector2Array([Vector2(r.position.x, r.end.y - 20.0), Vector2(r.position.x, r.position.y + 50.0),
+				Vector2(r.position.x + 40.0, r.position.y + 40.0), Vector2(r.position.x + 60.0, r.position.y),
+				Vector2(r.end.x - 60.0, r.position.y), Vector2(r.end.x - 30.0, r.position.y + 40.0), Vector2(r.end.x, r.position.y + 50.0), Vector2(r.end.x, r.end.y - 20.0)])
+			field.draw_colored_polygon(body, Color("#FF5F5F"))
+			field.draw_rect(Rect2(r.position.x + 66.0, r.position.y + 8.0, r.size.x - 132.0, 34.0), Color("#8FD3F5"))
+			field.draw_line(Vector2(r.get_center().x, r.position.y + 6.0), Vector2(r.get_center().x, r.position.y + 42.0), Color("#C83A3A"), 6.0)
+			var outl := PackedVector2Array(body)
+			outl.append(body[0])
+			field.draw_polyline(outl, Color("#1B2A4A"), 4.0, true)
+			for wx in [r.position.x + 44.0, r.end.x - 44.0]:
+				field.draw_circle(Vector2(wx, r.end.y - 16.0), 26.0, Color("#1E1E22"))
+				field.draw_circle(Vector2(wx, r.end.y - 16.0), 11.0, Color("#C9D0D8"))
+			field.draw_rect(Rect2(r.end.x - 14.0, r.position.y + 58.0, 12.0, 14.0), Color("#FFE23B"))
+		"cajas":
+			for i in 3:
+				var cr := Rect2(r.position.x + (i % 2) * r.size.x * 0.5 + (16.0 if i == 2 else 0.0), r.position.y + (r.size.y * 0.5 if i < 2 else 0.0) - (0.0 if i < 2 else 4.0), r.size.x * 0.5 - 4.0, r.size.y * 0.5)
+				if i == 2:
+					cr.position.x = r.get_center().x - cr.size.x * 0.5
+				_tex_poly(cr, "madera", 120.0, Color(0.85, 0.66, 0.45))
+				field.draw_line(cr.position, cr.end, Color(0.4, 0.26, 0.14), 5.0)
+				field.draw_line(Vector2(cr.end.x, cr.position.y), Vector2(cr.position.x, cr.end.y), Color(0.4, 0.26, 0.14), 5.0)
+				field.draw_rect(cr, Color("#4A2E12"), false, 5.0)
+		"sacos":
+			_sandbags(Rect2(r.position.x, r.position.y + 10.0, r.size.x, r.size.y - 10.0), 3)
+
+
+## Fusil del puesto de tiro en primera persona: ancho abajo (cerca) y estrecho en la boca
+func _rifle(root: Vector2, dir: Vector2) -> void:
+	var side: Vector2 = dir.orthogonal()
+	var L0: float = 0.0
+	var L1: float = 520.0
+	var w0: float = 74.0
+	var w1: float = 16.0
+	var at := func(t: float, off: float) -> Vector2:
+		var w: float = lerpf(w0, w1, t)
+		return root + dir * lerpf(L0, L1, t) + side * off * w
+	# culata y guardamanos de madera
+	var wood := PackedVector2Array([at.call(0.0, -1.0), at.call(0.55, -1.0), at.call(0.55, 1.0), at.call(0.0, 1.0)])
+	field.draw_colored_polygon(_offset(wood, Vector2(10, 12)), Color(0, 0, 0, 0.3))
+	field.draw_colored_polygon(wood, Color("#8B5A2B"))
+	field.draw_colored_polygon(PackedVector2Array([at.call(0.0, -1.0), at.call(0.55, -1.0), at.call(0.55, -0.4), at.call(0.0, -0.4)]), Color("#A8703C"))
+	# cañón y alza de metal
+	var metal := PackedVector2Array([at.call(0.45, -0.55), at.call(1.0, -0.55), at.call(1.0, 0.55), at.call(0.45, 0.55)])
+	field.draw_colored_polygon(metal, Color("#2B2E33"))
+	field.draw_colored_polygon(PackedVector2Array([at.call(0.45, -0.55), at.call(1.0, -0.55), at.call(1.0, -0.15), at.call(0.45, -0.15)]), Color("#4A4F57"))
+	field.draw_circle(at.call(1.0, 0.0), w1 * 0.55, Color("#111317"))
+	field.draw_colored_polygon(PackedVector2Array([at.call(0.93, -0.12), at.call(0.97, -0.12), at.call(0.97, 0.12), at.call(0.93, 0.12)]), Color("#E8344E"))
+	field.draw_polyline(PackedVector2Array([at.call(0.0, -1.0), at.call(0.55, -1.0), at.call(1.0, -0.55), at.call(1.0, 0.55), at.call(0.55, 1.0), at.call(0.0, 1.0)]), Color(0.07, 0.08, 0.12, 0.9), 4.0, true)
+
+
+# ============================================================ 2. PUNTERÍA
+# 7 dic (Pablo): «se apunta a una diana a lo lejos. La mirilla cuesta mantenerla fija. Hay tiempo
+# para disparar a cada diana». Vista por la mira telescópica de un campo de tiro largo: la mira
+# se mueve con el joystick y tiembla; manteniendo el botón se contiene la respiración (tiembla
+# mucho menos un par de segundos) y al soltarlo sale el disparo. Seis dianas, cada una con su
+# tiempo; desde el nivel 3 hay viento y desde el 5 algunas se mueven. Sube el daño a jefes y
+# gigantes.
+
+const PUN_TARGETS := 6
+const PUN_ZOOM := 2.7
+const PUN_WW := 2000.0
+const PUN_WH := 1400.0
+
+
+func _pun_init() -> void:
+	var targets: Array = []
+	var used: Array = []
+	for i in PUN_TARGETS:
+		var p := Vector2.ZERO
+		for tries in 20:
+			p = Vector2(rng.randf_range(220.0, PUN_WW - 220.0), rng.randf_range(705.0, 900.0))
+			var ok: bool = true
+			for q in used:
+				if (q as Vector2).distance_to(p) < 240.0:
+					ok = false
+			if ok:
+				break
+		used.append(p)
+		var depth: float = clampf((p.y - 700.0) / 200.0, 0.0, 1.0)
+		var r: float = lerpf(15.0, 26.0, depth) * (1.0 - 0.02 * L)
+		var moving: bool = L >= 5 and rng.randf() < 0.25 + 0.08 * (L - 5)
+		targets.append({"p": p, "p0": p, "r": r, "moving": moving, "ph": rng.randf() * TAU, "holes": [], "score": -1, "dist": int(lerpf(300.0, 100.0, depth) / 10.0) * 10})
+	var wind: float = 0.0
+	if L >= 3:
+		wind = rng.randf_range(0.6, 1.0) * (1.0 if rng.randf() < 0.5 else -1.0) * (0.6 + 0.15 * (L - 3))
+	g = {"targets": targets, "cur": 0, "aim": Vector2(PUN_WW * 0.5, 780.0), "tt": 0.0, "tlim": 7.0 - 0.22 * L,
+		"wait": 0.0, "points": 0, "hold": 0.0, "kick": 0.0, "bullet": {}, "wind": wind, "seed": rng.randf() * 100.0,
+		"clouds": [], "last": ""}
+	for k in 7:
+		g["clouds"].append(Vector3(rng.randf_range(0, PUN_WW), rng.randf_range(80, 380), rng.randf_range(0.6, 1.4)))
+	_reset_pad()
+
+
+func _pun_sway() -> Vector2:
+	var a: float = 9.0 + 2.6 * L
+	var h: float = float(g["hold"])
+	if fire_down and phase == 1 and bool(g.get("armed", false)):
+		# contener la respiración: dos segundos firmes; después tiembla más que nunca
+		a *= 0.22 if h < 2.0 else 1.0 + (h - 2.0) * 2.2
+	var t: float = gt + float(g["seed"])
+	var s := Vector2(sin(t * 1.3) * 0.65 + sin(t * 3.1 + 1.0) * 0.25 + sin(t * 7.3) * 0.1,
+		sin(t * 1.7 + 0.5) * 0.6 + sin(t * 2.7) * 0.3 + sin(t * 8.1 + 2.0) * 0.1)
+	return s * a + Vector2(0, -float(g["kick"]))
+
+
+func _pun_view() -> Vector2:
+	return (g["aim"] as Vector2) + _pun_sway()
+
+
+func _pun_scope() -> Dictionary:
+	var W: float = field.size.x
+	var top: float = 330.0 + _safe_top()
+	var bottom: float = _pad_y() - JOY_R - 30.0
+	var c := Vector2(W * 0.5, (top + bottom) * 0.5)
+	return {"c": c, "r": minf(W * 0.47, (bottom - top) * 0.5)}
+
+
+func _pun_step(delta: float) -> void:
+	g["kick"] = maxf(float(g["kick"]) - delta * 90.0, 0.0)
+	var aim: Vector2 = g["aim"]
+	aim += _joy_vel() * 640.0 * delta
+	aim.x = clampf(aim.x, 60.0, PUN_WW - 60.0)
+	aim.y = clampf(aim.y, 560.0, 1020.0)
+	g["aim"] = aim
+	if fire_down and phase == 1 and bool(g.get("armed", false)):
+		g["hold"] = float(g["hold"]) + delta
+	else:
+		g["hold"] = 0.0
+	for tg in g["targets"]:
+		if bool(tg["moving"]):
+			tg["ph"] = float(tg["ph"]) + delta * (0.8 + 0.08 * L)
+			tg["p"] = (tg["p0"] as Vector2) + Vector2(sin(float(tg["ph"])) * 140.0, 0)
+	# bala en vuelo
+	var b: Dictionary = g["bullet"]
+	if not b.is_empty():
+		b["t"] = float(b["t"]) - delta
+		if float(b["t"]) <= 0.0:
+			_pun_impact(b)
+			g["bullet"] = {}
+	if phase != 1:
+		return
+	if float(g["wait"]) > 0.0:
+		g["wait"] = float(g["wait"]) - delta
+		if float(g["wait"]) <= 0.0:
+			g["cur"] = int(g["cur"]) + 1
+			g["tt"] = 0.0
+			if int(g["cur"]) >= PUN_TARGETS:
+				_finish()
+		return
+	g["tt"] = float(g["tt"]) + delta
+	time_bar.value = clampf(1.0 - float(g["tt"]) / float(g["tlim"]), 0.0, 1.0)
+	if float(g["tt"]) >= float(g["tlim"]) and b.is_empty():
+		var tg2: Dictionary = g["targets"][int(g["cur"])]
+		tg2["score"] = 0
+		_float("¡TIEMPO!", _pun_scope()["c"] + Vector2(0, -120), Hud.C_LOSS, 56)
+		_voice("oh")
+		g["wait"] = 1.0
+		_update_score()
+
+
+func _pun_shoot() -> void:
+	if not bool(g.get("armed", false)) or not (g["bullet"] as Dictionary).is_empty() or float(g["wait"]) > 0.0 or int(g["cur"]) >= PUN_TARGETS:
+		return
+	g["armed"] = false
+	var at: Vector2 = _pun_view()
+	var tg: Dictionary = g["targets"][int(g["cur"])]
+	# el viento empuja más cuanto más lejos está la diana
+	var depth: float = clampf((float((tg["p"] as Vector2).y) - 700.0) / 200.0, 0.0, 1.0)
+	at.x += float(g["wind"]) * lerpf(26.0, 10.0, depth)
+	g["bullet"] = {"at": at, "t": lerpf(0.32, 0.16, depth)}
+	g["kick"] = 60.0
+	shake = 0.25
+	g["hold"] = 0.0
+	_snd_play("boom", -12.0, 1.8)
+	_snd_play("pew", -4.0, 0.55)
+
+
+func _pun_impact(b: Dictionary) -> void:
+	var tg: Dictionary = g["targets"][int(g["cur"])]
+	var at: Vector2 = b["at"]
+	var d: float = at.distance_to(tg["p"]) / float(tg["r"])
+	var pts: int = 0 if d > 1.0 else clampi(10 - int(floor(d * 10.0)), 1, 10)
+	tg["holes"].append(at - (tg["p"] as Vector2))
+	tg["score"] = pts
+	g["points"] = int(g["points"]) + pts
+	var sc: Vector2 = _pun_scope()["c"]
+	if pts == 10:
+		_float("¡10! ¡EN EL CENTRO!", sc + Vector2(0, -140), Hud.C_YELLOW, 52)
+		_snd_play("entreno_diana", -2.0, 1.2)
+		_voice("hurra")
+	elif pts >= 7:
+		_float("%d" % pts, sc + Vector2(0, -140), Hud.C_GAIN, 64)
+		_snd_play("entreno_diana", -4.0, 1.0)
+	elif pts > 0:
+		_float("%d" % pts, sc + Vector2(0, -140), Color.WHITE, 56)
+		_snd_play("entreno_diana", -6.0, 0.9)
+	else:
+		_float("¡FUERA!", sc + Vector2(0, -140), Hud.C_LOSS, 56)
+		_snd_play("clac", -6.0, 0.7)
+	g["wait"] = 1.1
+	_update_score()
+
+
+func _pun_draw() -> void:
+	var W: float = field.size.x
+	var H: float = field.size.y
+	var sc: Dictionary = _pun_scope()
+	var c: Vector2 = sc["c"]
+	var R: float = sc["r"]
+	var view: Vector2 = _pun_view()
+	var k: float = PUN_ZOOM
+	field.draw_rect(Rect2(0, 0, W, H), Color("#0B0F18"))
+	_xf = Transform2D(0.0, Vector2(k, k), 0.0, c - view * k)
+	_xf_reset()
+	_pun_world()
+	_xf = Transform2D.IDENTITY
+	_xf_reset()
+	# máscara negra fuera de la lente y el tubo de la mira
+	field.draw_arc(c, R + 1200.0, 0.0, TAU, 96, Color("#07090E"), 2400.0, false)
+	for i in 6:
+		field.draw_arc(c, R - i * 5.0, 0.0, TAU, 96, Color(0, 0, 0, 0.22 - i * 0.03), 6.0, true)
+	field.draw_arc(c, R + 10.0, 0.0, TAU, 96, Color("#2B2F38"), 22.0, true)
+	field.draw_arc(c, R + 22.0, PI * 1.1, PI * 1.6, 30, Color(1, 1, 1, 0.12), 6.0, true)
+	# retícula: hilos finos con huecos, puntos de mil y punto rojo
+	var col := Color(0.04, 0.05, 0.06, 0.9)
+	field.draw_line(c + Vector2(-R, 0), c + Vector2(-18, 0), col, 3.0)
+	field.draw_line(c + Vector2(18, 0), c + Vector2(R, 0), col, 3.0)
+	field.draw_line(c + Vector2(0, -R), c + Vector2(0, -18), col, 3.0)
+	field.draw_line(c + Vector2(0, 18), c + Vector2(0, R), col, 3.0)
+	field.draw_line(c + Vector2(-R, 0), c + Vector2(-R * 0.62, 0), col, 9.0)
+	field.draw_line(c + Vector2(R * 0.62, 0), c + Vector2(R, 0), col, 9.0)
+	field.draw_line(c + Vector2(0, R * 0.62), c + Vector2(0, R), col, 9.0)
+	for i in range(1, 5):
+		for sgn in [-1.0, 1.0]:
+			field.draw_circle(c + Vector2(sgn * i * R * 0.12, 0), 4.0, col)
+			field.draw_circle(c + Vector2(0, sgn * i * R * 0.12), 4.0, col)
+	field.draw_circle(c, 5.0, Color("#FF2A3A"))
+	field.draw_arc(c + Vector2(-R * 0.35, -R * 0.35), R * 0.5, PI * 1.05, PI * 1.45, 24, Color(1, 1, 1, 0.07), 26.0, true)
+	# flecha hacia la diana cuando no se ve
+	if int(g["cur"]) < PUN_TARGETS:
+		var tg: Dictionary = g["targets"][int(g["cur"])]
+		var rel: Vector2 = ((tg["p"] as Vector2) - view) * k
+		if rel.length() > R * 0.92:
+			var dir: Vector2 = rel.normalized()
+			var tip: Vector2 = c + dir * (R - 30.0)
+			var tri := PackedVector2Array([tip + dir * 26.0, tip - dir * 14.0 + dir.orthogonal() * 22.0, tip - dir * 14.0 - dir.orthogonal() * 22.0])
+			field.draw_colored_polygon(tri, Color(1.0, 0.85, 0.2, 0.75 + 0.25 * sin(gt * 8.0)))
+	# marcador de dianas
+	var y0: float = 175.0 + _safe_top()
+	for i in PUN_TARGETS:
+		var tg3: Dictionary = g["targets"][i]
+		var p := Vector2(W * 0.5 + (i - (PUN_TARGETS - 1) * 0.5) * 70.0, y0 + 20.0)
+		var sc3: int = int(tg3["score"])
+		field.draw_circle(p, 26.0, Color("#1B2A4A"))
+		field.draw_circle(p, 22.0, Color("#FFE23B") if sc3 == 10 else (Color("#3FBF3F") if sc3 >= 7 else (Color("#E9EEF8") if sc3 > 0 else (Color("#E8344E") if sc3 == 0 else Color("#33405F")))))
+		if i == int(g["cur"]) and phase == 1:
+			field.draw_arc(p, 30.0, 0.0, TAU, 32, Color.WHITE, 4.0, true)
+		if sc3 >= 0:
+			var tx := str(sc3)
+			var tw: float = _font.get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+			field.draw_string(_font, p + Vector2(-tw * 0.5, 9), tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Hud.NAVY)
+	# prismáticos: el campo entero en pequeño, con la diana de turno y lo que abarca la mira
+	var mr := Rect2(40.0, y0 + 62.0, W - 80.0, 64.0)
+	var ms: float = mr.size.x / PUN_WW
+	var my := func(wy: float) -> float: return mr.position.y + clampf((wy - 560.0) / 470.0, 0.0, 1.0) * mr.size.y
+	field.draw_rect(mr.grow(4.0), Color("#1B2A4A"))
+	field.draw_rect(Rect2(mr.position, Vector2(mr.size.x, my.call(660.0) - mr.position.y)), Color("#8CC8F0"))
+	field.draw_rect(Rect2(mr.position.x, my.call(660.0), mr.size.x, mr.end.y - my.call(660.0)), Color("#5E9A4A"))
+	for i in PUN_TARGETS:
+		var tg4: Dictionary = g["targets"][i]
+		var tp := Vector2(mr.position.x + (tg4["p"] as Vector2).x * ms, my.call((tg4["p"] as Vector2).y))
+		if i == int(g["cur"]) and phase == 1:
+			field.draw_circle(tp, 9.0 + 2.0 * sin(gt * 9.0), Color(1.0, 0.85, 0.2, 0.45))
+			field.draw_circle(tp, 5.0, Color("#FFE23B"))
+		elif int(tg4["score"]) >= 0:
+			field.draw_circle(tp, 3.5, Color(1, 1, 1, 0.55))
+	var vr: float = R / k
+	var vx0: float = mr.position.x + (view.x - vr) * ms
+	var vx1: float = mr.position.x + (view.x + vr) * ms
+	var vy0: float = my.call(view.y - vr)
+	var vy1: float = my.call(view.y + vr)
+	field.draw_rect(Rect2(vx0, vy0, vx1 - vx0, vy1 - vy0), Color(1, 1, 1, 0.95), false, 2.5)
+	field.draw_rect(mr.grow(4.0), Color(1, 1, 1, 0.25), false, 2.0)
+	# viento
+	var wind: float = float(g["wind"])
+	if wind != 0.0:
+		var wp := Vector2(70.0, y0 + 168.0)
+		var txt: String = tr("VIENTO")
+		field.draw_string_outline(_font, wp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, 10, Hud.NAVY)
+		field.draw_string(_font, wp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Hud.C_CYAN)
+		var n: int = clampi(int(ceil(absf(wind) * 3.0)), 1, 4)
+		for i in n:
+			var ax: float = 180.0 + i * 34.0
+			var s2: float = signf(wind)
+			var tri2 := PackedVector2Array([Vector2(ax + 14.0 * s2, wp.y - 12.0), Vector2(ax - 10.0 * s2, wp.y - 26.0), Vector2(ax - 10.0 * s2, wp.y + 2.0)])
+			field.draw_colored_polygon(tri2, Hud.C_CYAN)
+	_draw_pad(tr("MANTÉN Y SUELTA"), clampf(1.0 - float(g["hold"]) / 2.0, 0.0, 1.0) if fire_down and bool(g.get("armed", false)) else -1.0)
+
+
+## Campo de tiro lejano (coordenadas del mundo; se dibuja ampliado por la mira)
+func _pun_world() -> void:
+	# cielo con degradado, sol y nubes
+	var sky := PackedVector2Array([Vector2(-400, -200), Vector2(PUN_WW + 400, -200), Vector2(PUN_WW + 400, 640), Vector2(-400, 640)])
+	field.draw_polygon(sky, PackedColorArray([Color("#4DA6E8"), Color("#4DA6E8"), Color("#BFE6FA"), Color("#BFE6FA")]))
+	field.draw_circle(Vector2(1900, 180), 60.0, Color(1.0, 0.97, 0.8))
+	field.draw_circle(Vector2(1900, 180), 110.0, Color(1.0, 0.95, 0.7, 0.18))
+	for cl in g["clouds"]:
+		var cv: Vector3 = cl
+		var x: float = fposmod(cv.x + gt * 12.0 * cv.z, PUN_WW + 400.0) - 200.0
+		for j in 4:
+			field.draw_circle(Vector2(x + j * 40.0 * cv.z, cv.y + sin(j * 1.7) * 10.0), 34.0 * cv.z, Color(1, 1, 1, 0.85))
+	# montañas lejanas y colinas
+	var mt := PackedVector2Array([Vector2(-400, 640)])
+	for i in 13:
+		mt.append(Vector2(-400 + i * 260.0, 430.0 + sin(i * 1.9) * 70.0 + (60.0 if i % 2 == 0 else 0.0)))
+	mt.append(Vector2(PUN_WW + 400, 640))
+	field.draw_colored_polygon(mt, Color("#7C93B8"))
+	var hl := PackedVector2Array([Vector2(-400, 700)])
+	for i in 30:
+		hl.append(Vector2(-400 + i * 110.0, 590.0 + sin(i * 0.8) * 26.0))
+	hl.append(Vector2(PUN_WW + 400, 700))
+	field.draw_colored_polygon(hl, Color("#5E8F4E"))
+	# arboleda
+	for i in 60:
+		var tx: float = -380.0 + i * 54.0
+		var ty: float = 650.0 + sin(i * 2.3) * 8.0
+		field.draw_circle(Vector2(tx, ty), 30.0 + sin(i * 1.3) * 6.0, Color("#2F5E33"))
+		field.draw_circle(Vector2(tx - 8.0, ty - 8.0), 16.0, Color("#3F7A3F"))
+	# campo de hierba (más claro al fondo por la bruma)
+	_tex_poly(Rect2(-400, 660, PUN_WW + 800, PUN_WH), "cesped", 140.0, Color(0.85, 0.95, 0.8))
+	# franjas de césped segado, más estrechas al fondo
+	var yy: float = 664.0
+	var band: int = 0
+	while yy < 1200.0:
+		var hgt: float = 10.0 + (yy - 660.0) * 0.09
+		if band % 2 == 0:
+			field.draw_rect(Rect2(-400, yy, PUN_WW + 800, hgt), Color(1.0, 1.0, 0.85, 0.07))
+		yy += hgt
+		band += 1
+	# bruma del horizonte en degradado
+	field.draw_polygon(PackedVector2Array([Vector2(-400, 655), Vector2(PUN_WW + 400, 655), Vector2(PUN_WW + 400, 700), Vector2(-400, 700)]),
+		PackedColorArray([Color(0.85, 0.92, 0.98, 0.45), Color(0.85, 0.92, 0.98, 0.45), Color(0.85, 0.92, 0.98, 0.0), Color(0.85, 0.92, 0.98, 0.0)]))
+	# matas de hierba, flores y piedras sembradas siempre igual
+	for i in 420:
+		var hx2: float = fposmod(i * 137.508 * 3.1, PUN_WW + 600.0) - 300.0
+		var hy2: float = 672.0 + fposmod(i * 61.803 * 1.7, 420.0)
+		var sz: float = 0.5 + (hy2 - 660.0) / 420.0
+		var kind: int = i % 9
+		if kind == 0:
+			field.draw_circle(Vector2(hx2, hy2), 2.2 * sz, Color("#FFF4C9"))
+			field.draw_circle(Vector2(hx2, hy2), 1.0 * sz, Color("#FFB81F"))
+		elif kind == 1:
+			field.draw_circle(Vector2(hx2, hy2), 2.0 * sz, Color("#FF6FA0"))
+		elif kind == 2:
+			field.draw_circle(Vector2(hx2, hy2 + 1.0 * sz), 4.0 * sz, Color("#8C8A80"))
+			field.draw_circle(Vector2(hx2 - 1.0 * sz, hy2), 3.0 * sz, Color("#B5B2A6"))
+		else:
+			var gc := Color("#3E7A2E") if kind % 2 == 0 else Color("#6FAE45")
+			for j in 3:
+				field.draw_line(Vector2(hx2 + (j - 1) * 2.0 * sz, hy2), Vector2(hx2 + (j - 1) * 4.0 * sz, hy2 - 7.0 * sz), gc, 1.2 * sz, true)
+	# hitos de distancia
+	for i in 8:
+		var hx: float = 150.0 + i * 320.0
+		var hy: float = 985.0
+		field.draw_rect(Rect2(hx - 4.0, hy - 50.0, 8.0, 50.0), Color("#F2EEE4"))
+		field.draw_rect(Rect2(hx - 24.0, hy - 70.0, 48.0, 26.0), Color("#F2EEE4"))
+		field.draw_string(_font, Vector2(hx - 20.0, hy - 50.0), "%dm" % (100 + (i % 3) * 100), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Hud.NAVY)
+	# manga de viento
+	var wind: float = float(g["wind"])
+	var wx: float = 1200.0
+	field.draw_rect(Rect2(wx - 3.0, 600.0, 6.0, 120.0), Color("#D9D9D9"))
+	var sock_len: float = 30.0 + absf(wind) * 40.0
+	var sgn: float = 1.0 if wind >= 0.0 else -1.0
+	var sock := PackedVector2Array([Vector2(wx, 600), Vector2(wx + sgn * sock_len, 606 + (1.0 - absf(wind)) * 14.0), Vector2(wx + sgn * sock_len, 616 + (1.0 - absf(wind)) * 14.0), Vector2(wx, 624)])
+	field.draw_colored_polygon(sock, Color("#FF7A1F"))
+	# dianas (la de turno, encendida; las ya tiradas con sus agujeros)
+	for i in PUN_TARGETS:
+		var tg: Dictionary = g["targets"][i]
+		var p: Vector2 = tg["p"]
+		var r: float = tg["r"]
+		var cur: bool = i == int(g["cur"])
+		var done: bool = int(tg["score"]) >= 0
+		if not cur and not done:
+			continue
+		# caballete de madera con tablero de respaldo y parapeto de sacos delante
+		_shadow(p + Vector2(0, r * 2.8), r * 1.6, r * 0.3, 0.25)
+		field.draw_rect(Rect2(p.x - r * 0.9, p.y + r * 0.6, r * 0.16, r * 2.2), Color("#6B4A2B"))
+		field.draw_rect(Rect2(p.x + r * 0.74, p.y + r * 0.6, r * 0.16, r * 2.2), Color("#6B4A2B"))
+		_tex_poly(Rect2(p.x - r * 1.18, p.y - r * 1.18, r * 2.36, r * 2.36), "madera_refugio", 60.0, Color(0.95, 0.85, 0.7))
+		field.draw_rect(Rect2(p.x - r * 1.18, p.y - r * 1.18, r * 2.36, r * 2.36), Color(0.25, 0.16, 0.08, 0.9), false, maxf(r * 0.06, 1.0))
+		for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			field.draw_circle(p + corner * r * 1.04, r * 0.05, Color(0.75, 0.75, 0.7))
+		var cols: Array = [Color("#F6F1E4"), Color("#F6F1E4"), Color("#202020"), Color("#202020"), Color("#2FA8FF"), Color("#2FA8FF"), Color("#E8344E"), Color("#E8344E"), Color("#FFE23B"), Color("#FFE23B")]
+		field.draw_circle(p + Vector2(1.5, 2.0), r * 1.02, Color(0, 0, 0, 0.3))
+		for j in 10:
+			field.draw_circle(p, r * (1.0 - j * 0.1), cols[j])
+		for j in 10:
+			field.draw_arc(p, r * (1.0 - j * 0.1), 0.0, TAU, 32, Color(0, 0, 0, 0.35), 0.6, true)
+		field.draw_line(p + Vector2(-r * 0.08, 0), p + Vector2(r * 0.08, 0), Color(0, 0, 0, 0.5), 0.6)
+		for hole in tg["holes"]:
+			field.draw_circle(p + (hole as Vector2), 2.4, Color(0.05, 0.05, 0.05))
+			field.draw_arc(p + (hole as Vector2), 3.0, 0.0, TAU, 10, Color(1, 1, 1, 0.5), 0.8, true)
+		if done and not cur:
+			field.draw_rect(Rect2(p.x - r * 1.18, p.y - r * 1.18, r * 2.36, r * 2.36), Color(0, 0, 0, 0.22))
+		elif cur:
+			# banderín rojo de «diana activa» en el caballete
+			var fp := Vector2(p.x + r * 1.18, p.y - r * 1.18)
+			field.draw_line(fp, fp + Vector2(0, -r * 1.4), Color(0.9, 0.9, 0.9), maxf(r * 0.06, 1.0))
+			var wv: float = sin(gt * 6.0) * r * 0.08
+			field.draw_colored_polygon(PackedVector2Array([fp + Vector2(0, -r * 1.4), fp + Vector2(r * 0.8, -r * 1.2 + wv), fp + Vector2(0, -r * 1.0)]), Color("#E8344E"))
+		_sandbag_wall(Vector2(p.x, p.y + r * 2.75), r)
+	var b: Dictionary = g["bullet"]
+	if not b.is_empty():
+		field.draw_circle(b["at"], 3.0, Color(1, 1, 0.8, 0.8))
+
+
+## Parapeto bajo de sacos delante de una diana lejana (en coordenadas del mundo)
+func _sandbag_wall(c: Vector2, r: float) -> void:
+	var tx: Texture2D = _t("arpillera")
+	for row in 2:
+		for i in 4 - row:
+			var w: float = r * 0.8
+			var x: float = c.x - r * 1.6 + i * w + row * w * 0.5
+			var y: float = c.y - row * r * 0.34
+			var rr := Rect2(x + r * 0.03, y - r * 0.2, w - r * 0.06, r * 0.4)
+			var mod := Color(0.92, 0.82, 0.62) if row == 1 else Color(0.8, 0.7, 0.52)
+			field.draw_rect(Rect2(rr.position + Vector2(0, r * 0.06), rr.size), Color(0, 0, 0, 0.2))
+			if tx:
+				var pts := PackedVector2Array([rr.position, Vector2(rr.end.x, rr.position.y), rr.end, Vector2(rr.position.x, rr.end.y)])
+				var uvs := PackedVector2Array()
+				for q in pts:
+					uvs.append(q / (r * 4.0))
+				field.draw_colored_polygon(pts, mod, uvs, tx)
+			else:
+				field.draw_rect(rr, mod)
+			field.draw_rect(rr, Color(0.3, 0.22, 0.12, 0.7), false, maxf(r * 0.04, 0.8))
 
 
 ## Fila de sacos terreros de arpillera
@@ -1667,40 +2597,67 @@ func _esq_draw() -> void:
 
 
 # ============================================================ 4. MARCHA AL COMPÁS
-# El pelotón marcha con una marcha militar (tools/gen_audio_entreno.py); las botas bajan por
-# dos carriles y hay que tocar izquierda o derecha al llegar a la raya. Sube el ritmo (cadencia).
+# 7 dic (Pablo): «distintas marchas militares que suenan bien si se marcha correctamente. Hay que
+# añadir pulsaciones seguidas, pulsaciones a la par y pulsaciones en el centro (saludo a la vez, o
+# mirar al mismo lado a la vez)». Tres marchas (tools/gen_marchas_entreno.py) en dos pistas: la
+# base suena siempre y la melodía solo cuando el pelotón lleva el paso; al fallar, trompetazo
+# desafinado y la melodía se apaga hasta recuperar el paso. Tres carriles: izquierda, centro y
+# derecha; a la par = izquierda y derecha a la vez; redoble = toques seguidos; centro = saludo o
+# vista a la derecha. Sube el ritmo (cadencia).
+
+const MARCHAS := ["a", "b", "c"]
+var _mel: AudioStreamPlayer
+var _last_march: String = ""
+
 
 func _mar_init() -> void:
-	var beat: float = 60.0 / BPM
+	var opts: Array = []
+	for m in MARCHAS:
+		if m != _last_march:
+			opts.append(m)
+	var key: String = opts[rng.randi() % opts.size()]
+	_last_march = key
+	var meta: Dictionary = {}
+	var jp: String = "res://assets/audio/entreno_marcha_%s.json" % key
+	if FileAccess.file_exists(jp):
+		var v: Variant = JSON.parse_string(FileAccess.get_file_as_string(jp))
+		if typeof(v) == TYPE_DICTIONARY:
+			meta = v
+	var bpm: float = float(meta.get("bpm", 112.0))
+	var beat: float = 60.0 / bpm
+	var cin: int = int(meta.get("count_in", 4))
 	var notes: Array = []
-	var crng := RandomNumberGenerator.new()
-	crng.seed = 1000 + L
-	for b in BEATS:
-		var t: float = (COUNT_IN + b) * beat
-		var lane: int = b % 2   # izquierda en los tiempos impares... izquierda, derecha
-		# descanso al final de cada frase en los niveles bajos
-		if L < 3 and b % 8 == 7:
+	for e in meta.get("notes", []):
+		var lvl: int = int(e.get("lvl", 0))
+		var mx: int = int(e.get("max", 99))
+		if lvl > L or mx < L:
 			continue
-		if L >= 6 and crng.randf() < 0.12 + 0.02 * L:
-			lane = 1 - lane
-		notes.append({"t": t, "lane": lane, "res": -1})
-		# corcheas: un toque más a contratiempo
-		if L >= 2 and b < BEATS - 1 and crng.randf() < 0.05 * L and b % 8 != 7:
-			notes.append({"t": t + beat * 0.5, "lane": 1 - lane, "res": -1})
-	g = {"notes": notes, "perfect": 0, "good": 0, "miss": 0, "score": 0.0, "count": 0, "flash": [0.0, 0.0],
-		"stumble": {}, "started": false, "dur": (COUNT_IN + BEATS) * beat + 1.2, "judge": "", "judge_t": 0.0, "combo": 0}
-	how_lbl.text = String(_gdef("marcha")["how"])
-	cd = 1.2   # un momento para leer, luego entra la baqueta
+		notes.append({"t": (cin + float(e["b"])) * beat, "lane": int(e["lane"]), "kind": String(e["kind"]), "res": -1})
+	if _mel == null:
+		_mel = AudioStreamPlayer.new()
+		_mel.bus = "Musica"
+		add_child(_mel)
+	var bp: String = "res://assets/audio/entreno_marcha_%s_base.ogg" % key
+	var mp: String = "res://assets/audio/entreno_marcha_%s_mel.ogg" % key
+	_music.stream = load(bp) if ResourceLoader.exists(bp) else null
+	_mel.stream = load(mp) if ResourceLoader.exists(mp) else null
+	_mel.volume_db = 0.0
+	g = {"notes": notes, "beat": beat, "cin": cin, "title": String(meta.get("title", "")), "perfect": 0, "good": 0, "miss": 0,
+		"count": 0, "flash": [0.0, 0.0, 0.0], "stumble": {}, "started": false, "dur": (cin + int(meta.get("beats", 48))) * beat + 1.6,
+		"judge": "", "judge_t": 0.0, "combo": 0, "health": 1.0, "salute": 0.0, "vista": 0.0, "stomp": 0.0, "roll": 0.0}
+	title_lbl.text = tr("MARCHA: %s") % tr(String(g["title"])).to_upper()
+	how_lbl.text = tr(String(_gdef("marcha")["how"]))
+	cd = 1.6   # un momento para leer, luego entra la baqueta
+	_reset_pad()
 
 
 func _song_time() -> float:
 	if not _music.playing:
 		return float(g.get("song_end", -10.0))
-	var t: float = _music.get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()
-	return t
+	return _music.get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()
 
 
-## Lee las instrucciones, arranca la música y cuenta 4-3-2-1 con la baqueta
+## Lee las instrucciones, arranca la música y cuenta con la baqueta
 func _mar_countin() -> void:
 	if not bool(g["started"]):
 		cd -= get_process_delta_time()
@@ -1708,56 +2665,70 @@ func _mar_countin() -> void:
 			g["started"] = true
 			if _music.stream:
 				_music.play()
+				if _mel.stream:
+					_mel.play()
 			else:
 				phase = 1
 		return
-	var beat: float = 60.0 / BPM
+	var beat: float = g["beat"]
+	var cin: int = g["cin"]
 	var st: float = _song_time()
 	var n: int = int(floor(st / beat))
-	if n >= 0 and n < COUNT_IN and n >= int(g["count"]):
+	if n >= 0 and n < cin and n >= int(g["count"]):
 		g["count"] = n + 1
-		_pop_big(["¡UN!", "¡DOS!", "¡UN!", "¡DOS!"][n] if n < 4 else "")
-	if st >= COUNT_IN * beat - NOTE_FALL - 0.05 or not _music.playing:
+		_pop_big(["¡UN!", "¡DOS!", "¡UN!", "¡DOS!"][n % 4])
+	if st >= cin * beat - NOTE_FALL - 0.05 or not _music.playing:
 		phase = 1
 		how_box.visible = false
 		gt = maxf(st, 0.0)
 
 
 func _mar_step(delta: float) -> void:
-	for i in 2:
+	for i in 3:
 		g["flash"][i] = maxf(float(g["flash"][i]) - delta * 4.0, 0.0)
-	g["judge_t"] = maxf(float(g["judge_t"]) - delta, 0.0)
+	for k in ["judge_t", "salute", "vista", "stomp", "roll"]:
+		g[k] = maxf(float(g[k]) - delta, 0.0)
 	var st_d: Dictionary = g["stumble"]
 	for k in st_d.keys():
 		st_d[k] = float(st_d[k]) - delta
 		if float(st_d[k]) <= 0.0:
 			st_d.erase(k)
+	# la melodía suena según lo bien que marcha el pelotón
+	if _mel and _mel.playing:
+		var want: float = linear_to_db(clampf(float(g["health"]), 0.03, 1.0))
+		_mel.volume_db = move_toward(_mel.volume_db, want, delta * 40.0)
+		# las dos pistas siempre juntas (por si una se retrasa)
+		if absf(_mel.get_playback_position() - _music.get_playback_position()) > 0.06:
+			_mel.seek(_music.get_playback_position())
 	if phase == 0:
 		return
 	var st: float = _song_time()
 	if _music.playing:
 		gt = st
-	elif phase == 1:
-		gt += 0.0
 	if phase == 1:
-		# las botas que pasan de largo son fallos
+		time_bar.value = clampf(1.0 - st / float(g["dur"]), 0.0, 1.0)
 		for n in g["notes"]:
 			if int(n["res"]) < 0 and st > float(n["t"]) + WIN_GOOD:
 				n["res"] = 0
-				g["miss"] = int(g["miss"]) + 1
-				g["combo"] = 0
-				_mar_judge("FALLO", Hud.C_LOSS)
-				g["stumble"][rng.randi() % 8] = 0.5
-				_update_score()
-		if not _music.playing and st > 0.0 and bool(g["started"]):
+				_mar_miss()
+		if not _music.playing and bool(g["started"]):
 			_finish()
-		elif _music.playing and st >= float(g["dur"]) - 0.2:
+		elif _music.playing and st >= float(g["dur"]) - 0.3:
 			g["song_end"] = st
 			_finish()
 
 
-func _mar_tap(p: Vector2) -> void:
-	var lane: int = 0 if p.x < field.size.x * 0.5 else 1
+func _mar_miss() -> void:
+	g["miss"] = int(g["miss"]) + 1
+	g["combo"] = 0
+	g["health"] = maxf(float(g["health"]) - 0.45, 0.0)
+	_mar_judge("FALLO", Hud.C_LOSS)
+	g["stumble"][rng.randi() % 12] = 0.5
+	_snd_play("entreno_pifia", -8.0, rng.randf_range(0.95, 1.05), 0.3)
+	_update_score()
+
+
+func _mar_tap(lane: int) -> void:
 	g["flash"][lane] = 1.0
 	var st: float = _song_time()
 	var best_n: Dictionary = {}
@@ -1769,35 +2740,58 @@ func _mar_tap(p: Vector2) -> void:
 		if d < best_d:
 			best_d = d
 			best_n = n
-	if best_n.is_empty() or best_d > WIN_GOOD:
+	var win: float = WIN_GOOD * (0.75 if not best_n.is_empty() and String(best_n["kind"]) == "redoble" else 1.0)
+	if best_n.is_empty() or best_d > win:
+		# toque sin nada que tocar: traspiés (no cuenta como fallo, pero desafina un poco)
 		_snd_play("entreno_pisada", -14.0, 0.8)
+		g["health"] = maxf(float(g["health"]) - 0.08, 0.0)
 		return
-	_snd_play("entreno_pisada", -3.0, rng.randf_range(0.95, 1.05))
+	var kind: String = best_n["kind"]
+	_snd_play("entreno_pisada", -3.0 if kind != "redoble" else -9.0, rng.randf_range(0.95, 1.05))
 	g["combo"] = int(g["combo"]) + 1
-	if best_d <= WIN_PERFECT:
+	var perfect: bool = best_d <= WIN_PERFECT * (0.8 if kind == "redoble" else 1.0)
+	if perfect:
 		best_n["res"] = 2
 		g["perfect"] = int(g["perfect"]) + 1
-		_mar_judge("¡PERFECTO!", Hud.C_YELLOW)
+		g["health"] = minf(float(g["health"]) + 0.22, 1.0)
 	else:
 		best_n["res"] = 1
 		g["good"] = int(g["good"]) + 1
-		_mar_judge("BIEN", Hud.C_GAIN)
-	if int(g["combo"]) > 0 and int(g["combo"]) % 16 == 0:
-		_voice("hurra")
-		_float(tr("¡%d SEGUIDOS!") % int(g["combo"]), Vector2(field.size.x * 0.5, field.size.y * 0.32), Hud.C_CYAN, 50)
-	var hx: float = field.size.x * (0.25 if lane == 0 else 0.75)
-	_burst(Vector2(hx, _mar_line()), Color(1.0, 0.9, 0.4), 6, 260.0, 12.0, 0.0, 0.4, 3)
+		g["health"] = minf(float(g["health"]) + 0.12, 1.0)
+	match kind:
+		"saludo":
+			g["salute"] = 0.9
+			_mar_judge("¡SALUDO!", Hud.C_YELLOW)
+			_voice("hurra")
+		"vista":
+			g["vista"] = 0.9
+			_mar_judge("¡VISTA A LA DERECHA!", Hud.C_CYAN)
+		"par":
+			g["stomp"] = 0.35
+			_mar_judge("¡A LA PAR!" if perfect else "BIEN", Hud.C_YELLOW if perfect else Hud.C_GAIN)
+		"redoble":
+			g["roll"] = 0.3
+			_mar_judge("¡REDOBLE!" if perfect else "BIEN", Hud.C_YELLOW if perfect else Hud.C_GAIN)
+		_:
+			_mar_judge("¡PERFECTO!" if perfect else "BIEN", Hud.C_YELLOW if perfect else Hud.C_GAIN)
+	if int(g["combo"]) > 0 and int(g["combo"]) % 20 == 0:
+		_float(tr("¡%d SEGUIDOS!") % int(g["combo"]), Vector2(field.size.x * 0.5, field.size.y * 0.3), Hud.C_CYAN, 50)
+	_burst(Vector2(_mar_lane_x(lane), _mar_line()), Color(1.0, 0.9, 0.4), 6, 260.0, 12.0, 0.0, 0.4, 3)
 	_update_score()
 
 
 func _mar_judge(text: String, col: Color) -> void:
 	g["judge"] = tr(text)
 	g["judge_col"] = col
-	g["judge_t"] = 0.45
+	g["judge_t"] = 0.5
 
 
 func _mar_line() -> float:
 	return field.size.y - 230.0 - _safe_bottom()
+
+
+func _mar_lane_x(lane: int) -> float:
+	return field.size.x * [0.19, 0.5, 0.81][lane]
 
 
 func _mar_acc() -> float:
@@ -1811,67 +2805,179 @@ func _mar_acc() -> float:
 func _mar_draw() -> void:
 	var W: float = field.size.x
 	var H: float = field.size.y
-	var beat: float = 60.0 / BPM
+	var beat: float = g["beat"]
+	var cin: int = g["cin"]
 	var st: float = _song_time() if bool(g.get("started", false)) else -1.0
-	var march_on: bool = st >= COUNT_IN * beat and st < float(g["dur"]) - 1.0
-	# patio de asfalto que avanza al paso del pelotón (un paso de 90 px por tiempo)
-	var walk: float = maxf(st - COUNT_IN * beat, 0.0) / beat * 90.0 if march_on else 0.0
+	var march_on: bool = st >= cin * beat and st < float(g["dur"]) - 1.6
+	# plaza de armas: asfalto que avanza al paso (90 px por tiempo), bordillos y gradas con banderines
+	var walk: float = maxf(st - cin * beat, 0.0) / beat * 90.0 if march_on else 0.0
 	_draw_floor("asfalto", 320.0, walk, Color(0.8, 0.82, 0.88))
 	for k in int(H / 240.0) + 2:
 		var y: float = fposmod(walk, 240.0) - 240.0 + k * 240.0
-		field.draw_rect(Rect2(W * 0.5 - 6, y, 12, 120), Color(1, 1, 1, 0.55))
-	field.draw_rect(Rect2(40, 0, 10, H), Color(1, 0.85, 0.2, 0.6))
-	field.draw_rect(Rect2(W - 50, 0, 10, H), Color(1, 0.85, 0.2, 0.6))
-	# el pelotón: 2 columnas de 4, cada uno con su paso; los que fallan dan un traspiés
+		field.draw_rect(Rect2(W * 0.5 - 5, y, 10, 110), Color(1, 1, 1, 0.45))
+	for side in 2:
+		var x0: float = 0.0 if side == 0 else W - 64.0
+		_tex_poly(Rect2(x0, 0, 64.0, H), "hormigon", 120.0, Color(0.9, 0.88, 0.84))
+		field.draw_rect(Rect2(x0 + (60.0 if side == 0 else 0.0), 0, 6.0, H), Color(0, 0, 0, 0.25))
+		for k in int(H / 260.0) + 2:
+			var y2: float = fposmod(walk, 260.0) - 260.0 + k * 260.0
+			var px: float = 32.0 if side == 0 else W - 32.0
+			field.draw_rect(Rect2(px - 4.0, y2, 8.0, 120.0), Color("#8A8F96"))
+			var wv: float = sin(gt * 6.0 + k + side) * 6.0
+			var flag := PackedVector2Array([Vector2(px, y2), Vector2(px + (40.0 if side == 0 else -40.0), y2 + 12.0 + wv), Vector2(px, y2 + 28.0)])
+			field.draw_colored_polygon(flag, [Hud.C_RED, Hud.C_YELLOW, Hud.C_BLUE][(k + side) % 3])
+	# el pelotón: 3 columnas de 4, cabo con tambor y sargento delante
 	var beat_ph: float = fposmod(st / beat, 2.0) if march_on else 0.0
-	for i in 8:
-		var col: int = i % 2
-		var row: int = i / 2
-		var x: float = W * (0.36 if col == 0 else 0.64)
-		var y: float = H * 0.30 + row * 120.0
+	var stomp: float = float(g["stomp"])
+	var salute: float = float(g["salute"])
+	var vista: float = float(g["vista"])
+	for i in 12:
+		var col: int = i % 3
+		var row: int = i / 3
+		var x: float = W * (0.32 + 0.18 * col)
+		var y: float = H * 0.33 + row * 118.0
 		var stum: float = float(g["stumble"].get(i, 0.0))
 		var f: int = int(beat_ph * 6.0) if march_on else 0
-		var bob: float = absf(sin(beat_ph * PI)) * 8.0 if march_on else 0.0
-		_shadow(Vector2(x, y + 2), 42.0, 13.0)
-		_draw_sprite("res://assets/toon/soldado_run", 0, f, Vector2(x, y + 8 - bob), 150.0, Color(1, 0.75, 0.75) if stum > 0.0 else Color.WHITE, sin(stum * 40.0) * 0.3 if stum > 0.0 else 0.0)
-	# sargento delante, de espaldas, marcando el paso
-	_draw_sprite("res://assets/toon/sargento_run", 0, int(beat_ph * 6.0) if march_on else 0, Vector2(W * 0.5, H * 0.3 - 110.0), 160.0)
-	# carriles de las botas
+		var bob: float = (absf(sin(beat_ph * PI)) * 8.0 if march_on else 0.0) + stomp * 26.0
+		var rot: float = (sin(stum * 40.0) * 0.3 if stum > 0.0 else 0.0) + (0.32 * minf(vista * 3.0, 1.0) if vista > 0.0 else 0.0)
+		_shadow(Vector2(x, y + 2), 40.0, 12.0)
+		_draw_sprite("res://assets/toon/soldado_run", 0, f, Vector2(x, y + 8 - bob), 140.0, Color(1, 0.75, 0.75) if stum > 0.0 else Color.WHITE, rot)
+		if salute > 0.0:
+			# brazo derecho a la visera del casco
+			var k2: float = minf(salute * 4.0, 1.0)
+			var sh := Vector2(x + 26.0, y - 70.0 - bob)
+			var hand := sh.lerp(Vector2(x + 14.0, y - 118.0 - bob), k2)
+			field.draw_line(sh, hand, Color("#1B2A4A"), 17.0, true)
+			field.draw_line(sh, hand, Color("#45A93C"), 11.0, true)
+			field.draw_circle(hand, 9.0, Color("#45A93C"))
+		if stomp > 0.2 and i >= 9:
+			_burst(Vector2(x, y + 6), Color(0.85, 0.82, 0.75, 0.5), 1, 120.0, 10.0, 0.0, 0.4, 4)
+	var sx: float = W * 0.5
+	var sy: float = H * 0.33 - 120.0
+	_draw_sprite("res://assets/toon/sargento_run", 0, int(beat_ph * 6.0) if march_on else 0, Vector2(sx, sy), 150.0, Color.WHITE, 0.3 * minf(vista * 3.0, 1.0) if vista > 0.0 else 0.0)
+	# tambor del pelotón a la izquierda del sargento: baquetas que golpean a cada tiempo
+	var dx: float = W * 0.32
+	var dy: float = sy + 10.0
+	_draw_sprite("res://assets/toon/soldado_run", 0, int(beat_ph * 6.0) if march_on else 0, Vector2(dx, dy), 140.0)
+	field.draw_rect(Rect2(dx - 34.0, dy - 80.0, 68.0, 40.0), Color("#E8344E"))
+	for k in 4:
+		field.draw_line(Vector2(dx - 34.0 + k * 22.0, dy - 80.0), Vector2(dx - 23.0 + k * 22.0, dy - 40.0), Color("#FFE23B"), 3.0)
+	_xf_local(Vector2(dx, dy - 80.0), 0.0, Vector2(1.0, 0.3))
+	field.draw_circle(Vector2.ZERO, 34.0, Color("#F2EEE4"))
+	_xf_reset()
+	var hit: float = absf(sin(fposmod(st / beat, 1.0) * PI)) if march_on else 0.5
+	if float(g["roll"]) > 0.0:
+		hit = absf(sin(gt * 40.0))
+	for s2 in [-1.0, 1.0]:
+		field.draw_line(Vector2(dx + s2 * 18.0, dy - 86.0 - hit * 30.0), Vector2(dx + s2 * 40.0, dy - 126.0 - hit * 20.0), Color("#7A4E2A"), 6.0, true)
+	# carriles: izquierda, centro y derecha
 	var line_y: float = _mar_line()
-	var lanes := [W * 0.25, W * 0.75]
-	for i in 2:
-		var lx: float = lanes[i]
-		field.draw_rect(Rect2(lx - 120, line_y - 900, 240, 1000), Color(0.08, 0.1, 0.2, 0.28))
+	var top_y: float = 210.0 + _safe_top()
+	for i in 3:
+		var lx: float = _mar_lane_x(i)
+		field.draw_rect(Rect2(lx - 92.0, top_y, 184.0, line_y - top_y + 120.0), Color(0.06, 0.08, 0.16, 0.3))
 		var fl: float = float(g["flash"][i])
-		field.draw_circle(Vector2(lx, line_y), 82.0, Color(0.1, 0.14, 0.28, 0.85))
-		field.draw_arc(Vector2(lx, line_y), 82.0, 0.0, TAU, 48, Color(1, 1, 1, 0.8 + 0.2 * fl), 8.0 + 6.0 * fl, true)
+		var pc: Color = [Color("#FFE23B"), Color("#F2EEE4"), Color("#2FA8FF")][i]
+		field.draw_circle(Vector2(lx, line_y), 78.0, Color(0.1, 0.14, 0.28, 0.88))
+		field.draw_arc(Vector2(lx, line_y), 78.0, 0.0, TAU, 48, Color(pc, 0.8 + 0.2 * fl), 8.0 + 6.0 * fl, true)
 		if fl > 0.0:
-			field.draw_circle(Vector2(lx, line_y), 82.0 * (1.0 + 0.3 * (1.0 - fl)), Color(1, 0.95, 0.5, 0.35 * fl))
-		var lab: String = tr("IZQ") if i == 0 else tr("DER")
-		var lw: float = _font.get_string_size(lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
-		field.draw_string_outline(_font, Vector2(lx - lw * 0.5, line_y + 140), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, 10, Hud.NAVY)
-		field.draw_string(_font, Vector2(lx - lw * 0.5, line_y + 140), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Color.WHITE)
-	field.draw_line(Vector2(0, line_y), Vector2(W, line_y), Color(1, 1, 1, 0.35), 4.0)
-	# botas que bajan
+			field.draw_circle(Vector2(lx, line_y), 78.0 * (1.0 + 0.3 * (1.0 - fl)), Color(pc, 0.3 * fl))
+		var lab: String = tr(["IZQ", "CENTRO", "DER"][i])
+		var lw: float = _font.get_string_size(lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 34).x
+		field.draw_string_outline(_font, Vector2(lx - lw * 0.5, line_y + 130), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, 10, Hud.NAVY)
+		field.draw_string(_font, Vector2(lx - lw * 0.5, line_y + 130), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color.WHITE)
+	field.draw_line(Vector2(0, line_y), Vector2(W, line_y), Color(1, 1, 1, 0.3), 4.0)
+	# notas que bajan (los redobles unidos por una línea; a la par, unidos por una barra)
+	var fall_px: float = line_y - top_y - 40.0
+	var unhit := {}
+	for n in g["notes"]:
+		if String(n["kind"]) == "par" and int(n["res"]) < 0:
+			var key: String = "%.3f" % float(n["t"])
+			unhit[key] = int(unhit.get(key, 0)) + 1
+	for key in unhit:
+		if int(unhit[key]) < 2:
+			continue
+		var dt0: float = float(key) - st
+		if dt0 > NOTE_FALL or dt0 < -0.3:
+			continue
+		var py: float = line_y - dt0 / NOTE_FALL * fall_px
+		field.draw_line(Vector2(_mar_lane_x(0), py), Vector2(_mar_lane_x(2), py), Color(1.0, 0.89, 0.23, 0.85), 16.0, true)
+		var tx: String = tr("A LA PAR")
+		var tw: float = _font.get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+		field.draw_string_outline(_font, Vector2(W * 0.5 - tw * 0.5, py - 22.0), tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, 10, Hud.NAVY)
+		field.draw_string(_font, Vector2(W * 0.5 - tw * 0.5, py - 22.0), tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Hud.C_YELLOW)
+	var prev_roll := Vector2.INF
 	for n in g["notes"]:
 		var dt: float = float(n["t"]) - st
-		if dt > NOTE_FALL or dt < -0.3:
+		if dt > NOTE_FALL or dt < -0.3 or int(n["res"]) > 0:
 			continue
-		var res: int = int(n["res"])
-		if res > 0:
-			continue
-		var y2: float = line_y - dt / NOTE_FALL * (line_y - 220.0 - _safe_top())
-		var lx2: float = lanes[int(n["lane"])]
-		var a: float = 0.4 if res == 0 else 1.0
-		_boot(Vector2(lx2, y2), int(n["lane"]) == 0, a)
+		var y3: float = line_y - dt / NOTE_FALL * fall_px
+		var p := Vector2(_mar_lane_x(int(n["lane"])), y3)
+		var a: float = 0.4 if int(n["res"]) == 0 else 1.0
+		match String(n["kind"]):
+			"redoble":
+				if prev_roll != Vector2.INF and absf(prev_roll.x - p.x) < 1.0 and absf(prev_roll.y - p.y) < 140.0:
+					field.draw_line(prev_roll, p, Color(1, 0.6, 0.2, 0.8 * a), 10.0, true)
+				prev_roll = p
+				field.draw_circle(p, 36.0, Color(0, 0, 0, 0.3 * a))
+				field.draw_circle(p, 32.0, Color(1.0, 0.55, 0.15, a))
+				field.draw_arc(p, 32.0, 0.0, TAU, 24, Color(0.106, 0.165, 0.29, a), 5.0, true)
+				field.draw_line(p + Vector2(-14, 10), p + Vector2(10, -14), Color(0.48, 0.3, 0.16, a), 6.0)
+				field.draw_circle(p + Vector2(10, -14), 6.0, Color(0.95, 0.9, 0.8, a))
+			"saludo", "vista":
+				_mar_center_note(p, String(n["kind"]), a)
+			_:
+				_boot(p, int(n["lane"]) == 0, a)
 	if float(g["judge_t"]) > 0.0:
 		var jt: String = g["judge"]
-		var sz: int = 64
+		var sz: int = 60
 		var jw: float = _font.get_string_size(jt, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
 		var jc: Color = g.get("judge_col", Color.WHITE)
-		var jy: float = line_y - 200.0 - (0.45 - float(g["judge_t"])) * 60.0
+		var jy: float = line_y - 210.0 - (0.5 - float(g["judge_t"])) * 60.0
 		field.draw_string_outline(_font, Vector2(W * 0.5 - jw * 0.5, jy), jt, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 14, Hud.NAVY)
 		field.draw_string(_font, Vector2(W * 0.5 - jw * 0.5, jy), jt, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, jc)
+	# medidor de la banda: cuánto suena la melodía
+	var hb := Rect2(W - 54.0, top_y + 20.0, 20.0, 260.0)
+	field.draw_rect(hb, Color(0.06, 0.08, 0.16, 0.7))
+	var hv: float = clampf(float(g["health"]), 0.0, 1.0)
+	field.draw_rect(Rect2(hb.position.x, hb.end.y - hb.size.y * hv, hb.size.x, hb.size.y * hv), Hud.C_GAIN if hv > 0.5 else (Hud.C_YELLOW if hv > 0.25 else Hud.C_LOSS))
+	field.draw_rect(hb, Hud.NAVY, false, 4.0)
+	_bell_icon(Vector2(hb.get_center().x, hb.position.y - 22.0))
+
+
+## Nota del centro: mano de saludo o mirada a la derecha
+func _mar_center_note(c: Vector2, kind: String, a: float) -> void:
+	field.draw_circle(c + Vector2(0, 6), 66.0, Color(0, 0, 0, 0.3 * a))
+	field.draw_circle(c, 66.0, Color(0.95, 0.95, 0.98, a))
+	field.draw_arc(c, 66.0, 0.0, TAU, 40, Color(0.106, 0.165, 0.29, a), 6.0, true)
+	if kind == "saludo":
+		# mano abierta en la sien
+		var hand := PackedVector2Array([c + Vector2(-26, 18), c + Vector2(-26, -14), c + Vector2(-16, -34), c + Vector2(22, -34), c + Vector2(26, -24), c + Vector2(26, 18)])
+		field.draw_colored_polygon(hand, Color(1.0, 0.85, 0.7, a))
+		for k in 3:
+			field.draw_line(c + Vector2(-14 + k * 12, -30), c + Vector2(-14 + k * 12, -10), Color(0.6, 0.4, 0.3, a), 2.0)
+		field.draw_rect(Rect2(c.x - 30, c.y + 16, 60, 16), Color(0.27, 0.66, 0.24, a))
+	else:
+		# ojo con flecha a la derecha
+		_xf_local(c + Vector2(-8, -6), 0.0, Vector2(1.0, 0.6))
+		field.draw_circle(Vector2.ZERO, 26.0, Color(1, 1, 1, a))
+		field.draw_arc(Vector2.ZERO, 26.0, 0.0, TAU, 24, Color(0.106, 0.165, 0.29, a), 4.0, true)
+		_xf_reset()
+		field.draw_circle(c + Vector2(6, -6), 10.0, Color(0.15, 0.35, 0.6, a))
+		var tri := PackedVector2Array([c + Vector2(40, 22), c + Vector2(20, 10), c + Vector2(20, 34)])
+		field.draw_line(c + Vector2(-26, 22), c + Vector2(24, 22), Color(0.91, 0.2, 0.3, a), 7.0)
+		field.draw_colored_polygon(tri, Color(0.91, 0.2, 0.3, a))
+	var tx: String = tr("SALUDO" if kind == "saludo" else "VISTA")
+	var tw: float = _font.get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+	field.draw_string_outline(_font, c + Vector2(-tw * 0.5, 96), tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 9, Color(Hud.NAVY, a))
+	field.draw_string(_font, c + Vector2(-tw * 0.5, 96), tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 1, 1, a))
+
+
+func _bell_icon(c: Vector2) -> void:
+	# trompeta pequeña sobre el medidor de la banda
+	var pts := PackedVector2Array([c + Vector2(-20, -4), c + Vector2(6, -4), c + Vector2(18, -14), c + Vector2(18, 14), c + Vector2(6, 4), c + Vector2(-20, 4)])
+	field.draw_colored_polygon(pts, Color("#FFC233"))
+	field.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[4], pts[5], pts[0]]), Hud.NAVY, 2.0, true)
 
 
 ## Bota militar dibujada (suela, caña y cordones) dentro de un disco
@@ -1880,7 +2986,7 @@ func _boot(c: Vector2, left: bool, a: float) -> void:
 	field.draw_circle(c, 62.0, Color(1.0, 0.89, 0.23, a) if left else Color(0.18, 0.66, 1.0, a))
 	field.draw_arc(c, 62.0, 0.0, TAU, 40, Color(0.106, 0.165, 0.29, a), 6.0, true)
 	var s: float = -1.0 if left else 1.0
-	field.draw_set_transform(c, 0.0, Vector2(s, 1.0))
+	_xf_local(c, 0.0, Vector2(s, 1.0))
 	var shaft := PackedVector2Array([Vector2(-22, -40), Vector2(10, -40), Vector2(12, 8), Vector2(-22, 8)])
 	field.draw_colored_polygon(shaft, Color(0.2, 0.14, 0.1, a))
 	var foot := PackedVector2Array([Vector2(-22, 4), Vector2(14, 4), Vector2(34, 14), Vector2(36, 26), Vector2(-22, 26)])
@@ -1888,7 +2994,7 @@ func _boot(c: Vector2, left: bool, a: float) -> void:
 	field.draw_rect(Rect2(-24, 24, 62, 9), Color(0.08, 0.06, 0.05, a))
 	for k in 4:
 		field.draw_line(Vector2(-14, -32 + k * 10), Vector2(6, -28 + k * 10), Color(0.85, 0.8, 0.7, a), 3.0)
-	field.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_xf_reset()
 
 
 # ============================================================ 5. LIMPIEZA DEL CUARTEL
@@ -2045,13 +3151,13 @@ func _lim_draw() -> void:
 	# estropajo: esponja amarilla con la cara verde
 	var sp: Vector2 = g["sponge"]
 	var wob: float = sin(gt * 30.0) * 0.12 if float(g["rub"]) > 0.0 else 0.0
-	field.draw_set_transform(sp, wob, Vector2.ONE)
+	_xf_local(sp, wob, Vector2.ONE)
 	field.draw_rect(Rect2(-58, -30, 116, 70), Color(0, 0, 0, 0.25))
 	_round_rect(Rect2(-62, -40, 124, 66), Color("#FFD23B"))
 	_round_rect(Rect2(-62, -48, 124, 22), Color("#3FA34D"))
 	for k in 8:
 		field.draw_circle(Vector2(-48 + k * 13, -10 + (k % 3) * 9), 3.0, Color(0.8, 0.6, 0.1))
-	field.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_xf_reset()
 
 
 func _round_rect(r: Rect2, c: Color) -> void:
@@ -2095,11 +3201,11 @@ func _stain(s: Dictionary) -> void:
 			# huellas de oso con barro que cruzan el suelo
 			for k in 4:
 				var fp: Vector2 = p + Vector2.from_angle(float(s["rot"])) * (k - 1.5) * 55.0 + Vector2.from_angle(float(s["rot"]) + PI / 2.0) * (18.0 if k % 2 == 0 else -18.0)
-				field.draw_set_transform(fp, float(s["rot"]) + PI / 2.0, Vector2.ONE)
+				_xf_local(fp, float(s["rot"]) + PI / 2.0, Vector2.ONE)
 				field.draw_circle(Vector2(0, 6), 16.0, Color(0.32, 0.22, 0.12, 0.85 * a))
 				for t2 in 3:
 					field.draw_circle(Vector2(-12 + t2 * 12, -14), 6.0, Color(0.32, 0.22, 0.12, 0.85 * a))
-				field.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				_xf_reset()
 
 
 func _scale_pts(pts: PackedVector2Array, k: float) -> PackedVector2Array:
@@ -2128,6 +3234,15 @@ class _Icon extends Control:
 					draw_circle(c, s.x * 0.36 * (1.0 - i * 0.19), cols[i])
 				draw_line(c + Vector2(-s.x * 0.42, 0), c + Vector2(s.x * 0.42, 0), Color(1, 1, 1, 0.6), 3.0)
 				draw_line(c + Vector2(0, -s.x * 0.42), c + Vector2(0, s.x * 0.42), Color(1, 1, 1, 0.6), 3.0)
+			"punteria":
+				# mira telescópica: tubo, lente y retícula
+				draw_rect(Rect2(c.x - 46, c.y - 12, 92, 24), Color("#2B2F38"))
+				draw_circle(c, 32.0, Color("#2B2F38"))
+				draw_circle(c, 25.0, Color("#8FD3F5"))
+				draw_line(c + Vector2(-25, 0), c + Vector2(25, 0), Color("#1B2A4A"), 2.0)
+				draw_line(c + Vector2(0, -25), c + Vector2(0, 25), Color("#1B2A4A"), 2.0)
+				draw_circle(c, 3.0, Color("#E8344E"))
+				draw_arc(c + Vector2(-8, -8), 14.0, PI, PI * 1.5, 10, Color(1, 1, 1, 0.6), 3.0)
 			"obstaculos":
 				for i in 3:
 					var r := Rect2(c.x - 40 + (i % 2) * 18, c.y - 6 + (i / 2) * -26 + 10, 44, 24)

@@ -197,7 +197,9 @@ def silbato():
 
 
 def write(name, x, peak=0.85):
-    x = x / (np.max(np.abs(x)) + 1e-9) * peak
+    """peak=None: sin normalizar (pistas que suenan juntas)"""
+    if peak is not None:
+        x = x / (np.max(np.abs(x)) + 1e-9) * peak
     with tempfile.TemporaryDirectory() as d:
         w = os.path.join(d, "a.wav")
         wavfile.write(w, SR, (x * 32767).astype(np.int16))

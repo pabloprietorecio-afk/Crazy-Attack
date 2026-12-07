@@ -117,7 +117,7 @@ func _next() -> void:
 		ad[arm] = 1
 		main.set("arm_pick", arm)
 	main.set("hq_level", hq)
-	main.set("train_lv", {"tiro": train, "obstaculos": train, "esquivar": train, "marcha": train, "limpiar": train})
+	main.set("train_lv", {"tiro": train, "obstaculos": train, "esquivar": train, "marcha": train, "limpiar": train, "punteria": train})
 	if scene != "":
 		main.set("scene_pick", scene)
 	main.call("setup_level")
