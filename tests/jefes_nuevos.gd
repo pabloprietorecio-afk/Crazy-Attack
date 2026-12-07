@@ -88,6 +88,15 @@ func _process(_d: float) -> bool:
 				seen["p%d" % (pb["id"] + 3)] = true
 				seen["p%d" % (pb["id"] + 4)] = true
 				_snap(String(pb["kind"]))
+		# mirada del ojo amarillo del ventrílocuo
+		var gz: Dictionary = main.get("_gz")
+		if not gz.is_empty():
+			if not seen.has("gz0") and float(gz["t"]) > 0.4:
+				seen["gz0"] = true
+				_snap("mirada")
+			if not seen.has("gz1") and float(gz["lock"]) > 0.9:
+				seen["gz1"] = true
+				_snap("mirada_llena")
 		if (frame - mark) in [90, 230, 370, 510]:
 			_snap("pelea")
 		if frame - mark > (650 if shots else 1500):
