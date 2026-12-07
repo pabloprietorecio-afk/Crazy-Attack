@@ -253,6 +253,8 @@ const BRUTES := {
 }
 var nut_shout: bool = false   # el aviso de los cascanueces sale una vez por nivel
 var _local_n: int = 0   # turno de los enemigos propios del rincón (Locales)
+var _ia_horde_n: int = 0          # turno de los peluches de IA en las hordas (7 dic)
+var _ia_pool: Array = []
 var _local_shout: Dictionary = {}   # avisos ya dados en esta misión
 var xrng := RandomNumberGenerator.new()   # dado propio de brutos y gigantes
 var giants: Array = []
@@ -1904,6 +1906,15 @@ func _nightmare_early() -> float:
 	return clampf((8.0 - float(level)) / 6.0, 0.0, 1.0)
 
 
+## Peluches de IA disponibles para las hordas (los que tienen su hoja horneada)
+func _ia_horde_pool() -> Array:
+	if _ia_pool.is_empty():
+		for k in IA_HORDE:
+			if _has_set(k + "3d"):
+				_ia_pool.append(k)
+	return _ia_pool
+
+
 func _make_group(z: float, d: Dictionary) -> void:
 	var n: int = int((9 + _lvd() * 2.5 + rng.randi_range(0, 6)) * float(d["count"]) * lerp(0.5, 1.0, _prog))
 	n = clamp(n, 3, 48)
@@ -1926,6 +1937,13 @@ func _make_group(z: float, d: Dictionary) -> void:
 	var roll: float = rng.randf()
 	if level >= 3 and roll < 0.25:
 		look = "conejo"
+	elif roll < 0.42 and level >= 2 and not _ia_horde_pool().is_empty():
+		# 7 dic: tandas de los peluches nuevos de IA, por turnos (sale del mismo dado: el
+		# trazado del nivel no cambia)
+		# el turno cuenta también la misión: si no, en cada misión saldría siempre el primero
+		var pool: Array = _ia_horde_pool()
+		look = pool[(level + _ia_horde_n) % pool.size()]
+		_ia_horde_n += 1
 	elif roll > 0.65:
 		# ronda 11: la mitad de las tandas de muñecas pasan a ser de cascanueces (desde el nivel 2);
 		# sale del mismo dado, así que el resto del nivel no cambia
@@ -1978,6 +1996,8 @@ func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi
 			set_name = look + "3d"
 		elif look == "cascanueces" and _has_set("cascanueces3d"):
 			set_name = "cascanueces3d"
+		elif IA_HORDE.has(look) and _has_set(look + "3d"):
+			set_name = look + "3d"
 		elif look == "muneca" and toon_on and _has_set("muneca3d"):
 			set_name = "muneca3d"
 		elif look == "muneca" and _has_set("muneca"):
@@ -10084,7 +10104,12 @@ const SPRITE_SETS := {
 	# soldados de rango (se ganan disparando a insignias): sargento y capitán
 	"sargento3d": {"dir": "res://assets/toon/sargento_%s", "anims": ["run"], "height": 1.0},
 	"capitan3d": {"dir": "res://assets/toon/capitan_%s", "anims": ["run"], "height": 1.0},
+	# 7 dic (Pablo: «enemigos nuevos»): peluches de las hordas sacados de los modelos de IA
+	"oso_pardo3d": {"dir": "res://assets/toon/oso_pardo_%s", "anims": ["walk", "die"], "height": 1.7},
+	"conejo_gris3d": {"dir": "res://assets/toon/conejo_gris_%s", "anims": ["walk", "die"], "height": 1.6},
 }
+## Peluches de IA que salen en las hordas por turnos, además de los de siempre (7 dic)
+const IA_HORDE := ["oso_pardo", "conejo_gris"]
 
 
 ## Definición de un conjunto de sprites: los de SPRITE_SETS y los de los enemigos propios de
