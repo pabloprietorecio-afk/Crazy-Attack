@@ -12,6 +12,8 @@ const SS := 2   # supermuestreo
 # hojas sueltas se reparten en filas para no pasar de 4096 píxeles de ancho (límite seguro en móviles)
 const PLUSH_K := 1.5
 const MAX_W := 4096
+## Modelos de IA que salen en las hordas (además del conejo, que sustituye al de piezas)
+const IA_HORDE := ["oso_pardo", "conejo_gris"]
 
 # nombre, pose, animaciones [nombre, fotogramas, fps], ancho, alto, inclinación de la cámara,
 # borde de abajo y de arriba del fotograma (unidades del modelo) y si se juntan en una hoja.
@@ -63,6 +65,10 @@ func _initialize() -> void:
 	for k in loc:
 		var fr: Array = loc[k][1]["frame"]
 		jobs.append([k, k, [["walk", 12, 10.0], ["die", 10, 12.0]], fr[0], fr[1], 30.0, fr[2], fr[3], false])
+	# enemigos de las hordas sacados de los modelos de IA (7 dic)
+	for k in IA_HORDE:
+		if MeshKit.ia_has(k):
+			jobs.append([k, k, [["walk", 10, 14.0], ["die", 10, 12.0]], 368, 384, 30.0, -0.12, 1.2, false])
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://assets/toon"))
 	vp = SubViewport.new()
 	vp.own_world_3d = true
@@ -77,6 +83,9 @@ func _initialize() -> void:
 
 
 func _make_rig(name: String) -> Dictionary:
+	# 7 dic: enemigos nuevos sacados de los modelos de IA (oso pardo y conejo gris)
+	if MeshKit.IA_SPECS.has(name) and MeshKit.ia_has(name):
+		return MeshKit.ia_rig(name)
 	if Locales.has(name):
 		return Locales.rig(name)
 	if name.begins_with("elite_"):
