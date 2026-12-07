@@ -4615,14 +4615,16 @@ const GIANT_LOOKS := {"arenero": "cangrejo", "ciudad": "robot", "selva": "gorila
 	"hospital": "momia", "libreria": "libro", "cine": "palomitas", "despacho": "grapadora",
 	"castillo": "caballero", "barco": "capitan", "volcan": "trex", "polo": "muneco_nieve",
 	"hielo": "yeti", "caverna": "murcielago", "fondo_marino": "tiburon",
-	"cocina": "tostadora", "feria": "payaso_feria", "encantada": "calabaza", "fabrica": "grua"}
+	"cocina": "tostadora", "feria": "payaso_feria", "encantada": "calabaza", "fabrica": "grua",
+	"bano": "vater"}
 # escala de la malla y altura del modelo (para que asome lo mismo por el borde de la pista)
 const GIANT_FIT := {"oso": [10.0, 1.55], "muneca": [8.8, 1.85], "cangrejo": [10.5, 1.05], "robot": [9.0, 1.6], "gorila": [9.5, 1.55],
 	"pulpo": [10.0, 1.3], "dragon": [9.5, 1.6], "topo": [10.0, 1.5], "marciano": [9.0, 1.7], "hamburguesa": [10.0, 1.45],
 	"momia": [9.5, 1.55], "libro": [9.5, 1.5], "palomitas": [9.5, 1.6], "grapadora": [10.0, 1.45],
 	"caballero": [9.5, 1.6], "capitan": [9.5, 1.6], "trex": [9.5, 1.55], "muneco_nieve": [8.6, 2.0],
 	"yeti": [9.5, 1.7], "murcielago": [9.5, 1.75], "tiburon": [9.5, 1.65],
-	"tostadora": [10.0, 1.45], "payaso_feria": [9.5, 1.7], "calabaza": [9.5, 1.6], "grua": [9.5, 1.6]}
+	"tostadora": [10.0, 1.45], "payaso_feria": [9.5, 1.7], "calabaza": [9.5, 1.6], "grua": [9.5, 1.6],
+	"vater": [9.5, 1.55]}
 
 
 func _giant_look(k: int) -> String:
@@ -4745,6 +4747,8 @@ func _giant_rise(g: Dictionary) -> void:
 			rig = GigantesExtremos.tiburon_rig()
 		"tostadora", "payaso_feria", "calabaza", "grua":
 			rig = GigantesTanda6.rig(String(g["look"]))
+		"vater":
+			rig = GigantesBano.rig("vater")
 		_:
 			rig = MeshKit.toon_bear_rig(2)
 	var node: Node3D = rig["root"]
@@ -4840,6 +4844,11 @@ func _giant_rise(g: Dictionary) -> void:
 		"grua":
 			sfx.play("clac", 2.0, 0.6)
 			sfx.play("rugido", -3.0, 0.75)
+		"vater":
+			# ¡clonc! de la tapa, gárgaras y salpicón de agua verde por encima de la pista
+			sfx.play("clac", 2.0, 0.85)
+			sfx.play("rugido", -1.0, 1.15)
+			Fx.confetti(level_root, Vector3(side * (TRACK_HALF + 1.0), 6.0, gz - 1.5), Color("#8EE03A"), 22, 1.4)
 		_:
 			sfx.play("rugido", 0.0, 0.72)
 	sfx.say("gigante", 2)
@@ -4970,6 +4979,10 @@ func _road_look() -> Dictionary:
 			return {"top": Scenery.tex("pelicula", 1.0 / 8.6, 0.5, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("terciopelo", 1.0 / 6.0, 0.8),
 				"edge": Scenery.flat_mat(Color("#E2B44C"), 0.3), "tint": Color(0.3, 0.2, 0.2),
 				"dust": [Color("#2A1E18"), Color("#B0122A"), Color("#FFF1C8")]}
+		"bano":
+			return {"top": Scenery.tex("bano_toalla", 1.0 / 8.6, 0.95, Color.WHITE, 1.4, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("bano_esmalte", 1.0 / 6.0, 0.12),
+				"edge": Scenery.flat_mat(Color("#1E8EA0"), 0.9), "tint": Color(0.35, 0.5, 0.55),
+				"dust": [Color("#F8F8F4"), Color("#2FB6C8"), Color("#BFEFF6")]}
 		"cocina":
 			return {"top": Scenery.tex("cocina_tabla", 1.0 / 8.6, 0.6, Color.WHITE, 1.0, Vector3(0.5, 0.0, 0.0)), "under": Scenery.tex("cocina_marmol", 1.0 / 10.0, 0.15),
 				"edge": Scenery.flat_mat(Color("#C9935A"), 0.5), "tint": Color(0.5, 0.36, 0.22),

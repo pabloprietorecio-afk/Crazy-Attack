@@ -5,7 +5,7 @@ extends Node3D
 ## nieve marina en el fondo marino. Partículas de CPU (baratas en el móvil) en una caja que sigue a
 ## la cámara; las partículas se quedan en el mundo (local_coords = false).
 
-const THEMES := ["hielo", "caverna", "fondo_marino"]
+const THEMES := ["hielo", "caverna", "fondo_marino", "bano"]
 
 var _cam_ref: Camera3D = null
 
@@ -23,6 +23,9 @@ func setup(theme: String) -> void:
 			_dome(Color("#2A2240"), Color("#0C0A14"), 0.0)
 			_layer(160, 9.0, Vector3(22, 5, 22), Vector3(0, 0, -26), Vector3(0.2, 0.3, 0.0), 0.15, 0.4, 0.06, 0.12, Color(0.75, 0.6, 1.0, 0.9), 2.5, false)
 			_layer(80, 9.0, Vector3(22, 5, 22), Vector3(0, 0, -26), Vector3(-0.2, 0.2, 0.1), 0.1, 0.3, 0.05, 0.1, Color(0.4, 0.95, 1.0, 0.9), 2.5, false)
+		"bano":
+			# pompas de jabón que suben despacio desde la bañera
+			_layer(70, 8.0, Vector3(22, 6, 22), Vector3(-6, 0, -26), Vector3(0.2, 1, 0), 0.4, 0.9, 0.25, 0.6, Color(0.92, 0.97, 1.0, 0.75), 0.4, true)
 		"fondo_marino":
 			_dome(Color("#1A7CAA"), Color("#8EE4F6"), 1.0)
 			_layer(110, 6.0, Vector3(24, 8, 22), Vector3(0, -2, -26), Vector3(0, 1, 0), 2.0, 3.6, 0.1, 0.28, Color(0.85, 0.97, 1.0, 0.8), 0.6, true)

@@ -31,6 +31,7 @@ const MODULES: Array = [
 	preload("res://scripts/enemigos_tanda7.gd"),
 	preload("res://scripts/locales_extremos.gd"),
 	preload("res://scripts/enemigos_tanda6.gd"),
+	preload("res://scripts/enemigos_bano.gd"),
 ]
 
 static var _cache: Dictionary = {}

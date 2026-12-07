@@ -15,12 +15,18 @@ extends RefCounted
 ## 6 dic: castillo, barco pirata, volcán y Polo Norte (decorado en rincones_tanda7.gd)
 ## 6 dic: montaña de hielo, caverna y fondo marino (decorado en rincones_extremos.gd)
 ## 6 dic (tarde): cocina, feria nocturna, casa encantada y fábrica de juguetes (rincones_tanda6.gd)
-const THEMES := ["cuarto", "arenero", "ciudad", "selva", "playa", "cojines", "jardin", "espacio", "hamburgueseria",
-	"hospital", "libreria", "cine", "despacho",
-	"cocina", "feria", "encantada", "fabrica",
-	"castillo", "barco", "volcan", "polo",
-	"hielo", "caverna", "fondo_marino"]
-const NAMES := {"cuarto": "EL CUARTO", "arenero": "EL ARENERO", "ciudad": "LA CIUDAD DE BLOQUES", "selva": "LA SELVA DE MACETAS",
+## 7 dic (Pablo: «Intentemos darle a los escenarios un orden. Empezamos en el dormitorio cuando nos
+## levantamos. Pasamos al baño (nuevo escenario). De ahí a desayunar a la cocina. De ahí a la
+## ciudad. De ahí a la oficina...»): la campaña es un día entero. Mañana en casa y de camino al
+## trabajo, comida y recados, tarde en la calle, noche en casa y, al dormir, los sueños (lo
+## fantástico). Después del fondo del mar se vuelve al dormitorio: un día nuevo.
+const THEMES := [
+	"cuarto", "bano", "cocina", "ciudad", "despacho",            # mañana
+	"hamburgueseria", "hospital", "libreria",                    # mediodía
+	"arenero", "jardin", "selva", "playa", "fabrica", "feria",   # tarde, en la calle
+	"cine", "cojines", "encantada",                              # noche en casa
+	"espacio", "castillo", "barco", "volcan", "polo", "hielo", "caverna", "fondo_marino"]   # los sueños
+const NAMES := {"cuarto": "EL DORMITORIO", "bano": "EL BAÑO", "arenero": "EL ARENERO", "ciudad": "LA CIUDAD DE BLOQUES", "selva": "LA SELVA DE MACETAS",
 	"playa": "LA PLAYA", "cojines": "LA MONTAÑA DE COJINES", "jardin": "EL JARDÍN", "espacio": "EL ESPACIO",
 	"hamburgueseria": "LA HAMBURGUESERÍA", "hospital": "EL HOSPITAL", "libreria": "LA LIBRERÍA", "cine": "EL CINE",
 	"despacho": "EL DESPACHO",
@@ -57,6 +63,7 @@ const ENV := {
 	"hielo": {"bg": "#DCEEFF", "fog": "#E6F2FF", "fog_d": 0.0022, "amb": Color(0.82, 0.9, 1.0), "amb_e": 0.62, "sun": Color(1.0, 0.97, 0.92), "sun_e": 1.25},
 	"caverna": {"bg": "#1E1830", "fog": "#2A2240", "fog_d": 0.0045, "amb": Color(0.72, 0.66, 1.0), "amb_e": 0.62, "sun": Color(1.0, 0.86, 0.66), "sun_e": 1.05},
 	"fondo_marino": {"bg": "#0E5E8E", "fog": "#1A7CAA", "fog_d": 0.0058, "amb": Color(0.6, 0.86, 1.0), "amb_e": 0.66, "sun": Color(0.82, 0.96, 1.0), "sun_e": 1.15},
+	"bano": {"bg": "#E8F8F6", "fog": "#E4F6F4", "fog_d": 0.0018, "amb": Color(0.9, 0.97, 1.0), "amb_e": 0.62, "sun": Color(1.0, 0.93, 0.82), "sun_e": 1.25},
 	"cocina": {"bg": "#F4EEE2", "fog": "#F2ECE0", "fog_d": 0.0018, "amb": Color(1.0, 0.95, 0.88), "amb_e": 0.6, "sun": Color(1.0, 0.95, 0.86), "sun_e": 1.25},
 	"feria": {"bg": "#2A1E5E", "fog": "#2A2060", "fog_d": 0.002, "amb": Color(0.78, 0.7, 1.0), "amb_e": 0.75, "sun": Color(1.0, 0.84, 0.7), "sun_e": 0.95},
 	"encantada": {"bg": "#2E1E3E", "fog": "#3A2A4E", "fog_d": 0.0026, "amb": Color(0.78, 0.72, 1.0), "amb_e": 0.72, "sun": Color(0.85, 0.88, 1.0), "sun_e": 0.95},
@@ -123,6 +130,8 @@ func build(theme: String) -> void:
 			RinconesExtremos.caverna(self)
 		"fondo_marino":
 			RinconesExtremos.fondo_marino(self)
+		"bano":
+			RinconBano.bano(self)
 		"cocina":
 			RinconesTanda6.cocina(self)
 		"feria":
