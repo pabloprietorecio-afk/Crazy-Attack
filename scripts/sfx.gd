@@ -114,6 +114,9 @@ const FILES := {
 	# ronda 15: zarpazo lateral de los jefes y del oso grande, y láser de los ojos del conejo jefe
 	# (tools/gen_audio.py ataques)
 	"zarpazo": "zarpazo", "laser_carga": "laser_carga", "laser": "laser",
+	# 7 dic: muñeco de ventrílocuo (tools/audio/ventrilocuo.py): risa de madera al entrar,
+	# castañeteo de la dentellada y zumbido del ojo amarillo que enfoca
+	"ventri_risa": "ventri_risa", "ventri_dentellada": "ventri_dentellada", "ventri_mirada": "ventri_mirada",
 	# ronda 16: ficha rota que se arrastra hasta el pelotón y trueno de la tormenta del cielo
 	"arrastre": "arrastre", "trueno": "trueno", "arranque": "arranque",
 	# 6 dic: truenos nuevos (onda de choque): dos cercanos que se alternan y uno lejano
