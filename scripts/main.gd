@@ -106,7 +106,8 @@ const FAILS_TIP := 3
 var upgrades: Dictionary = {"cuartel": 0, "taller": 0, "sarg": 0, "cap": 0}
 # 6 dic: niveles de los minijuegos de entrenamiento del cuartel (scripts/entrenamiento.gd, que los
 # guarda aparte); cada nivel es +1 % de su cualidad: tiro = daño, marcha = cadencia, obstaculos =
-# velocidad de lado, esquivar = menos bajas por golpes y mordiscos, limpiar = alcance
+# velocidad de lado, esquivar = menos bajas por golpes y mordiscos, limpiar = alcance, punteria =
+# daño a jefes y gigantes (7 dic)
 var train_lv: Dictionary = {}
 var entreno: Entrenamiento
 var trng := RandomNumberGenerator.new()   # dado propio del entrenamiento (no mueve el del nivel)
@@ -10014,6 +10015,9 @@ func _damage(tg: Dictionary, dmg: float) -> void:
 	# las bombas, la bola, los fuegos y el perro quitan una parte fija de su vida (mis_boss) y no cambian
 	if _sp_hit and is_same(tg, boss):
 		dmg *= float(DIFF[_dl()]["sp_boss"])
+	# entrenamiento «puntería» del cuartel: más daño a jefes y gigantes
+	if is_same(tg, boss) or tg.has("giant"):
+		dmg *= 1.0 + train_k("punteria")
 	tg["hp"] = float(tg["hp"]) - dmg
 	tg["squash"] = 1.0
 	tg["flash"] = 1.0

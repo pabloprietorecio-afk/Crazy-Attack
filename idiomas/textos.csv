@@ -627,7 +627,7 @@ Suelo limpio: %d %%,Suelo limpio: %d %%,Floor clean: %d %%,Sol propre : %d %%,B
 %s: %s","SUBIU PARA O NÍVEL %d!
 %s: %s"
 ¡ES UN AMIGO! -1,¡ES UN AMIGO! -1,THAT'S A FRIEND! -1,C'EST UN AMI ! -1,DAS IST EIN FREUND! -1,È UN AMICO! -1,É UM AMIGO! -1
-¡DIANA!,¡DIANA!,BULLSEYE!,EN PLEIN DANS LE MILLE !,VOLLTREFFER!,CENTRO!,NA MOSCA!
+¡DIANA!,¡DIANA!,BULLSEYE!,EN PLEIN DANS LE MILLE !,VOLLTREFFER!,FATTO CENTRO!,NA MOSCA!
 AMIGO,AMIGO,FRIEND,AMI,FREUND,AMICO,AMIGO
 ¡LIMPIO!,¡LIMPIO!,CLEAN!,NICKEL !,SAUBER!,PULITO!,LIMPO!
 ¡AY!,¡AY!,OUCH!,AÏE !,AUA!,AHI!,AI!
@@ -657,3 +657,56 @@ PATITO GIGANTE,PATITO GIGANTE,GIANT DUCKY,CANARD GÉANT,RIESENENTCHEN,PAPERELLA 
 ¡PATITOS ZOMBIS!,¡PATITOS ZOMBIS!,ZOMBIE DUCKIES!,CANARDS ZOMBIES !,ZOMBIE-ENTCHEN!,PAPERELLE ZOMBI!,PATINHOS ZUMBIS!
 PASTA DE DIENTES GIGANTE,PASTA DE DIENTES GIGANTE,GIANT TOOTHPASTE,DENTIFRICE GÉANT,RIESEN-ZAHNPASTA,DENTIFRICIO GIGANTE,PASTA DE DENTE GIGANTE
 ¡PASTA DE DIENTES ZOMBI!,¡PASTA DE DIENTES ZOMBI!,ZOMBIE TOOTHPASTE!,DENTIFRICE ZOMBIE !,ZOMBIE-ZAHNPASTA!,DENTIFRICIO ZOMBI!,PASTA DE DENTE ZUMBI!
+Tiro rápido,Tiro rápido,Quick shot,Tir rapide,Schnellschuss,Tiro rapido,Tiro rápido
+"Apunta con el joystick y dispara con el botón.
+Solo a los peluches: ¡a los amigos no!","Apunta con el joystick y dispara con el botón.
+Solo a los peluches: ¡a los amigos no!","Aim with the joystick and fire with the button.
+Only the plushies: not your friends!","Vise avec le joystick et tire avec le bouton.
+Seulement les peluches : pas les amis !","Ziele mit dem Joystick und schieß mit dem Knopf.
+Nur auf Plüschtiere: nicht auf Freunde!","Mira con il joystick e spara con il pulsante.
+Solo i peluche: non gli amici!","Mire com o joystick e atire com o botão.
+Só nas pelúcias: nos amigos não!"
+PUNTERÍA,PUNTERÍA,MARKSMAN,PRÉCISION,ZIELEN,PRECISIONE,PONTARIA
+Pulso firme,Pulso firme,Steady hand,Main sûre,Ruhige Hand,Mano ferma,Mão firme
+de daño a jefes y gigantes,de daño a jefes y gigantes,damage to bosses and giants,de dégâts aux boss et géants,Schaden an Bossen und Riesen,di danno a boss e giganti,de dano a chefes e gigantes
+"Lleva la mira a la diana. Mantén el botón para
+contener la respiración y suéltalo para disparar.","Lleva la mira a la diana. Mantén el botón para
+contener la respiración y suéltalo para disparar.","Bring the scope onto the target. Hold the button
+to hold your breath and release it to fire.","Amène la lunette sur la cible. Maintiens le bouton
+pour retenir ton souffle, relâche-le pour tirer.","Bring das Visier auf die Scheibe. Halte den Knopf,
+um den Atem anzuhalten, und lass los zum Schießen.","Porta il mirino sul bersaglio. Tieni premuto per
+trattenere il respiro e rilascia per sparare.","Leve a mira até o alvo. Segure o botão para
+prender a respiração e solte para atirar."
+"Toca izquierda, centro o derecha cuando la nota
+llegue a la raya. A la par: los dos lados a la vez.","Toca izquierda, centro o derecha cuando la nota
+llegue a la raya. A la par: los dos lados a la vez.","Tap left, centre or right when the note
+reaches the line. Together: both sides at once.","Touche gauche, centre ou droite quand la note
+atteint la ligne. Ensemble : les deux côtés à la fois.","Tippe links, Mitte oder rechts, wenn die Note
+die Linie erreicht. Zusammen: beide Seiten zugleich.","Tocca sinistra, centro o destra quando la nota
+arriva alla linea. Insieme: entrambi i lati.","Toque esquerda, centro ou direita quando a nota
+chegar à linha. Juntos: os dois lados ao mesmo tempo."
+%d PUNTOS,%d PUNTOS,%d POINTS,%d POINTS,%d PUNKTE,%d PUNTI,%d PONTOS
+Aciertos: %d de %d · Certeros: %d%s,Aciertos: %d de %d · Certeros: %d%s,Hits: %d of %d · Bullseyes: %d%s,Touchés : %d sur %d · Mouches : %d%s,Treffer: %d von %d · Volltreffer: %d%s,Colpi: %d su %d · Centri: %d%s,Acertos: %d de %d · Certeiros: %d%s
+Puntos: %d de %d,Puntos: %d de %d,Points: %d of %d,Points : %d sur %d,Punkte: %d von %d,Punti: %d su %d,Pontos: %d de %d
+¡TE HA DADO!,¡TE HA DADO!,YOU'RE HIT!,TOUCHÉ !,GETROFFEN!,SEI COLPITO!,VOCÊ FOI ATINGIDO!
+¡RECARGA!,¡RECARGA!,RELOAD!,RECHARGE !,NACHLADEN!,RICARICA!,RECARREGUE!
+¡ES UN AMIGO!,¡ES UN AMIGO!,THAT'S A FRIEND!,C'EST UN AMI !,DAS IST EIN FREUND!,È UN AMICO!,É UM AMIGO!
+¡CERTERO!,¡CERTERO!,BULLSEYE!,EN PLEIN DANS LE MILLE !,VOLLTREFFER!,FATTO CENTRO!,NA MOSCA!
+FUEGO,FUEGO,FIRE,FEU,FEUER,FUOCO,FOGO
+TIENDA,TIENDA,SHOP,BOUTIQUE,LADEN,NEGOZIO,LOJA
+¡TIEMPO!,¡TIEMPO!,TIME!,TEMPS !,ZEIT!,TEMPO!,TEMPO!
+¡10! ¡EN EL CENTRO!,¡10! ¡EN EL CENTRO!,10! DEAD CENTRE!,10 ! EN PLEIN CENTRE !,10! GENAU IN DIE MITTE!,10! IN PIENO CENTRO!,10! NO CENTRO!
+VIENTO,VIENTO,WIND,VENT,WIND,VENTO,VENTO
+MANTÉN Y SUELTA,MANTÉN Y SUELTA,HOLD AND RELEASE,MAINTIENS ET LÂCHE,"HALTEN, LOSLASSEN",TIENI E RILASCIA,SEGURE E SOLTE
+MARCHA: %s,MARCHA: %s,MARCH: %s,MARCHE : %s,MARSCH: %s,MARCIA: %s,MARCHA: %s
+¡SALUDO!,¡SALUDO!,SALUTE!,SALUT !,SALUTIEREN!,SALUTO!,CONTINÊNCIA!
+¡VISTA A LA DERECHA!,¡VISTA A LA DERECHA!,EYES RIGHT!,TÊTE À DROITE !,AUGEN RECHTS!,ATTENTI A DESTRA!,OLHAR À DIREITA!
+¡A LA PAR!,¡A LA PAR!,TOGETHER!,ENSEMBLE !,ZUSAMMEN!,INSIEME!,JUNTOS!
+¡REDOBLE!,¡REDOBLE!,DRUM ROLL!,ROULEMENT !,TROMMELWIRBEL!,RULLO!,RUFAR!
+CENTRO,CENTRO,CENTRE,CENTRE,MITTE,CENTRO,CENTRO
+A LA PAR,A LA PAR,TOGETHER,ENSEMBLE,ZUSAMMEN,INSIEME,JUNTOS
+SALUDO,SALUDO,SALUTE,SALUT,GRUSS,SALUTO,SAUDAÇÃO
+VISTA,VISTA,EYES,TÊTE,AUGEN,OCCHI,OLHAR
+Soldaditos de plástico,Soldaditos de plástico,Little plastic soldiers,Petits soldats en plastique,Kleine Plastiksoldaten,Soldatini di plastica,Soldadinhos de plástico
+Paso de los valientes,Paso de los valientes,March of the brave,Le pas des braves,Marsch der Tapferen,Passo dei valorosi,Passo dos valentes
+Carga de caballería,Carga de caballería,Cavalry charge,Charge de cavalerie,Kavallerieangriff,Carica di cavalleria,Carga de cavalaria
