@@ -10,7 +10,7 @@ var ent: Entrenamiento
 var frame: int = 0
 var out_dir: String = "res://shots_entreno"
 var shot_n: int = 0
-var order: Array = ["tiro", "obstaculos", "esquivar", "marcha", "limpiar"]
+var order: Array = ["tiro", "punteria", "obstaculos", "esquivar", "marcha", "limpiar"]
 var gi: int = -1
 var gf: int = 0
 var errors: int = 0
@@ -75,9 +75,14 @@ func _process(_delta: float) -> bool:
 		gf += 1
 		_bot(String(order[gi]))
 		var k: String = order[gi]
-		var mid: int = 300 if k == "marcha" else (120 if k == "limpiar" else 260)
+		var mid: int = {"marcha": 330, "limpiar": 120, "punteria": 200, "tiro": 200}.get(k, 260)
 		if gf == mid:
 			_snap(k + "_jugando")
+		if k == "marcha" and (gf == 560 or gf == 800):
+			_snap(k + "_jugando_%d" % gf)
+		if k == "punteria" and gf > 100 and float(ent.g.get("hold", 0.0)) > 0.5 and not bool(ent.g.get("_shot_mira", false)):
+			ent.g["_shot_mira"] = true
+			_snap(k + "_mira")
 		if int(ent.get("phase")) == 2 and ent.end_box.visible and gf > 40:
 			if not bool(ent.g.get("_shot_end", false)):
 				ent.g["_shot_end"] = true
@@ -113,12 +118,36 @@ func _bot(k: String) -> void:
 	var g: Dictionary = ent.g
 	match k:
 		"tiro":
-			if gf % 9 == 0:
-				for tg in g["targets"]:
-					if not bool(tg["hit"]) and not bool(tg["friend"]) and float(tg["t"]) > 0.25:
-						var c: Vector2 = (tg["p"] as Vector2) + Vector2(0, -float(tg["r"]) - 40.0) + Vector2(randf_range(-20, 20), randf_range(-20, 20))
-						ent.call("_on_press", c)
-						break
+			# como un jugador: lleva la mira con el joystick a la figura enemiga más cercana y dispara
+			var aim: Vector2 = g["aim"]
+			var cam: float = float(g["cam"])
+			var best := Vector2.INF
+			for sl in g["slots"]:
+				var f: Dictionary = sl["fig"]
+				if f.is_empty() or bool(f["hit"]) or bool(f["friend"]) or ent.call("_tiro_up", f) < 0.6:
+					continue
+				var c: Vector2 = (ent.call("_tiro_board", sl) as Rect2).get_center() - Vector2(cam, 30.0)
+				if aim.distance_to(c) < aim.distance_to(best):
+					best = c
+			if best != Vector2.INF:
+				var d: Vector2 = best - aim
+				ent.joy_v = d.normalized() * clampf(d.length() / 90.0, 0.25, 1.0)
+				if d.length() < 26.0 and gf % 4 == 0:
+					ent.call("_fire_press")
+			else:
+				ent.joy_v = Vector2.ZERO
+		"punteria":
+			if int(g["cur"]) < 6 and float(g["wait"]) <= 0.0:
+				var tg: Dictionary = g["targets"][int(g["cur"])]
+				var d2: Vector2 = (tg["p"] as Vector2) - (g["aim"] as Vector2)
+				ent.joy_v = d2.normalized() * clampf(d2.length() / 60.0, 0.0, 1.0)
+				if d2.length() < float(tg["r"]) * 0.5 and not ent.fire_down and (g["bullet"] as Dictionary).is_empty():
+					ent.fire_down = true
+					ent.call("_fire_press")
+					g["_hold_f"] = gf
+				elif ent.fire_down and gf - int(g.get("_hold_f", gf)) > 25:
+					ent.fire_down = false
+					ent.call("_fire_release")
 		"obstaculos":
 			var sy: float = ent.field.size.y * 0.74
 			for r in g["rowsl"]:
@@ -140,9 +169,8 @@ func _bot(k: String) -> void:
 		"marcha":
 			var st: float = ent.call("_song_time")
 			for n in g["notes"]:
-				if int(n["res"]) < 0 and absf(st - float(n["t"])) < 0.05:
-					var x: float = ent.field.size.x * (0.25 if int(n["lane"]) == 0 else 0.75)
-					ent.call("_on_press", Vector2(x, 900))
+				if int(n["res"]) < 0 and absf(st - float(n["t"])) < 0.05 and randf() < 0.97:
+					ent.call("_mar_tap", int(n["lane"]))
 		"limpiar":
 			for s in g["stains"]:
 				if float(s["dirt"]) > 0.0:
