@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/name="Toy War Z"
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/arranque.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://assets/icono/icono_512.png"
 config/quit_on_go_back=false

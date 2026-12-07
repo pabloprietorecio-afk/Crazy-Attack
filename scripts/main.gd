@@ -539,7 +539,7 @@ func _ready() -> void:
 	var splash: Node = _show_oso_splash()
 	# 6 dic: la primera vez, el selector de idioma (carta de presentación) con el paracaidista del
 	# idioma del móvil cayendo en cuanto se va el sello de OsoStudio
-	if not Idioma.chosen() and get_tree().current_scene == self:
+	if not Idioma.chosen() and _app_start():
 		var sel := open_lang_selector(false)
 		if is_instance_valid(title_intro):
 			# con la intro del título delante, el paracaidista cae cuando la intro termina
@@ -590,8 +590,19 @@ var title_intro: Node = null   # intro del título TOY WAR Z mientras se ve
 ## Sello de OsoStudio al arrancar, el mismo de A Chess Way (Pablo, 6 dic). Va en una capa por encima de todo; debajo
 ## ya está el menú montado, así que al fundirse se ve el menú. Solo cuando el juego arranca de verdad (escena
 ## principal): las pruebas que cargan main.tscn a mano no lo ven.
+## true si es el arranque de verdad del juego (no una prueba que carga main.tscn a mano): o es la escena principal
+## o la ha montado la escena de arranque (scripts/arranque.gd).
+func _app_start() -> bool:
+	return get_tree().current_scene == self or get_tree().has_meta("arranque")
+
+
 func _show_oso_splash() -> Node:
-	if get_tree().current_scene != self:
+	if not _app_start():
+		return null
+	if get_tree().has_meta("arranque"):
+		# 7 dic: el sello ya lo enseñó la escena de arranque mientras cargaba; aquí solo la intro del título, que
+		# arranca arranque.gd al quitar la pantalla de carga
+		title_intro = _show_title_intro()
 		return null
 	# debajo del sello, la intro del título: ya está montada cuando el sello se funde y arranca entonces
 	var intro := _show_title_intro()
@@ -900,7 +911,7 @@ func _apply_soldier_look() -> void:
 	var hq: float = 1.2 * (0.87 / 0.73 if key == "soldado3d" else 1.0)
 	soldier_quad.size = Vector2(hq * float(m["w"]) / float(m["h"]), hq)
 	soldier_quad.center_offset = Vector3(0, hq * 0.5, 0)
-	soldier_mat.set_shader_parameter("atlas", m["tex"])
+	soldier_mat.set_shader_parameter("atlas", _anim_tex(m))
 	soldier_mat.set_shader_parameter("grid", Vector2(float(m["cols"]), float(m["rows"])))
 	soldier_mat.set_shader_parameter("frames", float(m["frames"]))
 	# los cuerpos llevan sus propios colores: el uniforme de color solo tiñe a la tropa normal
@@ -926,7 +937,7 @@ func _build_rank_nodes() -> void:
 		q.center_offset = Vector3(0, hq * 0.5, 0)
 		var rmat := ShaderMaterial.new()
 		rmat.shader = load("res://shaders/sprite_mm.gdshader")
-		rmat.set_shader_parameter("atlas", m["tex"])
+		rmat.set_shader_parameter("atlas", _anim_tex(m))
 		rmat.set_shader_parameter("grid", Vector2(float(m["cols"]), float(m["rows"])))
 		rmat.set_shader_parameter("frames", float(m["frames"]))
 		var rm := MultiMesh.new()
@@ -10096,11 +10107,33 @@ func _load_bear_sprites() -> void:
 			if typeof(meta) != TYPE_DICTIONARY:
 				continue
 			var m: Dictionary = meta
-			m["tex"] = _sheet_tex(base + ".png")
+			# 7 dic (arranque rápido): la hoja no se carga aquí; la carga _anim_tex() la primera vez que hace falta,
+			# y mientras tanto se van cargando todas en otros hilos (_preload_sheets). Cargarlas aquí eran 80 hojas
+			# (216 megapíxeles) en el arranque: segundos de pantalla en blanco en el móvil.
+			m["tex"] = null
+			m["path"] = base + ".png"
 			anims[anim] = m
 		if not anims.is_empty():
 			sprite_sets[set_name] = anims
 	bear_sprites = sprite_sets.get("oso", {})
+	_preload_sheets.call_deferred()
+
+
+## Pide en segundo plano (otros hilos) todas las hojas que aún no están cargadas, para que al salir un personaje
+## nuevo en la partida no haya tirón.
+func _preload_sheets() -> void:
+	for set_name in sprite_sets:
+		for anim in sprite_sets[set_name]:
+			var m: Dictionary = sprite_sets[set_name][anim]
+			if m.get("tex") == null and m.has("path") and not _sheet_cache.has(m["path"]):
+				ResourceLoader.load_threaded_request(m["path"], "", true)
+
+
+## Textura de una animación de sprite_sets; si aún no está, la carga (o recoge la que se cargó en otro hilo).
+func _anim_tex(m: Dictionary) -> Texture2D:
+	if m.get("tex") == null and m.has("path"):
+		m["tex"] = _sheet_tex(m["path"])
+	return m.get("tex")
 
 
 ## Hoja del cuerpo de élite que se lleva (y se sueltan las de los demás)
@@ -10156,19 +10189,18 @@ static var _sheet_cache: Dictionary = {}
 func _sheet_tex(path: String) -> Texture2D:
 	if _sheet_cache.has(path):
 		return _sheet_cache[path]
-	var tex: Texture2D = load(path)
+	var tex: Texture2D
+	var st := ResourceLoader.load_threaded_get_status(path)
+	if st == ResourceLoader.THREAD_LOAD_LOADED or st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		tex = ResourceLoader.load_threaded_get(path)
+	else:
+		tex = load(path)
 	if tex == null or not path.begins_with("res://assets/toon/"):
 		return tex
-	var img: Image = tex.get_image()
-	if img == null:
-		return tex
-	if img.is_compressed():
-		img.decompress()
-	if not img.has_mipmaps():
-		img.generate_mipmaps()
-	var it := ImageTexture.create_from_image(img)
-	_sheet_cache[path] = it
-	return it
+	# arranque más rápido (7 dic): las hojas de assets/toon/ se importan ya con mipmaps (mipmaps/generate=true en
+	# sus .import, lo comprueba tests/test_arranque.gd), así que no se copian ni se les generan aquí
+	_sheet_cache[path] = tex
+	return tex
 
 
 func _has_set(set_name: String, anim: String = "walk") -> bool:
@@ -10177,7 +10209,7 @@ func _has_set(set_name: String, anim: String = "walk") -> bool:
 
 func _apply_anim(sp: Sprite3D, set_name: String, anim: String) -> void:
 	var m: Dictionary = sprite_sets[set_name][anim]
-	sp.texture = m["tex"]
+	sp.texture = _anim_tex(m)
 	sp.hframes = int(m["cols"])
 	sp.vframes = int(m["rows"])
 	# altura fija por personaje (el nodo lleva además su escala); los pies en el suelo
