@@ -18,8 +18,8 @@ const PER_LV := 0.01
 const SAVE_PATH := "user://entrenamiento.cfg"
 const DUR := 25.0
 const GAMES := [
-	{"key": "tiro", "name": "GALERÍA DE TIRO", "qual": "Tiro rápido", "what": "de daño",
-		"how": "Apunta con el joystick y dispara con el botón.\nSolo a los peluches: ¡a los amigos no!", "col": Color("#E8344E")},
+	{"key": "tiro", "name": "IDENTIFICACIÓN 3D", "qual": "Tiro selectivo", "what": "de daño",
+		"how": "Apunta con el joystick y dispara con el botón.\nSolo a los peluches zombis: ¡protege a los soldaditos!", "col": Color("#E8344E")},
 	{"key": "punteria", "name": "PUNTERÍA", "qual": "Pulso firme", "what": "de daño a jefes y gigantes",
 		"how": "Lleva la mira a la diana. Mantén el botón para\ncontener la respiración y suéltalo para disparar.", "col": Color("#FFC233")},
 	{"key": "obstaculos", "name": "PISTA DE OBSTÁCULOS", "qual": "Agilidad", "what": "de velocidad de lado",
@@ -624,6 +624,7 @@ func _start(k: String) -> void:
 			_lim_init()
 	_update_score()
 	if _tiro_3d:
+		_tiro_3d.set_quality(bool(main.get("gfx_high")) if main else false)
 		_tiro_3d.set_active(k == "tiro")
 	set_process(true)
 
