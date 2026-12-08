@@ -4864,6 +4864,16 @@ func _giant_rise(g: Dictionary) -> void:
 	level_root.add_child(node)
 	g["node"] = node
 	g["rig"] = rig
+	# Los modelos procedurales del flanco también se usan para los manotazos rápidos.
+	var material_detail := 1.0
+	match String(g["look"]):
+		"oso":
+			material_detail = 0.0
+		"robot", "grapadora", "caballero", "tostadora", "grua", "vater":
+			material_detail = 2.0
+	if material_detail > 0.0:
+		for mesh in rig["meshes"]:
+			(mesh as MeshInstance3D).set_instance_shader_parameter("surface_detail", material_detail)
 	# zona roja: la mitad de la pista donde caerá el golpe
 	var zone := MeshInstance3D.new()
 	var pm := PlaneMesh.new()

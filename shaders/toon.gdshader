@@ -12,6 +12,7 @@ uniform vec3 shade_col : source_color = vec3(0.42, 0.33, 0.6);
 uniform float rim_amt = 0.6;
 uniform float glow = 3.0;
 instance uniform float flash = 0.0;
+instance uniform float surface_detail = 0.0; // 1 tejido, 2 piezas rígidas
 
 varying vec3 wn;
 varying vec3 lp;
@@ -71,6 +72,21 @@ void fragment() {
 			ndl += (cb - 0.5) * 0.9;
 			lit = smoothstep(0.15, 0.45, ndl);
 			hi = 0.0;
+		}
+		if (surface_detail > 0.5 && kind != 5) {
+			float wear = vnoise(lp * 8.0) * 0.7 + vnoise(lp * 27.0 + 5.3) * 0.3;
+			float fade = 1.0 - smoothstep(0.20, 1.2, length(fwidth(lp * 94.0)));
+			if (kind == 0 && surface_detail < 1.5) {
+				// Fibras cruzadas, con desgaste más visible que el ruido fino de la felpa.
+				float yarn = vnoise(lp * vec3(94.0, 29.0, 94.0)) *
+					vnoise(lp * vec3(29.0, 94.0, 94.0));
+				base *= mix(0.73, 1.24, wear) * (1.0 + (yarn - 0.25) * 0.48 * fade);
+				lit = smoothstep(0.24, 0.43, ndl + (yarn - 0.25) * 0.20 * fade);
+			} else if (surface_detail > 1.5 && (kind == 0 || kind == 1 || kind == 4)) {
+				// Rozaduras de las piezas rígidas, más largas que un grano de tela.
+				float scratch = smoothstep(0.57, 0.76, vnoise(lp * vec3(94.0, 18.0, 94.0)));
+				base *= mix(0.64, 1.19, wear) + scratch * 0.26 * fade;
+			}
 		}
 		c = base * mix(shade_col, vec3(1.0), lit) + base * hi * 0.22;
 		if (kind == 0) {
