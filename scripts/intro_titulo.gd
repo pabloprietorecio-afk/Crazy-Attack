@@ -1,9 +1,9 @@
 class_name IntroTitulo
 extends Control
-## Intro del título «TOY WAR Z» (Pablo, 6 dic): como la de A Tank Story, cada palabra sale con un cañonazo, pero en
+## Intro del título «TOY SOLDIER Z» (Pablo, 6 dic): como la de A Tank Story, cada palabra sale con un cañonazo, pero en
 ## dibujos animados y saliendo de un túnel de anillos de colores (recuerdo de los títulos de los dibujos clásicos,
 ## sin copiar: colores, cañón y letras propios). En el centro de los anillos está la boca de un cañón de juguete visto
-## de frente: dispara «TOY», luego «WAR» y, tras cargar, la Z de tela cosida del icono con un cañonazo grande que
+## de frente: dispara «TOY», luego «SOLDIER» y, tras cargar, la Z de tela cosida del icono con un cañonazo grande que
 ## suelta relleno y manchas. Las tres piezas acaban donde están en el logo del menú (tools/gen_logo.py) y un iris se
 ## abre desde el centro para dejar ver el menú. Va después del sello de OsoStudio (main.gd, _show_title_intro).
 ## Todo por código: anillos con shader, cañón y efectos con _draw, palabras de tools/gen_intro_titulo.py.
@@ -17,18 +17,18 @@ signal finished
 
 ## Momentos de cada disparo (s desde play()).
 const SHOT_TOY := 0.7
-const SHOT_WAR := 1.6
+const SHOT_SOLDIER := 1.6
 const CHARGE := 2.2
 const SHOT_Z := 2.7
 const HOLD_END := 4.3
 const IRIS := 0.7
 
-## Logo del menú (assets/ui/logo_toywarz.png, 1340x675): centro y giro de cada pieza, sacados de tools/gen_logo.py.
-const LOGO_SIZE := Vector2(1340, 675)
+## Logo del menú (assets/ui/logo_toysoldierz.png, 1532x624): centro y giro de cada pieza, sacados de tools/gen_logo.py.
+const LOGO_SIZE := Vector2(1532, 624)
 const PIECES := {
-	"toy": {"tex": "res://assets/ui/intro_toy.png", "center": Vector2(299, 104.5), "size": Vector2(454, 207), "rot": -4.0},
-	"war": {"tex": "res://assets/ui/intro_war.png", "center": Vector2(357, 376.5), "size": Vector2(720, 275), "rot": 3.0},
-	"z": {"tex": "res://assets/ui/z_cosida.png", "center": Vector2(974, 335), "size": Vector2(718.25, 640), "rot": 6.0},
+	"toy": {"tex": "res://assets/ui/intro_toy.png", "center": Vector2(439, 145), "size": Vector2(454, 207), "rot": -4.0},
+	"soldier": {"tex": "res://assets/ui/intro_soldier.png", "center": Vector2(439, 369), "size": Vector2(887, 217), "rot": 3.0},
+	"z": {"tex": "res://assets/ui/z_cosida.png", "center": Vector2(1195, 284), "size": Vector2(652, 581), "rot": 6.0},
 }
 
 const RINGS_SHADER := """
@@ -103,7 +103,7 @@ var _t := -1.0
 var _shots_done := 0
 ## Momentos de las tres palabras. Con la pista única de ElevenLabs (intro_eleven.ogg) son los de sus tres golpes,
 ## que tools/audio/intro_eleven.py mide y deja en scripts/intro_tiempos.gd.
-var _hits: Array = [SHOT_TOY, SHOT_WAR, SHOT_Z]
+var _hits: Array = [SHOT_TOY, SHOT_SOLDIER, SHOT_Z]
 var _single := false
 var _parts: Array = []
 var _bursts: Array = []
@@ -151,7 +151,7 @@ func _ready() -> void:
 	_logo.size = vp
 	_logo.pivot_offset = _center
 	_stage.add_child(_logo)
-	for key in ["toy", "war", "z"]:
+	for key in ["toy", "soldier", "z"]:
 		var w := _make_word(key)
 		_logo.add_child(w)
 		_words[key] = w
@@ -256,7 +256,7 @@ func _timeline() -> void:
 		_fire("toy", false)
 	elif _shots_done == 1 and _t >= _hits[1]:
 		_shots_done = 2
-		_fire("war", false)
+		_fire("soldier", false)
 	elif _shots_done == 2 and _t >= _hits[2]:
 		_shots_done = 3
 		_charge = 0.0

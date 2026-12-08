@@ -1,5 +1,5 @@
 extends SceneTree
-## Intro del título «TOY WAR Z» (scripts/intro_titulo.gd): piezas, disparos a su hora, llegada al sitio del logo,
+## Intro del título «TOY SOLDIER Z» (scripts/intro_titulo.gd): piezas, disparos a su hora, llegada al sitio del logo,
 ## final sola y salto con un toque. Uso: godot --headless --path . -s tests/test_intro_titulo.gd
 
 var fallos := 0
@@ -17,7 +17,7 @@ func _initialize() -> void:
 	it.finished.connect(func(): fin[0] = true)
 	holder.add_child(it)
 	await process_frame
-	_ok(it._words.size() == 3, "tres piezas: TOY, WAR y Z")
+	_ok(it._words.size() == 3, "tres piezas: TOY, SOLDIER y Z")
 	var tex_ok := true
 	for k in it._words:
 		var tr: TextureRect = it._words[k].get_child(1)
@@ -29,7 +29,7 @@ func _initialize() -> void:
 	_ok(not it._words["toy"].visible, "sin play() no dispara")
 	it.play()
 	await create_timer(IntroTitulo.SHOT_TOY + 0.1).timeout
-	_ok(it._words["toy"].visible and not it._words["war"].visible, "primer cañonazo: TOY")
+	_ok(it._words["toy"].visible and not it._words["soldier"].visible, "primer cañonazo: TOY")
 	await create_timer(IntroTitulo.SHOT_Z - IntroTitulo.SHOT_TOY + 0.9).timeout
 	_ok(it._shots_done == 3, "tres cañonazos")
 	var en_sitio := true

@@ -7,8 +7,8 @@ extends Node
 ## main.gd sabe que viene de aquí por la marca «arranque» del árbol (no vuelve a enseñar el sello).
 
 const MAIN := "res://scenes/main.tscn"
-## Lo que pesa cargar los scripts frente a montar el juego, para repartir la barra.
-const LOAD_SHARE := 0.55
+const LOAD_SHARE := 0.48
+const LEGACY_SAVES := ["crazy_attack.cfg", "entrenamiento.cfg", "idioma.cfg", "monetizacion.cfg"]
 
 var _splash_done := false
 var _carga: PantallaCarga
@@ -19,6 +19,7 @@ var _sfx_task := -1
 
 
 func _ready() -> void:
+	_migrate_saves()
 	Idioma.start()
 	get_tree().set_meta("arranque", true)
 	ResourceLoader.load_threaded_request(MAIN, "", true)
@@ -42,17 +43,17 @@ func _process(_delta: float) -> void:
 		return
 	var prog: Array = []
 	var st := ResourceLoader.load_threaded_get_status(MAIN, prog)
-	if prog.size() > 0:
-		_carga.progress = float(prog[0]) * LOAD_SHARE * (0.9 if st == ResourceLoader.THREAD_LOAD_LOADED and not (_sfx_task >= 0 and WorkerThreadPool.is_task_completed(_sfx_task)) else 1.0)
+	if st == ResourceLoader.THREAD_LOAD_IN_PROGRESS and not prog.is_empty():
+		_carga.update_progress(float(prog[0]) * LOAD_SHARE, "Cargando recursos")
 	if st == ResourceLoader.THREAD_LOAD_LOADED and _sfx_task < 0:
 		_sfx_task = WorkerThreadPool.add_task(Sfx.prebuild, true, "sonidos")
+		_carga.update_progress(LOAD_SHARE, "Preparando sonido")
 	var sfx_ready := _sfx_task >= 0 and WorkerThreadPool.is_task_completed(_sfx_task)
+	if st == ResourceLoader.THREAD_LOAD_LOADED and sfx_ready:
+		_carga.update_progress(0.61, "Montando el juego")
 	if st == ResourceLoader.THREAD_LOAD_LOADED and _splash_done and sfx_ready:
 		WorkerThreadPool.wait_for_task_completion(_sfx_task)
 		_main_added = true
-		_carga.progress = LOAD_SHARE + 0.05
-		# un par de fotogramas con la barra avanzando antes del bloqueo de montar el juego
-		await get_tree().process_frame
 		await get_tree().process_frame
 		_mount()
 	elif st == ResourceLoader.THREAD_LOAD_FAILED or st == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
@@ -65,10 +66,12 @@ func _process(_delta: float) -> void:
 func _mount() -> void:
 	var ps: PackedScene = ResourceLoader.load_threaded_get(MAIN)
 	var main := ps.instantiate()
+	main.connect("startup_progress", _carga.update_progress)
 	# el juego se monta debajo de la pantalla de carga (capa 101, por encima de todo lo del juego)
 	get_tree().root.add_child(main)
+	await Signal(main, "startup_ready")
 	get_tree().current_scene = main
-	_carga.progress = 1.0
+	_carga.update_progress(1.0, "CARGANDO")
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var intro = main.get("title_intro")
@@ -78,3 +81,15 @@ func _mount() -> void:
 	var tw := create_tween()
 	tw.tween_property(_carga, "modulate:a", 0.0, 0.35)
 	tw.tween_callback(queue_free)
+
+
+func _migrate_saves() -> void:
+	var current := OS.get_user_data_dir()
+	var previous := current.get_base_dir().path_join("Toy War Z")
+	if current == previous or not DirAccess.dir_exists_absolute(previous):
+		return
+	for file in LEGACY_SAVES:
+		var source := previous.path_join(file)
+		var destination := current.path_join(file)
+		if FileAccess.file_exists(source) and not FileAccess.file_exists(destination):
+			DirAccess.copy_absolute(source, destination)

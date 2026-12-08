@@ -13,10 +13,10 @@ extends RefCounted
 
 const TRACK_HALF := 4.0
 # segundos de la cuenta atrás y segundos de fuego perfecto que hacen falta, por dificultad
-const LIMIT := [14.0, 13.0, 12.0, 11.0]
-const KILL_T := [4.2, 5.2, 6.2, 7.0]
+const LIMIT := [14.0, 13.0, 12.0, 11.0, 10.5]
+const KILL_T := [4.2, 5.2, 6.2, 7.0, 7.6]
 # parte del pelotón que se lleva el golpe si se acaba el tiempo
-const HIT_LOSS := [0.2, 0.28, 0.35, 0.42]
+const HIT_LOSS := [0.2, 0.28, 0.35, 0.42, 0.47]
 const BULLET_V := 46.0
 
 enum { IDLE, INTRO, FIGHT, WON, SLAM, DONE }
