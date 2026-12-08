@@ -3,8 +3,7 @@ extends RefCounted
 ## Ataque por el flanco (idea de Pablo, 6 dic): de vez en cuando (como mucho una vez por misión,
 ## y no en todas) el gigante del rincón se planta junto a la pista. La cámara se va a primer
 ## plano, al frente de la tropa, y el juego cambia un momento: en vez de mover el pelotón se
-## apunta con el dedo una mira a sus puntos débiles, que brillan (cabeza, pecho y mano). El
-## pelotón dispara solo adonde está la mira. Hay una cuenta atrás: si no se le tumba a tiempo,
+## monta un cañón y se apuntan sus disparos automáticos con un joystick. Hay una cuenta atrás: si no se le tumba a tiempo,
 ## golpea la pista y se lleva soldados. Al tumbarlo (o tras el golpe) la cámara vuelve atrás y
 ## la marcha sigue como siempre.
 ##
@@ -17,7 +16,8 @@ const LIMIT := [14.0, 13.0, 12.0, 11.0, 10.5]
 const KILL_T := [4.2, 5.2, 6.2, 7.0, 7.6]
 # parte del pelotón que se lleva el golpe si se acaba el tiempo
 const HIT_LOSS := [0.2, 0.28, 0.35, 0.42, 0.47]
-const BULLET_V := 46.0
+const BULLET_V := 55.0
+const CANNON_RATE := 2.8
 
 enum { IDLE, INTRO, FIGHT, WON, SLAM, DONE }
 
@@ -35,6 +35,11 @@ var aim_goal := Vector2(-1, -1)  # adonde la lleva el dedo (o el bot)
 var fire_acc: float = 0.0
 var shots: Array = []            # {p, v, life, wi, end}
 var mira: Control
+var stick: AimStick
+var pointer: int = -2 # -2 libre, -1 ratón, 0 o más toque
+var cannon: Node3D
+var barrel: Node3D
+var crew: Array[Dictionary] = []
 var count_lbl: Label
 var hint_lbl: Label
 var _tick: int = -1
@@ -84,6 +89,7 @@ func plan() -> void:
 
 
 func clear() -> void:
+	_remove_cannon()
 	if not g.is_empty() and g.has("node") and is_instance_valid(g["node"]):
 		(g["node"] as Node3D).queue_free()
 	if not g.is_empty() and g.has("zone") and is_instance_valid(g["zone"]):
@@ -123,17 +129,18 @@ func step(delta: float) -> bool:
 	tt += delta
 	m.march = 0.0
 	_step_giant(delta)
-	_step_aim(delta)
 	_step_weak(delta)
+	_step_aim(delta)
 	_step_shots(delta)
 	match phase:
 		INTRO:
+			_assemble_cannon()
 			cb = _ease_io(clampf(tt / 1.1, 0.0, 1.0))
 			if tt >= 1.25:
 				phase = FIGHT
 				tt = 0.0
 				_ui(true)
-				m.hud.shout_text("¡APUNTA A LO QUE BRILLA!", Hud.C_YELLOW, 52)
+				m.hud.shout_text("¡APUNTA CON EL JOYSTICK!", Hud.C_YELLOW, 52)
 				m.sfx.voice("huh", 0.0, 0.0)
 		FIGHT:
 			cb = 1.0
@@ -230,6 +237,8 @@ func _start() -> void:
 	m.b_sp.clear()
 	m.bullets_mm.multimesh.visible_instance_count = 0
 	shots.clear()
+	fire_acc = 0.0
+	_make_cannon()
 	m.sfx.play("rugido", 2.0, 0.66)
 	m.sfx.play("thud", 2.0, 0.5)
 	m.shake = maxf(float(m.shake), 0.5)
@@ -486,24 +495,43 @@ void fragment() {
 
 
 func _step_weak(delta: float) -> void:
-	# los que se salgan de la pantalla (gigantes anchos, brazos largos) se acercan al pecho
-	# poco a poco hasta verse: todos tienen que poder alcanzarse con la mira
-	if phase == FIGHT and weak.size() > 0:
-		var vs: Vector2 = m.get_viewport().get_visible_rect().size
-		var core: Vector3 = (weak[0]["mark"] as Node3D).global_position
-		for w in weak:
-			if w["dead"] or w == weak[0]:
-				continue
-			var mk: Node3D = w["mark"]
-			var sp: Vector2 = m._screen(mk.global_position)
-			if sp.x < 70.0 or sp.x > vs.x - 70.0 or sp.y < 200.0 or sp.y > vs.y * 0.72:
-				mk.global_position = mk.global_position.lerp(core, minf(delta * 3.0, 1.0))
+	# Conserva el punto de impacto en el modelo y separa las dianas en pantalla.
+	var cam: Camera3D = m.cam
+	var vs: Vector2 = m.get_viewport().get_visible_rect().size
+	var placed: Array[Vector2] = []
+	var lower := Vector2(vs.x * 0.1, vs.y * 0.20)
+	var upper := Vector2(vs.x * 0.9, vs.y * 0.68)
+	var gap: float = minf(vs.x * 0.23, vs.y * 0.14)
+	for w in weak:
+		if phase != FIGHT or w["dead"]:
+			continue
+		var mark: Node3D = w["mark"]
+		var pos: Vector2 = cam.unproject_position(mark.global_position).clamp(lower, upper)
+		var best := pos
+		var cost := INF
+		for offset in [Vector2.ZERO, Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN,
+				Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			var candidate: Vector2 = (pos + offset * gap).clamp(lower, upper)
+			var score: float = candidate.distance_to(pos)
+			for other in placed:
+				score += maxf(gap - candidate.distance_to(other), 0.0) * 50.0
+			if score < cost:
+				cost = score
+				best = candidate
+		placed.append(best)
+		var depth: float = (cam.global_transform.affine_inverse() * mark.global_position).z
+		var vis: MeshInstance3D = w["vis"]
+		var distance := maxf(-depth, 4.0)
+		vis.global_position = cam.project_position(best, distance)
+		var radius_world := vis.global_position.distance_to(cam.project_position(best + Vector2(gap * 0.53, 0), distance))
+		w["scale"] = clampf(radius_world / 1.3, 0.25, 1.0)
+		w["aim_radius"] = gap * 0.53
 	for w in weak:
 		var vis: MeshInstance3D = w["vis"]
 		if not is_instance_valid(vis):
 			continue
 		var mark: Node3D = w["mark"]
-		if is_instance_valid(mark):
+		if phase == INTRO and is_instance_valid(mark):
 			vis.global_position = mark.global_position
 		var fl: float = maxf(float(w["flash"]) - delta * 6.0, 0.0)
 		w["flash"] = fl
@@ -515,13 +543,13 @@ func _step_weak(delta: float) -> void:
 			var pp: float = minf(float(w["pop"]) + delta * 3.0, 1.0)
 			w["pop"] = pp
 			mat.set_shader_parameter("pop", pp)
-			vis.scale = Vector3.ONE * (1.0 + pp * 1.2)
+			vis.scale = Vector3.ONE * float(w.get("scale", 1.0)) * (1.0 + pp * 1.2)
 			if pp >= 1.0:
 				vis.visible = false
 		elif phase != FIGHT and phase != INTRO:
 			vis.visible = false
 		else:
-			vis.scale = Vector3.ONE * (0.4 + 0.6 * clampf(tt / 0.6, 0.0, 1.0) if phase == INTRO else 1.0)
+			vis.scale = Vector3.ONE * (0.4 + 0.6 * clampf(tt / 0.6, 0.0, 1.0) if phase == INTRO else float(w.get("scale", 1.0)))
 
 
 # ------------------------------------------------------------ mira y disparo
@@ -529,15 +557,38 @@ func _step_weak(delta: float) -> void:
 func input(event: InputEvent) -> bool:
 	if not busy():
 		return false
-	if phase != FIGHT:
+	if phase != FIGHT or stick == null:
 		return true
-	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
-		aim_goal = (event as InputEventMouseButton).position + Vector2(0, -90)
-		return true
-	if event is InputEventMouseMotion and ((event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
-		aim_goal = (event as InputEventMouseMotion).position + Vector2(0, -90)
-		return true
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		_stick_press(touch.index, touch.position, touch.pressed and not touch.canceled)
+	elif event is InputEventScreenDrag:
+		var drag := event as InputEventScreenDrag
+		if pointer == drag.index:
+			_set_stick(drag.position)
+	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
+		var button := event as InputEventMouseButton
+		if button.button_index == MOUSE_BUTTON_LEFT:
+			_stick_press(-1, button.position, button.pressed)
+	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and pointer == -1:
+		_set_stick((event as InputEventMouseMotion).position)
 	return true
+
+
+func _stick_press(id: int, pos: Vector2, pressed: bool) -> void:
+	if pressed and pointer == -2 and stick.get_global_rect().has_point(pos):
+		pointer = id
+		_set_stick(pos)
+	elif not pressed and pointer == id:
+		pointer = -2
+		stick.axis = Vector2.ZERO
+		stick.queue_redraw()
+
+
+func _set_stick(pos: Vector2) -> void:
+	var local := stick.get_global_transform_with_canvas().affine_inverse() * pos
+	stick.axis = ((local - stick.size * 0.5) / (stick.size.x * 0.36)).limit_length()
+	stick.queue_redraw()
 
 
 func _step_aim(delta: float) -> void:
@@ -550,6 +601,9 @@ func _step_aim(delta: float) -> void:
 		aim_goal = aim
 	if bool(m.autoplay) and not no_bot_aim:
 		_bot_aim(delta)
+	elif stick != null:
+		var strength: float = smoothstep(0.10, 1.0, stick.axis.length())
+		aim_goal += stick.axis.normalized() * strength * vs.y * 0.85 * delta
 	aim_goal = aim_goal.clamp(Vector2(20, 120), vs - Vector2(20, 40))
 	aim = aim.lerp(aim_goal, minf(delta * 22.0, 1.0))
 	if mira:
@@ -564,7 +618,7 @@ func _bot_aim(delta: float) -> void:
 	for w in weak:
 		if w["dead"]:
 			continue
-		var sp: Vector2 = m._screen((w["mark"] as Node3D).global_position)
+		var sp: Vector2 = m._screen((w["vis"] as Node3D).global_position)
 		var vs: Vector2 = m.get_viewport().get_visible_rect().size
 		if sp.x < 0.0 or sp.x > vs.x or sp.y < 0.0 or sp.y > vs.y:
 			continue
@@ -585,13 +639,11 @@ func _aimed() -> Variant:
 	for w in weak:
 		if w["dead"]:
 			continue
-		var wp: Vector3 = (w["mark"] as Node3D).global_position
+		var wp: Vector3 = (w["vis"] as Node3D).global_position
 		var sp: Vector2 = m._screen(wp)
 		if sp.x < 0.0:
 			continue
-		# radio en pantalla de la diana (1,3 m alrededor)
-		var sr: Vector2 = m._screen(wp + (m.cam as Camera3D).global_transform.basis.x * 1.3)
-		var rad: float = maxf(sr.distance_to(sp), 40.0) + 16.0
+		var rad: float = float(w.get("aim_radius", 40.0))
 		var d: float = sp.distance_to(aim)
 		if d < rad and d < bd:
 			bd = d
@@ -600,44 +652,95 @@ func _aimed() -> Variant:
 
 
 func _fire(delta: float) -> void:
-	var cnt: int = m.count
-	if cnt <= 0:
+	if int(m.count) <= 0 or aim.x < 0.0:
 		return
-	var bps: float = minf(float(cnt) * 2.0, 60.0)
-	var dmg: float = float(m.dps()) / bps
-	fire_acc += delta * bps
 	var tgt: Variant = _aimed()
 	var cam: Camera3D = m.cam
 	var to: Vector3
 	if tgt != null:
 		to = (tgt["mark"] as Node3D).global_position
 	else:
-		# sin punto débil: la bala va adonde apunta la mira, a la altura del gigante
-		var o: Vector3 = cam.project_ray_origin(aim)
-		var dir: Vector3 = cam.project_ray_normal(aim)
-		var gp: Vector3 = (g["node"] as Node3D).global_position
-		var nrm: Vector3 = (o - gp)
-		nrm.y = 0.0
-		nrm = nrm.normalized()
-		var den: float = dir.dot(nrm)
-		var tl: float = (gp - o).dot(nrm) / den if absf(den) > 0.01 else 30.0
-		to = o + dir * clampf(tl, 4.0, 60.0)
-	var offs: Array = m.offs
-	var n: int = mini(offs.size(), 90)
-	var fl: int = 0
+		var giant: Node3D = g["node"]
+		var depth: float = (cam.global_transform.affine_inverse() * giant.global_position).z
+		to = cam.project_position(aim, maxf(-depth, 4.0))
+	var pivot := cannon.global_position + Vector3.UP * 0.8
+	var direction := (to - pivot).normalized()
+	if absf(direction.dot(Vector3.UP)) < 0.99:
+		barrel.global_basis = Basis.looking_at(direction, Vector3.UP)
+	barrel.global_position = pivot + direction * 0.78
+	fire_acc += delta * CANNON_RATE
 	while fire_acc >= 1.0:
 		fire_acc -= 1.0
-		if shots.size() >= 150:
-			break
-		var o2: Vector3 = offs[randi() % n] if n > 0 else Vector3.ZERO
-		var from := Vector3(float(m.squad_x), 0.0, float(m.squad_z)) + o2 + Vector3(side * 0.3, 0.66, -0.2)
-		var aimp: Vector3 = to + Vector3(randf_range(-0.25, 0.25), randf_range(-0.25, 0.25), randf_range(-0.25, 0.25))
-		var v: Vector3 = (aimp - from).normalized() * BULLET_V
-		shots.append({"p": from, "v": v, "life": from.distance_to(aimp) / BULLET_V, "w": tgt, "d": dmg, "end": aimp})
-		if fl < 3:
-			fl += 1
-			m.fx.emit(from + v.normalized() * 0.3, Fx.K_SPARK, [Color(3.0, 2.4, 0.8)], 1, 0.0, 0.5, 0.06, 0.0, 0.0, 2.2, 0.0)
-		m.sfx.play("pew", -16.0, randf_range(0.9, 1.15), 0.06)
+		var from := pivot + direction * 1.7
+		var v := (to - from).normalized() * BULLET_V
+		shots.append({"p": from, "v": v, "life": from.distance_to(to) / BULLET_V,
+			"w": tgt, "d": float(m.dps()) / CANNON_RATE, "end": to})
+		m.fx.emit(from, Fx.K_SPARK, [Color(3.0, 2.4, 0.8)], 4, 0.0, 1.0, 0.08, 0.0, 0.0, 2.2, 0.0)
+		m.sfx.play("thud", -10.0, 1.45)
+
+
+func _make_cannon() -> void:
+	cannon = Node3D.new()
+	m.level_root.add_child(cannon)
+	cannon.position = Vector3(float(m.squad_x) + side * 0.75, 0.05, float(m.squad_z) - 0.8)
+	var carriage := BoxMesh.new()
+	carriage.size = Vector3(1.05, 0.55, 1.3)
+	_cannon_part(carriage, Vector3.UP * 0.3, Color("#5D6842"))
+	for x in [-0.62, 0.62]:
+		var wheel := CylinderMesh.new()
+		wheel.top_radius = 0.35
+		wheel.bottom_radius = 0.35
+		wheel.height = 0.24
+		var part := _cannon_part(wheel, Vector3(x, 0.35, 0.0), Color("#35382E"))
+		part.rotation.z = PI * 0.5
+	var tube := CylinderMesh.new()
+	tube.top_radius = 0.23
+	tube.bottom_radius = 0.34
+	tube.height = 1.9
+	barrel = Node3D.new()
+	var tube_part := _cannon_part(tube, Vector3.ZERO, Color("#64715E"))
+	cannon.add_child(barrel)
+	tube_part.reparent(barrel, false)
+	tube_part.rotation.x = -PI * 0.5
+	for i in mini(int(m.count), 3):
+		var rig: Dictionary = MeshKit.toon_soldier_rig(0)
+		var soldier: Node3D = rig["root"]
+		cannon.add_child(soldier)
+		soldier.position = Vector3((float(i) - 1.0) * 0.8, 0.0, 1.15)
+		soldier.rotation.y = PI
+		crew.append(rig)
+	_assemble_cannon()
+
+
+func _cannon_part(mesh: PrimitiveMesh, pos: Vector3, color: Color) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.8
+	part.mesh = mesh
+	part.material_override = material
+	cannon.add_child(part)
+	part.position = pos
+	return part
+
+
+func _assemble_cannon() -> void:
+	var build := smoothstep(0.15, 0.9, tt)
+	for part in cannon.get_children():
+		if part is MeshInstance3D or part == barrel:
+			(part as Node3D).scale = Vector3.ONE * maxf(build, 0.001)
+	barrel.position = Vector3(side * 0.6, 0.8 + (1.0 - build) * 0.45, -0.5)
+	barrel.rotation.y = -side * 0.65
+	for rig in crew:
+		ToonPoses.pose(rig, "soldado", "shoot", fmod(tt * 3.2, 1.0))
+
+
+func _remove_cannon() -> void:
+	if is_instance_valid(cannon):
+		cannon.queue_free()
+	cannon = null
+	barrel = null
+	crew.clear()
 
 
 func _step_shots(delta: float) -> void:
@@ -764,6 +867,8 @@ func _slam_hit() -> void:
 
 
 func _finish() -> void:
+	_ui(false)
+	_remove_cannon()
 	phase = DONE
 	cb = 0.0
 	if not g.is_empty() and is_instance_valid(g.get("node")):
@@ -822,11 +927,33 @@ class Mira extends Control:
 		draw_circle(c, 4.0, col)
 
 
+class AimStick extends Control:
+	var axis := Vector2.ZERO
+
+	func _draw() -> void:
+		var center := size * 0.5
+		var radius := size.x * 0.44
+		draw_circle(center, radius, Color(0.04, 0.06, 0.09, 0.76), true, -1.0, true)
+		draw_arc(center, radius, 0.0, TAU, 48, Color(0.82, 0.88, 0.86, 0.8), 3.0, true)
+		draw_circle(center + axis * size.x * 0.26, radius * 0.39, Color("#E9F4D6"), true, -1.0, true)
+
+
 func _ui(on: bool) -> void:
 	var hud: Node = m.hud
 	if hud == null:
 		return
 	if on:
+		if not is_instance_valid(stick):
+			stick = AimStick.new()
+			stick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			stick.z_index = 6
+			hud.add_child(stick)
+			stick.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+			stick.offset_left = -80.0
+			stick.offset_right = 80.0
+			stick.offset_top = -175.0
+			stick.offset_bottom = -15.0
+		stick.show()
 		if mira == null or not is_instance_valid(mira):
 			mira = Mira.new()
 			mira.size = Vector2(130, 130)
@@ -860,7 +987,7 @@ func _ui(on: bool) -> void:
 			ls2.outline_size = 10
 			ls2.outline_color = Color(0.1, 0.05, 0.1)
 			hint_lbl.label_settings = ls2
-			hint_lbl.text = "Arrastra la mira a sus puntos débiles"
+			hint_lbl.text = "Apunta con el joystick"
 			hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			hint_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 			hint_lbl.offset_top = -230
@@ -869,7 +996,11 @@ func _ui(on: bool) -> void:
 			hud.add_child(hint_lbl)
 		hint_lbl.visible = true
 	else:
-		for c in [mira, count_lbl, hint_lbl]:
+		pointer = -2
+		if is_instance_valid(stick):
+			stick.axis = Vector2.ZERO
+			stick.queue_redraw()
+		for c in [mira, count_lbl, hint_lbl, stick]:
 			if c != null and is_instance_valid(c):
 				(c as Control).visible = false
 
