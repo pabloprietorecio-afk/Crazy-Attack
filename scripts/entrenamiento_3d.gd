@@ -18,6 +18,7 @@ var actors: Dictionary = {}
 var model_cache: Dictionary = {}
 var floor_mat: StandardMaterial3D
 var _time := 0.0
+var render_scale := 0.72
 
 
 func _ready() -> void:
@@ -34,11 +35,17 @@ func set_active(active: bool) -> void:
 	set_process(active)
 
 
+func set_quality(high: bool) -> void:
+	render_scale = 1.0 if high else 0.72
+	if viewport:
+		viewport.msaa_3d = Viewport.MSAA_2X if high else Viewport.MSAA_DISABLED
+
+
 func resize_for(size: Vector2) -> void:
 	if viewport == null:
 		return
-	var w := clampi(int(round(size.x)), 480, 1080)
-	var h := clampi(int(round(size.y)), 800, 1920)
+	var w := clampi(int(round(size.x * render_scale)), 480, 1080)
+	var h := clampi(int(round(size.y * render_scale)), 800, 1920)
 	viewport.size = Vector2i(w, h)
 
 
@@ -103,6 +110,7 @@ func _build_world() -> void:
 		_add_box("RangePost", Vector3(0.18, 3.5, 0.18), Vector3(x, 1.75, -10.5), Color("#4B535C"))
 	for z in [-7.0, -2.0, 3.0]:
 		_add_box("LaneMark", Vector3(18, 0.025, 0.12), Vector3(0, 0.0, z), Color("#E7D7B5"))
+	set_process(false)
 
 
 func _add_box(label: String, dimensions: Vector3, at: Vector3, color: Color) -> void:
