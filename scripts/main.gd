@@ -54,7 +54,7 @@ const TIER := [0, 2, 3, 4]
 const PESADILLA := 2
 const INFERNO := 3
 # Fracción de la resistencia que puede ceder por segundo bajo una ráfaga concentrada.
-const BOSS_DAMAGE_PACE := [0.082, 0.076, 0.060, 0.050, 0.044]
+const BOSS_DAMAGE_PACE := [0.082, 0.076, 0.067, 0.050, 0.044]
 const DIFF := [
 	# Siesta: un 30 % del camino hacia el Recreo de antes (antes: hp 0,7, horde_t 0,6, eat 0,5…)
 	{"hp": 0.83, "speed": 0.92, "bad": 0.54, "reward": 0.8, "count": 0.91, "horde_t": 0.9, "eat": 0.61,
@@ -64,9 +64,9 @@ const DIFF := [
 	{"hp": 1.12, "speed": 1.07, "bad": 0.75, "reward": 1.0, "count": 1.05, "horde_t": 1.6, "eat": 0.88,
 		"boss_t": 13.0, "mini_t": 3.0, "both_bad": 0.15, "minus": [0.2, 0.42], "ball_cd": 2.3, "ball_hit": 0.3, "ball_speed": 10.0, "roar": 0.09,
 		"brute_t": 2.3, "brute_p": 0.4, "giant_t": 1.5, "giant_hit": 0.4, "sky_hit": 0.18, "balloon_t": 3.1, "sp_k": 0.5, "mis_boss": 0.12, "sp_boss": 0.3},
-	# Pesadilla de antes = Recreo desde el 4 dic
+	# Recreo: el jefe da margen para recuperarse entre ataques.
 	{"hp": 1.35, "speed": 1.15, "bad": 0.85, "reward": 1.5, "count": 1.15, "horde_t": 1.9, "eat": 0.95,
-		"boss_t": 19.0, "mini_t": 3.6, "both_bad": 0.2, "minus": [0.25, 0.45], "ball_cd": 1.76, "ball_hit": 0.34, "ball_speed": 11.0, "roar": 0.12,
+		"boss_t": 17.2, "boss_bite": 0.017, "mini_t": 3.6, "both_bad": 0.2, "minus": [0.25, 0.45], "ball_cd": 2.02, "ball_hit": 0.30, "ball_speed": 11.0, "roar": 0.12,
 		"brute_t": 2.6, "brute_p": 0.45, "giant_t": 1.8, "giant_hit": 0.5, "sky_hit": 0.24, "balloon_t": 3.7, "sp_k": 0.5, "mis_boss": 0.12, "sp_boss": 0.15},
 	# Pesadilla nueva: todo más duro y los especiales cunden menos contra el jefe
 	{"hp": 1.45, "speed": 1.18, "bad": 0.87, "reward": 1.6, "count": 1.2, "horde_t": 2.1, "eat": 1.0,
@@ -2918,9 +2918,9 @@ func _step_boss(delta: float) -> void:
 		if boss_eat_timer <= 0.0:
 			boss_eat_timer = 0.35 / (1.0 + boss_rage)
 			var before: int = count
-			# muerde la mitad que antes: la pelea dura mucho más (boss_t)
-			# ronda 10: pelea más larga (relevos) con mordisco algo menor para no hundir al pelotón
-			var bite: int = maxi(2, int(ceil(count * 0.020 * float(DIFF[_dl()]["eat"]) * _bite_k())))
+			var tuning: Dictionary = DIFF[_dl()]
+			var bite_ratio := float(tuning.get("boss_bite", 0.020))
+			var bite: int = maxi(2, int(ceil(count * bite_ratio * float(tuning["eat"]) * _bite_k())))
 			# con furia, cada mordisco se lleva una parte fija del pelotón con el que empezó
 			if boss_rage > 0.0:
 				bite = maxi(bite, int(ceil(float(_rage_count0) * 0.035 * boss_rage)))
