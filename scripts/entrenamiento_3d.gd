@@ -195,9 +195,9 @@ func sync_targets(specs: Array, canvas_size: Vector2) -> void:
 		var direction := camera.project_ray_normal(vp_pos)
 		if absf(direction.y) < 0.0001:
 			continue
-		var distance := -origin.y / direction.y
+		var distance := (-4.0 - origin.z) / direction.z
 		var ground := origin + direction * distance
-		actor.position = Vector3(ground.x, 0.02, ground.z)
+		actor.position = Vector3(ground.x, ground.y, -4.0)
 		var target_height := float(spec.get("height", 190.0)) * float(viewport.size.y) / maxf(canvas_size.y, 1.0)
 		var world_height := 2.0 * maxf(distance, 1.0) * tan(deg_to_rad(camera.fov * 0.5)) * target_height / float(viewport.size.y)
 		var nominal := 1.65 if is_enemy else 0.65
@@ -222,4 +222,4 @@ func _process(delta: float) -> void:
 			phase = randf_range(0.0, TAU)
 			actor.set_meta("phase", phase)
 		actor.rotation.y = PI + sin(_time * 1.8 + phase) * 0.08
-		actor.position.y = 0.025 + absf(sin(_time * 2.5 + phase)) * 0.035
+		actor.position.y += sin(_time * 2.5 + phase) * delta * 0.025
