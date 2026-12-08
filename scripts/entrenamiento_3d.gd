@@ -28,6 +28,12 @@ func texture() -> ViewportTexture:
 	return viewport.get_texture() if viewport else null
 
 
+func set_active(active: bool) -> void:
+	if viewport:
+		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
+	set_process(active)
+
+
 func resize_for(size: Vector2) -> void:
 	if viewport == null:
 		return
@@ -41,7 +47,7 @@ func _build_world() -> void:
 	viewport.name = "Training3DViewport"
 	viewport.size = Vector2i(720, 1280)
 	viewport.transparent_bg = false
-	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	viewport.msaa_3d = Viewport.MSAA_2X
 	add_child(viewport)
 
@@ -71,8 +77,8 @@ func _build_world() -> void:
 	camera.name = "TrainingCamera"
 	camera.fov = 52.0
 	camera.position = Vector3(0, 5.2, 14.5)
-	camera.look_at(Vector3(0, 1.15, 0), Vector3.UP)
 	world.add_child(camera)
+	camera.look_at(Vector3(0, 1.15, 0), Vector3.UP)
 	camera.current = true
 
 	var sun := DirectionalLight3D.new()
