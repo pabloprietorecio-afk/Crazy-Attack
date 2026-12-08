@@ -75,16 +75,13 @@ func _process(_delta: float) -> bool:
 		gf += 1
 		_bot(String(order[gi]))
 		var k: String = order[gi]
-		var mid: int = {"marcha": 330, "limpiar": 120, "punteria": 200, "tiro": 200}.get(k, 260)
+		var mid: int = {"marcha": 330, "limpiar": 120, "punteria": 200, "tiro": 124}.get(k, 260)
 		if gf == mid:
 			_snap(k + "_jugando")
 		if k == "marcha" and (gf == 560 or gf == 800):
 			_snap(k + "_jugando_%d" % gf)
-		if k == "tiro" and gf > 120 and (ent.g.get("debris", []) as Array).size() > 20 and not bool(ent.g.get("_shot_rev", false)):
-			ent.g["_shot_rev"] = true
-			ent.g["_rev_f"] = gf
-		if k == "tiro" and gf == int(ent.g.get("_rev_f", -99)) + 4:
-			_snap(k + "_revienta")
+		if k == "tiro" and gf in [374, 624]:
+			_snap(k + "_tramo_%d" % (2 if gf == 374 else 3))
 		if k == "punteria" and gf > 100 and float(ent.g.get("hold", 0.0)) > 0.5 and not bool(ent.g.get("_shot_mira", false)):
 			ent.g["_shot_mira"] = true
 			_snap(k + "_mira")
@@ -123,24 +120,19 @@ func _bot(k: String) -> void:
 	var g: Dictionary = ent.g
 	match k:
 		"tiro":
-			# como un jugador: lleva la mira con el joystick a la figura enemiga más cercana y dispara
-			var aim: Vector2 = g["aim"]
-			var cam: float = float(g["cam"])
-			var best := Vector2.INF
-			for sl in g["slots"]:
-				var f: Dictionary = sl["fig"]
-				if f.is_empty() or bool(f["hit"]) or bool(f["friend"]) or ent.call("_tiro_up", f) < 0.6:
-					continue
-				var c: Vector2 = (ent.call("_tiro_board", sl) as Rect2).get_center() - Vector2(cam, 30.0)
-				if aim.distance_to(c) < aim.distance_to(best):
-					best = c
-			if best != Vector2.INF:
-				var d: Vector2 = best - aim
-				ent.joy_v = d.normalized() * clampf(d.length() / 90.0, 0.25, 1.0)
-				if d.length() < 26.0 and gf % 4 == 0:
-					ent.call("_fire_press")
+			ent.joy_v = Vector2.ZERO
+			var target: Dictionary = g["target"]
+			if target.is_empty() or bool(target["friend"]) or float(target["hit_at"]) >= 0.0 or float(target["extension"]) < 0.97:
+				return
+			var stage: Entrenamiento3D = ent.get("_tiro_3d")
+			var vp_size := Vector2(stage.viewport.size)
+			var point := stage.cutout.to_global(Vector3(0.0, Entrenamiento3D.CARD_HEIGHT * 0.52, 0.0))
+			var offset := stage.camera.unproject_position(point) / vp_size - Entrenamiento3D.RETICLE
+			offset.x *= vp_size.aspect()
+			if offset.length() < 0.024 and stage.card_hit() != Vector2.INF:
+				ent.call("_fire_press")
 			else:
-				ent.joy_v = Vector2.ZERO
+				ent.joy_v = offset.normalized() * clampf(sqrt(offset.length() * 7.0), 0.18, 1.0)
 		"punteria":
 			if int(g["cur"]) < 6 and float(g["wait"]) <= 0.0:
 				var tg: Dictionary = g["targets"][int(g["cur"])]
