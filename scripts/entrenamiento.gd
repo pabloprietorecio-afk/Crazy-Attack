@@ -105,7 +105,7 @@ func _ready() -> void:
 	var th: Font = load("res://assets/fonts/LilitaOne-Regular.ttf")
 	if th:
 		_font = th
-	for k in ["entreno_pisada", "entreno_diana", "entreno_frotar", "entreno_silbato", "entreno_pifia",
+	for k in ["entreno_pisada", "entreno_diana", "entreno_frotar", "entreno_silbato", "entreno_pifia", "entreno_redoble",
 			"entreno_disparo", "entreno_casquillo", "entreno_astillas", "entreno_recarga"]:
 		var p: String = "res://assets/audio/%s.ogg" % k
 		if ResourceLoader.exists(p):
@@ -629,8 +629,6 @@ func _start(k: String) -> void:
 func _stop_game() -> void:
 	if _music and _music.playing:
 		_music.stop()
-	if _mel and _mel.playing:
-		_mel.stop()
 	_touches.clear()
 	fire_down = false
 	phase = 2 if game != "" else 0
@@ -2335,7 +2333,11 @@ func _esq_draw() -> void:
 # vista a la derecha. Sube el ritmo (cadencia).
 
 const MARCHAS := ["a", "b", "c"]
-var _mel: AudioStreamPlayer
+const MAR_GOLD := Color("#ffd079")
+const MAR_VIOLET := Color("#e0a6ff")
+const MAR_LANE_COLORS := [Color("#ffb965"), Color("#69e6bc"), Color("#73c9ff")]
+const MAR_IMPACT_TIME := 0.38
+var _mar_audio: AudioStreamSynchronized
 var _last_march: String = ""
 
 
@@ -2362,17 +2364,19 @@ func _mar_init() -> void:
 		if lvl > L or mx < L:
 			continue
 		notes.append({"t": (cin + float(e["b"])) * beat, "lane": int(e["lane"]), "kind": String(e["kind"]), "res": -1})
-	if _mel == null:
-		_mel = AudioStreamPlayer.new()
-		_mel.bus = "Musica"
-		add_child(_mel)
-	var bp: String = "res://assets/audio/entreno_marcha_%s_base.ogg" % key
-	var mp: String = "res://assets/audio/entreno_marcha_%s_mel.ogg" % key
-	_music.stream = load(bp) if ResourceLoader.exists(bp) else null
-	_mel.stream = load(mp) if ResourceLoader.exists(mp) else null
-	_mel.volume_db = 0.0
+	var base := "res://assets/audio/entreno_marcha_%s_base.ogg" % key
+	var melody := "res://assets/audio/entreno_marcha_%s_mel.ogg" % key
+	_mar_audio = null
+	_music.stream = null
+	if ResourceLoader.exists(base):
+		_mar_audio = AudioStreamSynchronized.new()
+		_mar_audio.stream_count = 2 if ResourceLoader.exists(melody) else 1
+		_mar_audio.set_sync_stream(0, load(base))
+		if _mar_audio.stream_count == 2:
+			_mar_audio.set_sync_stream(1, load(melody))
+		_music.stream = _mar_audio
 	g = {"notes": notes, "beat": beat, "cin": cin, "title": String(meta.get("title", "")), "perfect": 0, "good": 0, "miss": 0,
-		"count": 0, "flash": [0.0, 0.0, 0.0], "stumble": {}, "started": false, "dur": (cin + int(meta.get("beats", 48))) * beat + 1.6,
+		"count": 0, "impacts": [], "stumble": {}, "started": false, "dur": (cin + int(meta.get("beats", 48))) * beat + 1.6,
 		"judge": "", "judge_t": 0.0, "combo": 0, "health": 1.0, "salute": 0.0, "vista": 0.0, "stomp": 0.0, "roll": 0.0}
 	title_lbl.text = tr("MARCHA: %s") % tr(String(g["title"])).to_upper()
 	how_lbl.text = tr(String(_gdef("marcha")["how"]))
@@ -2394,8 +2398,6 @@ func _mar_countin() -> void:
 			g["started"] = true
 			if _music.stream:
 				_music.play()
-				if _mel.stream:
-					_mel.play()
 			else:
 				phase = 1
 		return
@@ -2413,8 +2415,11 @@ func _mar_countin() -> void:
 
 
 func _mar_step(delta: float) -> void:
-	for i in 3:
-		g["flash"][i] = maxf(float(g["flash"][i]) - delta * 4.0, 0.0)
+	var impacts: Array = g["impacts"]
+	for i in range(impacts.size() - 1, -1, -1):
+		impacts[i]["age"] += delta
+		if float(impacts[i]["age"]) >= MAR_IMPACT_TIME:
+			impacts.remove_at(i)
 	for k in ["judge_t", "salute", "vista", "stomp", "roll"]:
 		g[k] = maxf(float(g[k]) - delta, 0.0)
 	var st_d: Dictionary = g["stumble"]
@@ -2422,13 +2427,11 @@ func _mar_step(delta: float) -> void:
 		st_d[k] = float(st_d[k]) - delta
 		if float(st_d[k]) <= 0.0:
 			st_d.erase(k)
-	# la melodía suena según lo bien que marcha el pelotón
-	if _mel and _mel.playing:
-		var want: float = linear_to_db(clampf(float(g["health"]), 0.03, 1.0))
-		_mel.volume_db = move_toward(_mel.volume_db, want, delta * 40.0)
-		# las dos pistas siempre juntas (por si una se retrasa)
-		if absf(_mel.get_playback_position() - _music.get_playback_position()) > 0.06:
-			_mel.seek(_music.get_playback_position())
+	# Las pistas comparten reloj de audio; solo cambia el volumen de la melodía.
+	if _mar_audio and _mar_audio.stream_count == 2 and _music.playing:
+		var want := linear_to_db(clampf(float(g["health"]), 0.03, 1.0))
+		var current := _mar_audio.get_sync_stream_volume(1)
+		_mar_audio.set_sync_stream_volume(1, move_toward(current, want, delta * 40.0))
 	if phase == 0:
 		return
 	var st: float = _song_time()
@@ -2439,7 +2442,7 @@ func _mar_step(delta: float) -> void:
 		for n in g["notes"]:
 			if int(n["res"]) < 0 and st > float(n["t"]) + WIN_GOOD:
 				n["res"] = 0
-				_mar_miss()
+				_mar_miss(int(n["lane"]))
 		if not _music.playing and bool(g["started"]):
 			_finish()
 		elif _music.playing and st >= float(g["dur"]) - 0.3:
@@ -2447,7 +2450,12 @@ func _mar_step(delta: float) -> void:
 			_finish()
 
 
-func _mar_miss() -> void:
+func _mar_impact(lane: int, result: int) -> void:
+	g["impacts"].append({"lane": lane, "result": result, "age": 0.0})
+
+
+func _mar_miss(lane: int) -> void:
+	_mar_impact(lane, 0)
 	g["miss"] = int(g["miss"]) + 1
 	g["combo"] = 0
 	g["health"] = maxf(float(g["health"]) - 0.45, 0.0)
@@ -2458,7 +2466,6 @@ func _mar_miss() -> void:
 
 
 func _mar_tap(lane: int) -> void:
-	g["flash"][lane] = 1.0
 	var st: float = _song_time()
 	var best_n: Dictionary = {}
 	var best_d: float = INF
@@ -2472,13 +2479,16 @@ func _mar_tap(lane: int) -> void:
 	var win: float = WIN_GOOD * (0.75 if not best_n.is_empty() and String(best_n["kind"]) == "redoble" else 1.0)
 	if best_n.is_empty() or best_d > win:
 		# toque sin nada que tocar: traspiés (no cuenta como fallo, pero desafina un poco)
+		_mar_impact(lane, -1)
 		_snd_play("entreno_pisada", -14.0, 0.8)
 		g["health"] = maxf(float(g["health"]) - 0.08, 0.0)
 		return
 	var kind: String = best_n["kind"]
-	_snd_play("entreno_pisada", -3.0 if kind != "redoble" else -9.0, rng.randf_range(0.95, 1.05))
 	g["combo"] = int(g["combo"]) + 1
 	var perfect: bool = best_d <= WIN_PERFECT * (0.8 if kind == "redoble" else 1.0)
+	_mar_impact(lane, 2 if perfect else 1)
+	_snd_play("entreno_redoble" if kind == "redoble" else "entreno_pisada",
+		-6.0 if perfect else -10.0, rng.randf_range(0.97, 1.03))
 	if perfect:
 		best_n["res"] = 2
 		g["perfect"] = int(g["perfect"]) + 1
@@ -2505,7 +2515,6 @@ func _mar_tap(lane: int) -> void:
 			_mar_judge("¡PERFECTO!" if perfect else "BIEN", Hud.C_YELLOW if perfect else Hud.C_GAIN)
 	if int(g["combo"]) > 0 and int(g["combo"]) % 20 == 0:
 		_float(tr("¡%d SEGUIDOS!") % int(g["combo"]), Vector2(field.size.x * 0.5, field.size.y * 0.3), Hud.C_CYAN, 50)
-	_burst(Vector2(_mar_lane_x(lane), _mar_line()), Color(1.0, 0.9, 0.4), 6, 260.0, 12.0, 0.0, 0.4, 3)
 	_update_score()
 
 
@@ -2579,8 +2588,6 @@ func _mar_draw() -> void:
 			field.draw_line(sh, hand, Color("#1B2A4A"), 17.0, true)
 			field.draw_line(sh, hand, Color("#45A93C"), 11.0, true)
 			field.draw_circle(hand, 9.0, Color("#45A93C"))
-		if stomp > 0.2 and i >= 9:
-			_burst(Vector2(x, y + 6), Color(0.85, 0.82, 0.75, 0.5), 1, 120.0, 10.0, 0.0, 0.4, 4)
 	var sx: float = W * 0.5
 	var sy: float = H * 0.33 - 120.0
 	_draw_sprite("res://assets/toon/sargento_run", 0, int(beat_ph * 6.0) if march_on else 0, Vector2(sx, sy), 150.0, Color.WHITE, 0.3 * minf(vista * 3.0, 1.0) if vista > 0.0 else 0.0)
@@ -2588,142 +2595,240 @@ func _mar_draw() -> void:
 	var dx: float = W * 0.32
 	var dy: float = sy + 10.0
 	_draw_sprite("res://assets/toon/soldado_run", 0, int(beat_ph * 6.0) if march_on else 0, Vector2(dx, dy), 140.0)
-	field.draw_rect(Rect2(dx - 34.0, dy - 80.0, 68.0, 40.0), Color("#E8344E"))
-	for k in 4:
-		field.draw_line(Vector2(dx - 34.0 + k * 22.0, dy - 80.0), Vector2(dx - 23.0 + k * 22.0, dy - 40.0), Color("#FFE23B"), 3.0)
-	_xf_local(Vector2(dx, dy - 80.0), 0.0, Vector2(1.0, 0.3))
-	field.draw_circle(Vector2.ZERO, 34.0, Color("#F2EEE4"))
+	_mar_drum(Vector2(dx, dy - 76.0), st / beat if march_on else -1.0, float(g["roll"]) > 0.0)
+	_mar_tracks(st)
+
+
+func _mar_drum(p: Vector2, beat_position: float, rolling: bool) -> void:
+	var rim := Color("#d1a26d")
+	var head := Color("#ffe4b9")
+	# Casco lacado, dos aros de latón y parche visible en perspectiva.
+	_shadow(p + Vector2(0, 27), 38.0, 11.0, 0.70)
+	_xf_local(p + Vector2(0, 27), 0.0, Vector2(1.0, 0.30))
+	field.draw_circle(Vector2.ZERO, 37.0, Color("#271b2a"), true, -1.0, true)
+	field.draw_circle(Vector2(0, -6.0), 33.0, rim, true, -1.0, true)
 	_xf_reset()
-	var hit: float = absf(sin(fposmod(st / beat, 1.0) * PI)) if march_on else 0.5
-	if float(g["roll"]) > 0.0:
-		hit = absf(sin(gt * 40.0))
-	for s2 in [-1.0, 1.0]:
-		field.draw_line(Vector2(dx + s2 * 18.0, dy - 86.0 - hit * 30.0), Vector2(dx + s2 * 40.0, dy - 126.0 - hit * 20.0), Color("#7A4E2A"), 6.0, true)
-	# carriles: izquierda, centro y derecha
-	var line_y: float = _mar_line()
-	var top_y: float = 210.0 + _safe_top()
-	for i in 3:
-		var lx: float = _mar_lane_x(i)
-		field.draw_rect(Rect2(lx - 92.0, top_y, 184.0, line_y - top_y + 120.0), Color(0.06, 0.08, 0.16, 0.3))
-		var fl: float = float(g["flash"][i])
-		var pc: Color = [Color("#FFE23B"), Color("#F2EEE4"), Color("#2FA8FF")][i]
-		field.draw_circle(Vector2(lx, line_y), 78.0, Color(0.1, 0.14, 0.28, 0.88))
-		field.draw_arc(Vector2(lx, line_y), 78.0, 0.0, TAU, 48, Color(pc, 0.8 + 0.2 * fl), 8.0 + 6.0 * fl, true)
-		if fl > 0.0:
-			field.draw_circle(Vector2(lx, line_y), 78.0 * (1.0 + 0.3 * (1.0 - fl)), Color(pc, 0.3 * fl))
-		var lab: String = tr(["IZQ", "CENTRO", "DER"][i])
-		var lw: float = _font.get_string_size(lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 34).x
-		field.draw_string_outline(_font, Vector2(lx - lw * 0.5, line_y + 130), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, 10, Hud.NAVY)
-		field.draw_string(_font, Vector2(lx - lw * 0.5, line_y + 130), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color.WHITE)
-	field.draw_line(Vector2(0, line_y), Vector2(W, line_y), Color(1, 1, 1, 0.3), 4.0)
-	# notas que bajan (los redobles unidos por una línea; a la par, unidos por una barra)
-	var fall_px: float = line_y - top_y - 40.0
-	var unhit := {}
+	_mar_gradient(Rect2(p - Vector2(35.0, 1.0), Vector2(70.0, 27.0)), Color("#cd5556"), Color("#722331"))
+	for i in 5:
+		var x := p.x - 29.0 + i * 14.5
+		field.draw_line(Vector2(x - 3.0, p.y), Vector2(x + 2.0, p.y + 24.0), Color("#482631"), 5.0, true)
+		field.draw_line(Vector2(x - 4.0, p.y), Vector2(x + 1.0, p.y + 24.0), rim, 2.0, true)
+	_xf_local(p, 0.0, Vector2(1.0, 0.36))
+	field.draw_circle(Vector2.ZERO, 37.0, Color("#4b3341"), true, -1.0, true)
+	field.draw_circle(Vector2(0, -2.0), 34.0, rim, true, -1.0, true)
+	field.draw_circle(Vector2(0, -4.0), 30.0, head, true, -1.0, true)
+	field.draw_arc(Vector2(0, -4.0), 27.0, 0.26, 2.73, 24, Color("#b98562"), 1.5, true)
+	_xf_reset()
+	for side in [-1.0, 1.0]:
+		var strike := 0.7
+		if beat_position >= 0.0:
+			var cadence := beat_position * (4.0 if rolling else 1.0)
+			strike = absf(sin((cadence + (0.50 if side > 0 else 0.0)) * PI))
+		var tip := p + Vector2(side * 13.0, -4.0 - strike * 28.0)
+		var grip := p + Vector2(side * 45.0, -21.0 - strike * 15.0)
+		field.draw_line(grip, tip, Color("#422a29"), 8.0, true)
+		field.draw_line(grip, tip, Color("#dbad73"), 4.0, true)
+		field.draw_circle(tip, 4.0, head, true, -1.0, true)
+
+
+func _mar_tracks(st: float) -> void:
+	var line_y := _mar_line()
+	var top_y := 214.0 + _safe_top()
+	var lanes_height := line_y - top_y
+	var hit_row := Rect2(0, line_y - 115.0, field.size.x, field.size.y - line_y + 115.0)
+	_mar_gradient(hit_row, Color("#111e32c0"), Color("#0a1424f5"))
+
+	var pad_radius := minf(79.0, field.size.x * 0.108)
+	var proximity := [0.0, 0.0, 0.0]
+	var visible_notes: Array[Dictionary] = []
 	for n in g["notes"]:
-		if String(n["kind"]) == "par" and int(n["res"]) < 0:
-			var key: String = "%.3f" % float(n["t"])
-			unhit[key] = int(unhit.get(key, 0)) + 1
-	for key in unhit:
-		if int(unhit[key]) < 2:
-			continue
-		var dt0: float = float(key) - st
-		if dt0 > NOTE_FALL or dt0 < -0.3:
-			continue
-		var py: float = line_y - dt0 / NOTE_FALL * fall_px
-		field.draw_line(Vector2(_mar_lane_x(0), py), Vector2(_mar_lane_x(2), py), Color(1.0, 0.89, 0.23, 0.85), 16.0, true)
-		var tx: String = tr("A LA PAR")
-		var tw: float = _font.get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
-		field.draw_string_outline(_font, Vector2(W * 0.5 - tw * 0.5, py - 22.0), tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, 10, Hud.NAVY)
-		field.draw_string(_font, Vector2(W * 0.5 - tw * 0.5, py - 22.0), tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Hud.C_YELLOW)
-	var prev_roll := Vector2.INF
-	for n in g["notes"]:
-		var dt: float = float(n["t"]) - st
+		var dt := float(n["t"]) - st
 		if dt > NOTE_FALL or dt < -0.3 or int(n["res"]) > 0:
 			continue
-		var y3: float = line_y - dt / NOTE_FALL * fall_px
-		var p := Vector2(_mar_lane_x(int(n["lane"])), y3)
-		var a: float = 0.4 if int(n["res"]) == 0 else 1.0
-		match String(n["kind"]):
-			"redoble":
-				if prev_roll != Vector2.INF and absf(prev_roll.x - p.x) < 1.0 and absf(prev_roll.y - p.y) < 140.0:
-					field.draw_line(prev_roll, p, Color(1, 0.6, 0.2, 0.8 * a), 10.0, true)
-				prev_roll = p
-				field.draw_circle(p, 36.0, Color(0, 0, 0, 0.3 * a))
-				field.draw_circle(p, 32.0, Color(1.0, 0.55, 0.15, a))
-				field.draw_arc(p, 32.0, 0.0, TAU, 24, Color(0.106, 0.165, 0.29, a), 5.0, true)
-				field.draw_line(p + Vector2(-14, 10), p + Vector2(10, -14), Color(0.48, 0.3, 0.16, a), 6.0)
-				field.draw_circle(p + Vector2(10, -14), 6.0, Color(0.95, 0.9, 0.8, a))
-			"saludo", "vista":
-				_mar_center_note(p, String(n["kind"]), a)
-			_:
-				_boot(p, int(n["lane"]) == 0, a)
+		var lane := int(n["lane"])
+		if n["res"] < 0:
+			proximity[lane] = maxf(proximity[lane], 1.0 - absf(dt) / 0.46)
+		visible_notes.append({"note": n, "dt": dt, "p": Vector2(_mar_lane_x(lane), line_y + minf(-dt / NOTE_FALL * lanes_height, pad_radius * 0.32))})
+
+	for lane in 3:
+		var col: Color = MAR_LANE_COLORS[lane]
+		var x := _mar_lane_x(lane)
+		var track := Rect2(x - pad_radius, top_y, pad_radius * 2.0, lanes_height)
+		_mar_gradient(track, Color(col, 0.025), Color(col, 0.18))
+		for side in [-1, 1]:
+			var rail := x + float(side) * pad_radius
+			_mar_gradient(Rect2(rail - 1.5, top_y, 3.0, lanes_height), Color(col, 0.04), Color(col, 0.54))
+		# Marcas de compás. Sus centros llegan a la diana con el pulso de la música.
+		for i in 5:
+			var beat: float = g["beat"]
+			var t_next := ceilf(st / beat + float(i)) * beat - st
+			if t_next < 0.0 or t_next > NOTE_FALL:
+				continue
+			var y := line_y - t_next / NOTE_FALL * lanes_height
+			field.draw_line(Vector2(x - 16.0, y), Vector2(x + 16.0, y), Color(col, 0.28 * (1.0 - t_next / NOTE_FALL)), 3.0, true)
+		_mar_pad(Vector2(x, line_y), pad_radius, lane, proximity[lane])
+
+	# Los enlaces se dibujan debajo de todas las fichas para que las parejas y series se lean.
+	var prev: Dictionary = {}
+	for v in visible_notes:
+		var n: Dictionary = v["note"]
+		var p: Vector2 = v["p"]
+		var kind: String = n["kind"]
+		if n["res"] < 0:
+			if not prev.is_empty():
+				var other: Dictionary = prev["note"]
+				var op: Vector2 = prev["p"]
+				if kind == "par" and other["kind"] == kind and is_equal_approx(float(other["t"]), float(n["t"])):
+					_mar_link(op, p, MAR_GOLD)
+				elif kind == "redoble" and other["kind"] == kind and n["lane"] == other["lane"] and float(n["t"]) - float(other["t"]) < float(g["beat"]) * 0.33:
+					_mar_link(op, p, MAR_VIOLET)
+			prev = v
+	for i in range(visible_notes.size() - 1, -1, -1):
+		var v: Dictionary = visible_notes[i]
+		var n: Dictionary = v["note"]
+		var lane: int = n["lane"]
+		var kind: String = n["kind"]
+		var col: Color = MAR_GOLD if kind == "par" else MAR_VIOLET if kind == "redoble" else MAR_LANE_COLORS[lane]
+		var nearness := clampf(1.0 - float(v["dt"]) / NOTE_FALL, 0.0, 1.0)
+		var radius := pad_radius * (0.50 if kind == "redoble" else 0.68) * lerpf(0.82, 1.0, nearness)
+		_mar_note(v["p"], radius, col, kind, lane, 0.22 if n["res"] == 0 else minf(nearness * 5.0 + 0.28, 1.0))
+
+	_mar_impacts(line_y, pad_radius)
 	if float(g["judge_t"]) > 0.0:
 		var jt: String = g["judge"]
-		var sz: int = 60
-		var jw: float = _font.get_string_size(jt, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
 		var jc: Color = g.get("judge_col", Color.WHITE)
-		var jy: float = line_y - 210.0 - (0.5 - float(g["judge_t"])) * 60.0
-		field.draw_string_outline(_font, Vector2(W * 0.5 - jw * 0.5, jy), jt, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 14, Hud.NAVY)
-		field.draw_string(_font, Vector2(W * 0.5 - jw * 0.5, jy), jt, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, jc)
-	# medidor de la banda: cuánto suena la melodía
-	var hb := Rect2(W - 54.0, top_y + 20.0, 20.0, 260.0)
-	field.draw_rect(hb, Color(0.06, 0.08, 0.16, 0.7))
+		var age := 1.0 - float(g["judge_t"]) / 0.5
+		var anchor := Vector2(field.size.x * 0.5, line_y - pad_radius - 55.0 - age * 26.0)
+		_mar_label(jt, anchor, 48, Color(jc, minf(1.0, (1.0 - age) * 3.5)))
+	# La altura del medidor refleja el volumen de la melodía.
+	var hb := Rect2(field.size.x - 26.0, top_y + 42.0, 10.0, 190.0)
 	var hv: float = clampf(float(g["health"]), 0.0, 1.0)
-	field.draw_rect(Rect2(hb.position.x, hb.end.y - hb.size.y * hv, hb.size.x, hb.size.y * hv), Hud.C_GAIN if hv > 0.5 else (Hud.C_YELLOW if hv > 0.25 else Hud.C_LOSS))
-	field.draw_rect(hb, Hud.NAVY, false, 4.0)
-	_bell_icon(Vector2(hb.get_center().x, hb.position.y - 22.0))
+	field.draw_rect(hb.grow(4.0), Color("#0a1424ef"))
+	field.draw_rect(Rect2(hb.position.x, hb.end.y - hb.size.y * hv, hb.size.x, hb.size.y * hv), MAR_LANE_COLORS[1].lerp(MAR_GOLD, 1.0 - hv))
+	_mar_glyph(Vector2(hb.get_center().x, hb.position.y - 22.0), 13.0, "musica", 1, MAR_GOLD)
 
 
-## Nota del centro: mano de saludo o mirada a la derecha
-func _mar_center_note(c: Vector2, kind: String, a: float) -> void:
-	field.draw_circle(c + Vector2(0, 6), 66.0, Color(0, 0, 0, 0.3 * a))
-	field.draw_circle(c, 66.0, Color(0.95, 0.95, 0.98, a))
-	field.draw_arc(c, 66.0, 0.0, TAU, 40, Color(0.106, 0.165, 0.29, a), 6.0, true)
-	if kind == "saludo":
-		# mano abierta en la sien
-		var hand := PackedVector2Array([c + Vector2(-26, 18), c + Vector2(-26, -14), c + Vector2(-16, -34), c + Vector2(22, -34), c + Vector2(26, -24), c + Vector2(26, 18)])
-		field.draw_colored_polygon(hand, Color(1.0, 0.85, 0.7, a))
-		for k in 3:
-			field.draw_line(c + Vector2(-14 + k * 12, -30), c + Vector2(-14 + k * 12, -10), Color(0.6, 0.4, 0.3, a), 2.0)
-		field.draw_rect(Rect2(c.x - 30, c.y + 16, 60, 16), Color(0.27, 0.66, 0.24, a))
-	else:
-		# ojo con flecha a la derecha
-		_xf_local(c + Vector2(-8, -6), 0.0, Vector2(1.0, 0.6))
-		field.draw_circle(Vector2.ZERO, 26.0, Color(1, 1, 1, a))
-		field.draw_arc(Vector2.ZERO, 26.0, 0.0, TAU, 24, Color(0.106, 0.165, 0.29, a), 4.0, true)
-		_xf_reset()
-		field.draw_circle(c + Vector2(6, -6), 10.0, Color(0.15, 0.35, 0.6, a))
-		var tri := PackedVector2Array([c + Vector2(40, 22), c + Vector2(20, 10), c + Vector2(20, 34)])
-		field.draw_line(c + Vector2(-26, 22), c + Vector2(24, 22), Color(0.91, 0.2, 0.3, a), 7.0)
-		field.draw_colored_polygon(tri, Color(0.91, 0.2, 0.3, a))
-	var tx: String = tr("SALUDO" if kind == "saludo" else "VISTA")
-	var tw: float = _font.get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
-	field.draw_string_outline(_font, c + Vector2(-tw * 0.5, 96), tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 9, Color(Hud.NAVY, a))
-	field.draw_string(_font, c + Vector2(-tw * 0.5, 96), tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 1, 1, a))
+func _mar_gradient(rect: Rect2, top: Color, bottom: Color) -> void:
+	field.draw_polygon(PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]),
+		PackedColorArray([top, top, bottom, bottom]))
 
 
-func _bell_icon(c: Vector2) -> void:
-	# trompeta pequeña sobre el medidor de la banda
-	var pts := PackedVector2Array([c + Vector2(-20, -4), c + Vector2(6, -4), c + Vector2(18, -14), c + Vector2(18, 14), c + Vector2(6, 4), c + Vector2(-20, 4)])
-	field.draw_colored_polygon(pts, Color("#FFC233"))
-	field.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[4], pts[5], pts[0]]), Hud.NAVY, 2.0, true)
+func _mar_pad(p: Vector2, r: float, lane: int, near: float) -> void:
+	var col: Color = MAR_LANE_COLORS[lane]
+	field.draw_circle(p + Vector2(0, 7), r + 12.0, Color("#091121d4"), true, -1.0, true)
+	field.draw_circle(p, r + 8.0, Color(col, 0.10 + near * 0.14), true, -1.0, true)
+	field.draw_circle(p, r, Color("#14253b"), true, -1.0, true)
+	field.draw_circle(p, r * 0.75, Color("#0e1a2e").lerp(col, near * 0.16), true, -1.0, true)
+	field.draw_arc(p, r, 0.0, TAU, 48, Color(col, 0.56 + near * 0.44), 4.0 + near * 4.0, true)
+	field.draw_arc(p, r * 0.75, 0.0, TAU, 36, Color(col, 0.22 + near * 0.32), 2.5, true)
+	for quarter in 4:
+		var start := quarter * PI * 0.5 + 0.15
+		field.draw_arc(p, r + 9.0, start, start + 0.42, 8, Color(col, 0.5 + near * 0.5), 4.0, true)
+	var label: String = tr(["IZQ", "CENTRO", "DER"][lane])
+	_mar_glyph(p, r * 0.47, "pad", lane, Color(col, 0.72))
+	_mar_label(label, p + Vector2(0, r + 49.0), 31, col)
 
 
-## Bota militar dibujada (suela, caña y cordones) dentro de un disco
-func _boot(c: Vector2, left: bool, a: float) -> void:
-	field.draw_circle(c + Vector2(0, 6), 62.0, Color(0, 0, 0, 0.3 * a))
-	field.draw_circle(c, 62.0, Color(1.0, 0.89, 0.23, a) if left else Color(0.18, 0.66, 1.0, a))
-	field.draw_arc(c, 62.0, 0.0, TAU, 40, Color(0.106, 0.165, 0.29, a), 6.0, true)
-	var s: float = -1.0 if left else 1.0
-	_xf_local(c, 0.0, Vector2(s, 1.0))
-	var shaft := PackedVector2Array([Vector2(-22, -40), Vector2(10, -40), Vector2(12, 8), Vector2(-22, 8)])
-	field.draw_colored_polygon(shaft, Color(0.2, 0.14, 0.1, a))
-	var foot := PackedVector2Array([Vector2(-22, 4), Vector2(14, 4), Vector2(34, 14), Vector2(36, 26), Vector2(-22, 26)])
-	field.draw_colored_polygon(foot, Color(0.24, 0.17, 0.12, a))
-	field.draw_rect(Rect2(-24, 24, 62, 9), Color(0.08, 0.06, 0.05, a))
-	for k in 4:
-		field.draw_line(Vector2(-14, -32 + k * 10), Vector2(6, -28 + k * 10), Color(0.85, 0.8, 0.7, a), 3.0)
+func _mar_label(label: String, p: Vector2, point_size: int, col: Color) -> void:
+	var width := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, point_size).x
+	point_size = mini(point_size, int(point_size * (field.size.x - 28.0) / maxf(width, 1.0)))
+	width = _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, point_size).x
+	var pos := p - Vector2(width * 0.5, 0.0)
+	field.draw_string_outline(_font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, point_size, 9, Color(Hud.NAVY, col.a))
+	field.draw_string(_font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, point_size, col)
+
+
+func _mar_link(from: Vector2, to: Vector2, col: Color) -> void:
+	field.draw_line(from, to, Color("#10192fef"), 15.0, true)
+	field.draw_line(from, to, col, 7.0, true)
+	field.draw_circle(from.lerp(to, 0.5), 8.0, col.lightened(0.60), true, -1.0, true)
+
+
+func _mar_note(p: Vector2, r: float, col: Color, kind: String, lane: int, alpha: float) -> void:
+	var edge := PackedVector2Array([Vector2(-1, -0.48), Vector2(-0.49, -1), Vector2(0.49, -1),
+		Vector2(1, -0.48), Vector2(1, 0.48), Vector2(0.49, 1), Vector2(-0.49, 1), Vector2(-1, 0.48)])
+	_xf_local(p, 0.0, Vector2.ONE * r)
+	var shadow := PackedVector2Array()
+	for v in edge:
+		shadow.append(v + Vector2(0, 0.14))
+	field.draw_colored_polygon(shadow, Color(0.02, 0.04, 0.09, alpha * 0.85))
+	var colors := PackedColorArray()
+	for v in edge:
+		colors.append(Color(col.lightened(0.45).lerp(col.darkened(0.46), (v.y + 1.0) * 0.50), alpha))
+	field.draw_polygon(edge, colors)
+	field.draw_circle(Vector2.ZERO, 0.80, Color("#142136", alpha), true, -1.0, true)
+	field.draw_arc(Vector2.ZERO, 0.80, 0.0, TAU, 32, Color(col, alpha * 0.60), 0.035, true)
 	_xf_reset()
+	_mar_glyph(p, r * 0.60, kind, lane, Color(col.lightened(0.78), alpha))
+	if kind == "saludo" or kind == "vista":
+		_mar_label(tr("SALUDO" if kind == "saludo" else "VISTA"), p + Vector2(0, -r - 12.0), 26, Color(col.lightened(0.38), alpha))
+
+
+func _mar_glyph(p: Vector2, r: float, kind: String, lane: int, col: Color) -> void:
+	_xf_local(p, 0.0, Vector2.ONE * r)
+	match kind:
+		"saludo":
+			# Puño abierto en diagonal y bocamanga de uniforme.
+			field.draw_colored_polygon(PackedVector2Array([Vector2(-0.91, 0.52), Vector2(-0.45, -0.16),
+				Vector2(0.47, -0.79), Vector2(0.85, -0.51), Vector2(0.54, -0.13), Vector2(0.13, 0.08),
+				Vector2(0.40, 0.26), Vector2(0.23, 0.48), Vector2(-0.12, 0.35), Vector2(-0.45, 0.83)]), col)
+			field.draw_line(Vector2(-0.77, 0.35), Vector2(-0.42, 0.60), Color("#142136", col.a), 0.12, true)
+		"vista":
+			field.draw_arc(Vector2(0, 0.46), 0.86, 3.69, 5.73, 18, col, 0.14, true)
+			field.draw_arc(Vector2(0, -0.46), 0.86, 0.55, 2.59, 18, col, 0.14, true)
+			field.draw_circle(Vector2(0.23, 0), 0.28, col, true, -1.0, true)
+			field.draw_polyline(PackedVector2Array([Vector2(0.26, 0.84), Vector2(0.89, 0.84),
+				Vector2(0.67, 0.60), Vector2(0.89, 0.84), Vector2(0.67, 1.02)]), col, 0.12, true)
+		"redoble":
+			for side in [-1.0, 1.0]:
+				var head := Vector2(side * 0.65, -0.72)
+				field.draw_line(Vector2(-side * 0.60, 0.79), head, col, 0.20, true)
+				field.draw_circle(head, 0.23, col, true, -1.0, true)
+		"musica":
+			field.draw_circle(Vector2(-0.32, 0.51), 0.31, col, true, -1.0, true)
+			field.draw_polyline(PackedVector2Array([Vector2(-0.07, 0.54), Vector2(-0.07, -0.78), Vector2(0.67, -0.43)]), col, 0.18, true)
+		"pad":
+			if lane == 1:
+				field.draw_arc(Vector2.ZERO, 0.57, 0.0, TAU, 28, col, 0.12, true)
+				field.draw_circle(Vector2.ZERO, 0.18, col, true, -1.0, true)
+			else:
+				var dir := -1.0 if lane == 0 else 1.0
+				field.draw_polyline(PackedVector2Array([Vector2(-dir * 0.26, -0.68), Vector2(dir * 0.47, 0),
+					Vector2(-dir * 0.26, 0.68)]), col, 0.17, true)
+		_:
+			# Bota con puntera, cordones y suela. Se orienta hacia el carril.
+			if lane == 0:
+				_xf_local(p, 0.0, Vector2(-r, r))
+			field.draw_colored_polygon(PackedVector2Array([Vector2(-0.68, -0.83), Vector2(0.12, -0.83), Vector2(0.23, -0.10),
+				Vector2(0.77, 0.09), Vector2(0.94, 0.34), Vector2(0.94, 0.57), Vector2(-0.68, 0.57)]), col)
+			field.draw_rect(Rect2(-0.74, 0.64, 1.72, 0.17), col)
+			for i in 3:
+				var y := -0.59 + i * 0.21
+				field.draw_line(Vector2(-0.43, y), Vector2(0.07, y - 0.07), Color("#142136", col.a), 0.105, true)
+	_xf_reset()
+
+
+func _mar_impacts(line_y: float, r: float) -> void:
+	for fx in g["impacts"]:
+		var t: float = fx["age"] / MAR_IMPACT_TIME
+		var p := Vector2(_mar_lane_x(fx["lane"]), line_y)
+		var result: int = fx["result"]
+		var col: Color = [Color("#abb9cd"), Hud.C_LOSS, MAR_LANE_COLORS[fx["lane"]], MAR_GOLD][result + 1]
+		var shine := 1.0 - t
+		var eased := 1.0 - pow(shine, 3.0)
+		var outer := r * (0.77 + eased * (0.84 if result > 0 else 0.43))
+		field.draw_circle(p, r * (0.92 + eased * 0.12), Color(col, shine * shine * (0.40 if result > 0 else 0.18)), true, -1.0, true)
+		field.draw_arc(p, outer, 0.0, TAU, 48, Color(col, shine * 0.85), 2.0 + shine * 7.0, true)
+		if result > 0:
+			for i in (12 if result == 2 else 6):
+				var angle := TAU * float(i) / (12.0 if result == 2 else 6.0) + 0.21
+				var ray := Vector2.from_angle(angle)
+				var spot := p + ray * (r + eased * (42.0 + 15.0 * float(i % 3)))
+				field.draw_line(spot - ray * 7.0 * shine, spot + ray * 12.0 * shine, Color(col.lightened(0.36), shine), 2.5 + shine * 3.0, true)
+		elif result == 0:
+			var v := Vector2.ONE * (r * 0.25)
+			field.draw_line(p - v, p + v, Color(col, shine), 5.0, true)
+			field.draw_line(p + Vector2(-v.x, v.y), p + Vector2(v.x, -v.y), Color(col, shine), 5.0, true)
 
 
 # ============================================================ 5. LIMPIEZA DEL CUARTEL
