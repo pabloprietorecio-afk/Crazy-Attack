@@ -96,3 +96,10 @@ grabaciones de pantalla; se recortan con `tools/audio/titan_pablo.py`. **Pendien
 tiene que confirmar que su suscripción de Epidemic Sound cubre su uso en un juego publicado
 antes de sacarlo en Play. `titan_bloque` parte de Freedoom
 (dspunch, dsbdcls, dsdorcls, dsstnmov, dshoof; licencia BSD de arriba), y `titan_retumbo`, `titan_carga` y `titan_lanza` son síntesis propia (`tools/audio/titan.py`).
+
+## Marcha al compás
+
+Las tres marchas de entrenamiento y los efectos `entreno_redoble.ogg` y `entreno_pifia.ogg`
+usan arreglos del juego interpretados con FluidSynth y el banco de sonidos FluidR3_GM de
+Frank Wen (2000–2002, 2008) y colaboradores, bajo licencia MIT. Se regeneran con
+`tools/gen_marchas_entreno.py`. [Créditos y licencia de FluidR3](https://metadata.ftp-master.debian.org/changelogs/main/f/fluid-soundfont/fluid-soundfont_3.1-5.3_copyright).

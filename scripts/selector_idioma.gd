@@ -71,7 +71,7 @@ func _init(m: Node) -> void:
 		tr2.stretch_mode = TextureRect.STRETCH_SCALE
 		root.add_child(tr2)
 	logo = TextureRect.new()
-	logo.texture = load("res://assets/ui/logo_toywarz.png")
+	logo.texture = load("res://assets/ui/logo_toysoldierz.png")
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	logo.set_anchors_preset(Control.PRESET_TOP_WIDE)

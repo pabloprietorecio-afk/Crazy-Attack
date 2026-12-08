@@ -129,7 +129,7 @@ func _next() -> void:
 
 
 func _on_finished(won: bool) -> void:
-	var names := ["Siesta", "Recreo", "Pesadilla"]
+	var names := Hud.DIFF_NAMES
 	var st: Dictionary = main.get("last_stats")
 	var sp_left: Dictionary = main.get("specials")
 	var used: String = ""

@@ -1,4 +1,4 @@
-# Toy War Z (antes Crazy Attack)
+# Toy Soldier Z (antes Crazy Attack)
 
 Corredor para móvil vertical: un pelotón de soldaditos de plástico cruza puertas que suman, multiplican o restan
 tropas y revienta peluches zombis en un dormitorio gigante. Prototipo en **Godot 4.7.2** (renderizador Mobile).
@@ -10,7 +10,7 @@ Todo el arte y el sonido de esta versión son **provisionales**: formas simples 
 - Los soldados disparan solos a los peluches que tienen delante.
 - Al final del nivel espera un jefe; cada 5 misiones, un titán gigantesco (oso, dinosaurio de goma...) con su llegada
   a pisotones (`scripts/titan.gd`, `scripts/titanes.gd`).
-- Dificultades: Siesta (fácil), Recreo (normal) y Pesadilla (difícil).
+- Dificultades: Siesta, Recreo, Pesadilla e Inferno.
 - Entre partidas, los botones se gastan en el Cuartel (+3 soldados iniciales) y el Taller (+15 % de daño).
 
 ## Estructura

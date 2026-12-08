@@ -1,6 +1,6 @@
 """Marchas del minijuego MARCHA AL COMPÁS (7 dic, Pablo: «distintas marchas militares que suenan
 bien si se marcha correctamente»). Tres marchas originales, cada una en dos pistas que suenan a la
-vez: la base (tambores, bajo y acordes de «um-pa») y la melodía (metales y glockenspiel). En el
+vez: la base (percusión, tuba y contratiempos) y la melodía (metales, piccolo y glockenspiel). En el
 juego la melodía se apaga cuando se falla y vuelve al marchar bien.
 
 También sale la partitura de cada marcha (json) con lo que hay que tocar y desde qué nivel:
@@ -10,14 +10,16 @@ También sale la partitura de cada marcha (json) con lo que hay que tocar y desd
   saludo / vista   toque en el centro: el pelotón saluda o mira a la derecha (silbato)
 
   entreno_marcha_<a|b|c>_base.ogg, entreno_marcha_<a|b|c>_mel.ogg, entreno_marcha_<a|b|c>.json
-  entreno_pifia.ogg   trompetazo desafinado cuando se pierde el paso
+  entreno_pifia.ogg   caída de metales cuando se pierde el paso
+  entreno_redoble.ogg  golpe corto de caja al acertar una nota de redoble
 
-Uso: python3 tools/gen_marchas_entreno.py   (numpy, scipy y ffmpeg con libvorbis)
+Uso: python3 tools/gen_marchas_entreno.py   (numpy, scipy, pyfluidsynth, FluidR3_GM y ffmpeg con libvorbis)
 """
 import json
 import os
 import sys
 
+import fluidsynth
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -29,8 +31,8 @@ COUNT_IN = 4
 BEATS = 48
 
 
-def hz(name):
-    """«C5», «F#4», «Bb3» -> Hz"""
+def midi(name):
+    """«C5», «F#4», «Bb3» → nota MIDI."""
     names = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
     n = names[name[0]]
     i = 1
@@ -41,13 +43,7 @@ def hz(name):
         n -= 1
         i = 2
     octv = int(name[i:])
-    midi = 12 * (octv + 1) + n
-    return 440.0 * 2 ** ((midi - 69) / 12.0)
-
-
-def chord(root, minor=False):
-    r = hz(root)
-    return [r, r * 2 ** ((3 if minor else 4) / 12), r * 2 ** (7 / 12)]
+    return 12 * (octv + 1) + n
 
 
 MARCHAS = {
@@ -131,96 +127,165 @@ def chart():
     return ev
 
 
-def tuba(f, d):
-    n = int(d * SR)
-    t = np.arange(n) / SR
-    x = np.sin(2 * np.pi * f * t) + 0.5 * np.sin(2 * np.pi * 2 * f * t) + 0.25 * np.sin(2 * np.pi * 3 * f * t)
-    a = np.clip(t / 0.02, 0, 1) * np.exp(-t * 3.0) * np.clip((d - t) / 0.04, 0, 1)
-    return x * a
+# Programa MIDI, panorama (0–127), volumen.
+DRUMS = {9: (128, 48, 64, 112)}
+ACCOMPANIMENT = {
+    0: (0, 58, 60, 105),  # tuba
+    1: (0, 57, 48, 98),   # trombón
+    2: (0, 60, 84, 98),   # trompa
+    3: (0, 47, 68, 96),   # timbales
+    4: (0, 78, 64, 84),   # silbato de las órdenes
+}
+MELODY = {
+    0: (0, 56, 49, 112),  # trompeta
+    1: (0, 60, 80, 107),  # trompa
+    2: (0, 9, 88, 98),    # glockenspiel
+    3: (0, 72, 81, 93),   # piccolo
+}
 
 
-def horn_chord(freqs, d):
-    x = sum(ga.brass(f, d) for f in freqs)
-    return x / len(freqs)
+def note(events, at, length, channel, pitch, velocity):
+    events.append((round(at * SR), channel, pitch, velocity))
+    events.append((round((at + length) * SR), channel, pitch, 0))
 
 
-def whistle(d=0.25):
-    n = int(d * SR)
-    t = np.arange(n) / SR
-    x = np.sin(2 * np.pi * np.cumsum(np.full(n, 3100.0)) / SR)
-    return x * np.clip(t / 0.01, 0, 1) * np.clip((d - t) / 0.05, 0, 1) * 0.5
+def sample_score(synth, soundfont, instruments, events, frames):
+    """Render estéreo con tiempos en muestras y el mismo origen para cada pista."""
+    synth.system_reset()
+    # Da tiempo a que decaiga la cola del render anterior antes de empezar en cero.
+    synth.get_samples(SR)
+    for channel, (bank, program, pan, volume) in instruments.items():
+        if synth.program_select(channel, soundfont, bank, program) != 0:
+            raise RuntimeError(f"No se encontró el instrumento {bank}/{program}")
+        synth.cc(channel, 7, volume)
+        synth.cc(channel, 10, pan)
+        synth.cc(channel, 91, 24)
+        synth.cc(channel, 93, 0)
+    pcm = np.empty((frames, 2), dtype=np.int16)
+    cursor = 0
+    for frame, channel, pitch, velocity in sorted(events):
+        if frame >= frames:
+            break
+        if frame > cursor:
+            pcm[cursor:frame] = synth.get_samples(frame - cursor).reshape(-1, 2)
+            cursor = frame
+        if velocity:
+            synth.noteon(channel, pitch, velocity)
+        else:
+            synth.noteoff(channel, pitch)
+    pcm[cursor:] = synth.get_samples(frames - cursor).reshape(-1, 2)
+    return pcm.astype(np.float64) / 32768.0
 
 
-def render(key, m, ev):
-    beat = 60.0 / m["bpm"]
-    total = (COUNT_IN + BEATS) * beat + 3.0
-    base = np.zeros(int(total * SR))
-    mel = np.zeros(int(total * SR))
-    t0 = COUNT_IN * beat
+def render(key, march, chart_events, synth, soundfont):
+    beat = 60.0 / march["bpm"]
+    start = COUNT_IN * beat
+    end = start + BEATS * beat
+    frames = round((end + 3.0) * SR)
+    percussion, backing, lead = [], [], []
     for k in range(COUNT_IN):
-        ga.add(base, ga.sticks(), k * beat, 0.8 if k < 3 else 1.0)
-    roll_beats = sorted({int(e["b"]) for e in ev if e["kind"] == "redoble"})
-    par_beats = {int(e["b"]) for e in ev if e["kind"] == "par"}
-    centro = {int(e["b"]) for e in ev if e["kind"] in ("saludo", "vista")}
+        note(percussion, k * beat, 0.08, 9, 37, 91 if k < 3 else 115)
+    rolls = {int(e["b"]) for e in chart_events if e["kind"] == "redoble"}
+    pairs = {int(e["b"]) for e in chart_events if e["kind"] == "par"}
+    orders = {int(e["b"]) for e in chart_events if e["kind"] in ("saludo", "vista")}
+    roots = [midi(name) for name in march["bars"]]
     for b in range(BEATS):
-        at = t0 + b * beat
-        bar = b // 4
-        root = m["bars"][bar]
+        at = start + b * beat
+        root = roots[b // 4]
+        strong = b % 4 == 0
         if b % 2 == 0:
-            ga.add(base, ga.kick(), at, 0.9)
+            note(percussion, at, 0.18, 9, 36, 110 if strong else 91)
+        if b in rolls:
+            for k, velocity in enumerate((109, 65, 87, 67, 93, 70, 102, 79)):
+                note(percussion, at + k * beat / 8, beat / 12, 9, 38, velocity)
         else:
-            ga.add(base, ga.snare(1.0), at, 0.5)
-        if b in roll_beats:
-            for k in range(8):
-                ga.add(base, ga.snare(0.4 + 0.08 * k, 0.04), at + k * beat / 8, 0.42)
-        else:
-            ga.add(base, ga.snare(0.35, 0.05), at + beat * 0.5, 0.22)
-        if b in par_beats:
-            ga.add(base, ga.cymbal(1.2), at, 0.5)
-            ga.add(base, ga.kick(), at, 0.6)
-        if b in centro:
-            ga.add(base, whistle(), at, 0.35)
-        # um-pa: bajo en el tiempo, acorde a contratiempo
-        r = hz(root)
-        ga.add(base, tuba(r if b % 2 == 0 else r * 1.5, beat * 0.7), at, 0.5)
-        ga.add(base, horn_chord(chord(root.replace("2", "4").replace("3", "4")), beat * 0.35), at + beat * 0.5, 0.16)
-    end = t0 + BEATS * beat
-    ga.add(base, ga.kick(), end, 1.0)
-    ga.add(base, ga.cymbal(2.2), end, 0.7)
-    ga.add(base, tuba(hz(m["bars"][-1]), 1.6), end, 0.6)
-    # melodía: metales a dos octavas con glockenspiel
-    tb = 0.0
-    for nm, ln in m["mel"]:
-        if nm is not None:
-            f = hz(nm)
-            d = ln * beat * 0.92
-            ga.add(mel, ga.brass(f, d), t0 + tb * beat, 0.42)
-            ga.add(mel, ga.brass(f / 2, d), t0 + tb * beat, 0.16)
-            ga.add(mel, ga.bell(f * 2, 0.6), t0 + tb * beat, 0.1)
-        tb += ln
-    assert abs(tb - BEATS - 4) < 0.01 or abs(tb - BEATS) < 0.01, (key, tb)
-    # mezcla: la base algo más baja para que la melodía mande
-    peak = max(np.max(np.abs(base + mel)), 1e-9)
-    ga.write("entreno_marcha_%s_base.ogg" % key, base / peak * 0.82, None)
-    ga.write("entreno_marcha_%s_mel.ogg" % key, mel / peak * 0.82, None)
-    with open(os.path.join(OUT, "entreno_marcha_%s.json" % key), "w") as f:
-        json.dump({"title": m["title"], "bpm": m["bpm"], "count_in": COUNT_IN, "beats": BEATS, "notes": ev}, f)
+            note(percussion, at, 0.12, 9, 38, (93, 114, 84, 108)[b % 4])
+            note(percussion, at + beat * 0.50, 0.07, 9, 38, 51 if b % 2 == 0 else 69)
+            if b % 4 == 3:
+                note(percussion, at + beat * 0.75, 0.06, 9, 38, 82)
+        if b in pairs:
+            note(percussion, at, 0.37, 9, 49, 99)
+            note(backing, at, 0.38, 3, root, 83)
+        if b in orders:
+            note(backing, at, beat * 0.36, 4, 88, 82)
+
+        bass = root - 12 if root >= 48 else root
+        note(backing, at, beat * 0.64, 0, bass if b % 2 == 0 else bass + 7, 96 if strong else 82)
+        offbeat = at + beat * 0.5
+        note(backing, offbeat, beat * 0.33, 1, bass + 12, 79)
+        for interval in (4, 7):
+            note(backing, offbeat, beat * 0.32, 2, bass + 24 + interval, 74)
+        if b % 8 == 5:
+            for step, interval in enumerate((7, 4, 2, 0)):
+                note(lead, at + (0.25 + 0.5 * step) * beat, beat * 0.4, 3, bass + 36 + interval, 78 - step * 3)
+
+    note(percussion, end, 0.35, 9, 36, 121)
+    note(percussion, end, 0.22, 9, 38, 119)
+    note(percussion, end, 0.62, 9, 49, 110)
+    note(backing, end, 1.22, 3, roots[-1], 97)
+    note(backing, end, 1.22, 0, roots[-1], 99)
+    for interval in (0, 4, 7):
+        note(backing, end, 0.90, 2, roots[-1] + 12 + interval, 83)
+
+    position = 0.0
+    for idx, (name, length) in enumerate(march["mel"]):
+        if name is not None:
+            pitch = midi(name)
+            when = start + position * beat
+            accent = 8 if position % 4 == 0 else 0
+            note(lead, when, length * beat * 0.88, 0, pitch - (12 if key == "c" else 0), 89 + accent)
+            note(lead, when + 0.012, length * beat * 0.91, 1, pitch - 12, 73 + accent // 2)
+            if idx % 3 == 0 or length >= 2.0:
+                note(lead, when, min(beat * 0.7, length * beat), 2, min(pitch + 12, 91), 77)
+        position += length
+    assert position in (BEATS, BEATS + 4)
+
+    drum_track = sample_score(synth, soundfont, DRUMS, percussion, frames)
+    backing_track = sample_score(synth, soundfont, ACCOMPANIMENT, backing, frames)
+    melody_track = sample_score(synth, soundfont, MELODY, lead, frames)
+    # La caja y el bombo conservan el primer plano aun cuando vuelve toda la banda.
+    base = 1.17 * drum_track + 0.78 * backing_track
+    melody_track *= 0.83
+    fade = np.linspace(1.0, 0.0, SR // 4)[:, None]
+    base[-len(fade):] *= fade
+    melody_track[-len(fade):] *= fade
+    # Pico común para los dos extremos del control de melodía.
+    gain = 0.83 / max(np.max(np.abs(base + melody_track)), np.max(np.abs(base)), 1e-9)
+    ga.write(f"entreno_marcha_{key}_base.ogg", base * gain, None)
+    ga.write(f"entreno_marcha_{key}_mel.ogg", melody_track * gain, None)
+    with open(os.path.join(OUT, f"entreno_marcha_{key}.json"), "w") as f:
+        json.dump({"title": march["title"], "bpm": march["bpm"], "count_in": COUNT_IN,
+                   "beats": BEATS, "notes": chart_events}, f)
 
 
-def pifia():
-    n = int(0.55 * SR)
-    t = np.arange(n) / SR
-    x = np.zeros(n)
-    for f0 in (233.0, 247.0, 262.0):   # tres metales desafinados que se caen
-        f = f0 * (1 - 0.25 * t / t[-1])
-        ph = np.cumsum(f) / SR
-        x += 2 * (ph % 1.0) - 1
-    a = np.clip(t / 0.02, 0, 1) * np.clip((0.55 - t) / 0.15, 0, 1)
-    return ga.lp(x, 1400) * a
+def effects(synth, soundfont):
+    notes = []
+    note(notes, 0.0, 0.07, 9, 37, 95)
+    note(notes, 0.010, 0.14, 9, 38, 97)
+    rim = sample_score(synth, soundfont, DRUMS, notes, round(0.20 * SR))
+    rim[-1200:] *= np.linspace(1.0, 0.0, 1200)[:, None]
+    ga.write("entreno_redoble.ogg", rim, 0.64)
+
+    notes = []
+    for pitch, start in ((59, 0.0), (57, 0.075), (54, 0.14)):
+        note(notes, start, 0.14, 1, pitch, 88)
+    note(notes, 0.0, 0.17, 9, 37, 88)
+    instruments = {1: (0, 57, 66, 94), 9: DRUMS[9]}
+    stumble = sample_score(synth, soundfont, instruments, notes, SR // 2)
+    stumble[-4000:] *= np.linspace(1.0, 0.0, 4000)[:, None]
+    ga.write("entreno_pifia.ogg", stumble, 0.59)
 
 
 if __name__ == "__main__":
-    ev = chart()
-    for key, m in MARCHAS.items():
-        render(key, m, ev)
-    ga.write("entreno_pifia.ogg", pifia(), 0.7)
+    synth = fluidsynth.Synth(gain=0.36, samplerate=SR)
+    soundfont = synth.sfload(os.environ.get("MARCHA_SOUNDFONT", "/usr/share/sounds/sf2/FluidR3_GM.sf2"))
+    if soundfont < 0:
+        raise SystemExit("Indica la ruta de FluidR3_GM.sf2 mediante MARCHA_SOUNDFONT.")
+    synth.set_reverb(roomsize=0.34, damping=0.52, width=48.0, level=0.28)
+    try:
+        ev = chart()
+        for key, march in MARCHAS.items():
+            render(key, march, ev, synth, soundfont)
+        effects(synth, soundfont)
+    finally:
+        synth.delete()

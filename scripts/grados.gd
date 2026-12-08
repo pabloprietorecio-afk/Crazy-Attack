@@ -32,7 +32,7 @@ const RANKS := [
 	["Teniente general", 3900, "gen"],
 	["General de ejército", 4600, "gen"],
 ]
-const DIFF_MULT := [1.0, 1.5, 2.0]
+const DIFF_MULT := [1.0, 1.5, 2.0, 2.5]
 
 
 static func index_for(merits: int) -> int:
@@ -55,7 +55,7 @@ static func merits_for(won: bool, stars: int, level: int, progress: int, diff: i
 		base = 10.0 + 4.0 * stars + floor(level / 3.0)
 	else:
 		base = 2.0 + floor(progress / 25.0)
-	return int(round(base * float(DIFF_MULT[clampi(diff, 0, 2)])))
+	return int(round(base * float(DIFF_MULT[clampi(diff, 0, DIFF_MULT.size() - 1)])))
 
 
 ## Paga del ascenso en botones.

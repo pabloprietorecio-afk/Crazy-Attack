@@ -4,15 +4,8 @@ extends RefCounted
 ## al jugador mientras se acerca y todo tiembla bajo el paso ensordecedor del enemigo»; «cada 5
 ## misiones, el titán va cambiando»). Sustituye al cuadrilátero de jefes en esas misiones.
 ##
-## Ronda 2 (Pablo, tras el primer vídeo): oso «de trapo más realista» (el modelo de IA del oso
-## jefe), «aún más grande», que «viene más de lejos», cámara que «lo enfoca desde el aire muy a lo
-## lejos y se sitúa en la posición normal de juego mientras el titán avanza», y nada de camino entre
-## sus patas: la regla se va rompiendo a su paso.
-##
-## 1. Llegada (~14 s): toma aérea con el titán a lo lejos andando por el rincón, la cámara baja a
-##    la posición de juego y desde ahí se le ve llegar. Cada pisada hace temblar la pantalla y el
-##    móvil, levanta polvo y revienta los trozos de regla que pisa (caen al suelo del rincón).
-##    Al llegar ruge (onda sin daño) y sale su nombre.
+## 1. Llegada: la silueta cruza el fondo mientras el pelotón todavía marcha. Cada pisada retumba,
+##    levanta polvo y revienta la regla a su paso. Al llegar al combate ruge y sale su nombre.
 ## 2. Pelea: puñetazo (oso) o pisotón (dinosaurio) que abre una grieta por media regla hasta el
 ##    pelotón: se marca en rojo y hay que pasarse a la otra mitad. El oso además arranca bloques y
 ##    los lanza (círculo rojo); el dinosaurio hace llover bloques del techo. Ruge al 66 % y al 33 %
@@ -28,7 +21,10 @@ const FIGHT_K := 1.0
 const BLOCK_R := 2.2
 const RAIN_R := 1.8
 const CHUNK := 6.0           # trozos de regla que se rompen a su paso (metros)
-const START_BACK := 175.0    # de dónde sale (metros más allá del final de la regla)
+const REVEAL_DISTANCE := 74.0 # tramo que aún le queda al pelotón cuando se ve la silueta
+const START_BACK := 232.0    # metros más allá del final de la regla
+const DISTANT_BACK := 104.0  # hasta dónde avanza con el pelotón todavía en marcha
+const COMBAT_ADVANCE := 8.0
 
 var m: Node
 var kind: String
@@ -40,7 +36,7 @@ var S: float = 13.0
 var b: Dictionary = {}
 var phase: String = "wait"
 var pt: float = 0.0          # tiempo en la fase
-var it: float = 0.0          # tiempo desde que empieza la llegada
+var it: float = 0.0          # tiempo desde que se ve la silueta
 var ft: float = 0.0          # tiempo de pelea
 var floor_y: float = -7.0
 var root_z: float = 0.0
@@ -70,6 +66,10 @@ var falling: Array = []
 var mm_cuts: Array = []      # [MultiMesh, [[índice, z, Transform3D]...]]
 var cut_z: float = 0.0
 var strip_mat: StandardMaterial3D
+var _base_fog: float = 0.0
+var _base_brightness: float = 1.0
+var _brightness: float = 1.0
+var _haze: float = 0.0
 
 
 static func kind_for(lv: int) -> String:
@@ -89,21 +89,26 @@ func make(d: Dictionary) -> void:
 	rig = Titanes.rig(kind)
 	ia = rig.has("ia")
 	if kind == "oso" and not ia:
-		# sin el modelo de IA, el oso de piezas de la ronda 1 (algo mayor)
+		# El oso articulado de piezas tiene el modelo base aproximadamente al doble de altura.
 		info = info.duplicate()
-		info["scale"] = 15.0
+		info["scale"] = 27.0
 		info["chest"] = 1.35
 		info["leg"] = 0.8
-		info["stride"] = 0.62
-		S = 15.0
+		info["stride"] = 0.65
+		info["height"] = 2.3
+		info["face_z"] = 0.40
+		S = float(info["scale"])
 	node = rig["root"]
 	m.level_root.add_child(node)
 	node.scale = Vector3.ONE * S
 	floor_y = -float(m.BRIDGE_H)
 	stand_z = m.z_stop - float(info["dist"])
 	root_z = m.z_stop - START_BACK
-	node.position = Vector3(0, floor_y, root_z)
+	node.position = Vector3(_approach_side() * 18.0, floor_y, root_z)
 	node.visible = false
+	_base_fog = m.env_res.fog_density
+	_base_brightness = m.env_res.adjustment_brightness
+	_brightness = _base_brightness
 	step_d = float(info["stride"]) * S
 	feet = [root_z - step_d * 0.25, root_z + step_d * 0.25]
 	var hp: float = (220.0 + m.level * 150.0) * float(d["hp"]) * 2.0
@@ -234,7 +239,8 @@ func _break_behind(z: float, loud: bool) -> void:
 		m.fx.emit(p, Fx.K_CONFETTI, [Color("#F2D98A"), Color("#C9A24E"), Color("#7A5A3A")], 16, 4.0, 12.0, 1.6, -22.0, 0.9, 2.6, 0.3)
 		m.fx.emit(p, Fx.K_PUFF, [Color("#E8D2AA"), Color("#BFA27C")], 8, 2.0, 6.0, 1.3, -1.0, 0.4, 3.0, 1.6)
 	if n > 0 and loud:
-		_sound("titan_madera", 0.0, randf_range(0.9, 1.1))
+		var gain := lerpf(0.0, -18.0, smoothstep(45.0, 205.0, absf(float(m.squad_z) - z)))
+		_sound("titan_madera", gain, randf_range(0.9, 1.1))
 
 
 func _step_falling(delta: float) -> void:
@@ -264,15 +270,25 @@ func _step_falling(delta: float) -> void:
 func arrive() -> void:
 	phase = "walk"
 	pt = 0.0
-	it = 0.0
-	node.visible = true
+	if not node.visible:
+		_reveal()
+	if step_t < 0.0:
+		_start_step()
 	m.sfx.stop_music()
 	m.hud.hide_boss()
-	# Pablo: el retumbo lejano es su propia pisada, muy baja (las siguientes van subiendo)
-	_sound("titan_paso", -18.0, 0.9)
-	m.shake = 0.35
-	m.hud.shout_text("¿QUÉ ES ESO...?", Color("#FFFFFF"), 54)
-	_start_step()
+
+
+func _reveal() -> void:
+	it = 0.0
+	node.visible = true
+	_sound("titan_paso", -19.0, 0.87)
+	m.shake = maxf(m.shake, 0.18)
+	for side in [-1.0, 1.0]:
+		Flames.smoke(node.position + Vector3(side * 0.18 * S, 2.0, 0.1 * S), 14, S * 0.15, Color("#B9B2A1"))
+
+
+func _approach_side() -> float:
+	return -1.0 if kind == "rex" else 1.0
 
 
 func fighting() -> bool:
@@ -280,20 +296,24 @@ func fighting() -> bool:
 
 
 func step(delta: float) -> void:
+	if phase == "wait":
+		if m.squad_z > m.z_stop + REVEAL_DISTANCE:
+			return
+		phase = "distant"
+		_reveal()
+		_start_step()
 	pt += delta
 	it += delta
 	match phase:
-		"wait":
-			return
-		"walk":
+		"distant", "walk":
 			_step_walk(delta)
 			if step_t < 0.0:
-				if root_z < stand_z - 0.5:
-					_start_step()
-				else:
+				if phase == "walk" and root_z >= stand_z - 0.05:
 					phase = "roar"
 					pt = 0.0
 					_big_roar(true)
+				else:
+					_start_step()
 		"roar":
 			_pose(delta)
 			if pt > 3.4:
@@ -305,15 +325,37 @@ func step(delta: float) -> void:
 	_step_drops(delta)
 	_step_falling(delta)
 	_apply_flash()
+	_step_atmosphere(delta)
+
+
+func _step_atmosphere(delta: float) -> void:
+	var distance := float(m.squad_z) - root_z
+	var entrance := smoothstep(0.0, 1.5, it)
+	var target := 0.00034 * smoothstep(85.0, 265.0, distance) * entrance
+	var next := move_toward(_haze, target, 0.0007 * delta)
+	if next != _haze:
+		_haze = next
+		m.env_res.fog_density = _base_fog + _haze
+	if phase != "dead":
+		var exposure := _base_brightness * (1.0 - 0.11 * entrance)
+		if _brightness != exposure:
+			_brightness = exposure
+			m.env_res.adjustment_brightness = _brightness
 
 
 func _start_step() -> void:
+	var full: float = float(info["stride"]) * S
+	var in_combat := phase == "fight"
+	var limit: float = float(m.z_stop) - DISTANT_BACK if phase == "distant" else stand_z
+	if in_combat:
+		limit = stand_z + COMBAT_ADVANCE
+	step_d = minf(full * (0.45 if in_combat else 1.0), maxf(limit - root_z, 0.0))
+	if step_d < 0.05:
+		return
 	step_t = 0.0
 	step_z0 = root_z
 	broke_this_step = false
-	var full: float = float(info["stride"]) * S
-	step_d = min(full, max(stand_z - root_z, 0.0) + 0.01) if phase == "walk" else full * 0.45
-	step_dur = 1.15 if phase == "walk" else 1.0
+	step_dur = 1.0 if in_combat else lerpf(0.75, 1.42, step_d / full)
 	# pisa la pierna que está detrás
 	swing_leg = 0 if float(feet[0]) < float(feet[1]) else 1
 	swing_from = feet[swing_leg]
@@ -330,7 +372,10 @@ func _step_walk(delta: float) -> void:
 	root_z = step_z0 + step_d * e
 	var land_z: float = step_z0 + step_d + float(info["stride"]) * S * 0.25
 	feet[swing_leg] = lerp(swing_from, land_z, clamp((u - 0.05) / 0.85, 0.0, 1.0))
-	node.position = Vector3(0, floor_y, root_z)
+	var turn := smoothstep(float(info["dist"]), START_BACK, float(m.z_stop) - root_z)
+	var lateral := _approach_side() * 18.0 * smoothstep(DISTANT_BACK, START_BACK, float(m.z_stop) - root_z)
+	node.position = Vector3(lateral, floor_y, root_z)
+	node.rotation.y = -_approach_side() * 0.25 * turn
 	_pose(delta)
 	# justo antes de pisar, revienta la regla donde va a caer el pie (y todo lo que deja atrás)
 	if u > 0.72 and not broke_this_step:
@@ -345,21 +390,21 @@ func _step_walk(delta: float) -> void:
 func _footfall(leg: int) -> void:
 	var lx: float = 0.15 if ia else 0.5
 	var sx: float = (-1.0 if leg == 0 else 1.0) * lx * S
-	var fp := Vector3(sx, floor_y + 0.3, float(feet[leg]) + 0.05 * S)
+	var fp := node.position + Basis(Vector3.UP, node.rotation.y) * Vector3(sx, 0.3, float(feet[leg]) - root_z + 0.05 * S)
 	var dist: float = absf(m.squad_z - fp.z)
-	var k: float = clamp(1.3 - dist / 150.0, 0.3, 1.2)
+	var near := 1.0 - smoothstep(35.0, 235.0, dist)
+	var k := lerpf(0.12, 1.2, near)
 	m.shake = max(m.shake, k)
 	m.fov_kick = max(m.fov_kick, 2.5 * k)
 	# Pablo: la pisada empieza baja a lo lejos y sube según se acerca; cuando ya suena fuerte,
 	# vibra el móvil (cada vez más largo y más fuerte), en vez de graves que hagan zumbar el altavoz
-	var near: float = clamp((170.0 - dist) / 135.0, 0.0, 1.0)
 	_sound("titan_paso", lerpf(-18.0, 3.0, near), randf_range(0.94, 1.04))
 	if near > 0.45:
 		var vk: float = (near - 0.45) / 0.55
 		m._vibrate(int(90 + 260 * vk), lerpf(0.45, 1.0, vk))
 	# nube de polvo en el suelo del rincón y cascotes
-	var sz: float = S / 13.0
-	Flames.smoke(fp, 12, 2.2 * sz, Color("#CDB894"))
+	var sz: float = clampf(S / 23.0, 1.25, 2.4)
+	Flames.smoke(fp, 18, 3.1 * sz, Color("#CDB894"))
 	m.fx.emit(fp, Fx.K_PUFF, [Color("#E8D2AA"), Color("#BFA27C")], 26, 4.0, 11.0 * sz, 1.5, -1.0, 0.3, 5.0 * sz, 1.6)
 	m.fx.emit(fp + Vector3(0, 1.0, 0), Fx.K_CONFETTI, [Color("#7A5A3A"), Color("#C9B18A")], 14, 5.0, 14.0, 1.6, -22.0, 0.8, 3.0, 0.4)
 	# en la regla, junto al pelotón, salta el polvo
@@ -421,16 +466,15 @@ func _step_fight(delta: float) -> void:
 		if att_cd <= 0.0 and roar_t < 0.0:
 			_next_attack()
 		_pose(delta)
-	var head: Vector2 = m._screen(_head_pos())
-	m.hud.set_boss(String(b["name"]), frac, int(ceil(float(b["hp"]))), head)
+	m.hud.set_boss(String(b["name"]), frac)
 
 
 func _next_attack() -> void:
 	att_n += 1
 	var cd: float = float(m.DIFF[m._dl()]["ball_cd"])
 	att_cd = cd * 1.15 * randf_range(0.85, 1.15)
-	# cada pocos ataques, un paso adelante (rompe más regla y retumba), sin pasar de 20 m
-	if att_n % 4 == 0 and m.squad_z - (root_z + 0.25 * S) > 20.0:
+	# La silueta puede acercarse unos metros durante la pelea sin invadir el pelotón.
+	if att_n % 4 == 0 and root_z < stand_z + COMBAT_ADVANCE - 0.5:
 		_start_step()
 		att_cd = 0.5
 		return
@@ -569,7 +613,7 @@ func _crack_hit(side: float) -> void:
 	m.shake = max(m.shake, 0.8)
 	if inside == 0:
 		return
-	var hit: float = clamp(float(m.DIFF[m._dl()]["ball_hit"]) * 1.3, 0.28, 0.45)
+	var hit: float = clamp(float(m.DIFF[m._dl()]["ball_hit"]) * 1.3, 0.32, 0.54)
 	var lost: int = int(ceil(float(m.count) * float(inside) / float(n) * hit))
 	var before: int = m.count
 	m.count = max(m.count - lost, 0)
@@ -630,6 +674,12 @@ func _step_drops(delta: float) -> void:
 
 ## Quita lo que quede (fin de misión o titán derrotado)
 func clear() -> void:
+	if _haze > 0.0:
+		m.env_res.fog_density = _base_fog
+		_haze = 0.0
+	if _brightness != _base_brightness:
+		m.env_res.adjustment_brightness = _base_brightness
+		_brightness = _base_brightness
 	for dr in drops:
 		if is_instance_valid(dr["node"]):
 			(dr["node"] as Node).queue_free()
@@ -766,6 +816,14 @@ func _pose(delta: float) -> void:
 		arm_z = [-0.1, 0.1]
 		neck_x = 0.12 + sin(t * 0.9) * 0.05
 		jaw_open = 0.32 + 0.12 * sin(t * 2.3)
+	if phase == "distant" or phase == "walk":
+		# Inclina la cabeza hacia la regla. Los hombros abiertos dibujan la silueta al fondo.
+		hip.x += 0.10
+		neck_x += 0.10
+		neck_y = clampf(atan2(float(m.squad_x) - node.position.x, maxf(float(m.squad_z) - root_z, 1.0)) - node.rotation.y * 0.7, -0.18, 0.18)
+		jaw_open += 0.03 if ia else 0.09
+		if kind == "oso":
+			arm_z = [-0.31, 0.31]
 	if swinging and kind == "oso":
 		var sw: float = sin(su * PI) * 0.35
 		arm_x[swing_leg] = float(arm_x[swing_leg]) - sw
@@ -909,53 +967,41 @@ func _apply_flash() -> void:
 		(mi as MeshInstance3D).set_instance_shader_parameter("flash", float(b.get("flash", 0.0)) * 0.05)
 
 
-func _head_pos() -> Vector3:
-	if ia:
-		var sk: Skeleton3D = rig["skel"]
-		return sk.global_transform * (sk.get_bone_global_pose(1) * Vector3(0, 0.3, 0))
-	return (rig["neck"] as Node3D).global_position + Vector3(0, 0.25 * S, 0)
-
-
 func _chest_pos() -> Vector3:
 	return Vector3(0, floor_y + float(info["chest"]) * S, root_z + 0.1 * S)
 
 
 # ------------------------------------------------------------------ cámara
 
-## Cámara. Llegada: toma aérea desde muy lejos con el titán al fondo (3,5 s), baja a la posición
-## de juego (2,5 s) y desde ahí se le ve avanzar; al rugir mira hacia su cara. Pelea: la de juego,
-## algo más alta y retrasada para que quepa. normal = [pos, mira, fov] que calcula main.
-## Devuelve [] si no hay que tocar la cámara.
+## Encuadra dos alturas desde la misma perspectiva: el pelotón abajo y la cabeza al fondo.
+## La cámara conserva la pista entre ambos y ajusta la apertura al formato de pantalla.
 func camera(normal: Array) -> Array:
+	if phase == "wait":
+		return []
 	var sx: float = m.squad_x
 	var sz: float = m.squad_z
-	var fight_cam: Array = [Vector3(sx * 0.3, 13.0, sz + 19.0), Vector3(sx * 0.2, 11.0, sz - 14.0), 72.0]
-	var look_n: Vector3 = normal[1]
-	# en la posición de juego se mira algo más alto y más lejos para verle venir
-	var game_look := Vector3(look_n.x, lerp(look_n.y, 6.0, 0.6), look_n.z - 10.0)
-	var game_pos: Vector3 = (normal[0] as Vector3) + Vector3(0, 2.0, 4.0)
-	match phase:
-		"walk":
-			var chest: Vector3 = _chest_pos()
-			# toma aérea: alta, a un lado del rincón y por delante del titán
-			var air := Vector3(26.0, 48.0 + it * 2.0, root_z + 0.9 * S + 40.0 - it * 4.0)
-			var air_look := Vector3(0, chest.y * 0.8, root_z)
-			if it < 3.5:
-				return [air, air_look, 58.0]
-			var k: float = smoothstep(3.5, 6.0, it)
-			return [air.lerp(game_pos, k), air_look.lerp(game_look, k), lerp(58.0, 68.0, k)]
-		"roar":
-			var k2: float = smoothstep(0.0, 1.0, pt)
-			var k3: float = smoothstep(2.3, 3.4, pt)
-			var face: Vector3 = _head_pos()
-			var lk: Vector3 = game_look.lerp(Vector3(0, face.y * 0.75, root_z), k2)
-			return [game_pos.lerp(fight_cam[0], k3), lk.lerp(fight_cam[1], k3), lerp(68.0, float(fight_cam[2]), k3)]
-		"fight":
-			return fight_cam
-		"dead":
-			var hd2 := Vector3(0, floor_y + 14.0, root_z - 0.3 * S)
-			return [Vector3(sx * 0.3, 12.0, sz + 22.0), hd2.lerp(Vector3(0, 0.0, root_z - 0.5 * S), clamp(dead_t / 2.2, 0.0, 1.0)), 74.0]
-	return []
+	var close := 1.0 - smoothstep(45.0, 155.0, sz - root_z)
+	var dolly := lerpf(16.0, 23.0, close)
+	var pos := Vector3(sx * 0.22 + _approach_side() * (1.0 - close) * 1.55, lerpf(6.0, 9.0, close), sz + dolly)
+	var top := floor_y + S * float(info["height"])
+	var face_z := root_z + S * float(info["face_z"])
+	if phase == "roar":
+		top += S * 0.09 * smoothstep(0.0, 0.55, pt) * (1.0 - smoothstep(2.5, 3.4, pt))
+	elif phase == "dead":
+		var fall := smoothstep(0.4, 2.2, dead_t)
+		top = lerpf(top, floor_y + S * 0.36, fall)
+		face_z -= S * 0.95 * fall
+	var upper := atan2(top - pos.y, maxf(pos.z - face_z, 1.0))
+	var lower := atan2(-pos.y, dolly - 1.5)
+	var pitch := lerpf(lower, upper, 0.55)
+	var look := Vector3(sx * 0.12, pos.y + tan(pitch) * 32.0, pos.z - 32.0)
+	var aspect: float = m.get_viewport().get_visible_rect().size.aspect()
+	var vertical_half := maxf((upper - lower) * 0.66, deg_to_rad(24.0))
+	var horizontal_fov := rad_to_deg(2.0 * atan(tan(vertical_half) * aspect))
+	var fov := clampf(maxf(horizontal_fov, lerpf(34.0, 48.0, close)), 34.0, 116.0)
+	var blend := smoothstep(0.0, 1.35, it)
+	return [(normal[0] as Vector3).lerp(pos, blend), (normal[1] as Vector3).lerp(look, blend),
+		lerpf(float(normal[2]), fov, blend)]
 
 
 func _sound(name: String, vol: float, pitch: float) -> void:

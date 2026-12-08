@@ -1,11 +1,11 @@
-"""Genera el logo del título «TOY WAR Z»: letras de juguete con relieve 3D y la Z de tela cosida del icono.
-Uso: python3 tools/gen_logo.py  (lee assets/ui/z_cosida.png y escribe assets/ui/logo_toywarz.png)"""
+"""Genera el logo del título «TOY SOLDIER Z»: letras de juguete con relieve 3D y la Z de tela cosida del icono.
+Uso: python3 tools/gen_logo.py  (lee assets/ui/z_cosida.png y escribe assets/ui/logo_toysoldierz.png)"""
 import sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageChops
 root = sys.argv[1] if len(sys.argv) > 1 else '.'
 FONT = root + '/assets/fonts/LilitaOne-Regular.ttf'
 Z = Image.open(root + '/assets/ui/z_cosida.png').convert('RGBA')
-W, H = 1400, 700
+W, H = 1640, 700
 logo = Image.new('RGBA', (W, H), (0, 0, 0, 0))
 
 def word(txt, size, top, bottom, depth, track=0):
@@ -50,21 +50,22 @@ def word(txt, size, top, bottom, depth, track=0):
     out.paste(Image.new('RGBA', m.size, (60, 50, 20, 255)), o, edge.point(lambda p: p * 0.55))
     return out
 
-toy = word('TOY', 210, (255, 236, 160), (232, 170, 50), 16, track=6)
-war = word('WAR', 300, (255, 236, 160), (226, 150, 40), 22, track=4)
-# sombra general
-def shadow(img, off, blur=14, a=150):
-    s = Image.new('RGBA', img.size, (0, 0, 0, 0))
-    s.putalpha(img.getchannel('A').point(lambda p: p * a // 255))
-    return s.filter(ImageFilter.GaussianBlur(blur)), off
-
-zs = 640 / Z.height
-z = Z.resize((int(Z.width * zs), 640), Image.LANCZOS).rotate(-6, Image.BICUBIC, expand=True)
-items = [(toy.rotate(4, Image.BICUBIC, expand=True), (95, 10)), (war.rotate(-3, Image.BICUBIC, expand=True), (20, 245)), (z, (W - z.width - 5, (H - z.height) // 2 + 10))]
-for img, pos in items:
-    s, _ = shadow(img, pos)
-    logo.alpha_composite(s, (pos[0] + 10, pos[1] + 16))
-    logo.alpha_composite(img, pos)
-logo = logo.crop(logo.getbbox())
-logo.save(root + '/assets/ui/logo_toywarz.png', optimize=True)
-print(logo.size)
+if __name__ == '__main__':
+    toy = word('TOY', 210, (255, 236, 160), (232, 170, 50), 16, track=6)
+    soldier = word('SOLDIER', 215, (255, 236, 160), (226, 150, 40), 22, track=3)
+    z_height = 581
+    z = Z.resize((round(Z.width * z_height / Z.height), z_height), Image.Resampling.LANCZOS)
+    pieces = [(toy, (489, 196), 4), (soldier, (489, 420), -3), (z, (1245, 335), -6)]
+    for img, center, angle in pieces:
+        tilted = img.rotate(angle, Image.Resampling.BICUBIC, expand=True)
+        position = (center[0] - tilted.width // 2, center[1] - tilted.height // 2)
+        shadow = Image.new('RGBA', tilted.size)
+        shadow.putalpha(tilted.getchannel('A').point(lambda alpha: alpha * 150 // 255))
+        logo.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(14)), (position[0] + 10, position[1] + 16))
+        logo.alpha_composite(tilted, position)
+    bounds = logo.getbbox()
+    logo = logo.crop(bounds)
+    logo.save(root + '/assets/ui/logo_toysoldierz.png', optimize=True)
+    print('LOGO_SIZE', logo.size)
+    for img, center, angle in pieces:
+        print('center', (center[0] - bounds[0], center[1] - bounds[1]), 'size', img.size, 'rot', -angle)

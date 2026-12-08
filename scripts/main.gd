@@ -4,6 +4,8 @@ extends Node3D
 ## peluches zombis que avanzan a tirones y la Osa Madre al final.
 
 signal finished(won: bool)
+signal startup_progress(progress: float, stage: String)
+signal startup_ready
 
 enum State { MENU, RUN, BOSS, END }
 
@@ -48,24 +50,32 @@ const SAVE_PATH := "user://crazy_attack.cfg"
 ##  mis_boss: parte de la vida del jefe que se lleva un misil
 ##  sp_boss: parte del daño de los especiales comprados que le llega al jefe (6 dic; antes, guardándolos
 ##  para él, la pelea duraba 7-8 s y no se perdía nunca)
-const TIER := [0, 2, 3]
+const TIER := [0, 2, 3, 4]
+const PESADILLA := 2
+const INFERNO := 3
+# Fracción de la resistencia que puede ceder por segundo bajo una ráfaga concentrada.
+const BOSS_DAMAGE_PACE := [0.082, 0.076, 0.067, 0.050, 0.044]
 const DIFF := [
 	# Siesta: un 30 % del camino hacia el Recreo de antes (antes: hp 0,7, horde_t 0,6, eat 0,5…)
 	{"hp": 0.83, "speed": 0.92, "bad": 0.54, "reward": 0.8, "count": 0.91, "horde_t": 0.9, "eat": 0.61,
-		"boss_t": 12.3, "mini_t": 2.15, "both_bad": 0.05, "minus": [0.13, 0.3], "ball_cd": 2.9, "ball_hit": 0.23, "ball_speed": 8.6, "roar": 0.06,
+		"boss_t": 16.0, "mini_t": 2.15, "both_bad": 0.05, "minus": [0.13, 0.3], "ball_cd": 2.75, "ball_hit": 0.29, "ball_speed": 8.6, "roar": 0.06,
 		"brute_t": 1.75, "brute_p": 0.33, "giant_t": 1.15, "giant_hit": 0.33, "sky_hit": 0.14, "balloon_t": 2.4, "sp_k": 0.5, "mis_boss": 0.12, "sp_boss": 0.35},
 	# Recreo de antes (endurecido en la ronda 8); sin uso desde el 4 dic
 	{"hp": 1.12, "speed": 1.07, "bad": 0.75, "reward": 1.0, "count": 1.05, "horde_t": 1.6, "eat": 0.88,
 		"boss_t": 13.0, "mini_t": 3.0, "both_bad": 0.15, "minus": [0.2, 0.42], "ball_cd": 2.3, "ball_hit": 0.3, "ball_speed": 10.0, "roar": 0.09,
 		"brute_t": 2.3, "brute_p": 0.4, "giant_t": 1.5, "giant_hit": 0.4, "sky_hit": 0.18, "balloon_t": 3.1, "sp_k": 0.5, "mis_boss": 0.12, "sp_boss": 0.3},
-	# Pesadilla de antes = Recreo desde el 4 dic
+	# Recreo: el jefe da margen para recuperarse entre ataques.
 	{"hp": 1.35, "speed": 1.15, "bad": 0.85, "reward": 1.5, "count": 1.15, "horde_t": 1.9, "eat": 0.95,
-		"boss_t": 12.0, "mini_t": 3.6, "both_bad": 0.2, "minus": [0.25, 0.45], "ball_cd": 1.9, "ball_hit": 0.27, "ball_speed": 11.0, "roar": 0.12,
+		"boss_t": 17.2, "boss_bite": 0.017, "mini_t": 3.6, "both_bad": 0.2, "minus": [0.25, 0.45], "ball_cd": 2.02, "ball_hit": 0.30, "ball_speed": 11.0, "roar": 0.12,
 		"brute_t": 2.6, "brute_p": 0.45, "giant_t": 1.8, "giant_hit": 0.5, "sky_hit": 0.24, "balloon_t": 3.7, "sp_k": 0.5, "mis_boss": 0.12, "sp_boss": 0.15},
 	# Pesadilla nueva: todo más duro y los especiales cunden menos contra el jefe
 	{"hp": 1.45, "speed": 1.18, "bad": 0.87, "reward": 1.6, "count": 1.2, "horde_t": 2.1, "eat": 1.0,
-		"boss_t": 13.0, "mini_t": 3.9, "both_bad": 0.22, "minus": [0.26, 0.47], "ball_cd": 1.8, "ball_hit": 0.28, "ball_speed": 11.3, "roar": 0.13,
+		"boss_t": 23.0, "mini_t": 3.9, "both_bad": 0.22, "minus": [0.26, 0.47], "ball_cd": 1.62, "ball_hit": 0.36, "ball_speed": 11.3, "roar": 0.13,
 		"brute_t": 2.8, "brute_p": 0.47, "giant_t": 2.0, "giant_hit": 0.52, "sky_hit": 0.26, "balloon_t": 4.1, "sp_k": 0.7, "mis_boss": 0.09, "sp_boss": 0.25},
+	# Inferno: marcha más exigente, jefe de larga duración y apoyos que merecen desplegarse.
+	{"hp": 1.60, "speed": 1.23, "bad": 0.90, "reward": 2.0, "count": 1.24, "horde_t": 2.22, "eat": 1.08,
+		"boss_t": 27.0, "mini_t": 4.1, "both_bad": 0.24, "minus": [0.28, 0.48], "ball_cd": 1.48, "ball_hit": 0.40, "ball_speed": 11.8, "roar": 0.15,
+		"brute_t": 3.0, "brute_p": 0.49, "giant_t": 2.15, "giant_hit": 0.54, "sky_hit": 0.27, "balloon_t": 4.3, "sp_k": 0.6, "mis_boss": 0.12, "sp_boss": 0.34},
 ]
 
 
@@ -79,7 +89,7 @@ func _lvd() -> int:
 
 ## Fila de DIFF (y de las demás tablas por dificultad) del modo elegido
 func _dl() -> int:
-	return int(TIER[clampi(difficulty, 0, 2)])
+	return int(TIER[clampi(difficulty, 0, TIER.size() - 1)])
 
 var state: int = State.MENU
 var autoplay: bool = false
@@ -198,6 +208,12 @@ var arms: Dictionary = {"ametralladora": 0, "agua": 0, "lanzallamas": 0, "morter
 var arm_pick: String = ""     # la que se lleva a la próxima misión ("" = ninguna)
 var _arm_key: String = ""
 var _arm_wait: float = -1.0
+const INFERNO_ARMAMENT := ["misil", "tanque", "bolos", "bombardero", "fuegos", "dron", "jeep", "heli"]
+const INFERNO_REINFORCEMENTS := ["super", "medico", "ingeniero"]
+const INFERNO_REQUIREMENT := 2
+var _inferno_deployed: Dictionary = {}
+var _inferno_unlocked := false
+var _special_weapon_used := false
 var uniforms_owned: Array = ["verde"]
 var uniform: String = "verde"
 var missiles: Array = []           # misiles cayendo
@@ -443,6 +459,10 @@ var zshadow_mat: StandardMaterial3D
 
 
 func _ready() -> void:
+	var initial_load := get_tree().has_meta("arranque")
+	if initial_load:
+		set_process(false)
+		await _startup_stage(0.64, "Preparando pelotón")
 	Idioma.start()
 	_load()
 	MeshKit.seg_k = 1.5 if gfx_high else 1.0
@@ -469,6 +489,8 @@ func _ready() -> void:
 	crate_mesh = MeshKit.crate()
 	rocket_mesh = MeshKit.rocket()
 	_build_squad_nodes()
+	if initial_load:
+		await _startup_stage(0.72, "Montando el juego")
 	hud = Hud.new()
 	add_child(hud)
 	hud.play_pressed.connect(_on_play)
@@ -537,7 +559,10 @@ func _ready() -> void:
 	_apply_settings()
 	hud.set_difficulty(difficulty)
 	_refresh_menu()
-	setup_level()
+	if initial_load:
+		await setup_level(true)
+	else:
+		setup_level()
 	hud.show_menu(level)
 	var splash: Node = _show_oso_splash()
 	# 6 dic: la primera vez, el selector de idioma (carta de presentación) con el paracaidista del
@@ -555,6 +580,16 @@ func _ready() -> void:
 					sel.drop_now())
 		else:
 			sel.drop_now()
+
+	if initial_load:
+		set_process(true)
+		startup_ready.emit()
+
+
+func _startup_stage(progress: float, stage: String) -> void:
+	startup_progress.emit(progress, stage)
+	await get_tree().process_frame
+	await get_tree().process_frame
 
 
 ## Selector de idioma con el paracaidista (scripts/selector_idioma.gd). Desde OPCIONES se abre
@@ -587,7 +622,7 @@ func _on_lang_changed() -> void:
 	_refresh_menu()
 
 
-var title_intro: Node = null   # intro del título TOY WAR Z mientras se ve
+var title_intro: Node = null   # intro del título TOY SOLDIER Z mientras se ve
 
 
 ## Sello de OsoStudio al arrancar, el mismo de A Chess Way (Pablo, 6 dic). Va en una capa por encima de todo; debajo
@@ -629,7 +664,7 @@ func _menu_logo_rect() -> Rect2:
 		var n: Node = stack.pop_back()
 		if n is TextureRect and (n as TextureRect).is_visible_in_tree():
 			var tr := n as TextureRect
-			if tr.texture and tr.texture.resource_path.ends_with("logo_toywarz.png"):
+			if tr.texture and tr.texture.resource_path.ends_with("logo_toysoldierz.png"):
 				var r := tr.get_global_rect()
 				var ts := tr.texture.get_size()
 				var k := minf(r.size.x / ts.x, r.size.y / ts.y)
@@ -639,7 +674,7 @@ func _menu_logo_rect() -> Rect2:
 	return Rect2()
 
 
-## Intro del título «TOY WAR Z» tras el sello de OsoStudio (Pablo, 6 dic): cada palabra sale de los anillos con un
+## Intro del título «TOY SOLDIER Z» tras el sello de OsoStudio (Pablo, 6 dic): cada palabra sale de los anillos con un
 ## cañonazo (scripts/intro_titulo.gd). Un toque la salta; al acabar se abre un iris y queda el menú.
 func _show_title_intro() -> IntroTitulo:
 	var layer := CanvasLayer.new()
@@ -668,7 +703,7 @@ func _load() -> void:
 		if fl is Array and fl.size() == 2:
 			fail_level = int(fl[0])
 			fail_n = int(fl[1])
-		difficulty = int(cf.get_value("p", "difficulty", 1))
+		difficulty = clampi(int(cf.get_value("p", "difficulty", 1)), 0, TIER.size() - 1)
 		coins = int(cf.get_value("p", "coins", 0))
 		# partidas de antes de la graduación: méritos aproximados por el nivel alcanzado
 		merits = int(cf.get_value("p", "merits", Grados.merits_from_level(level_top)))
@@ -1027,7 +1062,10 @@ func _build_squad_nodes() -> void:
 
 # ------------------------------------------------------------ nivel
 
-func setup_level() -> void:
+func setup_level(initial_load: bool = false) -> void:
+	_inferno_deployed.clear()
+	_inferno_unlocked = false
+	_special_weapon_used = false
 	man_kind = ""
 	man_t = 0.0
 	man_cd = 0.0
@@ -1155,7 +1193,12 @@ func setup_level() -> void:
 	nut_shout = false
 	_local_n = 0
 	_local_shout.clear()
-	_build_track()
+	var titan_kind := Titan.kind_for(level) if test_roster.is_empty() else ""
+	if initial_load:
+		await _startup_stage(0.81, "Preparando escenario")
+	_build_track(not titan_kind.is_empty())
+	if initial_load:
+		await _startup_stage(0.90, "Preparando misión")
 	# secuencia del nivel: puertas alternadas con acciones (hordas, barriles, obstáculos, casillas, cajas)
 	var z: float = -26.0
 	var flip: bool = false
@@ -1163,6 +1206,7 @@ func setup_level() -> void:
 	var barrel_done: bool = false
 	# ritmo: nunca dos tramos seguidos sin horda (antes había niveles casi vacíos)
 	var since_group: int = 0
+	var last_update_z := z
 	_exp = float(start_count)
 	while z > -level_len + 25.0:
 		_prog = clamp(-z / level_len, 0.0, 1.0)
@@ -1212,8 +1256,13 @@ func setup_level() -> void:
 			since_group = 0 if with_group else since_group + 1
 		flip = not flip
 		z -= rng.randf_range(17.0, 23.0)
-	if Titan.kind_for(level) != "" and test_roster.is_empty():
-		titan = Titan.new(self, Titan.kind_for(level))
+		if initial_load and last_update_z - z >= 70.0:
+			last_update_z = z
+			await _startup_stage(lerpf(0.90, 0.97, clampf(-z / level_len, 0.0, 1.0)), "Preparando misión")
+	if initial_load:
+		await _startup_stage(0.97, "Preparando misión")
+	if not titan_kind.is_empty():
+		titan = Titan.new(self, titan_kind)
 		titan.make(d)
 	else:
 		_make_boss(d)
@@ -1236,8 +1285,10 @@ func setup_level() -> void:
 	sfx.set_tension(0.0)
 
 
-func _build_track() -> void:
+func _build_track(has_titan: bool) -> void:
 	var total: float = level_len + 140.0
+	var scenery_total := level_len + Titan.START_BACK + 62.0 if has_titan else total
+	cam.far = 500.0 if has_titan else 400.0
 	# rincón de la casa de este nivel (ronda 10): cuarto, arenero, ciudad de bloques o selva
 	theme = scene_pick if scene_pick != "" else Scenery.theme_for(level)
 	room_toys.clear()
@@ -1256,7 +1307,7 @@ func _build_track() -> void:
 	# tiene sus propios adornos
 	var slots: Array = _toy_slots(total) if room else []
 	if not room:
-		Scenery.new(level_root, total, level * 7717 + _dl() * 131 + seed_offset * 7).build(theme)
+		Scenery.new(level_root, scenery_total, level * 7717 + _dl() * 131 + seed_offset * 7).build(theme)
 	_build_room_toys(slots)
 	# la pista es una pasarela elevada (una regla gigante sobre el cuarto); el suelo y los
 	# juguetes del decorado quedan abajo, para dar profundidad como un puente
@@ -1265,8 +1316,8 @@ func _build_track() -> void:
 	level_root.add_child(low)
 	if room:
 		var floor_m := PlaneMesh.new()
-		floor_m.size = Vector2(120, total + 120)
-		_mesh_inst(floor_m, _tex_mat("madera", 1.0 / 9.0, 0.55), Vector3(0, -0.02, -total * 0.5 + 40), low, false)
+		floor_m.size = Vector2(120, scenery_total + 120)
+		_mesh_inst(floor_m, _tex_mat("madera", 1.0 / 9.0, 0.55), Vector3(0, -0.02, -scenery_total * 0.5 + 40), low, false)
 		# ronda 13: alfombra de puzle de goma de colores (tools/gen_cuarto.py) con su borde
 		# blanco; antes era una moqueta azul con rayas amarillas y Pablo la veía como carretera
 		var carpet := BoxMesh.new()
@@ -1348,7 +1399,7 @@ func _build_track() -> void:
 	# y adornos (ronda 14, scripts/room_walls.gd)
 	for s in [-1, 1]:
 		_mesh_inst(MeshKit.cylinder(1.3, 30.0, 16), _mat(Color("#F5F1E8"), 0.4), Vector3(s * 18.0, 15.0, -level_len * 0.6), low)
-	RoomWalls.build(level_root, total, -BRIDGE_H, level)
+	RoomWalls.build(level_root, scenery_total, -BRIDGE_H, level)
 
 
 ## Luz, cielo y niebla del rincón de la casa
@@ -1637,7 +1688,7 @@ func _weapon_op(d: Dictionary) -> Dictionary:
 		opts.append("lanzacohetes")
 	var key: String = opts[wrng.randi() % opts.size()]
 	var sdps: float = 1.25 * (1.0 + 0.15 * int(upgrades["taller"]))
-	var hp: float = max(5.0, _exp * sdps * [1.35, 1.7, 2.0, 2.3][_dl()] * (1.0 + 0.03 * _lvd()))
+	var hp: float = max(5.0, _exp * sdps * [1.35, 1.7, 2.0, 2.3, 2.45][_dl()] * (1.0 + 0.03 * _lvd()))
 	return {"op": "w", "w": key, "v": int(ceil(hp)), "hp": hp, "max": hp, "open": false}
 
 
@@ -2280,7 +2331,7 @@ func _end(won: bool) -> void:
 		else:
 			fail_level = lvl_played
 			fail_n = 1
-		if fail_n >= FAILS_TIP and lvl_played > 1:
+		if difficulty != INFERNO and fail_n >= FAILS_TIP and lvl_played > 1:
 			tip = lvl_played - 1
 		sfx.play("lose")
 		get_tree().create_timer(0.7, true, false, true).timeout.connect(func() -> void: sfx.say("derrota", 3))
@@ -2438,6 +2489,7 @@ func _process(delta: float) -> void:
 			_arm_wait -= delta
 			if _arm_wait < 0.0:
 				_give_weapon(_arm_key, Vector3(squad_x, 0.8, squad_z - squad_radius() - 2.6))
+				_record_inferno_deployment(_arm_key)
 		_step_heavy(delta)
 		_step_giants(delta)
 		_step_road(delta)
@@ -2538,7 +2590,7 @@ func _step_squad(delta: float) -> void:
 ## en Pesadilla: la vida salía del pelotón de un jugador perfecto). Mientras se acerca y nadie
 ## le ha disparado, la vida es lo que tarda en abrirla el pelotón que lleva: segundos de fuego
 ## de todo el pelotón, por dificultad. Al primer disparo se queda fija.
-const WGATE_T := [0.98, 1.15, 1.3, 1.45]
+const WGATE_T := [0.98, 1.15, 1.3, 1.45, 1.57]
 
 
 func _fit_weapon_gate(g: Dictionary) -> void:
@@ -2866,9 +2918,9 @@ func _step_boss(delta: float) -> void:
 		if boss_eat_timer <= 0.0:
 			boss_eat_timer = 0.35 / (1.0 + boss_rage)
 			var before: int = count
-			# muerde la mitad que antes: la pelea dura mucho más (boss_t)
-			# ronda 10: pelea más larga (relevos) con mordisco algo menor para no hundir al pelotón
-			var bite: int = maxi(2, int(ceil(count * 0.014 * float(DIFF[_dl()]["eat"]) * _bite_k())))
+			var tuning: Dictionary = DIFF[_dl()]
+			var bite_ratio := float(tuning.get("boss_bite", 0.020))
+			var bite: int = maxi(2, int(ceil(count * bite_ratio * float(tuning["eat"]) * _bite_k())))
 			# con furia, cada mordisco se lleva una parte fija del pelotón con el que empezó
 			if boss_rage > 0.0:
 				bite = maxi(bite, int(ceil(float(_rage_count0) * 0.035 * boss_rage)))
@@ -3643,7 +3695,7 @@ func _update_camera(delta: float) -> void:
 	# 5 dic (Pablo): en la pelea del jefe se queda la misma cámara de la marcha (antes cambiaba de
 	# ángulo y se alejaba de golpe y no le convencía). Solo si el jefe, al acercarse, se saldría
 	# por arriba, la cámara retrocede poco a poco por su mismo eje, sin cambiar la inclinación.
-	var tcam: Array = titan.camera([desired, look, fov]) if titan != null and state == State.BOSS else []
+	var tcam: Array = titan.camera([desired, look, fov]) if titan != null and (state == State.RUN or state == State.BOSS) else []
 	if not tcam.is_empty():
 		desired = tcam[0]
 		look = tcam[1]
@@ -5297,7 +5349,7 @@ const SKY_ROW_AHEAD := 12.5   # la fila de osos cae a esta distancia por delante
 const ROLL_AHEAD := 34.0
 const ROLL_SPEED := 6.5
 const ROLL_SC := 1.0   # al tocar el suelo crece un poco (de lejos se leía pequeño)
-const ROLL_HP := [0.23, 0.3, 0.4, 0.5]   # vida en segundos de fuego de todo el pelotón
+const ROLL_HP := [0.23, 0.3, 0.4, 0.5, 0.56]   # vida en segundos de fuego de todo el pelotón
 const DROP_FALL := 0.62
 const BALL_SC := 0.8
 const BALLOON_SC := 1.5
@@ -5485,7 +5537,7 @@ func _plane_row(pl: Dictionary) -> void:
 	# la mitad de las pasadas (desde el nivel 3) sueltan los osos lejos y llegan rodando
 	var roll: bool = level >= 3 and srng.randf() < 0.5
 	var z: float = squad_z - (ROLL_AHEAD if roll else SKY_ROW_AHEAD)
-	var rad: float = [1.35, 1.45, 1.6, 1.7][_dl()]
+	var rad: float = [1.35, 1.45, 1.6, 1.7, 1.8][_dl()]
 	var row: Array = []
 	for li in 3:
 		if li == gap or (single >= 0 and li != single):
@@ -5742,7 +5794,7 @@ func _launch_dive() -> void:
 	var pn: Dictionary = _plane_node()
 	var lanes: Array = [-2.65, 0.0, 2.65]
 	var lane: float = float(lanes[srng.randi_range(0, 2)])
-	var rad: float = [1.35, 1.45, 1.6, 1.7][_dl()]
+	var rad: float = [1.35, 1.45, 1.6, 1.7, 1.8][_dl()]
 	var row: Array = []
 	# con un pelotón pequeño, dos osos y no tres (como en el avión)
 	for k in (2 if count < 25 else 3):
@@ -6133,6 +6185,7 @@ func _add_grenades() -> void:
 ## Se coge el arma de una puerta abierta. Las pesadas las lleva un artillero que se pone
 ## delante del pelotón; si ya había uno con la misma arma, se le suma munición.
 func _give_weapon(key: String, at: Vector3) -> void:
+	_special_weapon_used = true
 	Fx.confetti(level_root, at, Color(WEAPONS[key]["color"]), 34, 1.2)
 	sfx.play("pickup", 0.0)
 	sfx.play("gate_good")
@@ -6617,6 +6670,7 @@ func _boss_toughen(b: Dictionary) -> void:
 		share = 0.7 if b["look"] == "oso" else 0.5
 	elif n >= 3:
 		share = 0.5 if b["look"] == "oso" else 0.35
+	b["guard_share"] = share
 	var floor_hp: float = _fight_dps() * float(DIFF[_dl()]["boss_t"]) * share * (1.0 + NM_BOSS * _nightmare_early())
 	if float(b["hp"]) < floor_hp:
 		b["hp"] = floor_hp
@@ -6750,7 +6804,7 @@ const SCREAM_WARN := 1.2
 ## Después (Pablo: «si los soldados no se apartan, debería hacer bastante daño»): centrado se
 ## lleva el 10 / 18 / 24 % del pelotón según la dificultad (antes, el 3,5 / 6 / 8 %).
 const SCREAM_HALF_W := 1.2
-const SCREAM_K := 2.0
+const SCREAM_K := 2.5
 const SCREAM_SAFE := 0.9
 
 
@@ -7589,6 +7643,9 @@ func use_special(key: String) -> void:
 	if not _special_on(key).is_empty():
 		return
 	specials[key] = int(specials[key]) - 1
+	if key in INFERNO_ARMAMENT:
+		_special_weapon_used = true
+	_record_inferno_deployment(key)
 	_save()
 	match key:
 		"misil":
@@ -7618,6 +7675,25 @@ func use_special(key: String) -> void:
 	sfx.say(key, 2)
 	_vibrate(40)
 	_refresh_specials_hud()
+
+
+func _inferno_loadout() -> Vector2i:
+	var weapons := 0
+	var troops := int(int(upgrades.get("sarg", 0)) > 0) + int(int(upgrades.get("cap", 0)) > 0)
+	for key in _inferno_deployed:
+		if key in INFERNO_ARMAMENT or arms.has(key):
+			weapons += 1
+		elif key in INFERNO_REINFORCEMENTS:
+			troops += 1
+	return Vector2i(weapons, INFERNO_REQUIREMENT if not corps.is_empty() else troops)
+
+
+func _record_inferno_deployment(key: String) -> void:
+	if difficulty != INFERNO or _inferno_unlocked or _inferno_deployed.has(key):
+		return
+	_inferno_deployed[key] = true
+	var deployed := _inferno_loadout()
+	_inferno_unlocked = mini(deployed.x, deployed.y) >= INFERNO_REQUIREMENT
 
 
 func _step_specials(delta: float) -> void:
@@ -10055,6 +10131,18 @@ func _explode(p: Vector3, dmg: float, big_k: float = 1.0, boss_frac: float = 0.0
 				_damage(tg, dmg * (big_k if hard else 1.0))
 
 
+func _boss_burst_damage(target: Dictionary, damage: float) -> float:
+	var max_hp := float(target["max"])
+	var share := float(target.get("guard_share", 1.0))
+	var capacity := max_hp * minf(0.11 / share, 0.30)
+	var elapsed := maxf(t - float(target.get("guard_at", t)), 0.0)
+	var available := minf(capacity, float(target.get("guard_hp", capacity)) + elapsed * max_hp * float(BOSS_DAMAGE_PACE[_dl()]) / share)
+	var applied := minf(damage, available)
+	target["guard_at"] = t
+	target["guard_hp"] = available - applied
+	return applied
+
+
 func _damage(tg: Dictionary, dmg: float) -> void:
 	if tg["dead"]:
 		return
@@ -10073,10 +10161,15 @@ func _damage(tg: Dictionary, dmg: float) -> void:
 	# entrenamiento «puntería» del cuartel: más daño a jefes y gigantes
 	if is_same(tg, boss) or tg.has("giant"):
 		dmg *= 1.0 + train_k("punteria")
+	if is_same(tg, boss):
+		dmg = _boss_burst_damage(tg, dmg)
 	tg["hp"] = float(tg["hp"]) - dmg
 	tg["squash"] = 1.0
 	tg["flash"] = 1.0
 	if is_same(tg, boss):
+		var protected := (difficulty == PESADILLA and not _special_weapon_used) or (difficulty == INFERNO and not _inferno_unlocked)
+		if protected and _bosses_left() == 1:
+			boss["hp"] = maxf(float(boss["hp"]), float(boss["max"]) * 0.15)
 		if float(boss["hp"]) <= 0.0:
 			_kill_boss()
 	elif tg.has("giant"):
@@ -10679,18 +10772,18 @@ func _bot() -> void:
 # roja: la quitó de los gigantes); el del láser, los ojos que se encienden y una mira roja en el
 # suelo. Los dos se esquivan llevando el pelotón a otro sitio.
 
-const SWIPE_WIND := [0.95, 0.85, 0.75, 0.68]   # carga por dificultad (s)
+const SWIPE_WIND := [0.95, 0.85, 0.75, 0.68, 0.62]   # carga por dificultad (s)
 const SWIPE_HIT := 0.16
 const SWIPE_REC := 0.5
-const SWIPE_K := 0.07                   # parte del pelotón que se lleva de lleno (× eat)
+const SWIPE_K := 0.09                   # parte del pelotón que se lleva de lleno (× eat)
 # 5 dic (Pablo: «¿qué pasó con los zarpazos del oso?»): solo los daba al tocar el pelotón, y con
 # pelotones grandes el oso moría antes de llegar. Ahora empieza a cargar a unos metros y en el
 # golpe se lanza hacia delante (solo el cuerpo: el golpe sigue barriendo media pista) y vuelve.
 const SWIPE_RANGE := 6.0
-const LASER_CHARGE := [1.05, 0.95, 0.85, 0.78]
+const LASER_CHARGE := [1.05, 0.95, 0.85, 0.78, 0.72]
 const LASER_FIRE := 0.8
 const LASER_HALF := 0.8                 # medio ancho de la franja que quema
-const LASER_K := 0.12
+const LASER_K := 0.16
 const EYE_POS := [Vector3(-0.09, 0.24, 0.215), Vector3(0.09, 0.24, 0.215)]
 var _lz: Dictionary = {}
 var _atk_n: int = 0   # número de zarpazo o láser (para los fallos del bot)
@@ -11157,11 +11250,11 @@ func _laser_hit(lx: float) -> void:
 ## (cabe incluso con un pelotón que llena la pista), solo un par de los de delante.
 const EYE_RIP := 0.55        # se lo arranca
 const EYE_REL := 0.95        # lo suelta
-const EYE_FLY := [1.05, 0.95, 0.85, 0.8]
+const EYE_FLY := [1.05, 0.95, 0.85, 0.8, 0.74]
 const EYE_SAFE := 0.9
 const EYE_RING := 1.3        # radio de la diana de aviso (sacando de ella el centro del pelotón, a salvo)
 const EYE_SCALE := 1.5       # el botón lanzado, más grande que en la cara para que se lea en vuelo
-const EYE_K := [0.17, 0.22, 0.28, 0.32]
+const EYE_K := [0.21, 0.26, 0.34, 0.39, 0.44]
 const EYE_SOCKET := Vector3(-0.14, 0.33, 0.31)   # ojo de botón en la cabeza (MeshKit.toon_bear_parts)
 
 
@@ -11462,14 +11555,14 @@ func _pose_eye(a: Dictionary, arms: Array, hip: Node3D, neck: Node3D) -> void:
 ## - Robot de cuerda: se da cuerda y embiste en zigzag; ráfaga de tuercas en abanico.
 ## Todos se esquivan moviendo el pelotón, como el láser y el ojo-granada.
 
-const CHARGE_WIND := [1.05, 0.95, 0.85, 0.78]
+const CHARGE_WIND := [1.05, 0.95, 0.85, 0.78, 0.72]
 const CHARGE_DASH := 0.34
 const CHARGE_BACK := 0.7
 const CHARGE_HALF := 1.1
-const CHARGE_K := 0.11
-const JACK_WARN := [1.3, 1.15, 1.0, 0.9]
+const CHARGE_K := 0.15
+const JACK_WARN := [1.3, 1.15, 1.0, 0.9, 0.84]
 const JACK_RAD := 1.7
-const CBOMB_TIME := [4.2, 3.8, 3.4, 3.1]
+const CBOMB_TIME := [4.2, 3.8, 3.4, 3.1, 2.9]
 const CBOMB_RAD := 1.5
 var jacks: Array = []
 var cbombs: Array = []
@@ -11658,11 +11751,11 @@ func _lane_hit(lx: float, half: float, k: float, txt: String) -> void:
 
 ## Enfoca al pelotón con un cono de luz amarilla que lo persigue despacio: quien se quede dentro
 ## GAZE_LOCK segundos se queda tieso como un muñeco de madera. Se esquiva moviéndose de lado.
-const GAZE_TIME := [2.6, 2.8, 3.0, 3.2]     # lo que dura la mirada
-const GAZE_LOCK := [1.9, 1.7, 1.5, 1.4]     # segundos dentro del cono antes del castigo
+const GAZE_TIME := [2.6, 2.8, 3.0, 3.2, 3.35]     # lo que dura la mirada
+const GAZE_LOCK := [1.9, 1.7, 1.5, 1.4, 1.3]     # segundos dentro del cono antes del castigo
 const GAZE_RAD := 1.9                       # radio del círculo en el suelo
 const GAZE_SPEED := 2.5                     # m/s con los que el foco sigue al pelotón
-const GAZE_K := 0.16                        # parte del pelotón que se queda de madera
+const GAZE_K := 0.21                        # parte del pelotón que se queda de madera
 var _gz: Dictionary = {}
 
 

@@ -61,8 +61,8 @@ const S3 := 24
 const S4 := 40
 const TOP_H := 88
 
-const DIFF_NAMES := ["Siesta", "Recreo", "Pesadilla"]
-const DIFF_DESC := ["Fácil", "Normal", "Difícil"]
+const DIFF_NAMES := ["Siesta", "Recreo", "Pesadilla", "Inferno"]
+const DIFF_DESC := ["Fácil", "Normal", "Difícil", "Extremo"]
 
 var sfx: Node   # lo pone main: sonidos de la interfaz
 
@@ -582,10 +582,10 @@ func _build_menu() -> void:
 	v.offset_bottom = -80
 	v.add_theme_constant_override("separation", 22)
 	menu.add_child(v)
-	# logo del título (6 dic): «TOY WAR» de juguete con relieve y la Z de tela cosida del icono
-	# (assets/ui/logo_toywarz.png, generado con tools/gen_logo.py)
+	# logo del título (6 dic): «TOY SOLDIER» de juguete con relieve y la Z de tela cosida del icono
+	# (assets/ui/logo_toysoldierz.png, generado con tools/gen_logo.py)
 	var logo := TextureRect.new()
-	logo.texture = load("res://assets/ui/logo_toywarz.png")
+	logo.texture = load("res://assets/ui/logo_toysoldierz.png")
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	logo.custom_minimum_size = Vector2(0, 300)
@@ -640,8 +640,8 @@ func _build_menu() -> void:
 	var dh := HBoxContainer.new()
 	dh.add_theme_constant_override("separation", 12)
 	v.add_child(dh)
-	for i in 3:
-		var b := btn(Idioma.t(DIFF_NAMES[i]) + "\n" + Idioma.t(DIFF_DESC[i]), C_BLUE, 30)
+	for i in DIFF_NAMES.size():
+		var b := btn(Idioma.t(DIFF_NAMES[i]) + "\n" + Idioma.t(DIFF_DESC[i]), C_BLUE, 25)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(_on_diff.bind(i))
 		dh.add_child(b)
@@ -876,7 +876,7 @@ func set_scene(name: String, by_level: bool) -> void:
 func set_difficulty(i: int) -> void:
 	for k in diff_buttons.size():
 		var b: Button = diff_buttons[k]
-		var c: Color = C_BLUE if k != i else C_RED if k == 2 else Color("#1E90FF")
+		var c: Color = C_BLUE if k != i else Color("#9C342B") if k == 3 else C_RED if k == 2 else Color("#1E90FF")
 		_style_btn(b, c, Color.WHITE if k == i else NAVY, 8 if k == i else 6)
 		b.modulate = Color.WHITE if k == i else Color(1, 1, 1, 0.75)
 

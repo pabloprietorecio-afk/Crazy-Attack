@@ -2,9 +2,8 @@ class_name Titanes
 ## Titanes (6 dic, Pablo: «un enemigo épico gigantesco que acongoje mientras se acerca y todo
 ## tiembla bajo su paso»): juguetes zombis del tamaño de un edificio que cierran las misiones
 ## múltiplos de 5, por turno. Mismo estilo que el resto (piezas + shaders/toon.gdshader con
-## contorno), pero con más detalle: se ven muy de cerca y ocupan media pantalla.
-## Medidas en unidades del muñeco (raíz en los pies, mira hacia +Z); en el juego se escalan ~13-15
-## veces y se plantan a horcajadas sobre la regla (los pies en el suelo del rincón, a los lados).
+## contorno), con una silueta que se reconoce desde el otro extremo del rincón.
+## La raíz está en los pies, que se apoyan a los lados de la regla; cada muñeco mira hacia +Z.
 ##
 ## Cada rig devuelve las claves de siempre (root, hip, neck, jaw, arms, legs, meshes, toon) y además:
 ##   "hand": marcador en la mano (o en el morro del dinosaurio) con el que se apunta el golpe;
@@ -18,12 +17,13 @@ static var _cache: Dictionary = {}
 ## Turno de titanes: el de la misión 5 es el oso, el de la 10 el dinosaurio, luego otra vez...
 const TURNO := ["oso", "rex"]
 ## scale: veces el muñeco; dist: a cuántos metros del pelotón se planta; chest: altura del pecho
-## (en unidades del muñeco); leg: largo de la pierna; stride: zancada (unidades del muñeco)
-## 6 dic (Pablo, tras el primer vídeo): «de trapo más realista (ya tenemos un ejemplo)», «aún más
-## grande» y que venga de más lejos: el oso es el modelo de IA del oso jefe a unos 40 m de alto.
+## (en unidades del muñeco); leg: largo de la pierna; stride: zancada.
+## height y face_z encuadran la cabeza y dejan espacio para la boca al rugir.
 const INFO := {
-	"oso": {"name": "OSO TITÁN", "scale": 36.0, "dist": 31.0, "chest": 0.62, "leg": 0.3, "stride": 0.34},
-	"rex": {"name": "REX DE GOMA", "scale": 21.0, "dist": 31.0, "chest": 1.05, "leg": 0.92, "stride": 0.6},
+	"oso": {"name": "OSO TITÁN", "scale": 54.0, "dist": 43.0, "chest": 0.62, "leg": 0.3, "stride": 0.34,
+		"height": 1.16, "face_z": 0.20},
+	"rex": {"name": "REX DE GOMA", "scale": 31.5, "dist": 49.0, "chest": 1.05, "leg": 0.92, "stride": 0.60,
+		"height": 2.12, "face_z": 0.80},
 }
 
 
@@ -46,20 +46,20 @@ static func oso_ia_rig() -> Dictionary:
 	var base_mat: Material = body.mesh.surface_get_material(0)
 	if base_mat is ShaderMaterial:
 		var mat: ShaderMaterial = (base_mat as ShaderMaterial).duplicate()
-		mat.set_shader_parameter("brillo", 1.02)
-		mat.set_shader_parameter("saturacion", 1.05)
-		mat.set_shader_parameter("propia", 0.22)
+		mat.set_shader_parameter("brillo", 0.78)
+		mat.set_shader_parameter("saturacion", 0.88)
+		mat.set_shader_parameter("propia", 0.11)
 		body.material_override = mat
 	body.extra_cull_margin = 2.0
 	var head_at: BoneAttachment3D = r["head_at"]
-	var gm := MeshKit.glow_mat(Color("#7CFF3A"), 5.0)
-	for e in r["eyes"]:
-		var mi := MeshInstance3D.new()
-		mi.mesh = MeshKit.sphere(0.028, 14, 8)
-		mi.material_override = gm
-		mi.position = (e as Vector3) + Vector3(0, 0, 0.012)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		head_at.add_child(mi)
+	var eye := MeshInstance3D.new()
+	eye.mesh = MeshKit.sphere(0.026, 14, 8)
+	eye.material_override = MeshKit.glow_mat(Color("#ACFC48"), 2.0)
+	eye.position = (r["eyes"][1] as Vector3) + Vector3(0, -0.022, 0.014)
+	eye.scale = Vector3(1.0, 0.53, 0.7)
+	eye.rotation.z = 0.20
+	eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	head_at.add_child(eye)
 	r["ia_titan"] = true
 	return r
 
@@ -395,10 +395,10 @@ static func oso_rig() -> Dictionary:
 ## (es hueca: por los bocados se ve el interior oscuro), ojos verdes que brillan, babas, una mano
 ## arrancada que deja ver el alambre y la cola que barre a un lado (se ve desde delante).
 static func rex_parts() -> Dictionary:
-	var body := Color("#E8572F")
-	var body_d := Color("#A8321B")
-	var belly := Color("#F9C74F")
-	var plate := Color("#2EC4B6")
+	var body := Color("#C64E30")
+	var body_d := Color("#803022")
+	var belly := Color("#D6A552")
+	var plate := Color("#348F90")
 	var bone := Color("#FFF6DC")
 	var hollow := Color("#16100E")
 	var crack := Color("#4A140A")
