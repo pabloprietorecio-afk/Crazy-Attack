@@ -623,6 +623,8 @@ func _start(k: String) -> void:
 		"limpiar":
 			_lim_init()
 	_update_score()
+	if _tiro_3d:
+		_tiro_3d.set_active(k == "tiro")
 	set_process(true)
 
 
@@ -634,6 +636,8 @@ func _stop_game() -> void:
 	_touches.clear()
 	fire_down = false
 	phase = 2 if game != "" else 0
+	if _tiro_3d:
+		_tiro_3d.set_active(false)
 	set_process(false)
 
 
