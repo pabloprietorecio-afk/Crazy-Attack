@@ -893,11 +893,11 @@ func camera(desired: Vector3, look: Vector3, fov: float) -> Array:
 	var sx: float = m.squad_x
 	var sz: float = m.squad_z
 	var gz: float = g["z"]
-	var cpos := Vector3(sx - side * 2.4, 4.4, sz + 1.6)
-	var gl := Vector3(side * (TRACK_HALF + 2.2), 3.4, gz + 0.5)
+	var cpos := Vector3(sx - side * 3.1, 3.4, sz + 5.2)
+	var gl := Vector3(side * (TRACK_HALF + 2.2), 2.9, gz + 0.5)
 	if phase == SLAM and tt > 0.12 and tt < 0.9:
 		gl = gl.lerp(Vector3(sx, 0.5, sz - 3.0), 0.35)
-	return [desired.lerp(cpos, cb), look.lerp(gl, cb), lerpf(fov, 60.0, cb)]
+	return [desired.lerp(cpos, cb), look.lerp(gl, cb), lerpf(fov, 64.0, cb)]
 
 
 ## Giro de los soldados hacia el gigante (radianes)
@@ -949,10 +949,11 @@ func _ui(on: bool) -> void:
 			stick.z_index = 6
 			hud.add_child(stick)
 			stick.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-			stick.offset_left = -80.0
-			stick.offset_right = 80.0
-			stick.offset_top = -175.0
-			stick.offset_bottom = -15.0
+		var center_x: float = -side * minf(m.get_viewport().get_visible_rect().size.x * 0.28, 180.0)
+		stick.offset_left = center_x - 80.0
+		stick.offset_right = center_x + 80.0
+		stick.offset_bottom = minf(-170.0, m.hud.weapons.offset_top - 12.0)
+		stick.offset_top = stick.offset_bottom - 160.0
 		stick.show()
 		if mira == null or not is_instance_valid(mira):
 			mira = Mira.new()
@@ -990,8 +991,8 @@ func _ui(on: bool) -> void:
 			hint_lbl.text = "Apunta con el joystick"
 			hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			hint_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-			hint_lbl.offset_top = -230
-			hint_lbl.offset_bottom = -180
+			hint_lbl.offset_top = -390
+			hint_lbl.offset_bottom = -345
 			hint_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			hud.add_child(hint_lbl)
 		hint_lbl.visible = true
