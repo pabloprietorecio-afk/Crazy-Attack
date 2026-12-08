@@ -87,6 +87,7 @@ var _players: Array = []
 var _last_snd: Dictionary = {}
 var _stars_won: int = 0
 var _pending_ad: String = ""
+var _tiro_3d: Entrenamiento3D
 
 
 func setup(m: Node) -> void:
@@ -121,6 +122,9 @@ func _ready() -> void:
 	add_child(_music)
 	_build_menu()
 	_build_game()
+	_tiro_3d = Entrenamiento3D.new()
+	_tiro_3d.name = "Entrenamiento3D"
+	add_child(_tiro_3d)
 
 
 ## Anuncios con premio (scripts/monetizacion.gd, si está): se engancha al abrir
@@ -673,6 +677,8 @@ func _process(delta: float) -> void:
 			_lim_step(delta)
 	if phase == 1 and gt >= _dur():
 		_finish()
+	if game == "tiro":
+		_tiro3d_sync()
 	_step_parts(delta)
 	shake = maxf(shake - delta * 2.5, 0.0)
 	field.queue_redraw()
@@ -1363,6 +1369,31 @@ func _tiro_init() -> void:
 		"mag": TIRO_MAG, "reload": 0.0, "cool": 0.0, "recoil": 0.0, "shots": [], "holes": [], "hurt": 0.0,
 		"debris": [], "smoke": [], "shells": [], "flash": 0.0}
 	_reset_pad()
+	if _tiro_3d:
+		_tiro_3d.resize_for(field.size)
+
+
+func _tiro3d_sync() -> void:
+	if _tiro_3d == null or not is_instance_valid(_tiro_3d):
+		return
+	var specs: Array = []
+	var cam: float = float(g.get("cam", 0.0))
+	for i in (g.get("slots", []) as Array).size():
+		var slot: Dictionary = g["slots"][i]
+		var fig: Dictionary = slot.get("fig", {})
+		if fig.is_empty():
+			continue
+		var board: Rect2 = _tiro_board(slot)
+		var art: Array = fig.get("art", ["", 0])
+		specs.append({
+			"slot": i,
+			"foot": Vector2(board.get_center().x - cam, board.end.y),
+			"height": board.size.y * _tiro_up(fig),
+			"enemy": not bool(fig.get("friend", false)),
+			"art_key": String(art[0]).get_file().get_basename(),
+			"active": _tiro_up(fig) > 0.04 and not bool(fig.get("hit", false))
+		})
+	_tiro_3d.sync_targets(specs, field.size)
 
 
 func _tiro_slot(kind: String, r: Rect2, sec: int, layer: int) -> Dictionary:
@@ -1707,114 +1738,60 @@ func _tiro_smoke_draw(world: bool) -> void:
 func _tiro_draw() -> void:
 	var W: float = field.size.x
 	var H: float = field.size.y
-	var cam: float = float(g["cam"])
-	var fy0: float = g["fy0"]
-	var fy1: float = g["fy1"]
-	var cy: float = g["cy"]
-	# fondo del hangar donde está montada la calle de entrenamiento
-	field.draw_rect(Rect2(0, 0, W, fy0 + 30.0), Color("#2B3348"))
-	_tex_poly(Rect2(-cam * 0.3, 0, W * 3.0, fy0 + 30.0), "chapa", 220.0, Color(0.42, 0.46, 0.56))
-	for k in 4:
-		var lx: float = fposmod(k * 300.0 - cam * 0.3, W + 300.0) - 150.0
-		field.draw_circle(Vector2(lx, fy0 - 40.0), 26.0, Color(1.0, 0.95, 0.75, 0.9))
-		field.draw_circle(Vector2(lx, fy0 - 40.0), 50.0, Color(1.0, 0.95, 0.7, 0.12))
-	_xf = Transform2D(0.0, Vector2(-cam, 0))
-	_xf_reset()
-	# acera y calle
-	_tex_poly(Rect2(cam - 10.0, fy1 - 6.0, W + 20.0, 60.0), "hormigon", 160.0, Color(0.92, 0.9, 0.86))
-	_tex_poly(Rect2(cam - 10.0, fy1 + 54.0, W + 20.0, cy - fy1), "asfalto", 300.0, Color(0.85, 0.86, 0.9))
-	field.draw_rect(Rect2(cam - 10.0, fy1 + 50.0, W + 20.0, 10.0), Color(0.55, 0.55, 0.52))
-	for k in 6:
-		var dx: float = floor(cam / 260.0) * 260.0 + k * 260.0
-		field.draw_rect(Rect2(dx, (fy1 + cy) * 0.5 + 30.0, 130.0, 12.0), Color(1, 1, 1, 0.65))
-	# tres fachadas
-	for sec in 3:
-		if absf(sec * W - cam) < W + 10.0:
-			_tiro_facade(sec)
-	for s in g["slots"]:
-		if String(s["kind"]) != "cover" and absf(int(s["sec"]) * W - cam) < W + 10.0:
-			_tiro_slot_draw(s)
-	# agujeros de bala en las paredes
-	for hp in g["holes"]:
-		field.draw_circle(hp, 6.0, Color(0.1, 0.08, 0.07, 0.85))
-		field.draw_arc(hp, 7.0, 0.0, TAU, 12, Color(1, 1, 1, 0.25), 2.0, true)
-	# figuras de la calle y sus parapetos, de atrás adelante
-	for s in g["slots"]:
-		if String(s["kind"]) == "cover" and absf(int(s["sec"]) * W - cam) < W + 10.0:
-			_tiro_fig(s)
-			_tiro_cover(g["covers"][int(s["cover"])])
-	_tiro_debris_draw()
-	_tiro_smoke_draw(true)
-	_xf = Transform2D.IDENTITY
-	_xf_reset()
-	# luz cálida de tarde desde arriba a la izquierda y viñeta suave
-	field.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(W, 0), Vector2(W, cy), Vector2(0, cy)]),
-		PackedColorArray([Color(1.0, 0.85, 0.55, 0.16), Color(1.0, 0.85, 0.55, 0.02), Color(0.1, 0.1, 0.25, 0.14), Color(0.3, 0.2, 0.1, 0.05)]))
-	for i in 5:
-		field.draw_rect(Rect2(i * 9.0, 0, W - i * 18.0, cy), Color(0, 0, 0, 0.05), false, 18.0)
-	# barra del puesto de tiro
-	_tex_poly(Rect2(0, cy, W, H - cy), "madera", 260.0, Color(0.78, 0.6, 0.45))
-	field.draw_rect(Rect2(0, cy, W, 22.0), Color("#8B5A2B"))
-	field.draw_rect(Rect2(0, cy, W, 6.0), Color(1, 1, 1, 0.25))
-	field.draw_rect(Rect2(0, cy + 22.0, W, 14.0), Color(0, 0, 0, 0.3))
-	# disparos y fusil apuntando a la mira
+	var texture: Texture2D = _tiro_3d.texture() if _tiro_3d else null
+	if texture:
+		field.draw_texture_rect(texture, Rect2(0, 0, W, H), false)
+	else:
+		field.draw_rect(Rect2(0, 0, W, H), Color("#59616B"))
+	# El campo de tiro conserva controles y lectura visual del minijuego,
+	# pero los objetivos y el entorno se renderizan en 3D con los modelos del juego.
+	field.draw_rect(Rect2(0, 0, W, 170.0 + _safe_top()), Color(0.035, 0.055, 0.09, 0.48))
+	field.draw_rect(Rect2(0, H - 360.0 - _safe_bottom(), W, 360.0 + _safe_bottom()), Color(0.035, 0.055, 0.09, 0.25))
+	var banner := tr("IDENTIFICA AMENAZAS · PROTEGE A LOS SOLDADOS")
+	field.draw_string(_font, Vector2(W * 0.5 - _font.get_string_size(banner, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x * 0.5, 195.0 + _safe_top()), banner, HORIZONTAL_ALIGNMENT_LEFT, -1, 25, Color("#FFF1D0"))
+	# Fusil en primer plano, con retroceso y fogonazo.
 	var aim: Vector2 = g["aim"]
 	var root := Vector2(W * 0.56, H + 60.0)
 	var dir: Vector2 = (aim - root).normalized()
 	var rec: float = float(g["recoil"])
 	var tip: Vector2 = root - dir * rec * 30.0 + dir * 520.0
-	for sh in g["shots"]:
-		field.draw_line(tip, sh["b"], Color(1.0, 0.95, 0.6, 0.85), 6.0, true)
-		field.draw_line(tip, sh["b"], Color(1, 1, 1, 0.9), 2.0, true)
+	for shot in g["shots"]:
+		field.draw_line(tip, shot["b"], Color(1.0, 0.95, 0.6, 0.85), 6.0, true)
+		field.draw_line(tip, shot["b"], Color.WHITE, 2.0, true)
 	_rifle(root - dir * rec * 30.0, dir)
-	# fogonazo en estrella delante de la boca del cañón
-	var fl: float = float(g["flash"])
-	if fl > 0.0:
-		var side: Vector2 = dir.orthogonal()
-		var star := PackedVector2Array()
-		for k in 12:
-			var a: float = k * TAU / 12.0 + gt * 7.0
-			var rr: float = (70.0 if k % 2 == 0 else 26.0) * (0.6 + 0.4 * fl)
-			star.append(tip + dir * 30.0 + (dir * cos(a) * 1.5 + side * sin(a)) * rr)
-		field.draw_colored_polygon(star, Color(1.0, 0.75, 0.25, 0.85 * fl))
-		field.draw_circle(tip + dir * 26.0, 30.0 * fl, Color(1.0, 0.95, 0.7, fl))
-		field.draw_circle(tip + dir * 20.0, 120.0 * fl, Color(1.0, 0.8, 0.4, 0.15 * fl))
+	var flash: float = float(g["flash"])
+	if flash > 0.0:
+		field.draw_circle(tip + dir * 26.0, 30.0 * flash, Color(1.0, 0.95, 0.7, flash))
+		field.draw_circle(tip + dir * 20.0, 120.0 * flash, Color(1.0, 0.8, 0.4, 0.15 * flash))
 	_tiro_smoke_draw(false)
-	# casquillos de latón
-	for e in g["shells"]:
-		_xf_local(e["p"], float(e["rot"]), Vector2.ONE)
-		field.draw_rect(Rect2(-6, -14, 12, 28), Color("#D8A93B"))
-		field.draw_rect(Rect2(-6, -14, 4, 28), Color(1, 1, 0.8, 0.5))
-		field.draw_rect(Rect2(-7, 10, 14, 5), Color("#9C7322"))
-		_xf_reset()
-	# mira
-	var hot: bool = false
-	for s in g["slots"]:
-		var f: Dictionary = s["fig"]
-		if not f.is_empty() and not bool(f["hit"]) and _tiro_up(f) > 0.55 and _tiro_board(s).has_point(aim + Vector2(cam, 0)):
+	# Mira: roja al cubrir un zombi, blanca si no hay objetivo.
+	var hot := false
+	for slot in g["slots"]:
+		var fig: Dictionary = slot["fig"]
+		if fig.is_empty() or bool(fig["hit"]) or bool(fig.get("friend", false)) or _tiro_up(fig) <= 0.55:
+			continue
+		if _tiro_board(slot).has_point(aim + Vector2(float(g["cam"]), 0)):
 			hot = true
-	var mc: Color = Color("#FF3B4E") if hot else Color.WHITE
-	field.draw_arc(aim, 38.0, 0.0, TAU, 40, Color(0, 0, 0, 0.5), 9.0, true)
+	var mc: Color = Color("#FF4658") if hot else Color("#F7F8F5")
+	field.draw_arc(aim, 38.0, 0.0, TAU, 40, Color(0, 0, 0, 0.6), 9.0, true)
 	field.draw_arc(aim, 38.0, 0.0, TAU, 40, mc, 4.0, true)
 	for i in 4:
 		var a: float = i * PI / 2.0
-		field.draw_line(aim + Vector2.from_angle(a) * 16.0, aim + Vector2.from_angle(a) * 54.0, Color(0, 0, 0, 0.5), 8.0)
+		field.draw_line(aim + Vector2.from_angle(a) * 16.0, aim + Vector2.from_angle(a) * 54.0, Color(0, 0, 0, 0.65), 8.0)
 		field.draw_line(aim + Vector2.from_angle(a) * 16.0, aim + Vector2.from_angle(a) * 54.0, mc, 4.0)
 	field.draw_circle(aim, 4.0, mc)
-	# golpe recibido: borde rojo
 	if float(g["hurt"]) > 0.0:
-		var hc := Color(0.9, 0.05, 0.1, 0.45 * float(g["hurt"]))
-		field.draw_rect(Rect2(0, 0, W, H), hc, false, 40.0)
-	# balas del cargador junto al botón
-	var f2: Vector2 = _fire_c()
+		field.draw_rect(Rect2(0, 0, W, H), Color(0.9, 0.05, 0.1, 0.4 * float(g["hurt"])), false, 40.0)
+	# Munición y controles táctiles.
+	var fire: Vector2 = _fire_c()
 	for i in TIRO_MAG:
-		var bx: float = f2.x - 120.0 + i * 30.0
-		var by: float = f2.y - FIRE_R - 62.0
+		var bx: float = fire.x - 120.0 + i * 30.0
+		var by: float = fire.y - FIRE_R - 62.0
 		var full: bool = i < int(g["mag"])
-		field.draw_rect(Rect2(bx, by, 14, 34), Color("#C9A13B") if full else Color(0.2, 0.22, 0.3, 0.7))
+		field.draw_rect(Rect2(bx, by, 14, 34), Color("#D8B24A") if full else Color(0.2, 0.22, 0.3, 0.7))
 		field.draw_circle(Vector2(bx + 7, by), 7.0, Color("#B87333") if full else Color(0.2, 0.22, 0.3, 0.7))
 	if float(g["reload"]) > 0.0:
-		field.draw_arc(f2, FIRE_R + 16.0, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - float(g["reload"]) / 1.05), 40, Hud.C_YELLOW, 10.0, true)
+		field.draw_arc(fire, FIRE_R + 16.0, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - float(g["reload"]) / 1.05), 40, Hud.C_YELLOW, 10.0, true)
 	_draw_pad(tr("FUEGO"))
 
 
