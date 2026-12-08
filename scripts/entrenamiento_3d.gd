@@ -19,6 +19,10 @@ var model_cache: Dictionary = {}
 var floor_mat: StandardMaterial3D
 var _time := 0.0
 var render_scale := 0.72
+var _quality_ceiling: float = 1.0
+var _sample_time: float = 0.0
+var _sample_frames: int = 0
+var _good_samples: int = 0
 
 
 func _ready() -> void:
@@ -36,7 +40,11 @@ func set_active(active: bool) -> void:
 
 
 func set_quality(high: bool) -> void:
-	render_scale = 1.0 if high else 0.72
+	_quality_ceiling = 1.0 if high else 0.8
+	render_scale = _quality_ceiling
+	_sample_time = 0.0
+	_sample_frames = 0
+	_good_samples = 0
 	if viewport:
 		viewport.msaa_3d = Viewport.MSAA_2X if high else Viewport.MSAA_DISABLED
 
@@ -44,9 +52,13 @@ func set_quality(high: bool) -> void:
 func resize_for(size: Vector2) -> void:
 	if viewport == null:
 		return
-	var w := clampi(int(round(size.x * render_scale)), 480, 1080)
-	var h := clampi(int(round(size.y * render_scale)), 800, 1920)
-	viewport.size = Vector2i(w, h)
+	var native_size := Vector2(get_tree().root.size)
+	var ratio := minf(native_size.x / maxf(size.x, 1.0), native_size.y / maxf(size.y, 1.0))
+	var w := maxi(2, int(round(size.x * ratio * render_scale)))
+	var h := maxi(2, int(round(size.y * ratio * render_scale)))
+	var next_size := Vector2i(w, h)
+	if viewport.size != next_size:
+		viewport.size = next_size
 
 
 func _build_world() -> void:
@@ -227,6 +239,23 @@ func sync_targets(specs: Array, canvas_size: Vector2) -> void:
 
 
 func _process(delta: float) -> void:
+	if OS.has_feature("mobile"):
+		_sample_time += delta
+		_sample_frames += 1
+		if _sample_time >= 3.0:
+			var fps: float = float(_sample_frames) / _sample_time
+			_sample_time = 0.0
+			_sample_frames = 0
+			if fps < 48.0:
+				render_scale = maxf(0.55, render_scale - 0.1)
+				_good_samples = 0
+			elif fps >= 57.0:
+				_good_samples += 1
+				if _good_samples >= 4:
+					render_scale = minf(_quality_ceiling, render_scale + 0.05)
+					_good_samples = 0
+			else:
+				_good_samples = 0
 	_time += delta
 	for actor in actors.values():
 		if not is_instance_valid(actor):
