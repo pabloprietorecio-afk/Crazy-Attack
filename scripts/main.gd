@@ -51,13 +51,14 @@ const SAVE_PATH := "user://crazy_attack.cfg"
 ##  sp_boss: parte del daño de los especiales comprados que le llega al jefe (6 dic; antes, guardándolos
 ##  para él, la pelea duraba 7-8 s y no se perdía nunca)
 const TIER := [0, 2, 3, 4]
+const PESADILLA := 2
 const INFERNO := 3
 # Fracción de la resistencia que puede ceder por segundo bajo una ráfaga concentrada.
-const BOSS_DAMAGE_PACE := [0.105, 0.095, 0.077, 0.067, 0.054]
+const BOSS_DAMAGE_PACE := [0.082, 0.076, 0.060, 0.050, 0.044]
 const DIFF := [
 	# Siesta: un 30 % del camino hacia el Recreo de antes (antes: hp 0,7, horde_t 0,6, eat 0,5…)
 	{"hp": 0.83, "speed": 0.92, "bad": 0.54, "reward": 0.8, "count": 0.91, "horde_t": 0.9, "eat": 0.61,
-		"boss_t": 13.4, "mini_t": 2.15, "both_bad": 0.05, "minus": [0.13, 0.3], "ball_cd": 2.75, "ball_hit": 0.23, "ball_speed": 8.6, "roar": 0.06,
+		"boss_t": 16.0, "mini_t": 2.15, "both_bad": 0.05, "minus": [0.13, 0.3], "ball_cd": 2.75, "ball_hit": 0.29, "ball_speed": 8.6, "roar": 0.06,
 		"brute_t": 1.75, "brute_p": 0.33, "giant_t": 1.15, "giant_hit": 0.33, "sky_hit": 0.14, "balloon_t": 2.4, "sp_k": 0.5, "mis_boss": 0.12, "sp_boss": 0.35},
 	# Recreo de antes (endurecido en la ronda 8); sin uso desde el 4 dic
 	{"hp": 1.12, "speed": 1.07, "bad": 0.75, "reward": 1.0, "count": 1.05, "horde_t": 1.6, "eat": 0.88,
@@ -65,15 +66,15 @@ const DIFF := [
 		"brute_t": 2.3, "brute_p": 0.4, "giant_t": 1.5, "giant_hit": 0.4, "sky_hit": 0.18, "balloon_t": 3.1, "sp_k": 0.5, "mis_boss": 0.12, "sp_boss": 0.3},
 	# Pesadilla de antes = Recreo desde el 4 dic
 	{"hp": 1.35, "speed": 1.15, "bad": 0.85, "reward": 1.5, "count": 1.15, "horde_t": 1.9, "eat": 0.95,
-		"boss_t": 15.6, "mini_t": 3.6, "both_bad": 0.2, "minus": [0.25, 0.45], "ball_cd": 1.76, "ball_hit": 0.27, "ball_speed": 11.0, "roar": 0.12,
+		"boss_t": 19.0, "mini_t": 3.6, "both_bad": 0.2, "minus": [0.25, 0.45], "ball_cd": 1.76, "ball_hit": 0.34, "ball_speed": 11.0, "roar": 0.12,
 		"brute_t": 2.6, "brute_p": 0.45, "giant_t": 1.8, "giant_hit": 0.5, "sky_hit": 0.24, "balloon_t": 3.7, "sp_k": 0.5, "mis_boss": 0.12, "sp_boss": 0.15},
 	# Pesadilla nueva: todo más duro y los especiales cunden menos contra el jefe
 	{"hp": 1.45, "speed": 1.18, "bad": 0.87, "reward": 1.6, "count": 1.2, "horde_t": 2.1, "eat": 1.0,
-		"boss_t": 18.0, "mini_t": 3.9, "both_bad": 0.22, "minus": [0.26, 0.47], "ball_cd": 1.62, "ball_hit": 0.28, "ball_speed": 11.3, "roar": 0.13,
+		"boss_t": 23.0, "mini_t": 3.9, "both_bad": 0.22, "minus": [0.26, 0.47], "ball_cd": 1.62, "ball_hit": 0.36, "ball_speed": 11.3, "roar": 0.13,
 		"brute_t": 2.8, "brute_p": 0.47, "giant_t": 2.0, "giant_hit": 0.52, "sky_hit": 0.26, "balloon_t": 4.1, "sp_k": 0.7, "mis_boss": 0.09, "sp_boss": 0.25},
 	# Inferno: marcha más exigente, jefe de larga duración y apoyos que merecen desplegarse.
 	{"hp": 1.60, "speed": 1.23, "bad": 0.90, "reward": 2.0, "count": 1.24, "horde_t": 2.22, "eat": 1.08,
-		"boss_t": 23.0, "mini_t": 4.1, "both_bad": 0.24, "minus": [0.28, 0.48], "ball_cd": 1.48, "ball_hit": 0.32, "ball_speed": 11.8, "roar": 0.15,
+		"boss_t": 27.0, "mini_t": 4.1, "both_bad": 0.24, "minus": [0.28, 0.48], "ball_cd": 1.48, "ball_hit": 0.40, "ball_speed": 11.8, "roar": 0.15,
 		"brute_t": 3.0, "brute_p": 0.49, "giant_t": 2.15, "giant_hit": 0.54, "sky_hit": 0.27, "balloon_t": 4.3, "sp_k": 0.6, "mis_boss": 0.12, "sp_boss": 0.34},
 ]
 
@@ -212,7 +213,7 @@ const INFERNO_REINFORCEMENTS := ["super", "medico", "ingeniero"]
 const INFERNO_REQUIREMENT := 2
 var _inferno_deployed: Dictionary = {}
 var _inferno_unlocked := false
-var _inferno_warned := false
+var _special_weapon_used := false
 var uniforms_owned: Array = ["verde"]
 var uniform: String = "verde"
 var missiles: Array = []           # misiles cayendo
@@ -1064,7 +1065,7 @@ func _build_squad_nodes() -> void:
 func setup_level(initial_load: bool = false) -> void:
 	_inferno_deployed.clear()
 	_inferno_unlocked = false
-	_inferno_warned = false
+	_special_weapon_used = false
 	man_kind = ""
 	man_t = 0.0
 	man_cd = 0.0
@@ -2146,15 +2147,6 @@ func _on_play() -> void:
 
 
 func start_run() -> void:
-	if difficulty == INFERNO:
-		var readiness := _inferno_loadout(true)
-		if mini(readiness.x, readiness.y) < INFERNO_REQUIREMENT:
-			if state == State.END:
-				state = State.MENU
-				_refresh_menu()
-				hud.show_menu(level)
-			hud.toast(tr("Prepara dos armas distintas y un cuerpo de élite o dos clases de refuerzo del cuartel."))
-			return
 	state = State.RUN
 	hud.show_play()
 	_refresh_specials_hud()
@@ -2339,7 +2331,7 @@ func _end(won: bool) -> void:
 		else:
 			fail_level = lvl_played
 			fail_n = 1
-		if fail_n >= FAILS_TIP and lvl_played > 1:
+		if difficulty != INFERNO and fail_n >= FAILS_TIP and lvl_played > 1:
 			tip = lvl_played - 1
 		sfx.play("lose")
 		get_tree().create_timer(0.7, true, false, true).timeout.connect(func() -> void: sfx.say("derrota", 3))
@@ -2928,7 +2920,7 @@ func _step_boss(delta: float) -> void:
 			var before: int = count
 			# muerde la mitad que antes: la pelea dura mucho más (boss_t)
 			# ronda 10: pelea más larga (relevos) con mordisco algo menor para no hundir al pelotón
-			var bite: int = maxi(2, int(ceil(count * 0.014 * float(DIFF[_dl()]["eat"]) * _bite_k())))
+			var bite: int = maxi(2, int(ceil(count * 0.020 * float(DIFF[_dl()]["eat"]) * _bite_k())))
 			# con furia, cada mordisco se lleva una parte fija del pelotón con el que empezó
 			if boss_rage > 0.0:
 				bite = maxi(bite, int(ceil(float(_rage_count0) * 0.035 * boss_rage)))
@@ -6193,6 +6185,7 @@ func _add_grenades() -> void:
 ## Se coge el arma de una puerta abierta. Las pesadas las lleva un artillero que se pone
 ## delante del pelotón; si ya había uno con la misma arma, se le suma munición.
 func _give_weapon(key: String, at: Vector3) -> void:
+	_special_weapon_used = true
 	Fx.confetti(level_root, at, Color(WEAPONS[key]["color"]), 34, 1.2)
 	sfx.play("pickup", 0.0)
 	sfx.play("gate_good")
@@ -6811,7 +6804,7 @@ const SCREAM_WARN := 1.2
 ## Después (Pablo: «si los soldados no se apartan, debería hacer bastante daño»): centrado se
 ## lleva el 10 / 18 / 24 % del pelotón según la dificultad (antes, el 3,5 / 6 / 8 %).
 const SCREAM_HALF_W := 1.2
-const SCREAM_K := 2.0
+const SCREAM_K := 2.5
 const SCREAM_SAFE := 0.9
 
 
@@ -7650,6 +7643,9 @@ func use_special(key: String) -> void:
 	if not _special_on(key).is_empty():
 		return
 	specials[key] = int(specials[key]) - 1
+	if key in INFERNO_ARMAMENT:
+		_special_weapon_used = true
+	_record_inferno_deployment(key)
 	_save()
 	match key:
 		"misil":
@@ -7676,40 +7672,28 @@ func use_special(key: String) -> void:
 			_launch_medic()
 		"ingeniero":
 			_launch_eng()
-	_record_inferno_deployment(key)
 	sfx.say(key, 2)
 	_vibrate(40)
 	_refresh_specials_hud()
 
 
-## Se distingue entre el equipo disponible antes de salir y las clases que se han desplegado.
-func _inferno_loadout(in_inventory: bool) -> Vector2i:
+func _inferno_loadout() -> Vector2i:
 	var weapons := 0
-	for key in INFERNO_ARMAMENT:
-		if (int(specials.get(key, 0)) > 0 if in_inventory else _inferno_deployed.has(key)):
+	var troops := int(int(upgrades.get("sarg", 0)) > 0) + int(int(upgrades.get("cap", 0)) > 0)
+	for key in _inferno_deployed:
+		if key in INFERNO_ARMAMENT or arms.has(key):
 			weapons += 1
-	if in_inventory:
-		weapons += int(not arm_pick.is_empty() and int(arms.get(arm_pick, 0)) > 0)
-	else:
-		for key in arms:
-			weapons += int(_inferno_deployed.has(key))
-	if not corps.is_empty():
-		return Vector2i(weapons, INFERNO_REQUIREMENT)
-	var troops := int(int(upgrades["sarg"]) > 0) + int(int(upgrades["cap"]) > 0)
-	for key in INFERNO_REINFORCEMENTS:
-		if (int(specials.get(key, 0)) > 0 if in_inventory else _inferno_deployed.has(key)):
+		elif key in INFERNO_REINFORCEMENTS:
 			troops += 1
-	return Vector2i(weapons, troops)
+	return Vector2i(weapons, INFERNO_REQUIREMENT if not corps.is_empty() else troops)
 
 
 func _record_inferno_deployment(key: String) -> void:
 	if difficulty != INFERNO or _inferno_unlocked or _inferno_deployed.has(key):
 		return
 	_inferno_deployed[key] = true
-	var deployed := _inferno_loadout(false)
+	var deployed := _inferno_loadout()
 	_inferno_unlocked = mini(deployed.x, deployed.y) >= INFERNO_REQUIREMENT
-	if _inferno_unlocked and _inferno_warned:
-		hud.toast(tr("¡Blindaje de Inferno roto!"))
 
 
 func _step_specials(delta: float) -> void:
@@ -10150,7 +10134,7 @@ func _explode(p: Vector3, dmg: float, big_k: float = 1.0, boss_frac: float = 0.0
 func _boss_burst_damage(target: Dictionary, damage: float) -> float:
 	var max_hp := float(target["max"])
 	var share := float(target.get("guard_share", 1.0))
-	var capacity := max_hp * minf(0.14 / share, 0.30)
+	var capacity := max_hp * minf(0.11 / share, 0.30)
 	var elapsed := maxf(t - float(target.get("guard_at", t)), 0.0)
 	var available := minf(capacity, float(target.get("guard_hp", capacity)) + elapsed * max_hp * float(BOSS_DAMAGE_PACE[_dl()]) / share)
 	var applied := minf(damage, available)
@@ -10183,14 +10167,9 @@ func _damage(tg: Dictionary, dmg: float) -> void:
 	tg["squash"] = 1.0
 	tg["flash"] = 1.0
 	if is_same(tg, boss):
-		if difficulty == INFERNO and not _inferno_unlocked and _bosses_left() == 1:
-			var shield := float(boss["max"]) * 0.15
-			if float(boss["hp"]) < shield:
-				boss["hp"] = shield
-				if not _inferno_warned:
-					_inferno_warned = true
-					var deployed := _inferno_loadout(false)
-					hud.toast(tr("Blindaje de Inferno · Armas %d/2 · Refuerzos %d/2") % [mini(deployed.x, 2), mini(deployed.y, 2)])
+		var protected := (difficulty == PESADILLA and not _special_weapon_used) or (difficulty == INFERNO and not _inferno_unlocked)
+		if protected and _bosses_left() == 1:
+			boss["hp"] = maxf(float(boss["hp"]), float(boss["max"]) * 0.15)
 		if float(boss["hp"]) <= 0.0:
 			_kill_boss()
 	elif tg.has("giant"):
@@ -10796,7 +10775,7 @@ func _bot() -> void:
 const SWIPE_WIND := [0.95, 0.85, 0.75, 0.68, 0.62]   # carga por dificultad (s)
 const SWIPE_HIT := 0.16
 const SWIPE_REC := 0.5
-const SWIPE_K := 0.07                   # parte del pelotón que se lleva de lleno (× eat)
+const SWIPE_K := 0.09                   # parte del pelotón que se lleva de lleno (× eat)
 # 5 dic (Pablo: «¿qué pasó con los zarpazos del oso?»): solo los daba al tocar el pelotón, y con
 # pelotones grandes el oso moría antes de llegar. Ahora empieza a cargar a unos metros y en el
 # golpe se lanza hacia delante (solo el cuerpo: el golpe sigue barriendo media pista) y vuelve.
@@ -10804,7 +10783,7 @@ const SWIPE_RANGE := 6.0
 const LASER_CHARGE := [1.05, 0.95, 0.85, 0.78, 0.72]
 const LASER_FIRE := 0.8
 const LASER_HALF := 0.8                 # medio ancho de la franja que quema
-const LASER_K := 0.12
+const LASER_K := 0.16
 const EYE_POS := [Vector3(-0.09, 0.24, 0.215), Vector3(0.09, 0.24, 0.215)]
 var _lz: Dictionary = {}
 var _atk_n: int = 0   # número de zarpazo o láser (para los fallos del bot)
@@ -11275,7 +11254,7 @@ const EYE_FLY := [1.05, 0.95, 0.85, 0.8, 0.74]
 const EYE_SAFE := 0.9
 const EYE_RING := 1.3        # radio de la diana de aviso (sacando de ella el centro del pelotón, a salvo)
 const EYE_SCALE := 1.5       # el botón lanzado, más grande que en la cara para que se lea en vuelo
-const EYE_K := [0.17, 0.22, 0.28, 0.32, 0.36]
+const EYE_K := [0.21, 0.26, 0.34, 0.39, 0.44]
 const EYE_SOCKET := Vector3(-0.14, 0.33, 0.31)   # ojo de botón en la cabeza (MeshKit.toon_bear_parts)
 
 
@@ -11580,7 +11559,7 @@ const CHARGE_WIND := [1.05, 0.95, 0.85, 0.78, 0.72]
 const CHARGE_DASH := 0.34
 const CHARGE_BACK := 0.7
 const CHARGE_HALF := 1.1
-const CHARGE_K := 0.11
+const CHARGE_K := 0.15
 const JACK_WARN := [1.3, 1.15, 1.0, 0.9, 0.84]
 const JACK_RAD := 1.7
 const CBOMB_TIME := [4.2, 3.8, 3.4, 3.1, 2.9]
@@ -11776,7 +11755,7 @@ const GAZE_TIME := [2.6, 2.8, 3.0, 3.2, 3.35]     # lo que dura la mirada
 const GAZE_LOCK := [1.9, 1.7, 1.5, 1.4, 1.3]     # segundos dentro del cono antes del castigo
 const GAZE_RAD := 1.9                       # radio del círculo en el suelo
 const GAZE_SPEED := 2.5                     # m/s con los que el foco sigue al pelotón
-const GAZE_K := 0.16                        # parte del pelotón que se queda de madera
+const GAZE_K := 0.21                        # parte del pelotón que se queda de madera
 var _gz: Dictionary = {}
 
 

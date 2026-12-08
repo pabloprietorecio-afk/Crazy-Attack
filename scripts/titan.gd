@@ -613,7 +613,7 @@ func _crack_hit(side: float) -> void:
 	m.shake = max(m.shake, 0.8)
 	if inside == 0:
 		return
-	var hit: float = clamp(float(m.DIFF[m._dl()]["ball_hit"]) * 1.3, 0.28, 0.45)
+	var hit: float = clamp(float(m.DIFF[m._dl()]["ball_hit"]) * 1.3, 0.32, 0.54)
 	var lost: int = int(ceil(float(m.count) * float(inside) / float(n) * hit))
 	var before: int = m.count
 	m.count = max(m.count - lost, 0)

@@ -10,7 +10,7 @@ Todo el arte y el sonido de esta versión son **provisionales**: formas simples 
 - Los soldados disparan solos a los peluches que tienen delante.
 - Al final del nivel espera un jefe; cada 5 misiones, un titán gigantesco (oso, dinosaurio de goma...) con su llegada
   a pisotones (`scripts/titan.gd`, `scripts/titanes.gd`).
-- Dificultades: Siesta, Recreo, Pesadilla e Inferno. En Inferno hay que desplegar dos armas distintas del cuartel y llevar un cuerpo de élite o dos clases de refuerzo.
+- Dificultades: Siesta, Recreo, Pesadilla e Inferno.
 - Entre partidas, los botones se gastan en el Cuartel (+3 soldados iniciales) y el Taller (+15 % de daño).
 
 ## Estructura

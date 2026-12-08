@@ -63,8 +63,6 @@ const TOP_H := 88
 
 const DIFF_NAMES := ["Siesta", "Recreo", "Pesadilla", "Inferno"]
 const DIFF_DESC := ["Fácil", "Normal", "Difícil", "Extremo"]
-const INFERNO_BRIEF := "Usa dos armas distintas del cuartel y lleva un cuerpo de élite o dos clases de refuerzo."
-var inferno_brief: Label
 
 var sfx: Node   # lo pone main: sonidos de la interfaz
 
@@ -648,10 +646,6 @@ func _build_menu() -> void:
 		b.pressed.connect(_on_diff.bind(i))
 		dh.add_child(b)
 		diff_buttons.append(b)
-	inferno_brief = lbl(tr(INFERNO_BRIEF), F_SMALL, Color("#FFD48A"), 7)
-	inferno_brief.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	inferno_brief.visible = false
-	v.add_child(inferno_brief)
 	var oh := HBoxContainer.new()
 	oh.add_theme_constant_override("separation", 12)
 	v.add_child(oh)
@@ -885,7 +879,6 @@ func set_difficulty(i: int) -> void:
 		var c: Color = C_BLUE if k != i else Color("#9C342B") if k == 3 else C_RED if k == 2 else Color("#1E90FF")
 		_style_btn(b, c, Color.WHITE if k == i else NAVY, 8 if k == i else 6)
 		b.modulate = Color.WHITE if k == i else Color(1, 1, 1, 0.75)
-	inferno_brief.visible = i == 3
 
 
 # ------------------------------------------------------------ pausa
@@ -985,8 +978,6 @@ func _relang() -> void:
 		lang_btn.text = tr("IDIOMA") + "\n" + Idioma.name_of(Idioma.current())
 	for i in diff_buttons.size():
 		(diff_buttons[i] as Button).text = tr(DIFF_NAMES[i]) + "\n" + tr(DIFF_DESC[i])
-	if inferno_brief:
-		inferno_brief.text = tr(INFERNO_BRIEF)
 	_refresh_toggles()
 	if opt_mission:
 		opt_mission.text = tr("ELEGIR MISIÓN") + "\n" + tr("(ahora la %d)") % _mis_level
