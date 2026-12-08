@@ -2360,7 +2360,46 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # ------------------------------------------------------------ bucle
 
+# Resolución dinámica del mundo 3D; canvas_items conserva la nitidez de la UI.
+var _adaptive_scale: float = 1.0
+var _adaptive_elapsed: float = 0.0
+var _adaptive_frames: int = 0
+var _adaptive_good: int = 0
+
+func _adaptive_graphics(delta: float) -> void:
+	if not OS.has_feature("mobile"):
+		return
+	if state != State.RUN and state != State.BOSS:
+		_adaptive_elapsed = 0.0
+		_adaptive_frames = 0
+		_adaptive_good = 0
+		return
+	_adaptive_elapsed += delta
+	_adaptive_frames += 1
+	if _adaptive_elapsed < 3.0:
+		return
+	var fps: float = float(_adaptive_frames) / _adaptive_elapsed
+	_adaptive_elapsed = 0.0
+	_adaptive_frames = 0
+	var ceiling: float = 1.0 if gfx_high else 0.8
+	var next_scale: float = minf(_adaptive_scale, ceiling)
+	if fps < 48.0:
+		next_scale = maxf(0.55, next_scale - 0.10)
+		_adaptive_good = 0
+	elif fps >= 57.0:
+		_adaptive_good += 1
+		if _adaptive_good >= 4:
+			next_scale = minf(ceiling, next_scale + 0.05)
+			_adaptive_good = 0
+	else:
+		_adaptive_good = 0
+	if not is_equal_approx(next_scale, _adaptive_scale):
+		_adaptive_scale = next_scale
+		get_viewport().scaling_3d_scale = _adaptive_scale
+
+
 func _process(delta: float) -> void:
+	_adaptive_graphics(delta)
 	t += delta
 	_step_room_toys(delta)
 	if state == State.RUN and flank != null and flank.step(delta):
