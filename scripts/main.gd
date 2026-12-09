@@ -3826,7 +3826,8 @@ func _update_camera(delta: float) -> void:
 		boss_dolly = 0.0
 	elif state == State.BOSS and not boss.is_empty() and not boss["dead"]:
 		var bn: Node3D = boss["node"]
-		var top := Vector3(bn.position.x, bn.scale.y * (1.3 if boss["parts"].has("toon") else 0.95), bn.position.z)
+		var framing_height: float = boss.get("framing_height", 1.3 if boss["parts"].has("toon") else 0.95)
+		var top := Vector3(bn.position.x, bn.scale.y * framing_height, bn.position.z)
 		var f: Vector3 = (look - desired).normalized()
 		var upc: Vector3 = f.cross(Vector3.UP).cross(f).normalized() * -1.0
 		if upc.y < 0.0:
@@ -6673,7 +6674,8 @@ const BOSS_LOOKS := {
 	# jefes nuevos (5 dic): hasta tener su modelo de IA van con el muñeco de piezas más parecido
 	"cascanueces": {"name": "CASCANUECES ZOMBI", "scale": 7.2, "head": 2.8, "enter": "¡ENTRA EL CASCANUECES!"},
 	"payaso": {"name": "PAYASO MACABRO", "scale": 8.2, "head": 2.4, "enter": "¡ENTRA EL PAYASO!"},
-	"robot": {"name": "ROBOT DE CUERDA", "scale": 6.2, "head": 2.6, "enter": "¡ENTRA EL ROBOT!"},
+	"robot": {"name": "ROBOT DE CUERDA", "scale": 9.8, "head": 2.0, "framing_height": 1.0, "enter": "¡ENTRA EL ROBOT!"},
+	"radiocontrol": {"name": "COCHE TELEDIRIGIDO", "scale": 9.2, "head": 1.55, "framing_height": 0.82, "enter": "COCHE TELEDIRIGIDO"},
 	# 7 dic: primero de los siete personajes nuevos de IA (dentellada y mirada del ojo amarillo)
 	"ventrilocuo": {"name": "MUÑECO DE VENTRÍLOCUO", "scale": 8.0, "head": 2.5, "enter": "¡ENTRA EL VENTRÍLOCUO!"},
 }
@@ -6854,6 +6856,7 @@ func _make_partner(look: String, slot: int, d: Dictionary) -> void:
 		"node": node, "parts": parts, "pos": node.position, "hp": hp, "max": hp, "r": 3.24 if opening else 2.9,
 		"speed": 0.6 * float(d["speed"]) * (1.25 if look == "conejo" else 1.0), "name": info["name"],
 		"look": look, "pose_kind": ("muneca" if (look == "payaso" or look == "ventrilocuo") else ("oso" if look == "robot" else look)), "base_scale": info["scale"], "head_h": info.get("head", 2.6), "opening": opening,
+		"framing_height": info.get("framing_height", 1.3 if parts.has("toon") else 0.95),
 		"active": false, "dead": false, "ph": 0.0, "walk": rng.randf(), "squash": 0.0, "flash": 0.0,
 		"tilt": 0.0, "twist": 0.0, "twist_t": 2.0, "lunge": 0.0, "eat": 0.0, "rabid": false, "big": true,
 		"color": MeshKit.STUFFING, "bench": bench, "tstate": "wait" if opening else "bench", "tags": 0, "fresh": true, "roars": 2,
