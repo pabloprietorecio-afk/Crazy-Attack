@@ -8,7 +8,7 @@ extends RefCounted
 ## la marcha sigue como siempre.
 ##
 ## Todo vive aquí para no tocar main.gd más que en cinco enganches (setup_level, _process,
-## _unhandled_input, _update_camera y el giro de los soldados en _sync_soldiers).
+## _input, _update_camera y el giro de los soldados en _sync_soldiers).
 
 const TRACK_HALF := 4.0
 # segundos de la cuenta atrás y segundos de fuego perfecto que hacen falta, por dificultad
@@ -19,7 +19,8 @@ const HIT_LOSS := [0.2, 0.28, 0.35, 0.42, 0.47]
 const BULLET_V := 55.0
 const CANNON_RATE := 2.8
 const STICK_DEAD_ZONE := 0.10
-const AIM_WIDTHS_PER_SECOND := 1.15
+const AIM_WIDTHS_PER_SECOND := 0.80
+const AIM_RESPONSE_EXPONENT := 1.55
 
 enum { IDLE, INTRO, FIGHT, WON, SLAM, DONE }
 
@@ -556,40 +557,58 @@ func _step_weak(delta: float) -> void:
 
 # ------------------------------------------------------------ mira y disparo
 
+## Se llama antes de la GUI. Solo consume el gesto que empieza en el mando.
 func input(event: InputEvent) -> bool:
-	if not busy():
+	if phase != FIGHT or not is_instance_valid(stick) or not stick.is_visible_in_tree():
 		return false
-	if phase != FIGHT or stick == null:
-		return true
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
-		_stick_press(touch.index, touch.position, touch.pressed and not touch.canceled)
-	elif event is InputEventScreenDrag:
+		return _stick_press(touch.index, touch.position, touch.pressed and not touch.canceled)
+	if event is InputEventScreenDrag:
 		var drag := event as InputEventScreenDrag
 		if pointer == drag.index:
-			_set_stick(drag.position)
-	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
+			_set_stick(_stick_local(drag.position))
+			return true
+		return false
+	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+		# La copia del toque no debe llegar a un botón del HUD bajo el mando.
+		return pointer >= 0
+	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
 		if button.button_index == MOUSE_BUTTON_LEFT:
-			_stick_press(-1, button.position, button.pressed)
-	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and pointer == -1:
-		_set_stick((event as InputEventMouseMotion).position)
-	return true
+			return _stick_press(-1, button.position, button.pressed)
+	elif event is InputEventMouseMotion and pointer == -1:
+		_set_stick(_stick_local((event as InputEventMouseMotion).position))
+		return true
+	return false
 
 
-func _stick_press(id: int, pos: Vector2, pressed: bool) -> void:
-	if pressed and pointer == -2 and stick.get_global_rect().has_point(pos):
-		pointer = id
-		_set_stick(pos)
+func _stick_local(pos: Vector2) -> Vector2:
+	return stick.get_global_transform_with_canvas().affine_inverse() * pos
+
+
+func _stick_press(id: int, pos: Vector2, pressed: bool) -> bool:
+	if pressed and pointer == -2:
+		var local := _stick_local(pos)
+		if local.distance_to(stick.size * 0.5) <= stick.size.x * 0.46:
+			pointer = id
+			_set_stick(local)
+			return true
 	elif not pressed and pointer == id:
-		pointer = -2
+		cancel_aim_input()
+		return true
+	return false
+
+
+func cancel_aim_input() -> void:
+	pointer = -2
+	if is_instance_valid(stick):
 		stick.axis = Vector2.ZERO
 		stick.queue_redraw()
 
 
-func _set_stick(pos: Vector2) -> void:
-	var local := stick.get_global_transform_with_canvas().affine_inverse() * pos
-	stick.axis = ((local - stick.size * 0.5) / (stick.size.x * 0.27)).limit_length()
+func _set_stick(local: Vector2) -> void:
+	stick.axis = ((local - stick.size * 0.5) / (stick.size.x * 0.36)).limit_length()
 	stick.queue_redraw()
 
 
@@ -608,7 +627,8 @@ func _step_aim(delta: float) -> void:
 	elif stick != null:
 		# La dirección sigue el eje del mando y el desplazamiento cesa al soltarlo.
 		var strength := inverse_lerp(STICK_DEAD_ZONE, 1.0, maxf(stick.axis.length(), STICK_DEAD_ZONE))
-		var movement := stick.axis.normalized() * strength * minf(vs.x, vs.y) * AIM_WIDTHS_PER_SECOND
+		var speed := pow(strength, AIM_RESPONSE_EXPONENT) * minf(vs.x, vs.y) * AIM_WIDTHS_PER_SECOND
+		var movement := stick.axis.normalized() * speed
 		aim = (aim + movement * delta).clamp(lower, upper)
 		aim_goal = aim
 	if mira:
@@ -681,7 +701,7 @@ func _fire(delta: float) -> void:
 		shots.append({"p": from, "v": v, "life": from.distance_to(to) / BULLET_V,
 			"w": tgt, "d": float(m.dps()) / CANNON_RATE, "end": to})
 		m.fx.emit(from, Fx.K_SPARK, [Color(3.0, 2.4, 0.8)], 4, 0.0, 1.0, 0.08, 0.0, 0.0, 2.2, 0.0)
-		m.sfx.play("thud", -10.0, 1.45)
+		m.sfx.play("flank_cannon", -6.0)
 
 
 func _make_cannon() -> void:
@@ -1013,10 +1033,7 @@ func _ui(on: bool) -> void:
 			hud.add_child(hint_lbl)
 		hint_lbl.visible = true
 	else:
-		pointer = -2
-		if is_instance_valid(stick):
-			stick.axis = Vector2.ZERO
-			stick.queue_redraw()
+		cancel_aim_input()
 		for c in [mira, count_lbl, hint_lbl, stick]:
 			if c != null and is_instance_valid(c):
 				(c as Control).visible = false

@@ -103,3 +103,11 @@ Las tres marchas de entrenamiento y los efectos `entreno_redoble.ogg` y `entreno
 usan arreglos del juego interpretados con FluidSynth y el banco de sonidos FluidR3_GM de
 Frank Wen (2000–2002, 2008) y colaboradores, bajo licencia MIT. Se regeneran con
 `tools/gen_marchas_entreno.py`. [Créditos y licencia de FluidR3](https://metadata.ftp-master.debian.org/changelogs/main/f/fluid-soundfont/fluid-soundfont_3.1-5.3_copyright).
+
+## Cañonazo del encuentro lateral (CC BY 4.0)
+
+`cannon_flank.ogg` reutiliza el cañonazo de A Tank Story: «VOC_220925-2130_FR_CannonShots»,
+de **kevp888 (Kevin Luce)**, [Freesound 654077](https://freesound.org/s/654077/), bajo
+[Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
+El audio de A Tank Story se recortó a 1,5 s, se aplicó compresión ligera y se redujo el pico inicial en 4 dB.
+Toy Soldier Z reutiliza ese archivo sin editarlo.

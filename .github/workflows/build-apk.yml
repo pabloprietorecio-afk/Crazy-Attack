@@ -66,6 +66,9 @@ jobs:
       - name: Importar el proyecto
         run: $GODOT --headless --path . --import 2>&1 | tail -30 || true
 
+      - name: Joystick y audio del cañón lateral
+        run: $GODOT --headless --path . -s tests/flanco_controles.gd
+
       - name: Partidas simuladas (bot) en las tres dificultades
         run: |
           timeout 900 $GODOT --headless --path . --fixed-fps 60 -s tests/balance.gd -- levels=1-10 error=0 2>&1 | tee /tmp/balance.log
@@ -202,7 +205,9 @@ jobs:
           name: "Crazy Attack · último APK de prueba"
           prerelease: true
           make_latest: false
-          body: "APK de depuración (versión 0.1.${{ github.run_number }}, commit ${{ github.sha }})."
+          body: |
+            APK de depuración (versión 0.1.${{ github.run_number }}, commit ${{ github.sha }}).
+            [Créditos de audio](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/assets/audio/LICENCIAS.md)
           files: build/android/CrazyAttack-debug.apk
           overwrite_files: true
 

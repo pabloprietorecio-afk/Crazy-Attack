@@ -2227,6 +2227,8 @@ func _on_menu() -> void:
 func pause_game() -> void:
 	if autoplay or get_tree().paused or (state != State.RUN and state != State.BOSS):
 		return
+	if flank != null:
+		flank.cancel_aim_input()
 	get_tree().paused = true
 	hud.show_pause()
 
@@ -2422,10 +2424,15 @@ func show_result_now() -> void:
 
 # ------------------------------------------------------------ entrada
 
+func _input(event: InputEvent) -> void:
+	if state == State.RUN and flank != null and flank.input(event):
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if state != State.RUN and state != State.BOSS:
 		return
-	if flank != null and flank.input(event):
+	if flank != null and flank.busy():
 		return
 	if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
 		var w: float = get_viewport().get_visible_rect().size.x
