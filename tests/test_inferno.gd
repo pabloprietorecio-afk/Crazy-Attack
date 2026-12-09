@@ -1,5 +1,6 @@
 extends SceneTree
-## Comprueba el blindaje del último jefe en Pesadilla e Inferno.
+## Inferno: combate sin bloqueo de inventario, furia, blindaje no invulnerable y HUD ajustado.
+## Conserva la comprobación de blindaje de Pesadilla.
 ## Uso: godot --headless --path . -s tests/test_inferno.gd
 
 var failures := 0
@@ -18,11 +19,33 @@ func _run() -> void:
 	_expect(game._dl() == 4 and game.hud.diff_buttons.size() == 4, "Inferno tiene su propia dificultad en el menú")
 	game.start_run()
 	_expect(game.state == game.State.RUN, "Inferno permite salir sin equipo del cuartel")
+	var fronts := 0
+	for group in game.groups:
+		fronts += int(group.get("inferno_front", false))
+	_expect(fronts > 0, "la misión 1 tiene líneas reales de enemigos en Inferno")
+	game.count = 9
 	game.squad_z = game.z_stop + 1.0
 	game._step_squad(1.0)
-	_expect(game.state == game.State.RUN and game.squad_z > game.z_stop, "el pelotón sin apoyo queda fuera del ring")
-	game._step_squad(game.INFERNO_HOLD_SECONDS)
-	_expect(game.state == game.State.END and not game.result_won, "el pelotón sin apoyo se retira")
+	_expect(game.state == game.State.BOSS and game.squad_z == game.z_stop, "el pelotón sin apoyo entra al combate")
+	game._step_squad(game.INFERNO_FURY_START)
+	_expect(game.waves.size() > 0, "la furia crea ondas reales de daño")
+	var prior: int = game.count
+	game.squad_x = game.TRACK_HALF - game.squad_radius()
+	game._step_waves(1.5)
+	_expect(game.count < prior, "el borde de la pista no evita la onda de furia")
+	game._step_squad(game.INFERNO_RING_SECONDS)
+	_expect(game.state == game.State.END and not game.result_won, "el duelo no queda abierto indefinidamente")
+	game.hud.set_result_ad("▶ REINTENTAR CON +10 SOLDADOS")
+	game.hud.result_armed.text = "▶ ANUNCIO · REINTENTAR CON 2 MISILES"
+	game.hud.result_armed.show()
+	await process_frame
+	await process_frame
+	game.hud._layout_result()
+	var box: Control = game.hud.result_box
+	var display: Vector2 = game.hud.result.size
+	var visual: Vector2 = box.size * box.scale
+	_expect(box.position.x > 0.0 and box.position.x + visual.x < display.x and absf(box.position.x - (display.x - box.position.x - visual.x)) < 1.0, "resultados centrados con los dos botones de anuncio")
+	_expect(box.position.y + visual.y <= display.y, "resultados dentro de la altura visible")
 	game.setup_level()
 	game.start_run()
 	game.specials["misil"] = 2
@@ -48,23 +71,26 @@ func _run() -> void:
 	var shield: float = float(game.boss["max"]) * 0.15
 	game._damage(game.boss, float(game.boss["max"]) * 2.0)
 	_expect(float(game.boss["hp"]) > shield, "una ráfaga concentrada deja tiempo para que responda el jefe")
-	game.boss["hp"] = shield + 1.0
+	game.boss["hp"] = shield
 	game.t += 3.0
-	game._damage(game.boss, shield + 1.0)
-	_expect(is_equal_approx(float(game.boss["hp"]), shield), "dos usos de la misma arma no rompen el blindaje")
-	_expect(not game.boss["dead"], "el jefe protegido sigue vivo")
+	var strike: float = float(game.boss["max"]) * 0.02
+	game._damage(game.boss, strike)
+	_expect(is_equal_approx(float(game.boss["hp"]), shield - strike * game.INFERNO_ARMOR_K), "el blindaje reduce daño pero no impide bajar del 15 por ciento")
+	_expect(not game._inferno_unlocked, "dos usos de la misma arma no rompen el blindaje")
 	game.use_special("tanque")
-	game.t += 3.0
-	game._damage(game.boss, shield + 1.0)
-	_expect(is_equal_approx(float(game.boss["hp"]), shield), "dos armas sin tropas no rompen el blindaje de Inferno")
+	_expect(not game._inferno_unlocked, "dos armas sin tropas no rompen el blindaje de Inferno")
 	game.upgrades["sarg"] = 1
 	game.specials["medico"] = 1
 	game.use_special("medico")
+	_expect(game._inferno_unlocked, "los dos tipos de armas y refuerzos eliminan la resistencia extra")
 	game.t += 3.0
-	game._damage(game.boss, shield + 1.0)
+	before = float(game.boss["hp"])
+	game._damage(game.boss, strike)
+	_expect(is_equal_approx(float(game.boss["hp"]), before - strike), "sin blindaje el daño es completo")
+	game.boss["hp"] = strike * 0.2
 	game.t += 3.0
-	game._damage(game.boss, shield + 1.0)
-	_expect(game.boss["dead"], "el segundo tipo de arma desplegado permite vencer al jefe")
+	game._damage(game.boss, strike)
+	_expect(game.boss["dead"], "el jefe se puede vencer")
 
 	game.setup_level()
 	game.start_run()

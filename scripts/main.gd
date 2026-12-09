@@ -73,8 +73,8 @@ const DIFF := [
 		"boss_t": 23.0, "mini_t": 3.9, "both_bad": 0.22, "minus": [0.26, 0.47], "ball_cd": 1.62, "ball_hit": 0.36, "ball_speed": 11.3, "roar": 0.13,
 		"brute_t": 2.8, "brute_p": 0.47, "giant_t": 2.0, "giant_hit": 0.52, "sky_hit": 0.26, "balloon_t": 4.1, "sp_k": 0.7, "mis_boss": 0.09, "sp_boss": 0.25},
 	# Inferno: marcha más exigente, jefe de larga duración y apoyos que merecen desplegarse.
-	{"hp": 1.60, "speed": 1.23, "bad": 0.90, "reward": 2.0, "count": 1.24, "horde_t": 2.22, "eat": 1.08,
-		"boss_t": 27.0, "mini_t": 4.1, "both_bad": 0.24, "minus": [0.28, 0.48], "ball_cd": 1.48, "ball_hit": 0.40, "ball_speed": 11.8, "roar": 0.15,
+	{"hp": 1.60, "speed": 1.23, "bad": 0.90, "reward": 2.0, "count": 1.24, "horde_t": 2.22, "eat": 1.32,
+		"boss_t": 27.0, "mini_t": 5.3, "both_bad": 0.24, "minus": [0.28, 0.48], "ball_cd": 1.48, "ball_hit": 0.40, "ball_speed": 11.8, "roar": 0.15,
 		"brute_t": 3.0, "brute_p": 0.49, "giant_t": 2.15, "giant_hit": 0.54, "sky_hit": 0.27, "balloon_t": 4.3, "sp_k": 0.6, "mis_boss": 0.12, "sp_boss": 0.34},
 ]
 
@@ -211,12 +211,16 @@ var _arm_wait: float = -1.0
 const INFERNO_ARMAMENT := ["misil", "tanque", "bolos", "bombardero", "fuegos", "dron", "jeep", "heli"]
 const INFERNO_REINFORCEMENTS := ["super", "medico", "ingeniero"]
 const INFERNO_REQUIREMENT := 2
-const INFERNO_APPROACH_DISTANCE := 18.0
-const INFERNO_HOLD_SECONDS := 10.0
+# Inferno: resistencia real en el recorrido, sin bloqueo artificial al llegar al jefe.
+const INFERNO_FRONT_FROM := 0.22
+const INFERNO_FRONT_HOLD := 1.65
+const INFERNO_FRONT_SPEED := 1.30
+const INFERNO_ARMOR_K := 0.45
 const INFERNO_RING_SECONDS := 120.0
-var _inferno_hold_left := INFERNO_HOLD_SECONDS
+const INFERNO_FURY_START := 36.0
 var _inferno_ring_left := INFERNO_RING_SECONDS
-var _started_with_reinforcements := false
+var _inferno_wave_left := INFERNO_FURY_START
+var _inferno_wave_started := false
 var _inferno_deployed: Dictionary = {}
 var _inferno_unlocked := false
 var _special_weapon_used := false
@@ -1094,9 +1098,9 @@ func setup_level(initial_load: bool = false) -> void:
 	_result_ad = ""
 	if hud and hud.rescue:
 		hud.rescue.hide()
-	_inferno_hold_left = INFERNO_HOLD_SECONDS
 	_inferno_ring_left = INFERNO_RING_SECONDS
-	_started_with_reinforcements = false
+	_inferno_wave_left = INFERNO_FURY_START
+	_inferno_wave_started = false
 	_inferno_deployed.clear()
 	_inferno_unlocked = false
 	_special_weapon_used = false
@@ -2019,14 +2023,21 @@ func _make_group(z: float, d: Dictionary) -> void:
 	# las primeras hordas son pequeñas: se empieza con un soldado
 	if _prog < 0.2:
 		n = min(n, 3 + level / 2)
+	# Las primeras puertas siguen permitiendo formar un pelotón. Después, Inferno
+	# enfrenta al jugador con líneas de peluches que cubren la pista de lado a lado.
+	var inferno_front := difficulty == INFERNO and _prog >= INFERNO_FRONT_FROM
+	if inferno_front:
+		n = mini(48, ceili(float(n) * 1.40))
 	var gx: float = rng.randf_range(-2.0, 2.0)
-	var grp := {"alive": 0, "disk": null, "z": z, "cleared": false, "woke": false, "look": "oso"}
+	var grp := {"alive": 0, "disk": null, "z": z, "cleared": false, "woke": false, "look": "oso", "inferno_front": inferno_front}
 	var gi: int = groups.size()
 	# vida repartida para que la horda aguante horde_t segundos de fuego del pelotón
 	# esperado (un poco más en cada nivel); ya no depende del nivel a secas, que en los
 	# niveles altos hacía imposibles las primeras hordas con pocos soldados
 	var sdps: float = 1.25 * (1.0 + 0.15 * int(upgrades["taller"]))
 	var hold: float = float(d["horde_t"]) * lerp(0.6, 1.0, _prog) * (1.0 + 0.04 * (_lvd() - 1)) * (1.0 + NM_HOLD * _nightmare_early())
+	if inferno_front:
+		hold *= INFERNO_FRONT_HOLD
 	var hp_base: float = max(1.2 * float(d["hp"]), _exp * sdps * hold / float(n))
 	grp["plan"] = _exp * sdps
 	_exp = max(_exp * 0.93, 1.0)
@@ -2070,6 +2081,10 @@ func _make_group(z: float, d: Dictionary) -> void:
 		var pos := Vector3(clamp(gx + rng.randf_range(-3.0, 3.0), -TRACK_HALF + 0.5, TRACK_HALF - 0.5), 0, z + rng.randf_range(-3.0 - n * 0.25, 1.5))
 		if look == "cascanueces":
 			pos = Vector3(fx0 + (float(i % cols) - (cols - 1) * 0.5) * 1.3 + (pos.x - gx) * 0.03, 0, z + 1.0 - float(i / cols) * 1.6)
+		if inferno_front:
+			# Cinco columnas visibles y filas sucesivas: no hay un carril vacío permanente.
+			pos.x = lerpf(-TRACK_HALF + 0.6, TRACK_HALF - 0.6, float(i % 5) / 4.0)
+			pos.z = z - floorf(float(i) / 5.0) * 1.6
 		var zb: Dictionary = _spawn_zombie(pos, "rabid" if rabid else "small", hp_base, d, gi, look)
 		if look == "cascanueces":
 			zb["march"] = true
@@ -2080,6 +2095,9 @@ func _make_group(z: float, d: Dictionary) -> void:
 				soldier_parts["frame_t"] = fposmod(mph / TAU, 1.0) * frame_count
 			zb["speed"] = 1.7 * float(d["speed"])
 			zb["tilt"] = 0.0
+		if inferno_front:
+			zb["inferno_front"] = true
+			zb["speed"] = float(zb["speed"]) * INFERNO_FRONT_SPEED
 		grp["alive"] = int(grp["alive"]) + 1
 	groups.append(grp)
 
@@ -2197,7 +2215,6 @@ func start_run() -> void:
 	hud.shout_text(String(Scenery.NAMES.get(theme, "")), Color("#FFE23B"), 56)
 	# 6 dic: refuerzos del anuncio de la pantalla de derrota
 	if ad_soldiers > 0:
-		_started_with_reinforcements = true
 		count += ad_soldiers
 		peak_count = maxi(peak_count, count)
 		hud.shout_text(tr("¡+%d SOLDADOS DE REFUERZO!") % ad_soldiers, Hud.C_GAIN, 52)
@@ -2629,8 +2646,10 @@ func _step_squad(delta: float) -> void:
 		var seconds := ceili(_inferno_ring_left)
 		hud.prog_boss.text = "%d:%02d" % [seconds / 60, seconds % 60]
 		if _inferno_ring_left <= 0.0:
+			# Salvaguarda del duelo; la furia normalmente lo resuelve mucho antes.
 			_end(false)
 			return
+		_step_inferno_fury(delta)
 	var r: float = squad_radius()
 	if man_kind == "juntar":
 		# juntos ocupan menos: pueden pegarse más al borde (así se esquiva a un gigante)
@@ -2642,19 +2661,6 @@ func _step_squad(delta: float) -> void:
 		var halt: bool = squad_engaged or horde_contact
 		march = move_toward(march, 0.0 if halt else 1.0, delta * (7.0 if halt else 3.0))
 		squad_z -= RUN_SPEED * march * delta
-		if difficulty == INFERNO and squad_z <= z_stop + INFERNO_APPROACH_DISTANCE:
-			var supported := _started_with_reinforcements or not _inferno_deployed.is_empty() or _inferno_loadout().y > 0
-			if not supported:
-				squad_z = z_stop + INFERNO_APPROACH_DISTANCE
-				march = 0.0
-				if _inferno_hold_left == INFERNO_HOLD_SECONDS:
-					hud.shout_text(tr("¡FALTAN REFUERZOS!"), Hud.C_LOSS, 50)
-				_inferno_hold_left = maxf(0.0, _inferno_hold_left - delta)
-				hud.prog_boss.text = "%d s" % ceili(_inferno_hold_left)
-				if _inferno_hold_left <= 0.0:
-					_end(false)
-				return
-			hud.prog_boss.text = tr("JEFE")
 		if squad_z <= z_stop:
 			squad_z = z_stop
 			state = State.BOSS
@@ -2672,6 +2678,27 @@ func _step_squad(delta: float) -> void:
 			hud.shout_text(String(boss["name"]), Color("#B6FF3B"), 56)
 			hud.set_boss(String(boss["name"]), 1.0)
 			shake = 0.6
+
+
+## La furia añade ondas de suelo cada vez más rápidas y potentes. Se ven y se oyen
+## antes de alcanzar al pelotón, pero desplazarse indefinidamente de lado no las evita.
+## No depende del inventario ni del número de soldados; se aplica también a los titanes.
+func _step_inferno_fury(delta: float) -> void:
+	if boss.is_empty() or boss.get("dead", false) or not boss.get("active", false):
+		return
+	_inferno_wave_left -= delta
+	if _inferno_wave_left > 0.0:
+		return
+	var pressure := clampf((INFERNO_RING_SECONDS - _inferno_ring_left - INFERNO_FURY_START) / (INFERNO_RING_SECONDS - INFERNO_FURY_START), 0.0, 1.0)
+	_inferno_wave_left = lerpf(6.5, 3.5, pressure)
+	if not _inferno_wave_started:
+		_inferno_wave_started = true
+		hud.shout_text(tr("¡FURIA!"), Hud.C_LOSS, 64)
+	_boss_cry(boss)
+	var bp: Vector3 = boss["pos"]
+	# La onda nace en la pista, del lado del jefe, y su frente abarca ambos bordes.
+	var origin := Vector3(0.0, 0.0, clampf(bp.z, squad_z - 16.0, squad_z - 7.0))
+	_spawn_wave(origin, 0.5, false, lerpf(1.15, 2.8, pressure))
 
 
 ## Vida de la puerta de arma según el pelotón real (ronda 10, a Pablo le era imposible abrirlas
@@ -2913,6 +2940,11 @@ func _step_zombies(delta: float) -> void:
 			pos.x += clamp(dx, -1.0, 1.0) * (1.4 if zb["rabid"] else 0.8) * delta * lurch
 			if not nades.is_empty() and not zb["big"]:
 				pos.x += _dodge(pos, zb["rabid"]) * delta
+			if zb.get("inferno_front", false) and not zb.has("toy_windup"):
+				# Al alcanzar el frente, los peluches persiguen a la tropa en vez de
+				# desaparecer detrás de ella. No se puede atravesar el grupo por un borde.
+				pos.z = move_toward(start_pos.z, squad_z - 0.65, sp * delta)
+				pos.x = move_toward(pos.x, squad_x, 1.8 * delta)
 		pos.x = clamp(pos.x, -TRACK_HALF, TRACK_HALF)
 		zb["pos"] = pos
 		node.position = pos
@@ -2967,6 +2999,10 @@ func _step_zombies(delta: float) -> void:
 		# peluche pegado al frente del pelotón: se paran a pelear
 		if pos.z < squad_z and dist < reach + 1.6:
 			horde_contact = true
+		if zb.get("inferno_front", false) and absf(pos.z - squad_z) < reach + 1.6:
+			horde_contact = true
+			# En estas filas el contacto se mide después de la persecución.
+			dist = Vector2(pos.x - squad_x, pos.z - squad_z).length()
 		if dist < reach:
 			# un peluche que llega entero se come más soldados: según la vida que le queda
 			var bite: int = zb["bite"]
@@ -7971,7 +8007,6 @@ func _on_ad_rewarded(tag: String) -> void:
 			count = maxi(1, ceili(peak_count * 0.5))
 			state = _resume_state
 			_resume_state = -1
-			_started_with_reinforcements = true
 			boss_eat_timer = maxf(boss_eat_timer, 1.0)
 			hud.rescue.hide()
 			hud.shout_text(tr("¡REFUERZOS!"), Hud.C_GAIN, 52)
@@ -10744,17 +10779,19 @@ func _damage(tg: Dictionary, dmg: float) -> void:
 		dmg *= 1.0 + train_k("punteria")
 	if is_same(tg, boss):
 		dmg = _boss_burst_damage(tg, dmg)
+		# El blindaje de Inferno es resistencia, no invulnerabilidad: un jugador
+		# excepcional puede seguir haciendo daño incluso sin el equipo recomendado.
+		if difficulty == INFERNO and not _inferno_unlocked and _bosses_left() == 1:
+			dmg *= INFERNO_ARMOR_K
+			if not boss.get("shield_warned", false):
+				boss["shield_warned"] = true
+				hud.shout_text(tr("¡BLINDAJE ACTIVO!"), Hud.C_LOSS, 50)
 	tg["hp"] = float(tg["hp"]) - dmg
 	tg["squash"] = 1.0
 	tg["flash"] = 1.0
 	if is_same(tg, boss):
-		var protected := (difficulty == PESADILLA and not _special_weapon_used) or (difficulty == INFERNO and not _inferno_unlocked)
-		if protected and _bosses_left() == 1:
-			var shield_hp := float(boss["max"]) * 0.15
-			if difficulty == INFERNO and float(boss["hp"]) <= shield_hp and not boss.get("shield_warned", false):
-				boss["shield_warned"] = true
-				hud.shout_text(tr("¡BLINDAJE ACTIVO!"), Hud.C_LOSS, 50)
-			boss["hp"] = maxf(float(boss["hp"]), shield_hp)
+		if difficulty == PESADILLA and not _special_weapon_used and _bosses_left() == 1:
+			boss["hp"] = maxf(float(boss["hp"]), float(boss["max"]) * 0.15)
 		if float(boss["hp"]) <= 0.0:
 			_kill_boss()
 	elif tg.has("giant"):

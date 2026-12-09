@@ -166,6 +166,7 @@ var fps_lbl: Label
 var _fps_t: float = 0.0
 var _safe_top: float = 0.0
 var _safe_bottom: float = 0.0
+var _safe_side: float = 0.0
 var _count_flash_col: Color = C_BLUE
 var _count_flash_until: int = 0
 var _count_tw: Tween
@@ -319,6 +320,7 @@ func _click() -> void:
 func _apply_safe_area() -> void:
 	_safe_top = 0.0
 	_safe_bottom = 0.0
+	_safe_side = 0.0
 	if OS.has_feature("mobile"):
 		var safe: Rect2i = DisplayServer.get_display_safe_area()
 		var win: Vector2i = DisplayServer.window_get_size()
@@ -327,6 +329,8 @@ func _apply_safe_area() -> void:
 			var k: float = vis.y / float(win.y)
 			_safe_top = clamp(float(safe.position.y) * k, 0.0, 160.0)
 			_safe_bottom = clamp(float(win.y - safe.end.y) * k, 0.0, 160.0)
+		if win.x > 0 and safe.size.x > 0:
+			_safe_side = clampf(float(maxi(safe.position.x, win.x - safe.end.x)) * vis.x / float(win.x), 0.0, 160.0)
 	top.offset_top = _safe_top + S2
 	top.offset_bottom = top.offset_top + TOP_H
 	hint.offset_top = -226 - _safe_bottom
@@ -342,8 +346,7 @@ func _apply_safe_area() -> void:
 		rank_card.position = Vector2(S3, _safe_top + S2)
 	menu_box.offset_bottom = -S4 * 2 - _safe_bottom
 	_layout_cq()
-	result_box.offset_top = _safe_top + 150
-	result_box.offset_bottom = -S4 * 2 - _safe_bottom
+	_layout_result.call_deferred()
 
 
 # ------------------------------------------------------------ barra superior
@@ -1067,13 +1070,13 @@ func _build_result() -> void:
 	result.add_child(shade)
 	result_box = VBoxContainer.new()
 	var v := result_box
-	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.offset_left = 60
-	v.offset_right = -60
-	v.offset_top = 150
-	v.offset_bottom = -80
+	# No anclar el VBox a ambos lados: su tamaño mínimo (textos de anuncios)
+	# puede ensancharlo por la derecha y desplazar toda la pantalla final.
+	v.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	v.add_theme_constant_override("separation", S3)
 	result.add_child(v)
+	v.minimum_size_changed.connect(_layout_result, CONNECT_DEFERRED)
+	result.resized.connect(_layout_result, CONNECT_DEFERRED)
 	result_title = lbl("¡VICTORIA!", F_HERO - 10, C_YELLOW, 22)
 	v.add_child(result_title)
 	var sh := HBoxContainer.new()
@@ -1132,6 +1135,24 @@ func _build_result() -> void:
 			tip_shop.emit())
 	v.add_child(m)
 	result_menu = m
+
+
+## Conserva el aspecto original a escala 1 si cabe. Si un texto traducido, los dos
+## anuncios o un móvil estrecho exigen más espacio, ajusta el bloque completo y céntralo.
+func _layout_result() -> void:
+	if not is_instance_valid(result_box) or not result.visible:
+		return
+	var vis := result.size
+	var margin := 36.0 + _safe_side
+	var top_y := _safe_top + 150.0
+	var bottom_y := _safe_bottom + 80.0
+	var available := Vector2(maxf(1.0, vis.x - 2.0 * margin), maxf(1.0, vis.y - top_y - bottom_y))
+	var minimum := result_box.get_combined_minimum_size()
+	var content_width := maxf(available.x, minimum.x)
+	var fit := minf(1.0, minf(available.x / maxf(content_width, 1.0), available.y / maxf(minimum.y, 1.0)))
+	result_box.scale = Vector2.ONE * fit
+	result_box.size = Vector2(content_width, available.y / fit)
+	result_box.position = Vector2((vis.x - content_width * fit) * 0.5, top_y)
 
 
 func _row(name: String, value: String, color: Color = Color.WHITE) -> Label:
@@ -1195,6 +1216,7 @@ func show_play() -> void:
 func set_result_ad(text: String) -> void:
 	result_ad.visible = text != ""
 	result_ad.text = text
+	_layout_result.call_deferred()
 
 
 ## Aviso corto abajo (anuncios y compras)
@@ -1296,6 +1318,7 @@ func show_result(won: bool, stats: Dictionary) -> void:
 		s.pivot_offset = s.custom_minimum_size * 0.5
 		s.scale = Vector2.ONE
 	result.modulate.a = 0.0
+	_layout_result.call_deferred()
 	result_title.pivot_offset = Vector2(300, 60)
 	result_title.scale = Vector2.ONE * 0.5
 	if _result_tw:
