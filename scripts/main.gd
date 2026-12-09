@@ -3449,11 +3449,7 @@ func _step_fire(delta: float) -> void:
 		if not rank_pos.is_empty() and rng.randf() < rank_share:
 			from = rank_pos[rng.randi() % rank_pos.size()] + Vector3(0.2, 0.85, -0.6)
 		b_pos.append(from)
-		if titan != null and titan.fighting():
-			b_vel.append(Vector3(0, titan.aim_vy(from, BULLET_SPEED), -BULLET_SPEED))
-		else:
-			b_vel.append(Vector3(0, 0, -BULLET_SPEED))
-		b_life.append(shot_range() / BULLET_SPEED + 0.25)
+		_set_bullet_flight(from, Vector3(0, 0, -BULLET_SPEED), shot_range())
 		b_dmg.append(dmg)
 		b_col.append(Color(0, 0, 0, 0))
 		b_sp.append(false)
@@ -3495,6 +3491,18 @@ static func _bullet_contact(start: Vector3, finish: Vector3, center: Vector3, wi
 	return near
 
 
+func _set_bullet_flight(origin: Vector3, velocity: Vector3, reach: float) -> void:
+	var duration := reach / BULLET_SPEED + 0.25
+	if titan != null and titan.fighting() and velocity.z < -0.01:
+		var chest: Vector3 = titan._chest_pos()
+		var travel := (origin.z - chest.z) / -velocity.z
+		if travel > 0.0:
+			velocity.y = (chest.y - origin.y) / travel
+			duration = maxf(duration, travel + 0.25)
+	b_vel.append(velocity)
+	b_life.append(duration)
+
+
 func _step_bullets(delta: float) -> void:
 	var targets: Array = _targets()
 	var sg: Array = _shootable_gates()
@@ -3531,7 +3539,11 @@ func _step_bullets(delta: float) -> void:
 			# El radio sirve para apuntar en horizontal. Las hojas se dibujan en un
 			# plano y el radio de combate de un jefe llega mucho más lejos que su cuerpo.
 			var depth := rr
-			if tg.has("parts"):
+			if tg.get("titan", false) and titan != null:
+				tp = titan._chest_pos()
+				tp.x = tg["pos"].x
+				depth = 0.0
+			elif tg.has("parts"):
 				tp = (tg["node"] as Node3D).global_position
 				depth = 0.0 if tg["parts"].has("sprite") else rr * 0.25
 			var fraction := _bullet_contact(prev, p, tp, rr, depth)
@@ -6768,8 +6780,7 @@ func _heavy_minigun(delta: float, firing: bool) -> void:
 		if b_pos.size() >= MAX_BULLETS:
 			continue
 		b_pos.append(muzzle + Vector3(rng.randf_range(-0.22, 0.22), rng.randf_range(-0.08, 0.08), rng.randf_range(-0.3, 0.0)))
-		b_vel.append(Vector3(rng.randf_range(-0.6, 0.6), 0, -BULLET_SPEED * 1.1))
-		b_life.append(RANGE / BULLET_SPEED + 0.25)
+		_set_bullet_flight(b_pos.back(), Vector3(rng.randf_range(-0.6, 0.6), 0, -BULLET_SPEED * 1.1), RANGE)
 		b_dmg.append(mdps / MG_RATE)
 		b_col.append(Color(1.0, 0.9, 0.35))
 		b_sp.append(false)
@@ -9191,8 +9202,7 @@ func _step_hero(delta: float) -> void:
 			if b_pos.size() >= MAX_BULLETS:
 				continue
 			b_pos.append(muzzle + Vector3(rng.randf_range(-0.15, 0.15), 0.0, 0.0))
-			b_vel.append(Vector3(0, 0, -BULLET_SPEED))
-			b_life.append(RANGE / BULLET_SPEED + 0.25)
+			_set_bullet_flight(b_pos.back(), Vector3(0, 0, -BULLET_SPEED), RANGE)
 			b_dmg.append(hdps / 12.0)
 			b_col.append(Color(0, 0, 0, 0))
 			b_sp.append(true)
@@ -9258,8 +9268,7 @@ func _ally_bullet(from: Vector3, dir: Vector3, dmg: float) -> void:
 	if b_pos.size() >= MAX_BULLETS:
 		return
 	b_pos.append(from)
-	b_vel.append(dir.normalized() * BULLET_SPEED)
-	b_life.append(RANGE / BULLET_SPEED + 0.25)
+	_set_bullet_flight(b_pos.back(), dir.normalized() * BULLET_SPEED, RANGE)
 	b_dmg.append(dmg)
 	b_col.append(Color(0, 0, 0, 0))
 	b_sp.append(true)
