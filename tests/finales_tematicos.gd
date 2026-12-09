@@ -39,7 +39,16 @@ func run() -> void:
 				b.throw_cd = 0.0
 				game._step_boss(0.033)
 				match b.look:
-					"patito": check(not game.pballs.is_empty() and game.pballs.back().kind == "burbuja", "burbuja")
+					"patito":
+						# Desde la animación de preparación, el pato no dispara instantáneamente.
+						check(b.get("release_kind", "") == "burbuja", "preparación de burbuja")
+						check(game.pballs.is_empty(), "la burbuja no sale antes del gesto")
+						game._step_boss(0.30)
+						check(game.pballs.is_empty(), "la burbuja espera a la animación")
+						game._step_boss(0.20)
+						check(game.pballs.size() == 1 and game.pballs.back().kind == "burbuja", "burbuja al terminar el gesto")
+						game._step_boss(0.30)
+						check(not b.has("release_kind") and game.pballs.size() == 1, "el gesto termina sin duplicar la burbuja")
 					"pasta": check(b.get("ch_t",-1.0) >= 0.0, "embestida")
 					"vater": check(not game.waves.is_empty(), "descarga")
 	print("FINALES: 37 ternas y baño 2/39/76, errores=", errors)
