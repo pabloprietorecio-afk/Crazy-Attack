@@ -54,4 +54,10 @@ func run() -> void:
 	print("FINALES: 37 ternas y baño 2/39/76, errores=", errors)
 	game.queue_free()
 	await process_frame
+	# Dejar que Godot complete el borrado y que el mezclador libere sus buffers,
+	# tal como hace balance.gd. No silenciar los avisos de recursos.
+	var drain_until := Time.get_ticks_msec() + 500
+	while Time.get_ticks_msec() < drain_until:
+		await process_frame
+		OS.delay_msec(4)
 	quit(1 if errors else 0)

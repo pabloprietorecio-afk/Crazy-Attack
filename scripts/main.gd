@@ -74,8 +74,8 @@ const DIFF := [
 		"brute_t": 2.8, "brute_p": 0.47, "giant_t": 2.0, "giant_hit": 0.52, "sky_hit": 0.26, "balloon_t": 4.1, "sp_k": 0.7, "mis_boss": 0.09, "sp_boss": 0.25},
 	# Inferno: marcha más exigente, jefe de larga duración y apoyos que merecen desplegarse.
 	{"hp": 1.60, "speed": 1.23, "bad": 0.90, "reward": 2.0, "count": 1.24, "horde_t": 2.22, "eat": 1.32,
-		"boss_t": 27.0, "mini_t": 5.3, "both_bad": 0.24, "minus": [0.28, 0.48], "ball_cd": 1.48, "ball_hit": 0.40, "ball_speed": 11.8, "roar": 0.15,
-		"brute_t": 3.0, "brute_p": 0.49, "giant_t": 2.15, "giant_hit": 0.54, "sky_hit": 0.27, "balloon_t": 4.3, "sp_k": 0.6, "mis_boss": 0.12, "sp_boss": 0.34},
+		"boss_t": 25.0, "boss_bite": 0.0175, "mini_t": 5.3, "both_bad": 0.24, "minus": [0.28, 0.48], "ball_cd": 1.48, "ball_hit": 0.40, "ball_speed": 11.8, "roar": 0.15,
+		"brute_t": 3.0, "brute_p": 0.49, "giant_t": 2.15, "giant_hit": 0.54, "sky_hit": 0.27, "balloon_t": 4.3, "sp_k": 0.6, "mis_boss": 0.15, "sp_boss": 0.44},
 ]
 
 
@@ -96,6 +96,8 @@ var autoplay: bool = false
 var bot_error: float = 0.0   # probabilidad de que el bot elija la puerta peor (simula a un jugador)
 var bot_specials: bool = false   # solo pruebas: el bot lanza los especiales que tenga (tests/balance.gd)
 var bot_specials_boss: bool = false   # solo pruebas: los guarda todos para el jefe (solo_jefe en balance.gd)
+var bot_reserve_boss: bool = false   # solo pruebas: reserva una parte del equipo para el duelo final
+var _bot_next_burst: float = 0.0
 var seed_offset: int = 0     # solo pruebas: otra semilla para el mismo nivel
 var _bot_choice: Dictionary = {}
 var skip_save: bool = false
@@ -1118,6 +1120,7 @@ func setup_level(initial_load: bool = false) -> void:
 	world.add_child(level_root)
 	gates.clear()
 	_bot_choice.clear()
+	_bot_next_burst = 0.0
 	zombies.clear()
 	groups.clear()
 	barrels.clear()
@@ -1298,6 +1301,16 @@ func setup_level(initial_load: bool = false) -> void:
 		if initial_load and last_update_z - z >= 70.0:
 			last_update_z = z
 			await _startup_stage(lerpf(0.90, 0.97, clampf(-z / level_len, 0.0, 1.0)), "Preparando misión")
+	# En Inferno, ninguna semilla de la primera misión debe quedar sin resistencia
+	# organizada en el último tramo. Se combate contra peluches reales, sin bloqueo de equipo.
+	if difficulty == INFERNO and level == 1:
+		var late_front := false
+		for group in groups:
+			if group.get("inferno_front", false) and float(group["z"]) <= z_stop + 55.0:
+				late_front = true
+		if not late_front:
+			_prog = 0.93
+			_make_group(z_stop + 20.0, d)
 	if initial_load:
 		await _startup_stage(0.97, "Preparando misión")
 	if not titan_kind.is_empty():
@@ -11261,10 +11274,31 @@ func _bot_value(op: Dictionary, dz: float) -> int:
 ## Especiales del bot (solo pruebas de equilibrio, 4 dic): como haría un jugador, los gasta contra
 ## lo grande. Contra el jefe, todos los que tenga, uno de cada tipo a la vez; en el camino, el
 ## misil contra el oso grande y el tanque o el súper soldado cuando una horda para al pelotón.
+func _bot_road_stock(key: String) -> int:
+	var stock := int(specials.get(key, 0))
+	# Una reserva real, no inventario extra: si peligra el pelotón, gastarla.
+	if bot_reserve_boss and key in ["misil", "tanque", "super", "medico"] and count > maxi(10, int(peak_count * 0.25)):
+		stock = maxi(0, stock - 1)
+	return stock
+
+
+func _bot_road_special(key: String) -> void:
+	if _bot_road_stock(key) > 0:
+		use_special(key)
+
+
 func _bot_specials() -> void:
 	var boss_on: bool = not boss.is_empty() and not boss["dead"] and boss["active"]
 	if boss_on:
 		for k in SPECIALS:
+			if bot_reserve_boss:
+				if k == "medico" and count >= int(peak_count * 0.75):
+					continue
+				if k in ["misil", "bolos", "bombardero", "fuegos"]:
+					if t < _bot_next_burst or int(specials.get(k, 0)) <= 0 or not _special_on(k).is_empty():
+						continue
+					# Alternar los ataques explosivos para no desperdiciarlos en la misma ráfaga.
+					_bot_next_burst = t + 2.2
 			use_special(k)
 		return
 	if bot_specials_boss:
@@ -11282,9 +11316,9 @@ func _bot_specials() -> void:
 		elif ahead < 9.0:
 			horde_near = true
 	if big_near:
-		use_special("misil")
+		_bot_road_special("misil")
 	if horde_near and horde_contact:
-		use_special("tanque" if int(specials.get("tanque", 0)) > int(specials.get("super", 0)) else "super")
+		_bot_road_special("tanque" if _bot_road_stock("tanque") > _bot_road_stock("super") else "super")
 		for k in ["bolos", "fuegos", "bombardero"]:
 			if int(specials.get(k, 0)) > 0:
 				use_special(k)
@@ -11295,7 +11329,7 @@ func _bot_specials() -> void:
 				use_special(k)
 				break
 	if count < int(peak_count * 0.6):
-		use_special("medico")
+		_bot_road_special("medico")
 
 
 func _bot() -> void:

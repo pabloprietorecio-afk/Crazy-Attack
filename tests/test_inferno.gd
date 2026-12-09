@@ -138,8 +138,17 @@ func _run() -> void:
 		game._damage(game.boss, shield + 1.0)
 	_expect(game.boss["dead"], "unas granadas recogidas en la pista bastan en Pesadilla")
 	Engine.time_scale = 1.0
+	# _kill_boss y _end programan voz, fuegos artificiales y música hasta 5 s.
+	# Completar el ciclo de vida antes de destruir la escena.
+	await create_timer(5.5, true, false, true).timeout
 	game.queue_free()
 	await process_frame
+	# Dejar que Godot complete el borrado y que el mezclador libere sus buffers,
+	# tal como hace balance.gd. No silenciar los avisos de recursos.
+	var drain_until := Time.get_ticks_msec() + 500
+	while Time.get_ticks_msec() < drain_until:
+		await process_frame
+		OS.delay_msec(4)
 	quit(1 if failures > 0 else 0)
 
 
