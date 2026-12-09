@@ -5,7 +5,8 @@ extends SceneTree
 ## especiales=M,T,S da al bot esos misiles, tanques y súper soldados y los gasta como un jugador;
 ## cuerpo=K juega con ese cuerpo de élite puesto, p. ej. cuerpo=legion; arma=K sale con esa arma
 ## de la armería, p. ej. arma=agua; hq=N pone el cuartel en el nivel N, que abre armas en las puertas;
-## solo_jefe guarda los especiales para la pelea del jefe; cada línea dice si se perdió en el camino o
+## solo_jefe guarda los especiales para la pelea del jefe; reserva_jefe guarda una parte para el duelo.
+## Cada línea dice si se perdió en el camino o
 ## contra el jefe: fase=camino|jefe, pelea=segundos contra el jefe, llega=soldados con los que llegó;
 ## entreno=N pone los cinco minijuegos del cuartel en el nivel N, de 0 a 10)
 
@@ -27,6 +28,7 @@ var hq: int = 1          # hq=N: nivel del cuartel
 var train: int = 0       # entreno=N: nivel de los minijuegos de entrenamiento
 var scene: String = ""   # escena=K: juega en ese rincón (p. ej. escena=cuarto) para separar rincón y nivel
 var boss_only: bool = false   # solo_jefe: guarda los especiales para el jefe (como suele hacer un jugador)
+var reserve_boss: bool = false
 var boss_n: int = 0
 var t_boss: float = -1.0  # cuándo empezó la pelea del jefe (state 2), para saber dónde se pierde
 
@@ -75,6 +77,8 @@ func _initialize() -> void:
 			scene = a.substr(7)
 		elif a == "solo_jefe":
 			boss_only = true
+		elif a == "reserva_jefe":
+			reserve_boss = true
 		elif a.begins_with("hq="):
 			hq = int(a.substr(3))
 		elif a.begins_with("diffs="):
@@ -109,6 +113,7 @@ func _next() -> void:
 		main.set("specials", specials.duplicate())
 		main.set("bot_specials", true)
 		main.set("bot_specials_boss", boss_only)
+		main.set("bot_reserve_boss", reserve_boss)
 	if corps != "":
 		main.set("corps_owned", [corps])
 		main.set("corps", corps)
@@ -142,6 +147,8 @@ func _on_finished(won: bool) -> void:
 	# dónde se decide la partida: en el camino o contra el jefe (pelea = segundos contra él,
 	# llega = soldados con los que llegó)
 	line += " fase=%s pelea=%.1fs llega=%d" % ["jefe" if t_boss >= 0 else "camino", (timer - t_boss) if t_boss >= 0 else 0.0, boss_n]
+	if t_boss >= 0 and not main.boss.is_empty():
+		line += " vida_jefe_final=%.1f%%" % (100.0 * float(main.boss["hp"]) / maxf(float(main.boss["max"]), 1.0))
 	print(line)
 	var key: String = names[cur[1]]
 	wins[key] = int(wins.get(key, 0)) + (1 if won else 0)

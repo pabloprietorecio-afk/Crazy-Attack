@@ -39,10 +39,25 @@ func run() -> void:
 				b.throw_cd = 0.0
 				game._step_boss(0.033)
 				match b.look:
-					"patito": check(not game.pballs.is_empty() and game.pballs.back().kind == "burbuja", "burbuja")
+					"patito":
+						# Desde la animación de preparación, el pato no dispara instantáneamente.
+						check(b.get("release_kind", "") == "burbuja", "preparación de burbuja")
+						check(game.pballs.is_empty(), "la burbuja no sale antes del gesto")
+						game._step_boss(0.30)
+						check(game.pballs.is_empty(), "la burbuja espera a la animación")
+						game._step_boss(0.20)
+						check(game.pballs.size() == 1 and game.pballs.back().kind == "burbuja", "burbuja al terminar el gesto")
+						game._step_boss(0.30)
+						check(not b.has("release_kind") and game.pballs.size() == 1, "el gesto termina sin duplicar la burbuja")
 					"pasta": check(b.get("ch_t",-1.0) >= 0.0, "embestida")
 					"vater": check(not game.waves.is_empty(), "descarga")
 	print("FINALES: 37 ternas y baño 2/39/76, errores=", errors)
 	game.queue_free()
 	await process_frame
+	# Dejar que Godot complete el borrado y que el mezclador libere sus buffers,
+	# tal como hace balance.gd. No silenciar los avisos de recursos.
+	var drain_until := Time.get_ticks_msec() + 500
+	while Time.get_ticks_msec() < drain_until:
+		await process_frame
+		OS.delay_msec(4)
 	quit(1 if errors else 0)

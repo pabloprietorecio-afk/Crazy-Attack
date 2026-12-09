@@ -29,12 +29,54 @@ jobs:
           unzip -q /tmp/godot.zip -d /tmp/godot
           echo "GODOT=/tmp/godot/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
       - name: Importar
+        id: import_project
         run: '"$GODOT" --headless --path . --import > /tmp/import.log 2>&1 || { tail -100 /tmp/import.log; exit 1; }'
       - name: Catálogo y partidas guardadas
         run: '"$GODOT" --headless --path . -s tests/campana_37.gd'
       - name: Verificar los jefes de escenario
         if: matrix.tramo == '1-13' && matrix.dificultad == 0
         run: '"$GODOT" --headless --path . -s tests/finales_tematicos.gd'
+      - name: Inferno y resultados en pantalla estrecha
+        if: matrix.tramo == '1-13' && matrix.dificultad == 0
+        run: |
+          set -o pipefail
+          "$GODOT" --headless --verbose --path . -s tests/test_inferno.gd |& tee inferno.log
+          if grep -Eq 'SCRIPT ERROR|^ERROR:' inferno.log; then exit 1; fi
+      - name: Calibrar primera misión de Inferno
+        if: ${{ !cancelled() && steps.import_project.outcome == 'success' && matrix.tramo == '1-13' && matrix.dificultad == 0 }}
+        shell: bash
+        run: |
+          set -o pipefail
+          for seed in 0 1 2 3 4; do
+            echo "Inferno semilla $seed sin apoyos" | tee -a inferno-balance.log inferno-sin-apoyo.log
+            "$GODOT" --headless --path . --fixed-fps 30 -s tests/balance.gd -- levels=1 diffs=3 error=0 seed=$seed |& tee -a inferno-balance.log inferno-sin-apoyo.log
+            echo "Inferno semilla $seed con armas y refuerzos (reserva para el jefe)" | tee -a inferno-balance.log inferno-con-apoyo.log
+            "$GODOT" --headless --path . --fixed-fps 30 -s tests/balance.gd -- levels=1 diffs=3 error=0 seed=$seed especiales=misil:3,tanque:2,super:2,bolos:1,bombardero:1,fuegos:1,medico:2,dron:1 cuerpo=legion hq=5 reserva_jefe |& tee -a inferno-balance.log inferno-con-apoyo.log
+          done
+          if grep -Eq 'SCRIPT ERROR|^ERROR:|TIMEOUT' inferno-balance.log; then exit 1; fi
+          sin_total=$(grep -c '^BAL nivel=' inferno-sin-apoyo.log || true)
+          con_total=$(grep -c '^BAL nivel=' inferno-con-apoyo.log || true)
+          sin_llegan=$(grep -c '^BAL nivel=.*fase=jefe' inferno-sin-apoyo.log || true)
+          sin_ganan=$(grep -c '^BAL nivel=.* GANA ' inferno-sin-apoyo.log || true)
+          con_llegan=$(grep -c '^BAL nivel=.*fase=jefe' inferno-con-apoyo.log || true)
+          con_ganan=$(grep -c '^BAL nivel=.* GANA ' inferno-con-apoyo.log || true)
+          echo "CALIBRACION sin_apoyo=$sin_total llegan=$sin_llegan ganan=$sin_ganan con_apoyo=$con_total llegan=$con_llegan ganan=$con_ganan" | tee -a inferno-balance.log
+          # Objetivos de diseño: llegar sin equipo es excepcional y con equipo existe una vía de victoria.
+          # Cada condición debe fallar por separado: Bash no aplica errexit a
+          # una condición no final de una lista con &&.
+          test "$sin_total" -eq 5
+          test "$con_total" -eq 5
+          test "$sin_llegan" -le 1
+          test "$sin_ganan" -eq 0
+          test "$con_llegan" -ge 3
+          test "$con_ganan" -ge 1
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.tramo == '1-13' && matrix.dificultad == 0
+        with:
+          name: inferno-mision-1
+          path: |
+            inferno.log
+            inferno-balance.log
       - name: Simular campaña
         shell: bash
         run: |
