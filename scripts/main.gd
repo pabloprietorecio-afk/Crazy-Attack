@@ -513,10 +513,6 @@ func _ready() -> void:
 	hud.pause_pressed.connect(pause_game)
 	hud.resume_pressed.connect(resume_game)
 	hud.settings_changed.connect(_on_settings)
-	hud.sounds_changed.connect(func(on: bool) -> void:
-		eleven_on = on
-		sfx.set_eleven(on)
-		_save())
 	hud.gfx_changed.connect(func(high: bool, fps: bool) -> void:
 		gfx_high = high
 		show_fps = fps
@@ -550,7 +546,6 @@ func _ready() -> void:
 		hud.set_top(level, difficulty, coins))
 	hud.sfx = sfx
 	hud.set_settings(sound_on, vibration_on, toon_on)
-	hud.set_sounds(eleven_on)
 	hud.set_gfx(gfx_high, show_fps)
 	_apply_gfx()
 	sfx.set_eleven(eleven_on)
