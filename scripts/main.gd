@@ -55,6 +55,9 @@ const PESADILLA := 2
 const INFERNO := 3
 # Fracción de la resistencia que puede ceder por segundo bajo una ráfaga concentrada.
 const BOSS_DAMAGE_PACE := [0.082, 0.076, 0.067, 0.050, 0.044]
+## 9 dic (Pablo: «que sea más difícil que ahora llegar al jefe y aún más difícil vencerlo»): en
+## Recreo, Pesadilla e Inferno las hordas aguantan un 12 % más (horde_t) y los brutos un 10 % más
+## (brute_t); los jefes ya se endurecieron el 8 dic
 const DIFF := [
 	# Siesta: un 30 % del camino hacia el Recreo de antes (antes: hp 0,7, horde_t 0,6, eat 0,5…)
 	{"hp": 0.83, "speed": 0.92, "bad": 0.54, "reward": 0.8, "count": 0.91, "horde_t": 0.9, "eat": 0.61,
@@ -65,17 +68,17 @@ const DIFF := [
 		"boss_t": 13.0, "mini_t": 3.0, "both_bad": 0.15, "minus": [0.2, 0.42], "ball_cd": 2.3, "ball_hit": 0.3, "ball_speed": 10.0, "roar": 0.09,
 		"brute_t": 2.3, "brute_p": 0.4, "giant_t": 1.5, "giant_hit": 0.4, "sky_hit": 0.18, "balloon_t": 3.1, "sp_k": 0.5, "mis_boss": 0.12, "sp_boss": 0.3},
 	# Recreo: el jefe da margen para recuperarse entre ataques.
-	{"hp": 1.35, "speed": 1.15, "bad": 0.85, "reward": 1.5, "count": 1.15, "horde_t": 1.9, "eat": 0.95,
+	{"hp": 1.35, "speed": 1.15, "bad": 0.85, "reward": 1.5, "count": 1.15, "horde_t": 2.13, "eat": 0.95,
 		"boss_t": 17.2, "boss_bite": 0.017, "mini_t": 3.6, "both_bad": 0.2, "minus": [0.25, 0.45], "ball_cd": 2.02, "ball_hit": 0.30, "ball_speed": 11.0, "roar": 0.12,
-		"brute_t": 2.6, "brute_p": 0.45, "giant_t": 1.8, "giant_hit": 0.5, "sky_hit": 0.24, "balloon_t": 3.7, "sp_k": 0.5, "mis_boss": 0.12, "sp_boss": 0.15},
+		"brute_t": 2.86, "brute_p": 0.45, "giant_t": 1.8, "giant_hit": 0.5, "sky_hit": 0.24, "balloon_t": 3.7, "sp_k": 0.5, "mis_boss": 0.12, "sp_boss": 0.15},
 	# Pesadilla nueva: todo más duro y los especiales cunden menos contra el jefe
-	{"hp": 1.45, "speed": 1.18, "bad": 0.87, "reward": 1.6, "count": 1.2, "horde_t": 2.1, "eat": 1.0,
+	{"hp": 1.45, "speed": 1.18, "bad": 0.87, "reward": 1.6, "count": 1.2, "horde_t": 2.35, "eat": 1.0,
 		"boss_t": 23.0, "mini_t": 3.9, "both_bad": 0.22, "minus": [0.26, 0.47], "ball_cd": 1.62, "ball_hit": 0.36, "ball_speed": 11.3, "roar": 0.13,
-		"brute_t": 2.8, "brute_p": 0.47, "giant_t": 2.0, "giant_hit": 0.52, "sky_hit": 0.26, "balloon_t": 4.1, "sp_k": 0.7, "mis_boss": 0.09, "sp_boss": 0.25},
+		"brute_t": 3.08, "brute_p": 0.47, "giant_t": 2.0, "giant_hit": 0.52, "sky_hit": 0.26, "balloon_t": 4.1, "sp_k": 0.7, "mis_boss": 0.09, "sp_boss": 0.25},
 	# Inferno: marcha más exigente, jefe de larga duración y apoyos que merecen desplegarse.
-	{"hp": 1.60, "speed": 1.23, "bad": 0.90, "reward": 2.0, "count": 1.24, "horde_t": 2.22, "eat": 1.08,
+	{"hp": 1.60, "speed": 1.23, "bad": 0.90, "reward": 2.0, "count": 1.24, "horde_t": 2.49, "eat": 1.08,
 		"boss_t": 27.0, "mini_t": 4.1, "both_bad": 0.24, "minus": [0.28, 0.48], "ball_cd": 1.48, "ball_hit": 0.40, "ball_speed": 11.8, "roar": 0.15,
-		"brute_t": 3.0, "brute_p": 0.49, "giant_t": 2.15, "giant_hit": 0.54, "sky_hit": 0.27, "balloon_t": 4.3, "sp_k": 0.6, "mis_boss": 0.12, "sp_boss": 0.34},
+		"brute_t": 3.3, "brute_p": 0.49, "giant_t": 2.15, "giant_hit": 0.54, "sky_hit": 0.27, "balloon_t": 4.3, "sp_k": 0.6, "mis_boss": 0.12, "sp_boss": 0.34},
 ]
 
 
@@ -2346,10 +2349,13 @@ func _end(won: bool) -> void:
 	var tip: int = 0
 	if won:
 		gain = int((kills + count / 2 + level * 10) * float(d["reward"]))
-		# estrellas: ganar es una; las otras dos premian perder pocos soldados por el
-		# camino (puertas malas, mordiscos, obstáculos) frente a los que se ganaron
-		var ratio: float = float(lost_total) / float(max(gained_total, 1))
-		stars = 1 + (1 if ratio <= 0.4 else 0) + (1 if ratio <= 0.15 else 0)
+		# estrellas: ganar es una; las otras dos, según los soldados que llegan vivos frente al
+		# pelotón más grande que se tuvo. (9 dic, Pablo: «todas las misiones se acaban con una
+		# estrella». Antes se medía lo perdido frente a lo ganado en toda la misión, y con jefes
+		# que se comen medio pelotón casi nunca bajaba del 40 %: el bot sacaba 1 en 37 de 38
+		# victorias en Recreo. Ahora, en Recreo, 2 estrellas en ~6 de cada 10 y 3 en ~1 de 4)
+		var alive_k: float = float(count) / float(max(peak_count, 1))
+		stars = 1 + (1 if alive_k >= 0.15 else 0) + (1 if alive_k >= 0.4 else 0)
 		if stars > best_before:
 			best_stars[lvl_played] = stars
 		level += 1
