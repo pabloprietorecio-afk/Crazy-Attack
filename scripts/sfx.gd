@@ -85,6 +85,7 @@ const FILES := {
 	"v_oh": "voz_oh",
 	# explosión y salida de la bazuca grabadas (Freedoom, BSD; ver assets/audio/LICENCIAS.md)
 	"boom": "explosion", "rocket": "bazuca",
+	"flank_cannon": "cannon_flank", # misma muestra que en A Tank Story (CC BY 4.0)
 	# llegada de cada tanda: caja de música de la muñeca, gemido en masa de los peluches
 	# y chillidos de los conejos
 	"muneca": "muneca", "horda": "horda", "conejos": "conejos",
