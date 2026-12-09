@@ -2391,6 +2391,31 @@ const IA_SPECS := {
 		"ojos": [Vector3(-0.06, 0.38, 0.12), Vector3(0.05, 0.37, 0.12)], "lean": -0.12, "sat": 1.12, "brillo": 1.2, "propia": 0.32,
 		# la peana negra que la IA puso bajo los pies
 		"cortar": [AABB(Vector3(-1.0, -1.0, -1.0), Vector3(2.0, 0.52, 2.0))]},
+	"mono_platillos": {"glb": "res://modelos_ia/mono_platillos.glb", "alto": 1.05,
+		"cadera": Vector3(0, -0.22, 0), "cuello_p": Vector3(0, 0.03, 0.0), "cuello": [0.02, 0.08],
+		"boca_p": Vector3(0, 0.07, 0.12), "boca": [0.14, 0.2, -0.02, 0.07, 0.12],
+		"orejas_p": [], "orejas": [],
+		# los brazos llevan los platillos: al moverlos chocan
+		"brazos_p": [Vector3(-0.2, 0.06, 0.0), Vector3(0.2, 0.06, 0.0)], "brazos": [0.2, -0.3, 0.13, -1.0],
+		"piernas_p": [Vector3(-0.1, -0.25, 0.0), Vector3(0.1, -0.25, 0.0)], "piernas": -0.25,
+		"ojos": [Vector3(-0.12, 0.22, 0.2), Vector3(0.07, 0.22, 0.24)], "lean": -0.15, "sat": 1.15, "brillo": 1.25, "propia": 0.34,
+		# la peana que la IA puso bajo los pies
+		"cortar": [AABB(Vector3(-1.0, -1.0, -1.0), Vector3(2.0, 0.52, 2.0))]},
+	"pato": {"glb": "res://modelos_ia/pato.glb", "alto": 1.0,
+		"cadera": Vector3(0, -0.3, 0), "cuello_p": Vector3(0, 0.1, 0.0), "cuello": [0.08, 0.14],
+		# la mitad de abajo del pico
+		"boca_p": Vector3(0, 0.2, 0.12), "boca": [0.14, 0.2, 0.14, 0.2, 0.12],
+		"orejas_p": [], "orejas": [],
+		"brazos_p": [Vector3(-0.19, -0.02, 0.0), Vector3(0.19, -0.02, 0.0)], "brazos": [0.2, -0.34, 0.02, -1.0],
+		"piernas_p": [Vector3(-0.1, -0.33, 0.0), Vector3(0.1, -0.33, 0.0)], "piernas": -0.33,
+		"ojos": [Vector3(-0.08, 0.28, 0.22), Vector3(0.08, 0.28, 0.2)], "lean": -0.12, "sat": 1.1, "brillo": 1.2, "propia": 0.32},
+	"cascanueces_engranajes": {"glb": "res://modelos_ia/cascanueces_engranajes.glb", "alto": 1.15,
+		"cadera": Vector3(0, -0.3, 0), "cuello_p": Vector3(0, 0.12, 0.0), "cuello": [0.1, 0.15],
+		"boca_p": Vector3(0, 0.12, 0.06), "boca": [0.06, 0.11, 0.06, 0.12, 0.08],
+		"orejas_p": [], "orejas": [],
+		"brazos_p": [Vector3(-0.19, 0.09, 0.0), Vector3(0.19, 0.09, 0.0)], "brazos": [0.17, -0.4, 0.13, -1.0],
+		"piernas_p": [Vector3(-0.1, -0.35, 0.0), Vector3(0.1, -0.35, 0.0)], "piernas": -0.35,
+		"ojos": [Vector3(-0.07, 0.22, 0.1), Vector3(0.07, 0.22, 0.13)], "lean": -0.12, "sat": 1.15, "brillo": 1.25, "propia": 0.34},
 }
 const IA_HIP_Y := 0.3
 
