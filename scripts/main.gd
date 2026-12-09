@@ -10517,7 +10517,16 @@ func _release_unused_atlases(next_theme: String) -> void:
 				meta["tex"] = null
 
 
+var _pending_sheets: Dictionary = {}
+
+func _exit_tree() -> void:
+	for path in _pending_sheets:
+		ResourceLoader.load_threaded_get(path)
+	_pending_sheets.clear()
+
 func _preload_sheets() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	for set_name in sprite_sets:
 		# Las hojas temáticas se cargan al aparecer en su misión.
 		var kind := String(set_name).trim_suffix("3d")
@@ -10526,7 +10535,8 @@ func _preload_sheets() -> void:
 		for anim in sprite_sets[set_name]:
 			var m: Dictionary = sprite_sets[set_name][anim]
 			if m.get("tex") == null and m.has("path") and not _sheet_cache.has(m["path"]):
-				ResourceLoader.load_threaded_request(m["path"], "", true)
+				if not _pending_sheets.has(m["path"]) and ResourceLoader.load_threaded_request(m["path"], "", true) == OK:
+					_pending_sheets[m["path"]] = true
 
 
 ## Textura de una animación de sprite_sets; si aún no está, la carga (o recoge la que se cargó en otro hilo).
@@ -10590,8 +10600,7 @@ func _sheet_tex(path: String) -> Texture2D:
 	if _sheet_cache.has(path):
 		return _sheet_cache[path]
 	var tex: Texture2D
-	var st := ResourceLoader.load_threaded_get_status(path)
-	if st == ResourceLoader.THREAD_LOAD_LOADED or st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+	if _pending_sheets.erase(path):
 		tex = ResourceLoader.load_threaded_get(path)
 	else:
 		tex = load(path)

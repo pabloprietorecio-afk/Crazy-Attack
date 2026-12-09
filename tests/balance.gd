@@ -151,7 +151,7 @@ func _on_finished(won: bool) -> void:
 
 func _process(delta: float) -> bool:
 	if done:
-		return true
+		return false
 	timer += delta
 	if main and t_boss < 0 and int(main.get("state")) == 2:
 		t_boss = timer
@@ -167,4 +167,6 @@ func _report() -> void:
 	print("BAL resumen (error del bot %.0f%%): %d partidas, %d timeouts, victorias por dificultad %s" % [bot_error * 100.0, lines.size(), failures, str(wins)])
 	Engine.time_scale = 1.0
 	done = true
+	await process_frame
+	await process_frame
 	quit(1 if failures > 0 else 0)
