@@ -20,7 +20,6 @@ signal pause_pressed
 signal resume_pressed
 signal settings_changed(sound: bool, vibration: bool, toon: bool)
 signal gfx_changed(high: bool, fps: bool)
-signal sounds_changed(eleven: bool)
 signal mission_chosen(level: int)   # ronda 15: selector de misiones
 signal tip_play(level: int)         # recomendación tras varios fracasos: jugar una anterior
 signal tip_shop
@@ -93,8 +92,6 @@ var lang_btn: Button
 var pause_layer: Control
 var sound_btn: Button
 var vib_btn: Button
-var toon_btn: Button
-var eleven_btn: Button
 var result: Control
 var result_box: VBoxContainer
 var result_title: Label
@@ -165,7 +162,6 @@ var gfx_btn: Button
 var fps_btn: Button
 var fps_lbl: Label
 var _fps_t: float = 0.0
-var _eleven_on: bool = true
 var _safe_top: float = 0.0
 var _safe_bottom: float = 0.0
 var _count_flash_col: Color = C_BLUE
@@ -902,8 +898,7 @@ func _build_pause() -> void:
 	card.set_anchors_preset(Control.PRESET_CENTER)
 	card.offset_left = -290
 	card.offset_right = 290
-	card.offset_top = -500
-	card.offset_bottom = 500
+	card.grow_vertical = Control.GROW_DIRECTION_BOTH
 	pause_layer.add_child(card)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", S3)
@@ -949,24 +944,7 @@ func _build_pause() -> void:
 		_refresh_toggles()
 		settings_changed.emit(_sound_on, _vib_on, _toon_on)
 		_click())
-	# osos de dibujos animados en 3D o los de vídeo (se nota al reiniciar o en el siguiente nivel)
-	toon_btn = btn("", C_BLUE, 30)
-	toon_btn.custom_minimum_size = Vector2(0, 96)
-	v.add_child(toon_btn)
-	toon_btn.pressed.connect(func() -> void:
-		_toon_on = not _toon_on
-		_refresh_toggles()
-		settings_changed.emit(_sound_on, _vib_on, _toon_on)
-		_click())
-	# sonidos de ElevenLabs (retocados en plan dibujos) o los anteriores: cambia al momento
-	eleven_btn = btn("", C_BLUE, 30)
-	eleven_btn.custom_minimum_size = Vector2(0, 96)
-	v.add_child(eleven_btn)
-	eleven_btn.pressed.connect(func() -> void:
-		_eleven_on = not _eleven_on
-		_refresh_toggles()
-		sounds_changed.emit(_eleven_on)
-		_click())
+
 	_refresh_toggles()
 
 
@@ -993,11 +971,6 @@ func _refresh_toggles() -> void:
 		return
 	sound_btn.text = tr("SONIDO") + "\n" + tr("SÍ" if _sound_on else "NO")
 	vib_btn.text = tr("VIBRACIÓN") + "\n" + tr("SÍ" if _vib_on else "NO")
-	toon_btn.text = tr("PERSONAJES: %s") % tr("DIBUJO 3D" if _toon_on else "VÍDEO") + "\n" + tr("(al reiniciar)")
-	_style_btn(toon_btn, C_PINK if _toon_on else C_OFF)
-	if eleven_btn:
-		eleven_btn.text = tr("RUGIDOS Y GRITOS") + "\n" + tr("NUEVOS" if _eleven_on else "ANTERIORES")
-		_style_btn(eleven_btn, C_PINK if _eleven_on else C_OFF)
 	_style_btn(sound_btn, C_BLUE if _sound_on else C_OFF)
 	_style_btn(vib_btn, C_BLUE if _vib_on else C_OFF)
 
@@ -1034,11 +1007,6 @@ func _update_fps(delta: float) -> void:
 	if _fps_t <= 0.0:
 		_fps_t = 0.5
 		fps_lbl.text = "%d FPS" % int(round(Engine.get_frames_per_second()))
-
-
-func set_sounds(eleven: bool) -> void:
-	_eleven_on = eleven
-	_refresh_toggles()
 
 
 func show_pause() -> void:
