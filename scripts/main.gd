@@ -211,6 +211,12 @@ var _arm_wait: float = -1.0
 const INFERNO_ARMAMENT := ["misil", "tanque", "bolos", "bombardero", "fuegos", "dron", "jeep", "heli"]
 const INFERNO_REINFORCEMENTS := ["super", "medico", "ingeniero"]
 const INFERNO_REQUIREMENT := 2
+const INFERNO_APPROACH_DISTANCE := 18.0
+const INFERNO_HOLD_SECONDS := 10.0
+const INFERNO_RING_SECONDS := 120.0
+var _inferno_hold_left := INFERNO_HOLD_SECONDS
+var _inferno_ring_left := INFERNO_RING_SECONDS
+var _started_with_reinforcements := false
 var _inferno_deployed: Dictionary = {}
 var _inferno_unlocked := false
 var _special_weapon_used := false
@@ -1065,6 +1071,9 @@ func _build_squad_nodes() -> void:
 # ------------------------------------------------------------ nivel
 
 func setup_level(initial_load: bool = false) -> void:
+	_inferno_hold_left = INFERNO_HOLD_SECONDS
+	_inferno_ring_left = INFERNO_RING_SECONDS
+	_started_with_reinforcements = false
 	_inferno_deployed.clear()
 	_inferno_unlocked = false
 	_special_weapon_used = false
@@ -2161,6 +2170,7 @@ func start_run() -> void:
 	hud.shout_text(String(Scenery.NAMES.get(theme, "")), Color("#FFE23B"), 56)
 	# 6 dic: refuerzos del anuncio de la pantalla de derrota
 	if ad_soldiers > 0:
+		_started_with_reinforcements = true
 		count += ad_soldiers
 		peak_count = maxi(peak_count, count)
 		hud.shout_text(tr("¡+%d SOLDADOS DE REFUERZO!") % ad_soldiers, Hud.C_GAIN, 52)
@@ -2486,6 +2496,8 @@ func _process(delta: float) -> void:
 		if autoplay:
 			_bot()
 		_step_squad(delta)
+		if state == State.END:
+			return
 		_step_maneuver(delta)
 		_step_gates()
 		_step_zombies(delta)
@@ -2577,6 +2589,13 @@ func squad_radius() -> float:
 
 
 func _step_squad(delta: float) -> void:
+	if difficulty == INFERNO and state == State.BOSS:
+		_inferno_ring_left = maxf(0.0, _inferno_ring_left - delta)
+		var seconds := ceili(_inferno_ring_left)
+		hud.prog_boss.text = "%d:%02d" % [seconds / 60, seconds % 60]
+		if _inferno_ring_left <= 0.0:
+			_end(false)
+			return
 	var r: float = squad_radius()
 	if man_kind == "juntar":
 		# juntos ocupan menos: pueden pegarse más al borde (así se esquiva a un gigante)
@@ -2588,6 +2607,19 @@ func _step_squad(delta: float) -> void:
 		var halt: bool = squad_engaged or horde_contact
 		march = move_toward(march, 0.0 if halt else 1.0, delta * (7.0 if halt else 3.0))
 		squad_z -= RUN_SPEED * march * delta
+		if difficulty == INFERNO and squad_z <= z_stop + INFERNO_APPROACH_DISTANCE:
+			var supported := _started_with_reinforcements or not _inferno_deployed.is_empty() or _inferno_loadout().y > 0
+			if not supported:
+				squad_z = z_stop + INFERNO_APPROACH_DISTANCE
+				march = 0.0
+				if _inferno_hold_left == INFERNO_HOLD_SECONDS:
+					hud.shout_text(tr("¡FALTAN REFUERZOS!"), Hud.C_LOSS, 50)
+				_inferno_hold_left = maxf(0.0, _inferno_hold_left - delta)
+				hud.prog_boss.text = "%d s" % ceili(_inferno_hold_left)
+				if _inferno_hold_left <= 0.0:
+					_end(false)
+				return
+			hud.prog_boss.text = tr("JEFE")
 		if squad_z <= z_stop:
 			squad_z = z_stop
 			state = State.BOSS
@@ -3299,52 +3331,87 @@ func _step_fire(delta: float) -> void:
 			_fire_rocket(from2)
 
 
+## Fracción del trayecto donde la bala toca por primera vez la silueta horizontal.
+static func _bullet_contact(start: Vector3, finish: Vector3, center: Vector3, width: float, depth: float) -> float:
+	var ray := finish - start
+	var near := 0.0
+	var far := 1.0
+	for axis in [Vector3.AXIS_Z, Vector3.AXIS_X]:
+		var half_size := depth if axis == Vector3.AXIS_Z else width
+		var offset: float = center[axis] - start[axis]
+		if is_zero_approx(ray[axis]):
+			if absf(offset) > half_size:
+				return -1.0
+		else:
+			var a: float = (offset - half_size) / ray[axis]
+			var b: float = (offset + half_size) / ray[axis]
+			near = maxf(near, minf(a, b))
+			far = minf(far, maxf(a, b))
+			if near > far:
+				return -1.0
+	return near
+
+
 func _step_bullets(delta: float) -> void:
 	var targets: Array = _targets()
 	var sg: Array = _shootable_gates()
 	var impacts: int = 0
 	var i: int = b_pos.size() - 1
 	while i >= 0:
-		var prev: Vector3 = b_pos[i]
-		var p: Vector3 = prev + b_vel[i] * delta
-		b_pos[i] = p
-		b_life[i] = float(b_life[i]) - delta
-		var hit: bool = false
-		# las puertas de suma o resta paran la bala y suben su número
-		for e in sg:
-			var gz: float = float(e[0]["z"])
-			if prev.z >= gz and p.z < gz:
-				var gx: float = (-1.0 if int(e[1]) == 0 else 1.0) * TRACK_HALF * 0.5
-				if absf(p.x - gx) < 1.75:
-					_shoot_gate(e[0], int(e[1]), float(b_dmg[i]), Vector3(p.x, p.y, gz + 0.1))
-					hit = true
-					break
-		for tg in targets:
-			if hit:
-				break
-			if tg["dead"]:
-				continue
-			var tp: Vector3 = tg["pos"]
-			var rr: float = float(tg["r"]) + 0.15
-			# barrido entre el fotograma anterior y este, para no atravesar sin tocar
-			if tp.z > p.z - rr and tp.z < prev.z + rr and abs(p.x - tp.x) < rr:
-				hit = true
-				if impacts < 4 and not tg.has("balloon"):
-					impacts += 1
-					fx.emit(p, Fx.K_PUFF, [Color("#F2EEE8"), tg.get("color", Color.WHITE)], 2, 0.5, 2.0, 0.35, -3.0, 0.4, 0.6, 2.0)
-					fx.emit(p, Fx.K_SPARK, [Color(4.0, 3.2, 1.4), Color(3.5, 3.5, 4.0)], 2, 0.5, 3.0, 0.14, 0.0, 0.0, 2.0, 1.0)
-				_sp_hit = bool(b_sp[i])
-				_damage(tg, float(b_dmg[i]))
-				_sp_hit = false
-				sfx.play("fump", -12.0, rng.randf_range(0.9, 1.1), 0.05)
-				break
-		if hit or float(b_life[i]) <= 0.0:
+		if b_life[i] <= 0.0:
 			b_pos.remove_at(i)
 			b_vel.remove_at(i)
 			b_life.remove_at(i)
 			b_dmg.remove_at(i)
 			b_col.remove_at(i)
 			b_sp.remove_at(i)
+			i -= 1
+			continue
+		var prev: Vector3 = b_pos[i]
+		var p: Vector3 = prev + b_vel[i] * minf(delta, b_life[i])
+		b_pos[i] = p
+		b_life[i] = float(b_life[i]) - delta
+		var first_contact := 2.0
+		var gate: Array = []
+		var struck: Dictionary = {}
+		for e in sg:
+			var gx: float = (-1.0 if int(e[1]) == 0 else 1.0) * TRACK_HALF * 0.5
+			var fraction := _bullet_contact(prev, p, Vector3(gx, 0, e[0]["z"]), 1.75, 0.0)
+			if fraction >= 0.0 and fraction < first_contact:
+				first_contact = fraction
+				gate = e
+		for tg in targets:
+			if tg["dead"]:
+				continue
+			var tp: Vector3 = tg["pos"]
+			var rr: float = float(tg["r"]) + 0.15
+			# El radio sirve para apuntar en horizontal. Las hojas se dibujan en un
+			# plano y el radio de combate de un jefe llega mucho más lejos que su cuerpo.
+			var depth := rr
+			if tg.has("parts"):
+				tp = (tg["node"] as Node3D).global_position
+				depth = 0.0 if tg["parts"].has("sprite") else rr * 0.25
+			var fraction := _bullet_contact(prev, p, tp, rr, depth)
+			if fraction >= 0.0 and fraction < first_contact:
+				first_contact = fraction
+				struck = tg
+		var hit := first_contact <= 1.0
+		if hit:
+			var contact := prev.lerp(p, first_contact)
+			# Dibuja la punta en el contacto durante este fotograma antes de retirarla.
+			b_pos[i] = contact
+			b_life[i] = 0.0
+			if struck.is_empty():
+				_shoot_gate(gate[0], int(gate[1]), float(b_dmg[i]), contact)
+			else:
+				if impacts < 4 and not struck.has("balloon"):
+					impacts += 1
+					fx.emit(contact, Fx.K_PUFF, [Color("#F2EEE8"), struck.get("color", Color.WHITE)], 2, 0.5, 2.0, 0.35, -3.0, 0.4, 0.6, 2.0)
+					fx.emit(contact, Fx.K_SPARK, [Color(4.0, 3.2, 1.4), Color(3.5, 3.5, 4.0)], 2, 0.5, 3.0, 0.14, 0.0, 0.0, 2.0, 1.0)
+				_sp_hit = bool(b_sp[i])
+				_damage(struck, float(b_dmg[i]))
+				_sp_hit = false
+				sfx.play("fump", -12.0, rng.randf_range(0.9, 1.1), 0.05)
 		i -= 1
 	var mm: MultiMesh = bullets_mm.multimesh
 	var n: int = min(b_pos.size(), MAX_BULLETS)
@@ -10353,7 +10420,11 @@ func _damage(tg: Dictionary, dmg: float) -> void:
 	if is_same(tg, boss):
 		var protected := (difficulty == PESADILLA and not _special_weapon_used) or (difficulty == INFERNO and not _inferno_unlocked)
 		if protected and _bosses_left() == 1:
-			boss["hp"] = maxf(float(boss["hp"]), float(boss["max"]) * 0.15)
+			var shield_hp := float(boss["max"]) * 0.15
+			if difficulty == INFERNO and float(boss["hp"]) <= shield_hp and not boss.get("shield_warned", false):
+				boss["shield_warned"] = true
+				hud.shout_text(tr("¡BLINDAJE ACTIVO!"), Hud.C_LOSS, 50)
+			boss["hp"] = maxf(float(boss["hp"]), shield_hp)
 		if float(boss["hp"]) <= 0.0:
 			_kill_boss()
 	elif tg.has("giant"):
