@@ -32,6 +32,9 @@ jobs:
         run: '"$GODOT" --headless --path . --import > /tmp/import.log 2>&1 || { tail -100 /tmp/import.log; exit 1; }'
       - name: Catálogo y partidas guardadas
         run: '"$GODOT" --headless --path . -s tests/campana_37.gd'
+      - name: Verificar los jefes de escenario
+        if: matrix.tramo == '1-13' && matrix.dificultad == 0
+        run: '"$GODOT" --headless --path . -s tests/finales_tematicos.gd'
       - name: Simular campaña
         shell: bash
         run: |

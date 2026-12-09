@@ -2119,6 +2119,15 @@ func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi
 
 
 func _make_boss(d: Dictionary) -> void:
+	var lineup: Array = FINALISTAS[theme]
+	if test_roster.is_empty() and lineup[0] != "oso":
+		_build_ring()
+		_make_partner(String(lineup[0]), -1, d)
+		boss = bosses.back()
+		var partners := _boss_roster()
+		for i in partners.size():
+			_make_partner(String(partners[i]), i, d)
+		return
 	var big: bool = level % 5 == 0
 	var use_sprite: bool = _has_set("jefe") and not toon_on
 	var parts: Dictionary
@@ -3027,6 +3036,15 @@ func _step_boss(delta: float) -> void:
 	if float(boss["throw_cd"]) <= 0.0:
 		var cd: float = float(DIFF[_dl()]["ball_cd"])
 		match look:
+			"patito", "pasta", "vater":
+				boss["throw_cd"] = cd * rng.randf_range(0.95, 1.15)
+				if look == "vater":
+					_spawn_wave(pos, 1.0, false, 0.6)
+					sfx.play("agua", -2.0)
+				elif look == "pasta":
+					_charge_start(false)
+				else:
+					_boss_throw("burbuja")
 			"muneca":
 				boss["throw_cd"] = cd * 2.2 * rng.randf_range(0.85, 1.15)
 				_doll_scream()
@@ -3067,7 +3085,19 @@ func _boss_throw(kind: String = "balon", k: int = 0) -> void:
 	var spd: float = float(DIFF[_dl()]["ball_speed"]) * 0.65
 	var mesh: Mesh = pball_mesh
 	var hit_k: float = 1.0
-	if kind == "nuez":
+	if kind == "burbuja":
+		mesh = Scenery.cached("burbuja_jefe", func() -> Mesh:
+			var bubble := SphereMesh.new()
+			bubble.radius = 1.0
+			bubble.height = 2.0
+			var film := StandardMaterial3D.new()
+			film.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			film.albedo_color = Color(0.35, 0.89, 1.0, 0.65)
+			film.roughness = 0.12
+			film.rim_enabled = true
+			bubble.material = film
+			return bubble)
+	elif kind == "nuez":
 		mesh = _nut_mesh()
 		rad = 1.25
 		spd *= 0.9
@@ -3092,7 +3122,7 @@ func _boss_throw(kind: String = "balon", k: int = 0) -> void:
 	if kind != "balon":
 		boss["lunge"] = 0.4
 		boss["squash"] = 0.6
-		sfx.play("zarpazo" if kind == "tuerca" else "growl2", -3.0, 1.3 if kind == "tuerca" else 0.7, 0.2)
+		sfx.play("agua" if kind == "burbuja" else ("zarpazo" if kind == "tuerca" else "growl2"), -3.0, 1.3 if kind == "tuerca" else 0.7, 0.2)
 		return
 	boss["lunge"] = 0.4
 	boss["squash"] = 0.6
@@ -3112,7 +3142,7 @@ func _step_pballs(delta: float) -> void:
 		# balón de playa: va botando mientras rueda; la nuez rueda pegada al suelo; las tuercas
 		# vuelan bajando hasta la altura del pelotón y giran como hélices
 		var kind: String = b.get("kind", "balon")
-		var bounce: float = absf(sin(p.z * 0.55 + float(b["id"]))) * 1.1 if kind == "balon" else 0.0
+		var bounce: float = absf(sin(p.z * 0.55 + float(b["id"]))) * 1.1 if kind in ["balon", "burbuja"] else 0.0
 		if kind == "tuerca":
 			p.y = move_toward(p.y, 0.9, delta * 2.5)
 			b["pos"] = p
@@ -6647,8 +6677,45 @@ const BOSS_LOOKS := {
 	# 7 dic: primero de los siete personajes nuevos de IA (dentellada y mirada del ojo amarillo)
 	"ventrilocuo": {"name": "MUÑECO DE VENTRÍLOCUO", "scale": 8.0, "head": 2.5, "enter": "¡ENTRA EL VENTRÍLOCUO!"},
 }
-## Por turnos según la misión (5 dic): uno de 5 a 9 y dos desde la 10
-const PARTNER_TURN := ["muneca", "conejo", "cascanueces", "payaso", "robot", "ventrilocuo"]
+const FINALISTAS := {
+	"cuarto": ["oso", "muneca", "conejo"],
+	"bano": ["patito", "pasta", "vater"],
+	"cocina": ["huevo", "zanahoria", "jengibre"],
+	"navidad": ["muneco_nieve", "reno", "duende"],
+	"ciudad": ["obrero", "robot", "radiocontrol"],
+	"despacho": ["oficinista", "hojalata", "radiocontrol"],
+	"hamburgueseria": ["camarera", "huevo", "jengibre"],
+	"hospital": ["doctor", "enfermera", "muneca"],
+	"mercado": ["cascanueces", "duende", "jengibre"],
+	"libreria": ["bibliotecaria", "marioneta", "ventrilocuo"],
+	"estacion": ["hojalata", "obrero", "radiocontrol"],
+	"arenero": ["arenoso", "explorador", "obrero"],
+	"jardin": ["gnomo", "conejo", "marioneta"],
+	"japones": ["marioneta", "gnomo", "unicornio"],
+	"selva": ["explorador", "platillos", "dino_felpa"],
+	"playa": ["banista", "patito", "buzo"],
+	"fabrica": ["robot", "juguete_roto", "hojalata"],
+	"relojero": ["hojalata", "cascanueces", "marioneta"],
+	"museo": ["dino_felpa", "cria_dino", "explorador"],
+	"feria": ["payaso", "algodon", "resorte"],
+	"arcade": ["radiocontrol", "robot", "resorte"],
+	"cine": ["acomodador", "ventrilocuo", "payaso"],
+	"cojines": ["oveja", "muneca", "conejo"],
+	"encantada": ["ventrilocuo", "fantasma", "murcielago"],
+	"espacio": ["astronauta", "robot", "hojalata"],
+	"flotante": ["hojalata", "explorador", "unicornio"],
+	"castillo": ["esqueleto", "fantasma", "caballito"],
+	"egipto": ["momiita", "explorador", "esqueleto"],
+	"barco": ["pirata", "loro", "buzo"],
+	"volcan": ["cria_dino", "dino_felpa", "explorador"],
+	"polo": ["muneco_nieve", "duende", "reno"],
+	"aldea": ["reno", "jengibre", "muneco_nieve"],
+	"hielo": ["esquiador", "muneco_nieve", "reno"],
+	"caverna": ["minero", "murcielago", "esqueleto"],
+	"bosque_luz": ["unicornio", "gnomo", "murcielago"],
+	"dulces": ["jengibre", "algodon", "resorte"],
+	"fondo_marino": ["buzo", "pirata", "banista"],
+}
 
 
 ## Cuadrilátero de lucha libre al final de la regla: lona, faldón, postes con almohadillas y
@@ -6736,15 +6803,19 @@ func _boss_roster() -> Array:
 		return test_roster
 	if level <= 4:
 		return []
-	var n: int = PARTNER_TURN.size()
-	if level <= 9:
-		return [PARTNER_TURN[(level - 5) % n]]
-	return [PARTNER_TURN[(level - 10) % n], PARTNER_TURN[(level - 8) % n]]
+	var lineup: Array = FINALISTAS[theme]
+	return lineup.slice(1, 2 if level <= 9 else 3)
 
 
 func _make_partner(look: String, slot: int, d: Dictionary) -> void:
 	var parts: Dictionary
-	if ia_conejo and MeshKit.ia_has(look):
+	if Locales.has(look):
+		parts = Locales.rig(look)
+	elif TOY_NAMES.has(look):
+		parts = _build_bear_sprite(look + "3d")
+	elif look == "vater":
+		parts = GigantesBano.vater_rig()
+	elif ia_conejo and MeshKit.ia_has(look):
 		parts = MeshKit.ia_rig(look)
 	elif look == "muneca" or look == "payaso" or look == "ventrilocuo":
 		parts = MeshKit.toon_doll_rig()
@@ -6754,21 +6825,24 @@ func _make_partner(look: String, slot: int, d: Dictionary) -> void:
 		parts = MeshKit.toon_robot_rig()
 	else:
 		parts = MeshKit.toon_bunny_rig()
-	var info: Dictionary = BOSS_LOOKS[look]
+	var info: Dictionary = BOSS_LOOKS.get(look, _brute_info(look))
+	if look == "vater":
+		info = {"name": "VÁTER ZOMBI", "scale": 7.6}
+	var opening := slot < 0
 	var node: Node3D = parts["root"]
 	level_root.add_child(node)
 	# cada compañero espera en su esquina del cuadrilátero
-	var bench := Vector3(6.2 if slot == 0 else -6.2, 0.0, z_stop - 29.0 + (0.0 if slot == 0 else 0.0))
-	node.position = bench
+	var bench := Vector3(0 if opening else (6.2 if slot == 0 else -6.2), 0.0, z_stop - 29.0)
+	node.position = Vector3(0, 0, z_stop - 15.0) if opening else bench
 	node.scale = Vector3.ONE * float(info["scale"])
 	var hp: float = (220.0 + _lvd() * 150.0) * float(d["hp"])
 	bosses.append({
-		"node": node, "parts": parts, "pos": bench, "hp": hp, "max": hp, "r": 2.9,
+		"node": node, "parts": parts, "pos": node.position, "hp": hp, "max": hp, "r": 3.24 if opening else 2.9,
 		"speed": 0.6 * float(d["speed"]) * (1.25 if look == "conejo" else 1.0), "name": info["name"],
-		"look": look, "pose_kind": ("muneca" if (look == "payaso" or look == "ventrilocuo") else ("oso" if look == "robot" else look)), "base_scale": info["scale"], "head_h": info["head"],
+		"look": look, "pose_kind": ("muneca" if (look == "payaso" or look == "ventrilocuo") else ("oso" if look == "robot" else look)), "base_scale": info["scale"], "head_h": info.get("head", 2.6), "opening": opening,
 		"active": false, "dead": false, "ph": 0.0, "walk": rng.randf(), "squash": 0.0, "flash": 0.0,
 		"tilt": 0.0, "twist": 0.0, "twist_t": 2.0, "lunge": 0.0, "eat": 0.0, "rabid": false, "big": true,
-		"color": MeshKit.STUFFING, "bench": bench, "tstate": "bench", "tags": 0, "fresh": true, "roars": 2,
+		"color": MeshKit.STUFFING, "bench": bench, "tstate": "wait" if opening else "bench", "tags": 0, "fresh": true, "roars": 2,
 	})
 
 
@@ -6792,9 +6866,9 @@ func _boss_toughen(b: Dictionary) -> void:
 	# no deja de morder; con 1,1, 3 de 6. Con 1,0 gana como antes. De la 7 a la 9, con dos jefes
 	# y un 15 % más de vida, ganaba 4 de 9 en Recreo frente a 6 de 9 con los tres: tampoco se sube)
 	if n == 2:
-		share = 0.7 if b["look"] == "oso" else 0.5
+		share = 0.7 if b.get("opening", b["look"] == "oso") else 0.5
 	elif n >= 3:
-		share = 0.5 if b["look"] == "oso" else 0.35
+		share = 0.5 if b.get("opening", b["look"] == "oso") else 0.35
 	b["guard_share"] = share
 	var floor_hp: float = _fight_dps() * float(DIFF[_dl()]["boss_t"]) * share * (1.0 + NM_BOSS * _nightmare_early())
 	if float(b["hp"]) < floor_hp:
@@ -6849,7 +6923,7 @@ func _tag_in(inn: Dictionary) -> void:
 	inn["leap_from"] = inn["pos"]
 	var lx: float = clamp(squad_x * 0.5, -1.5, 1.5)
 	inn["leap_to"] = Vector3(lx, 0.0, squad_z - squad_radius() - float(inn["r"]) - 6.0)
-	hud.shout_text(String(BOSS_LOOKS.get(inn["look"], {}).get("enter", "¡VUELVE EL OSO!")), Color("#FF9A1F"), 64)
+	hud.shout_text(String(BOSS_LOOKS.get(inn["look"], {}).get("enter", "¡VUELVE EL OSO!" if inn["look"] == "oso" else tr(String(inn["name"])))), Color("#FF9A1F"), 64)
 	if inn["look"] == "conejo":
 		_bunny_voice()
 	elif inn["look"] == "ventrilocuo":
