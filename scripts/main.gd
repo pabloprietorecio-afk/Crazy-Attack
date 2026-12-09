@@ -211,6 +211,12 @@ var _arm_wait: float = -1.0
 const INFERNO_ARMAMENT := ["misil", "tanque", "bolos", "bombardero", "fuegos", "dron", "jeep", "heli"]
 const INFERNO_REINFORCEMENTS := ["super", "medico", "ingeniero"]
 const INFERNO_REQUIREMENT := 2
+const INFERNO_APPROACH_DISTANCE := 18.0
+const INFERNO_HOLD_SECONDS := 10.0
+const INFERNO_RING_SECONDS := 120.0
+var _inferno_hold_left := INFERNO_HOLD_SECONDS
+var _inferno_ring_left := INFERNO_RING_SECONDS
+var _started_with_reinforcements := false
 var _inferno_deployed: Dictionary = {}
 var _inferno_unlocked := false
 var _special_weapon_used := false
@@ -389,10 +395,13 @@ var ad_soldiers: int = 0        # soldados de más en la próxima misión (anunc
 var corps_trial: String = ""    # cuerpo de élite de prueba para una misión (anuncio)
 var corps_before: String = ""   # el que se llevaba antes de la prueba
 var _result_ad: String = ""     # premio del botón de anuncio del resultado ("double" o "soldiers")
+var _attempt := 0
+var _revive_used := false
+var _resume_state := -1
+var _trial_specials: Dictionary = {}
 var sfx: Sfx
 var fx: Fx
 var bear_parts_cache: Array = []
-var bear_sprites: Dictionary = {}   # animaciones del oso sacadas de vídeo (assets/osos/*.png + .json)
 var sprite_sets: Dictionary = {}   # todos los personajes en sprite (ver SPRITE_SETS)
 var drum_meshes: Dictionary = {}
 var car_mesh: Mesh
@@ -428,7 +437,6 @@ var _prog: float = 0.0  # 0 al principio del nivel, 1 al final (rampa de dificul
 var sound_on: bool = true
 var vibration_on: bool = true
 var eleven_on: bool = true   # sonidos de ElevenLabs retocados (false: los anteriores, sintetizados)
-var toon_on: bool = true   # osos de dibujos animados en 3D (false: los de vídeo de PixVerse)
 var gfx_high: bool = true   # gráficos ALTOS: antialiasing 4x, sombras suaves y con más detalle, filtrado 16x
 var show_fps: bool = false  # contador de imágenes por segundo en la esquina (para medir en el móvil)
 var ui_font: Font
@@ -482,7 +490,7 @@ func _ready() -> void:
 	cam.far = 400.0
 	add_child(cam)
 	cam.current = true
-	_load_bear_sprites()
+	_load_sprite_sets()
 	drum_meshes = {"bazuca": MeshKit.drum(Color("#E8344E")), "fusil": MeshKit.drum(Color("#2FA8FF")), "tropas": MeshKit.drum(Color("#3FBF3F")),
 		"sargento": MeshKit.insignia(1), "capitan": MeshKit.insignia(2), "granadas": MeshKit.drum(Color("#6E8F2E"))}
 	car_mesh = MeshKit.toy_car(Color("#FF5F5F"))
@@ -535,7 +543,19 @@ func _ready() -> void:
 	hud.shop_ad.connect(func(tag: String) -> void: monet.show_ad(tag))
 	hud.result_ad_pressed.connect(func() -> void:
 		if _result_ad != "":
-			monet.show_ad(_result_ad))
+			monet.show_ad(_result_ad + ":" + str(_attempt)))
+	hud.retry_armed_pressed.connect(func() -> void:
+		if state == State.END and not result_won and _result_ad == "soldiers":
+			monet.show_ad("armed:" + str(_attempt)))
+	hud.rescue_pressed.connect(func() -> void:
+		if _resume_state >= 0:
+			monet.show_ad("rescue:" + str(_attempt)))
+	hud.rescue_declined.connect(func() -> void:
+		if _resume_state >= 0:
+			state = _resume_state
+			_resume_state = -1
+			hud.rescue.hide()
+			_end(false))
 	entreno = Entrenamiento.new()
 	entreno.setup(self)
 	hud.root.add_child(entreno)
@@ -545,7 +565,7 @@ func _ready() -> void:
 			_refresh_shop()
 		hud.set_top(level, difficulty, coins))
 	hud.sfx = sfx
-	hud.set_settings(sound_on, vibration_on, toon_on)
+	hud.set_settings(sound_on, vibration_on)
 	hud.set_gfx(gfx_high, show_fps)
 	_apply_gfx()
 	sfx.set_eleven(eleven_on)
@@ -748,7 +768,6 @@ func _load() -> void:
 			uniform = "verde"
 		sound_on = bool(cf.get_value("s", "sound", true))
 		vibration_on = bool(cf.get_value("s", "vibration", true))
-		toon_on = bool(cf.get_value("s", "toon", true))
 		eleven_on = bool(cf.get_value("s", "eleven", true))
 		gfx_high = bool(cf.get_value("s", "gfx_high", true))
 		show_fps = bool(cf.get_value("s", "fps", false))
@@ -784,7 +803,6 @@ func _save() -> void:
 	cf.set_value("p", "corps", corps if corps_trial == "" else corps_before)
 	cf.set_value("s", "sound", sound_on)
 	cf.set_value("s", "vibration", vibration_on)
-	cf.set_value("s", "toon", toon_on)
 	cf.set_value("s", "eleven", eleven_on)
 	cf.set_value("s", "gfx_high", gfx_high)
 	cf.set_value("s", "fps", show_fps)
@@ -793,10 +811,9 @@ func _save() -> void:
 	cf.save(SAVE_PATH)
 
 
-func _on_settings(sound: bool, vib: bool, toon: bool) -> void:
+func _on_settings(sound: bool, vib: bool) -> void:
 	sound_on = sound
 	vibration_on = vib
-	toon_on = toon
 	_apply_settings()
 	_save()
 
@@ -934,18 +951,16 @@ func _mesh_inst(mesh: Mesh, mat: Material, pos: Vector3, parent: Node3D, shadows
 	return mi
 
 
-## Hoja del soldadito según el ajuste de dibujo 3D / vídeo (se aplica en cada nivel).
+## Selecciona la hoja de la tropa o del cuerpo de élite.
 func _apply_soldier_look() -> void:
 	if flag_bearer != null:
 		flag_bearer.set_country(flag_bearer.country_of(corps))
 	if soldier_mat == null:
 		return
-	var key: String = "soldado3d" if toon_on and _has_set("soldado3d", "run") else "soldado"
-	if not _has_set(key, "run"):
-		key = "soldado3d"
+	var key: String = "soldado3d"
 	# cuerpo de élite: su hoja se carga solo cuando se lleva (cada una ocupa ~10 MB de vídeo)
 	var elite: bool = false
-	if corps != "" and key == "soldado3d":
+	if corps != "":
 		var ek: String = "elite_" + corps
 		if not sprite_sets.has(ek):
 			_load_elite_set(corps)
@@ -1005,7 +1020,7 @@ func _build_rank_nodes() -> void:
 func _build_squad_nodes() -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	soldier_sprite = _has_set("soldado", "run") or _has_set("soldado3d", "run")
+	soldier_sprite = _has_set("soldado3d", "run")
 	if soldier_sprite:
 		# un cuadrado por soldado, animado en el shader (hoja de dibujo 3D o de vídeo)
 		soldier_quad = QuadMesh.new()
@@ -1072,6 +1087,16 @@ func _build_squad_nodes() -> void:
 # ------------------------------------------------------------ nivel
 
 func setup_level(initial_load: bool = false) -> void:
+	_attempt += 1
+	_revive_used = false
+	_resume_state = -1
+	_trial_specials.clear()
+	_result_ad = ""
+	if hud and hud.rescue:
+		hud.rescue.hide()
+	_inferno_hold_left = INFERNO_HOLD_SECONDS
+	_inferno_ring_left = INFERNO_RING_SECONDS
+	_started_with_reinforcements = false
 	_inferno_deployed.clear()
 	_inferno_unlocked = false
 	_special_weapon_used = false
@@ -2049,6 +2074,10 @@ func _make_group(z: float, d: Dictionary) -> void:
 		if look == "cascanueces":
 			zb["march"] = true
 			zb["ph"] = mph
+			if zb["parts"].has("sprite"):
+				var soldier_parts: Dictionary = zb["parts"]
+				var frame_count := int(sprite_sets[soldier_parts["set"]]["walk"]["frames"])
+				soldier_parts["frame_t"] = fposmod(mph / TAU, 1.0) * frame_count
 			zb["speed"] = 1.7 * float(d["speed"])
 			zb["tilt"] = 0.0
 		grp["alive"] = int(grp["alive"]) + 1
@@ -2059,14 +2088,8 @@ func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi
 	var rabid: bool = kind == "rabid"
 	var big: bool = kind == "big"
 	var set_name: String = ""
-	if big and toon_on:
-		set_name = ""
-	elif big and _has_set("jefe"):
-		set_name = "jefe"
-	elif rabid and toon_on and _has_set("conejo3d"):
+	if rabid and _has_set("conejo3d"):
 		set_name = "conejo3d"
-	elif rabid and _has_set("conejo"):
-		set_name = "conejo"
 	elif kind == "small":
 		if (Locales.has(look) or TOY_NAMES.has(look)) and _has_set(look + "3d"):
 			set_name = look + "3d"
@@ -2074,18 +2097,14 @@ func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi
 			set_name = "cascanueces3d"
 		elif IA_HORDE.has(look) and _has_set(look + "3d"):
 			set_name = look + "3d"
-		elif look == "muneca" and toon_on and _has_set("muneca3d"):
+		elif look == "muneca" and _has_set("muneca3d"):
 			set_name = "muneca3d"
-		elif look == "muneca" and _has_set("muneca"):
-			set_name = "muneca"
-		elif toon_on and _has_set("oso3d"):
+		elif _has_set("oso3d"):
 			set_name = "oso3d"
-		elif _has_set("oso"):
-			set_name = "oso"
 	var parts: Dictionary
 	if set_name != "":
 		parts = _build_bear_sprite(set_name)
-	elif big and toon_on:
+	elif big:
 		parts = MeshKit.toon_bear_rig(1)
 	else:
 		parts = _build_bear(1 if rabid else (2 if big else 0))
@@ -2129,38 +2148,23 @@ func _make_boss(d: Dictionary) -> void:
 			_make_partner(String(partners[i]), i, d)
 		return
 	var big: bool = level % 5 == 0
-	var use_sprite: bool = _has_set("jefe") and not toon_on
 	var parts: Dictionary
-	if toon_on and ia_conejo and MeshKit.ia_has("oso"):
+	if ia_conejo and MeshKit.ia_has("oso"):
 		parts = MeshKit.ia_rig("oso")
-	elif toon_on:
-		parts = MeshKit.toon_bear_rig(2 if big else 0)
-	elif use_sprite:
-		parts = _build_bear_sprite("jefe")
 	else:
-		parts = _build_bear(2 if not big else 0)
-	if parts.has("sprite"):
-		# el jefe se ve desde lejos: se le ve esperar al final de la regla
-		(parts["sprite"] as Sprite3D).visibility_range_end = 0.0
-		(parts["shadow"] as MeshInstance3D).visibility_range_end = 0.0
+		parts = MeshKit.toon_bear_rig(2 if big else 0)
 	var node: Node3D = parts["root"]
 	level_root.add_child(node)
 	# más cerca que antes (24 m) para que el gigante se vea de verdad; anda la mitad de rápido
 	# y sus bolas ruedan más despacio, así que llega y deja esquivar como antes
 	var pos := Vector3(0, 0, z_stop - 15.0)
 	node.position = pos
-	var sc: float = (7.8 if big else 6.6) if use_sprite else (5.5 if big else 4.2)
-	if toon_on:
-		# gigante de verdad (unas 8 veces un soldado); el radio de juego es el del jefe de vídeo
-		sc = 7.8 if big else 6.6
-		node.scale = Vector3.ONE * (10.0 if big else 9.0)
-	else:
-		node.scale = Vector3.ONE * sc
+	node.scale = Vector3.ONE * (10.0 if big else 9.0)
 	var hp: float = (220.0 + _lvd() * 150.0) * float(d["hp"]) * (1.4 if big else 1.0)
 	# (el círculo verde del suelo se cambió por el cuadrilátero de los relevos: Pablo no lo entendía)
 	_build_ring()
 	boss = {
-		"node": node, "parts": parts, "pos": pos, "hp": hp, "max": hp, "r": (0.36 * node.scale.x if toon_on else 0.45 * sc),
+		"node": node, "parts": parts, "pos": pos, "hp": hp, "max": hp, "r": 0.36 * node.scale.x,
 		"speed": 0.6 * float(d["speed"]), "name": "LA OSA MADRE" if big else "OSO GORDINFLÓN",
 		"active": false, "dead": false, "ph": 0.0, "walk": 0.0, "squash": 0.0, "flash": 0.0,
 		"tilt": 0.25, "twist": 0.0, "twist_t": 2.0, "lunge": 0.0, "eat": 0.0, "rabid": false, "big": true,
@@ -2193,6 +2197,7 @@ func start_run() -> void:
 	hud.shout_text(String(Scenery.NAMES.get(theme, "")), Color("#FFE23B"), 56)
 	# 6 dic: refuerzos del anuncio de la pantalla de derrota
 	if ad_soldiers > 0:
+		_started_with_reinforcements = true
 		count += ad_soldiers
 		peak_count = maxi(peak_count, count)
 		hud.shout_text(tr("¡+%d SOLDADOS DE REFUERZO!") % ad_soldiers, Hud.C_GAIN, 52)
@@ -2326,6 +2331,12 @@ func _on_scene(step: int) -> void:
 func _end(won: bool) -> void:
 	if state == State.END:
 		return
+	if not won and count <= 0 and not _revive_used and not autoplay and monet and monet.ads_available():
+		_revive_used = true
+		_resume_state = state
+		state = State.END
+		hud.offer_rescue(maxi(1, ceili(peak_count * 0.5)))
+		return
 	state = State.END
 	result_won = won
 	_laser_clear()
@@ -2429,6 +2440,8 @@ func show_result_now() -> void:
 		elif not result_won:
 			_result_ad = "soldiers"
 	hud.set_result_ad("" if _result_ad == "" else (tr("▶ DOBLAR BOTONES (+%d)") % g if _result_ad == "double" else tr("▶ REINTENTAR CON +%d SOLDADOS") % Monetizacion.AD_SOLDIERS))
+	hud.result_armed.visible = _result_ad == "soldiers"
+	hud.result_armed.text = tr("▶ ANUNCIO · REINTENTAR CON ESPECIALES ×2") if specials.values().any(func(n): return int(n) > 0) else tr("▶ ANUNCIO · REINTENTAR CON 2 MISILES")
 
 
 # ------------------------------------------------------------ entrada
@@ -2518,6 +2531,8 @@ func _process(delta: float) -> void:
 		if autoplay:
 			_bot()
 		_step_squad(delta)
+		if state == State.END:
+			return
 		_step_maneuver(delta)
 		_step_gates()
 		_step_zombies(delta)
@@ -2609,6 +2624,13 @@ func squad_radius() -> float:
 
 
 func _step_squad(delta: float) -> void:
+	if difficulty == INFERNO and state == State.BOSS:
+		_inferno_ring_left = maxf(0.0, _inferno_ring_left - delta)
+		var seconds := ceili(_inferno_ring_left)
+		hud.prog_boss.text = "%d:%02d" % [seconds / 60, seconds % 60]
+		if _inferno_ring_left <= 0.0:
+			_end(false)
+			return
 	var r: float = squad_radius()
 	if man_kind == "juntar":
 		# juntos ocupan menos: pueden pegarse más al borde (así se esquiva a un gigante)
@@ -2620,6 +2642,19 @@ func _step_squad(delta: float) -> void:
 		var halt: bool = squad_engaged or horde_contact
 		march = move_toward(march, 0.0 if halt else 1.0, delta * (7.0 if halt else 3.0))
 		squad_z -= RUN_SPEED * march * delta
+		if difficulty == INFERNO and squad_z <= z_stop + INFERNO_APPROACH_DISTANCE:
+			var supported := _started_with_reinforcements or not _inferno_deployed.is_empty() or _inferno_loadout().y > 0
+			if not supported:
+				squad_z = z_stop + INFERNO_APPROACH_DISTANCE
+				march = 0.0
+				if _inferno_hold_left == INFERNO_HOLD_SECONDS:
+					hud.shout_text(tr("¡FALTAN REFUERZOS!"), Hud.C_LOSS, 50)
+				_inferno_hold_left = maxf(0.0, _inferno_hold_left - delta)
+				hud.prog_boss.text = "%d s" % ceili(_inferno_hold_left)
+				if _inferno_hold_left <= 0.0:
+					_end(false)
+				return
+			hud.prog_boss.text = tr("JEFE")
 		if squad_z <= z_stop:
 			squad_z = z_stop
 			state = State.BOSS
@@ -2763,7 +2798,8 @@ func _step_zombies(delta: float) -> void:
 				elif gi >= 0 and not groups[gi]["woke"]:
 					groups[gi]["woke"] = true
 					if groups[gi]["look"] in ["muneco_nieve", "duende"] and Dioramas.SURFACES.has(theme) and count >= 5 and -squad_z > level_len * 0.18 and sky_drops.is_empty() and _calm_now(true):
-						_throw_payload("regalo" if groups[gi]["look"] == "duende" else "nieve", pos + Vector3.UP * 4.0)
+						zb["toy_windup"] = 0.0
+						zb["toy_payload"] = "regalo" if groups[gi]["look"] == "duende" else "nieve"
 					sfx.play("growl", -4.0, rng.randf_range(0.85, 1.15), 0.3)
 					# cada tanda se anuncia con su sonido (la muñeca da miedo; los peluches, en masa)
 					var look: String = String(groups[gi]["look"])
@@ -2799,6 +2835,7 @@ func _step_zombies(delta: float) -> void:
 		if zb.get("march", false):
 			lurch = 0.85   # los cascanueces marchan al paso: misma velocidad media, sin tirones
 		var toy: String = zb.get("toy", "")
+		var start_pos: Vector3 = zb["pos"]
 		match toy:
 			"radiocontrol", "reno":
 				lurch = 2.4 if fmod(t + ph, 2.0) > 1.4 else 0.42
@@ -2835,6 +2872,9 @@ func _step_zombies(delta: float) -> void:
 					[Color(0.55, 0.82, 1.3), Color(0.9, 1.05, 1.35)], 1, Vector3(0, -1.0, 0), 0.4, 0.5, -12.0, 1.1, 0.2)
 		if float(zb.get("roar", 0.0)) > 0.3:
 			sp = 0.0   # se planta a rugir
+		if zb.has("toy_windup"):
+			sp = 0.0
+			lurch = 0.0
 		var reach: float = r + float(zb["r"])
 		var node: Node3D = zb["node"]
 		if zb["big"] and not zb.get("roared", false) and dist < reach + 7.0:
@@ -2880,23 +2920,31 @@ func _step_zombies(delta: float) -> void:
 			var group: int = zb["group"]
 			if group >= 0 and not groups[group].has("discharged"):
 				groups[group]["discharged"] = true
-				sfx.play("toy_" + toy, 1.0, 0.95)
-				if toy == "platillos":
-					_spawn_wave(pos, 0.5, false, 0.34)
-					waves.back()["limit"] = 6.0
-				else:
-					Fx.sparks(level_root, pos + Vector3.UP, Color.CYAN, 16)
-					if _calm_now(true):
-						_throw_payload("chispa", pos + Vector3.UP * 3.0)
+				zb["toy_windup"] = 0.0
+				zb["toy_payload"] = toy
+		var travel := Vector2(pos.x - start_pos.x, pos.z - start_pos.z)
+		if travel.length_squared() > 0.000001:
+			var heading := clampf(atan2(travel.x, maxf(travel.y, 0.001)), -0.75, 0.75)
+			node.rotation.y = lerp_angle(node.rotation.y, heading, 1.0 - exp(-delta * 6.0))
+		if swiping:
+			node.position.z += _swipe_dz(zb)
+		_animate_bear(zb, delta, lurch)
+		if zb.has("toy_windup"):
+			_step_horde_gesture(zb, delta)
+		var step_angle := float(zb["walk"])
+		if zb["parts"].has("sprite"):
+			var parts: Dictionary = zb["parts"]
+			var frames := int(sprite_sets[parts["set"]][parts["anim"]]["frames"])
+			step_angle = TAU * fmod(float(parts["frame_t"]) / frames, 1.0)
 		match toy:
 			"resorte":
-				node.position.y += 1.8 * maxf(0.0, sin(t * 3.8 + ph))
+				node.position.y += 1.8 * maxf(0.0, sin(step_angle))
 			"caballito":
-				node.rotation.z = 0.14 * sin(t * 3.8 + ph)
+				node.rotation.x = 0.14 * sin(step_angle)
 			"unicornio":
-				node.position.y += 0.48 * maxf(0, sin(t * 3.8 + ph))
+				node.position.y += 0.48 * maxf(0, sin(step_angle))
 			"patito":
-				node.rotation.z = 0.10 * sin(t * 6.0 + ph)
+				node.rotation.z = 0.10 * sin(step_angle)
 			"marioneta":
 				node.rotation.z = sin(t * 5.3 + ph) * 0.14
 			"dino_felpa":
@@ -2905,10 +2953,9 @@ func _step_zombies(delta: float) -> void:
 			"jengibre":
 				if float(zb["hp"]) < float(zb["max"]) * 0.5:
 					node.rotation.z = 0.22 * sin(t * 7.0 + ph)
-		if swiping:
-			node.position.z += _swipe_dz(zb)
-		node.rotation.y = lerp_angle(node.rotation.y, atan2(squad_x - pos.x, max(squad_z - pos.z + 6.0, 0.5)) * -0.3, delta * 3.0)
-		_animate_bear(zb, delta, lurch)
+		if zb["parts"].has("shadow"):
+			var shadow: Node3D = zb["parts"]["shadow"]
+			shadow.global_position = level_root.to_global(pos + Vector3.UP * 0.025)
 		if zb["big"]:
 			if pos.z > squad_z + 5.0:
 				# el pelotón lo dejó atrás por un lado: se queda perdido y desaparece
@@ -2952,6 +2999,37 @@ func _step_zombies(delta: float) -> void:
 	sfx.set_tension(tension)
 
 
+func _step_horde_gesture(zb: Dictionary, delta: float) -> void:
+	var elapsed := float(zb["toy_windup"]) + delta
+	zb["toy_windup"] = elapsed
+	var preload_pose := sin(PI * clampf(elapsed / 0.38, 0.0, 1.0))
+	var snap := sin(PI * clampf((elapsed - 0.32) / 0.28, 0.0, 1.0))
+	var parts: Dictionary = zb["parts"]
+	var node: Node3D = zb["node"]
+	var origin := node.to_global(Vector3(0, 0.65, 0.18))
+	if parts.has("sprite"):
+		var sprite: Sprite3D = parts["sprite"]
+		sprite.scale *= Vector3(1.0 + preload_pose * 0.065, 1.0 - preload_pose * 0.11 + snap * 0.09, 1.0)
+		var height := float(_set_def(parts["set"])["height"])
+		origin = node.to_global(Vector3(0, height * 0.49 * sprite.scale.y, height * 0.10))
+	if elapsed >= 0.38 and zb.has("toy_payload"):
+		var payload: String = zb["toy_payload"]
+		zb.erase("toy_payload")
+		if payload in ["platillos", "hojalata"]:
+			sfx.play("toy_" + payload, 1.0, 0.95)
+		if payload == "platillos":
+			_spawn_wave(zb["pos"], 0.5, false, 0.34)
+			waves.back()["limit"] = 6.0
+		elif payload == "hojalata":
+			Fx.sparks(level_root, origin, Color.CYAN, 16)
+			if _calm_now(true):
+				_throw_payload("chispa", level_root.to_local(origin))
+		else:
+			_throw_payload(payload, level_root.to_local(origin))
+	if elapsed >= 0.6:
+		zb.erase("toy_windup")
+
+
 func _step_boss(delta: float) -> void:
 	if titan != null:
 		titan.step(delta)
@@ -2969,6 +3047,14 @@ func _step_boss(delta: float) -> void:
 	var head_h: float = float(boss.get("head_h", 2.9 if boss["parts"].has("toon") else 4.6))
 	_step_rage(delta)
 	# relevo: a punto de caer, si hay un compañero descansado entra él (con furia, ya no)
+	if boss.has("ball_time"):
+		_step_bear_delivery(delta)
+		hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, head_h))
+		return
+	if boss.has("release_kind"):
+		_step_ranged_gesture(delta)
+		hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, head_h))
+		return
 	if not _rage_on and float(boss["hp"]) < float(boss["max"]) * 0.2 and int(boss.get("tags", 0)) < _max_tags() and not _partner_ready().is_empty():
 		_tag_out()
 		return
@@ -3044,7 +3130,7 @@ func _step_boss(delta: float) -> void:
 				elif look == "pasta":
 					_charge_start(false)
 				else:
-					_boss_throw("burbuja")
+					_prepare_ranged_gesture("burbuja")
 			"muneca":
 				boss["throw_cd"] = cd * 2.2 * rng.randf_range(0.85, 1.15)
 				_doll_scream()
@@ -3066,8 +3152,10 @@ func _step_boss(delta: float) -> void:
 				boss["throw_n"] = tn
 				if look == "oso" and tn % 3 == 0 and float(boss.get("ey_t", -1.0)) < 0.0:
 					_eye_start(boss)
+				elif look == "oso":
+					_start_bear_delivery()
 				else:
-					_boss_throw()
+					_prepare_ranged_gesture("balon")
 	_animate_bear(boss, delta, move)
 	hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, head_h))
 
@@ -3076,10 +3164,44 @@ func _step_boss(delta: float) -> void:
 ## hay que apartar el pelotón; mueren los soldados que pilla según su carril.
 ## kind: "balon" (oso), "nuez" (cascanueces, rueda sin botar) o "tuerca" (robot: una de las
 ## cinco de la ráfaga en abanico, k = 0..4; vuelan bajas girando y cada una quita poco)
-func _boss_throw(kind: String = "balon", k: int = 0) -> void:
+func _start_bear_delivery() -> void:
+	var ball := MeshInstance3D.new()
+	ball.mesh = MeshKit.beach_ball()
+	var body: Node3D = boss["node"]
+	body.add_child(ball)
+	ball.global_basis = Basis.IDENTITY.scaled(Vector3.ONE * 1.15)
+	var hand := _eye_hand(boss)
+	ball.global_position = Vector3(hand.x - 3.2, 1.15, hand.z)
+	boss["ball_start"] = ball.global_position
+	boss["held_ball"] = ball
+	boss["ball_time"] = 0.0
+	boss["eat"] = 0.0
+
+
+func _step_bear_delivery(delta: float) -> void:
+	var elapsed := float(boss["ball_time"]) + delta
+	boss["ball_time"] = elapsed
+	_animate_bear(boss, delta, 0.0)
+	if boss.has("held_ball"):
+		var ball: MeshInstance3D = boss["held_ball"]
+		var palm := _eye_hand(boss) + Vector3(-0.3, 0.0, 0.55)
+		var start: Vector3 = boss["ball_start"]
+		var roll := smoothstep(0.0, 0.42, elapsed)
+		ball.global_position = start.lerp(Vector3(palm.x, 1.15, palm.z), roll).lerp(palm, smoothstep(0.42, 0.66, elapsed))
+		if elapsed < 0.42:
+			ball.rotate_z(-delta * 5.0)
+		if elapsed >= 1.04:
+			ball.reparent(level_root, true)
+			boss.erase("held_ball")
+			_boss_throw("balon", 0, ball)
+	if elapsed >= 1.42:
+		boss.erase("ball_time")
+		boss.erase("ball_start")
+
+
+func _boss_throw(kind: String = "balon", k: int = 0, held: MeshInstance3D = null) -> void:
 	if pball_mesh == null:
 		pball_mesh = MeshKit.beach_ball()
-	var bpos: Vector3 = boss["pos"]
 	var lane: float = clamp(squad_x + rng.randf_range(-1.8, 1.8), -TRACK_HALF + 1.1, TRACK_HALF - 1.1)
 	var rad: float = 1.15
 	var spd: float = float(DIFF[_dl()]["ball_speed"]) * 0.65
@@ -3107,18 +3229,22 @@ func _boss_throw(kind: String = "balon", k: int = 0) -> void:
 		spd *= 1.35
 		hit_k = 0.45
 		lane = clamp(squad_x + (float(k) - 2.0) * 1.35, -TRACK_HALF + 0.6, TRACK_HALF - 0.6)
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.scale = Vector3.ONE * rad
-	node.rotation = Vector3(rng.randf() * TAU, rng.randf() * TAU, 0) if kind == "balon" else Vector3.ZERO
-	level_root.add_child(node)
-	var p := Vector3(lerp(bpos.x, lane, 0.4), rad, bpos.z + float(boss["r"]) * 0.6)
-	if kind == "tuerca":
-		p = Vector3(bpos.x + (float(k) - 2.0) * 0.5, 2.6, bpos.z + float(boss["r"]) * 0.6)
+	var node := held
+	if node == null:
+		node = MeshInstance3D.new()
+		node.mesh = mesh
+		node.scale = Vector3.ONE * rad
+		node.rotation = Vector3(rng.randf() * TAU, rng.randf() * TAU, 0) if kind == "balon" else Vector3.ZERO
+		level_root.add_child(node)
+	var p := level_root.to_local(_ranged_origin(kind, k)) if held == null else held.position
 	node.position = p
 	_pball_id += 1
 	pballs.append({"node": node, "pos": p, "x": lane, "r": rad, "speed": spd, "done": false, "id": _pball_id,
 		"kind": kind, "hit_k": hit_k})
+	if kind in ["balon", "nuez"]:
+		pballs.back()["vy"] = 2.8 if kind == "balon" else 0.0
+	elif kind == "burbuja":
+		pballs.back()["age"] = 0.0
 	if kind != "balon":
 		boss["lunge"] = 0.4
 		boss["squash"] = 0.6
@@ -3143,12 +3269,29 @@ func _step_pballs(delta: float) -> void:
 		# vuelan bajando hasta la altura del pelotón y giran como hélices
 		var kind: String = b.get("kind", "balon")
 		var bounce: float = absf(sin(p.z * 0.55 + float(b["id"]))) * 1.1 if kind in ["balon", "burbuja"] else 0.0
-		if kind == "tuerca":
+		if b.has("vy"):
+			var vy := float(b["vy"])
+			p.y += vy * delta - 9.0 * delta * delta
+			vy -= 18.0 * delta
+			if p.y <= float(b["r"]):
+				p.y = float(b["r"])
+				vy = -vy * 0.48 if kind == "balon" and vy < -1.5 else 0.0
+			b["vy"] = vy
+			b["pos"] = p
+			bounce = p.y - float(b["r"])
+			node.position = p
+			node.rotate_x(float(b["speed"]) * delta / float(b["r"]))
+		elif kind == "tuerca":
 			p.y = move_toward(p.y, 0.9, delta * 2.5)
 			b["pos"] = p
 			node.position = p
 			node.rotate_y(delta * 18.0)
 		else:
+			if kind == "burbuja":
+				b["age"] = float(b["age"]) + delta
+				p.y = move_toward(p.y, float(b["r"]), delta * 1.2)
+				b["pos"] = p
+				bounce *= smoothstep(0.0, 0.5, float(b["age"]))
 			node.position = p + Vector3(0, bounce, 0)
 			node.rotate_x(float(b["speed"]) * delta / float(b["r"]))
 		if kind != "tuerca" and bounce < 0.12 and rng.randf() < 0.5:
@@ -3331,52 +3474,87 @@ func _step_fire(delta: float) -> void:
 			_fire_rocket(from2)
 
 
+## Fracción del trayecto donde la bala toca por primera vez la silueta horizontal.
+static func _bullet_contact(start: Vector3, finish: Vector3, center: Vector3, width: float, depth: float) -> float:
+	var ray := finish - start
+	var near := 0.0
+	var far := 1.0
+	for axis in [Vector3.AXIS_Z, Vector3.AXIS_X]:
+		var half_size := depth if axis == Vector3.AXIS_Z else width
+		var offset: float = center[axis] - start[axis]
+		if is_zero_approx(ray[axis]):
+			if absf(offset) > half_size:
+				return -1.0
+		else:
+			var a: float = (offset - half_size) / ray[axis]
+			var b: float = (offset + half_size) / ray[axis]
+			near = maxf(near, minf(a, b))
+			far = minf(far, maxf(a, b))
+			if near > far:
+				return -1.0
+	return near
+
+
 func _step_bullets(delta: float) -> void:
 	var targets: Array = _targets()
 	var sg: Array = _shootable_gates()
 	var impacts: int = 0
 	var i: int = b_pos.size() - 1
 	while i >= 0:
-		var prev: Vector3 = b_pos[i]
-		var p: Vector3 = prev + b_vel[i] * delta
-		b_pos[i] = p
-		b_life[i] = float(b_life[i]) - delta
-		var hit: bool = false
-		# las puertas de suma o resta paran la bala y suben su número
-		for e in sg:
-			var gz: float = float(e[0]["z"])
-			if prev.z >= gz and p.z < gz:
-				var gx: float = (-1.0 if int(e[1]) == 0 else 1.0) * TRACK_HALF * 0.5
-				if absf(p.x - gx) < 1.75:
-					_shoot_gate(e[0], int(e[1]), float(b_dmg[i]), Vector3(p.x, p.y, gz + 0.1))
-					hit = true
-					break
-		for tg in targets:
-			if hit:
-				break
-			if tg["dead"]:
-				continue
-			var tp: Vector3 = tg["pos"]
-			var rr: float = float(tg["r"]) + 0.15
-			# barrido entre el fotograma anterior y este, para no atravesar sin tocar
-			if tp.z > p.z - rr and tp.z < prev.z + rr and abs(p.x - tp.x) < rr:
-				hit = true
-				if impacts < 4 and not tg.has("balloon"):
-					impacts += 1
-					fx.emit(p, Fx.K_PUFF, [Color("#F2EEE8"), tg.get("color", Color.WHITE)], 2, 0.5, 2.0, 0.35, -3.0, 0.4, 0.6, 2.0)
-					fx.emit(p, Fx.K_SPARK, [Color(4.0, 3.2, 1.4), Color(3.5, 3.5, 4.0)], 2, 0.5, 3.0, 0.14, 0.0, 0.0, 2.0, 1.0)
-				_sp_hit = bool(b_sp[i])
-				_damage(tg, float(b_dmg[i]))
-				_sp_hit = false
-				sfx.play("fump", -12.0, rng.randf_range(0.9, 1.1), 0.05)
-				break
-		if hit or float(b_life[i]) <= 0.0:
+		if b_life[i] <= 0.0:
 			b_pos.remove_at(i)
 			b_vel.remove_at(i)
 			b_life.remove_at(i)
 			b_dmg.remove_at(i)
 			b_col.remove_at(i)
 			b_sp.remove_at(i)
+			i -= 1
+			continue
+		var prev: Vector3 = b_pos[i]
+		var p: Vector3 = prev + b_vel[i] * minf(delta, b_life[i])
+		b_pos[i] = p
+		b_life[i] = float(b_life[i]) - delta
+		var first_contact := 2.0
+		var gate: Array = []
+		var struck: Dictionary = {}
+		for e in sg:
+			var gx: float = (-1.0 if int(e[1]) == 0 else 1.0) * TRACK_HALF * 0.5
+			var fraction := _bullet_contact(prev, p, Vector3(gx, 0, e[0]["z"]), 1.75, 0.0)
+			if fraction >= 0.0 and fraction < first_contact:
+				first_contact = fraction
+				gate = e
+		for tg in targets:
+			if tg["dead"]:
+				continue
+			var tp: Vector3 = tg["pos"]
+			var rr: float = float(tg["r"]) + 0.15
+			# El radio sirve para apuntar en horizontal. Las hojas se dibujan en un
+			# plano y el radio de combate de un jefe llega mucho más lejos que su cuerpo.
+			var depth := rr
+			if tg.has("parts"):
+				tp = (tg["node"] as Node3D).global_position
+				depth = 0.0 if tg["parts"].has("sprite") else rr * 0.25
+			var fraction := _bullet_contact(prev, p, tp, rr, depth)
+			if fraction >= 0.0 and fraction < first_contact:
+				first_contact = fraction
+				struck = tg
+		var hit := first_contact <= 1.0
+		if hit:
+			var contact := prev.lerp(p, first_contact)
+			# Dibuja la punta en el contacto durante este fotograma antes de retirarla.
+			b_pos[i] = contact
+			b_life[i] = 0.0
+			if struck.is_empty():
+				_shoot_gate(gate[0], int(gate[1]), float(b_dmg[i]), contact)
+			else:
+				if impacts < 4 and not struck.has("balloon"):
+					impacts += 1
+					fx.emit(contact, Fx.K_PUFF, [Color("#F2EEE8"), struck.get("color", Color.WHITE)], 2, 0.5, 2.0, 0.35, -3.0, 0.4, 0.6, 2.0)
+					fx.emit(contact, Fx.K_SPARK, [Color(4.0, 3.2, 1.4), Color(3.5, 3.5, 4.0)], 2, 0.5, 3.0, 0.14, 0.0, 0.0, 2.0, 1.0)
+				_sp_hit = bool(b_sp[i])
+				_damage(struck, float(b_dmg[i]))
+				_sp_hit = false
+				sfx.play("fump", -12.0, rng.randf_range(0.9, 1.1), 0.05)
 		i -= 1
 	var mm: MultiMesh = bullets_mm.multimesh
 	var n: int = min(b_pos.size(), MAX_BULLETS)
@@ -4115,6 +4293,111 @@ func _update_weapons_hud() -> void:
 
 
 func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
+	# El paso mide la distancia realmente recorrida, incluidos giros y frenadas.
+	# Se ignora la altura del salto y se descartan teletransportes entre estados.
+	var root_pos: Vector3 = (zb["node"] as Node3D).position
+	var here := Vector2(root_pos.x, root_pos.z)
+	var previous: Vector2 = zb.get("gait_position", here)
+	var distance := here.distance_to(previous)
+	zb["gait_position"] = here
+	var kind: String = zb.get("toy", zb.get("look", zb.get("pose_kind", "oso")))
+	if not zb.has("stride_length"):
+		var cycle_length := 0.62
+		match kind:
+			"conejo", "conejo_gris", "reno", "unicornio", "resorte", "caballito": cycle_length = 0.92
+			"patito", "muneco_nieve", "hojalata", "muneca", "jengibre": cycle_length = 0.46
+			"radiocontrol", "esquiador", "camarera": cycle_length = 1.18
+		zb["stride_length"] = maxf(absf((zb["node"] as Node3D).scale.x) * cycle_length, 0.1)
+	var cycles := distance / float(zb["stride_length"]) if distance < maxf(1.0, delta * 55.0) else 0.0
+	var airborne := kind in FLOATING_ENEMIES
+	if airborne:
+		cycles = maxf(cycles, delta * 0.95)
+	zb["gait_cycles"] = cycles
+	if move > 0.0:
+		move = 1.0 if cycles > 0.00001 else 0.0
+	_animate_bear_base(zb, delta, move)
+	var parts: Dictionary = zb["parts"]
+	if not zb.has("scream_time") and (parts.has("ia") or parts.has("sprite") or zb.has("pose_kind")) and float(zb.get("roar", 0.0)) > 0.0:
+		zb["roar"] = maxf(float(zb["roar"]) - delta, 0.0)
+	var look: String = zb.get("look", "")
+	if not zb.has("tstate"):
+		return
+	zb["lunge"] = maxf(float(zb["lunge"]) - delta, 0.0)
+	if not parts.has("hip"):
+		return
+	var hip: Node3D = parts["hip"]
+	var phase := float(zb["walk"]) * (TAU if parts.has("ia") else 1.0)
+	var stride := clampf(move, 0.0, 1.0)
+	if stride > 0.0 and parts.has("ia"):
+		var weight := sin(phase - 0.35) * stride
+		hip.position.x += weight * (0.055 if look == "oso" else 0.035)
+		hip.position.y -= pow(absf(cos(phase)), 4.0) * stride * 0.025
+		hip.rotation.y += weight * (0.10 if look == "oso" else 0.16)
+	if zb.has("ball_time"):
+		var beat := float(zb["ball_time"])
+		var reach := smoothstep(0.0, 0.38, beat) * (1.0 - smoothstep(0.42, 0.80, beat))
+		var wind := smoothstep(0.42, 0.85, beat) * (1.0 - smoothstep(0.88, 1.05, beat))
+		var cast := smoothstep(0.88, 1.04, beat) * (1.0 - smoothstep(1.09, 1.42, beat))
+		hip.position.y -= 0.12 * reach
+		hip.rotation.x += 0.31 * reach - 0.16 * wind + 0.22 * cast
+		hip.rotation.z += 0.24 * reach
+		hip.rotation.y += 0.32 * wind - 0.27 * cast
+		_accent_joint(parts, 5, Vector3(-0.15 * reach - 1.95 * wind - 1.15 * cast, 0.3 * wind, -0.22 * wind))
+		_accent_joint(parts, 6, Vector3(-0.38 * reach + 0.28 * wind, 0, 0.28 * wind))
+	elif zb.has("scream_time"):
+		var beat := float(zb["scream_time"])
+		var inhale := smoothstep(0.0, SCREAM_WARN - 0.15, beat) * (1.0 - smoothstep(SCREAM_WARN - 0.08, SCREAM_WARN + 0.12, beat))
+		var shout := smoothstep(SCREAM_WARN - 0.06, SCREAM_WARN + 0.12, beat) * (1.0 - smoothstep(SCREAM_WARN + 0.32, SCREAM_WARN + 0.72, beat))
+		hip.rotation.x += -0.20 * inhale + 0.33 * shout
+		hip.position.y += 0.045 * inhale - 0.045 * shout
+		_accent_joint(parts, 1, Vector3(-0.22 * inhale - 0.18 * shout, 0, 0.1 * inhale))
+		_accent_joint(parts, 2, Vector3(0.32 * shout, 0, 0))
+		for i in 2:
+			var side := -1.0 if i == 0 else 1.0
+			_accent_joint(parts, 5 + i, Vector3(-0.25 * inhale - 0.15 * shout, -side * 0.12 * inhale, side * (0.28 * shout - 0.07 * inhale)))
+			if parts.has("skel"):
+				_accent_joint(parts, 3 + i, Vector3(-0.16 * shout, 0, side * 0.17 * shout))
+	if parts.has("ia") and not zb.has("release_kind"):
+		_ground_boss_feet(parts, stride)
+
+
+func _ground_boss_feet(parts: Dictionary, stride: float) -> void:
+	var sk: Skeleton3D = parts["skel"]
+	var body: Node3D = parts["root"]
+	var surface_y := body.global_position.y + 0.10
+	var world_to_rig := sk.global_basis.inverse()
+	for i in 2:
+		var leg := 7 + i
+		var rest := sk.get_bone_rest(leg)
+		sk.set_bone_pose_position(leg, rest.origin)
+		var skin := sk.global_transform * sk.get_bone_global_pose(leg) * sk.get_bone_global_rest(leg).affine_inverse()
+		var lowest := INF
+		for point: Vector3 in parts["soles"][i]:
+			lowest = minf(lowest, (skin * point).y)
+		if lowest == INF:
+			continue
+		var shift := surface_y - lowest
+		# En marcha solo se corrige la penetración. En reposo apoyan las dos plantas.
+		if shift < 0:
+			shift *= 1.0 - stride
+		sk.set_bone_pose_position(leg, rest.origin + world_to_rig * Vector3.UP * shift)
+
+
+func _accent_joint(parts: Dictionary, index: int, rotation_offset: Vector3) -> void:
+	if parts.has("skel"):
+		var skeleton: Skeleton3D = parts["skel"]
+		skeleton.set_bone_pose_rotation(index, skeleton.get_bone_pose_rotation(index) * Quaternion.from_euler(rotation_offset))
+	else:
+		var joint: Node3D
+		match index:
+			1: joint = parts["neck"]
+			2: joint = parts.get("jaw")
+			_: joint = parts["arms"][index - 5]
+		if joint != null:
+			joint.rotation += rotation_offset
+
+
+func _animate_bear_base(zb: Dictionary, delta: float, move: float) -> void:
 	var p: Dictionary = zb["parts"]
 	if p.has("ia"):
 		_animate_ia(zb, delta, move)
@@ -4132,7 +4415,7 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 	var ph0: float = zb["ph"]
 	var rabid: bool = zb["rabid"]
 	var toon: bool = p.has("toon")
-	var walk: float = float(zb["walk"]) + delta * move * (5.0 if rabid else 3.4)
+	var walk: float = fmod(float(zb["walk"]) + TAU * float(zb["gait_cycles"]), TAU)
 	zb["walk"] = walk
 	var sq: float = zb["squash"]
 	var amp: float = clamp(move, 0.0, 1.5)
@@ -4651,8 +4934,7 @@ func _animate_brute(zb: Dictionary, delta: float, move: float) -> void:
 	var p: Dictionary = zb["parts"]
 	var kind: String = zb["pose_kind"]
 	var eat: float = zb["eat"]
-	var spd: float = 0.95 if eat > 0.0 else 0.42 * clamp(move, 0.35, 1.5)
-	var u: float = fmod(float(zb["walk"]) + delta * spd, 1.0)
+	var u := fmod(float(zb["walk"]) + (delta * 0.95 if eat > 0.0 else float(zb["gait_cycles"])), 1.0)
 	zb["walk"] = u
 	ToonPoses.pose(p, kind, "attack" if eat > 0.0 and kind == "oso" else "walk", u)
 	# ronda 15: los jefes muñeca y conejo dan zarpazos alternos al morder, el zarpazo lateral
@@ -4688,8 +4970,7 @@ func _animate_brute(zb: Dictionary, delta: float, move: float) -> void:
 func _animate_ia(zb: Dictionary, delta: float, move: float) -> void:
 	var p: Dictionary = zb["parts"]
 	var eat: float = zb["eat"]
-	var spd: float = 0.9 if eat > 0.0 else 0.55 * clamp(move, 0.3, 1.6)
-	var u: float = fmod(float(zb["walk"]) + delta * spd, 1.0)
+	var u := fmod(float(zb["walk"]) + (delta * 0.9 if eat > 0.0 else float(zb["gait_cycles"])), 1.0)
 	zb["walk"] = u
 	_pose_ia(zb, p, u, eat, clamp(move, 0.0, 1.5))
 	var fl: float = max(float(zb["flash"]) - delta * 8.0, 0.0)
@@ -4886,6 +5167,9 @@ func _step_giants(delta: float) -> void:
 			var up: float = ease(clamp(tt / 0.7, 0.0, 1.0), 0.4)
 			node.position.y = lerp(hide_y, float(g["peek_y"]), up)
 			var wind: float = clamp((tt - 0.5) / 0.9, 0.0, 1.0)
+			var brace := smoothstep(0.0, 1.0, wind)
+			node.rotation.z = -side * 0.09 * brace
+			(rig["hip"] as Node3D).rotation.x = -0.12 * brace
 			for i in 2:
 				var a: Node3D = arms[i]
 				a.rotation.x = lerp(-1.6, -3.0, wind) + sin(t * 20.0 + i) * 0.05
@@ -4899,8 +5183,11 @@ func _step_giants(delta: float) -> void:
 		elif st == 2:
 			# manotazo: los brazos caen sobre la pista; al llegar, mata a los que estén en la zona
 			var k: float = clamp(tt / 0.14, 0.0, 1.0)
+			var recovery := 1.0 - smoothstep(0.20, 0.68, tt)
+			node.rotation.z = side * lerpf(-0.09, 0.15, k * k) * recovery
+			(rig["hip"] as Node3D).rotation.x = lerpf(-0.12, 0.20, k * k) * recovery
 			for i in 2:
-				(arms[i] as Node3D).rotation.x = lerp(-3.0, -0.75, k * k)
+				(arms[i] as Node3D).rotation.x = lerpf(-1.5, lerpf(-3.0, -0.75, k * k), recovery)
 			if not g.get("hit", false) and k >= 1.0:
 				g["hit"] = true
 				_giant_hit(g)
@@ -7052,6 +7339,7 @@ func _doll_scream() -> void:
 		"ring": null, "wall": null, "rad": float(boss["r"]) * 0.6, "fired": false, "hit": false, "life": 0.0})
 	# se queda quieta tomando aire mientras se ve el aviso
 	boss["roar"] = SCREAM_WARN + 0.7
+	boss["scream_time"] = 0.0
 	boss["squash"] = 0.5
 	sfx.play("muneca", -3.0, 1.35)
 
@@ -7088,6 +7376,13 @@ func _step_cones(delta: float) -> void:
 	while i >= 0:
 		var c: Dictionary = cones[i]
 		c["t"] = float(c["t"]) + delta
+		var performer: Dictionary = c["owner"]
+		if performer.has("scream_time"):
+			performer["scream_time"] = c["t"]
+			performer["roar"] = maxf(SCREAM_WARN + 0.7 - float(c["t"]), 0.0)
+			if float(c["t"]) >= SCREAM_WARN + 0.72 or not is_same(performer, boss) or performer["dead"]:
+				performer.erase("scream_time")
+				performer["roar"] = 0.0
 		var from: Vector3 = c["from"]
 		if not c["fired"]:
 			var owner: Dictionary = c["owner"]
@@ -7130,6 +7425,33 @@ var scream_mats: Array = []
 
 
 func _cone_fire(c: Dictionary) -> void:
+	var performer: Dictionary = c["owner"]
+	var parts: Dictionary = performer["parts"]
+	if parts.has("skel"):
+		var sk: Skeleton3D = parts["skel"]
+		var mouth := sk.global_transform * (sk.get_bone_global_pose(2) * Vector3(0, -0.015, 0.14))
+		var ripple := MeshInstance3D.new()
+		ripple.mesh = Scenery.cached("onda_boca_muneca", func() -> Mesh:
+			var ring := TorusMesh.new()
+			ring.inner_radius = 0.42
+			ring.outer_radius = 0.48
+			ring.rings = 32
+			ring.ring_segments = 6
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color("#ffc5dc")
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			ring.material = mat
+			return ring)
+		level_root.add_child(ripple)
+		ripple.global_position = mouth
+		ripple.rotation = Vector3(PI * 0.5, float(c["yaw"]), 0)
+		ripple.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var outward := Vector3(sin(float(c["yaw"])), -0.24, cos(float(c["yaw"])))
+		var wave := ripple.create_tween().set_parallel(true)
+		wave.tween_property(ripple, "position", ripple.position + outward * 3.8, 0.32)
+		wave.tween_property(ripple, "scale", Vector3.ONE * 3.0, 0.32)
+		wave.tween_property(ripple, "transparency", 1.0, 0.20).set_delay(0.12)
+		wave.chain().tween_callback(ripple.queue_free)
 	if scream_mats.is_empty():
 		for w in [false, true]:
 			var m := ShaderMaterial.new()
@@ -7630,6 +7952,34 @@ func _on_coins_granted(n: int, _why: String) -> void:
 
 ## Premio de un anuncio visto entero
 func _on_ad_rewarded(tag: String) -> void:
+	if tag.contains(":"):
+		if tag.get_slice(":", 1) != str(_attempt) or state != State.END:
+			return
+		var offer := tag.get_slice(":", 0)
+		if offer == "rescue" and _resume_state >= 0:
+			count = maxi(1, ceili(peak_count * 0.5))
+			state = _resume_state
+			_resume_state = -1
+			_started_with_reinforcements = true
+			boss_eat_timer = maxf(boss_eat_timer, 1.0)
+			hud.rescue.hide()
+			hud.shout_text(tr("¡REFUERZOS!"), Hud.C_GAIN, 52)
+			return
+		if offer == "armed" and _result_ad == "soldiers":
+			var supply := {}
+			for key in specials:
+				if int(specials[key]) > 0:
+					supply[key] = int(specials[key])
+			if supply.is_empty():
+				supply["misil"] = 2
+			_on_retry()
+			_trial_specials = supply
+			_refresh_specials_hud()
+			return
+		if _result_ad.is_empty() or offer != _result_ad:
+			return
+		_result_ad = ""
+		tag = offer
 	var kind: String = tag.substr(0, 3)
 	var k: String = tag.substr(3)
 	var msg: String = ""
@@ -7815,7 +8165,10 @@ func _refresh_specials_hud() -> void:
 		var d: Dictionary = _special_on(k)
 		if not d.is_empty():
 			active[k] = max(float(d.get("life", 0.0)), 0.01)
-	hud.set_specials(specials, active, state == State.RUN or state == State.BOSS)
+	var stock := specials.duplicate()
+	for key in _trial_specials:
+		stock[key] = int(stock.get(key, 0)) + int(_trial_specials[key])
+	hud.set_specials(stock, active, state == State.RUN or state == State.BOSS)
 
 
 ## Estado del especial que está en marcha ({} si no hay ninguno de ese tipo)
@@ -7854,11 +8207,14 @@ func use_special(key: String) -> void:
 		return
 	if flank != null and flank.busy():
 		return   # en el ataque por el flanco solo se apunta
-	if int(specials.get(key, 0)) <= 0:
+	if int(specials.get(key, 0)) + int(_trial_specials.get(key, 0)) <= 0:
 		return
 	if not _special_on(key).is_empty():
 		return
-	specials[key] = int(specials[key]) - 1
+	if int(_trial_specials.get(key, 0)) > 0:
+		_trial_specials[key] -= 1
+	else:
+		specials[key] = int(specials[key]) - 1
 	if key in INFERNO_ARMAMENT:
 		_special_weapon_used = true
 	_record_inferno_deployment(key)
@@ -10385,7 +10741,11 @@ func _damage(tg: Dictionary, dmg: float) -> void:
 	if is_same(tg, boss):
 		var protected := (difficulty == PESADILLA and not _special_weapon_used) or (difficulty == INFERNO and not _inferno_unlocked)
 		if protected and _bosses_left() == 1:
-			boss["hp"] = maxf(float(boss["hp"]), float(boss["max"]) * 0.15)
+			var shield_hp := float(boss["max"]) * 0.15
+			if difficulty == INFERNO and float(boss["hp"]) <= shield_hp and not boss.get("shield_warned", false):
+				boss["shield_warned"] = true
+				hud.shout_text(tr("¡BLINDAJE ACTIVO!"), Hud.C_LOSS, 50)
+			boss["hp"] = maxf(float(boss["hp"]), shield_hp)
 		if float(boss["hp"]) <= 0.0:
 			_kill_boss()
 	elif tg.has("giant"):
@@ -10458,11 +10818,7 @@ func _step_debris(delta: float) -> void:
 		i -= 1
 
 
-# ------------------------------------------------------------ osos en sprites (vídeo de PixVerse)
-
-## Personajes en sprite sacados de vídeos de PixVerse.
-## Conjunto -> animación -> metadatos del atlas (frames, cols, rows, w, h, fps, tex).
-## "oso" vive en assets/osos/<anim>; el resto en assets/sprites/<conjunto>_<anim>.
+## Hojas de animación renderizadas a partir de los personajes 3D.
 const SPRITE_SETS := {
 	"reno3d": {"dir": "res://assets/toon/reno_%s", "anims": ["walk"], "height": 1.65},
 	"jengibre3d": {"dir": "res://assets/toon/jengibre_%s", "anims": ["walk"], "height": 1.55},
@@ -10474,11 +10830,6 @@ const SPRITE_SETS := {
 	"caballito3d": {"dir": "res://assets/toon/caballito_%s", "anims": ["walk"], "height": 1.55},
 	"unicornio3d": {"dir": "res://assets/toon/unicornio_%s", "anims": ["walk"], "height": 1.7},
 	"dino_felpa3d": {"dir": "res://assets/toon/dino_felpa_%s", "anims": ["walk"], "height": 1.65},
-	"oso": {"dir": "res://assets/osos/%s", "anims": ["walk", "attack", "die"], "height": 1.1},
-	"muneca": {"dir": "res://assets/sprites/muneca_%s", "anims": ["walk", "die"], "height": 1.15},
-	"conejo": {"dir": "res://assets/sprites/conejo_%s", "anims": ["walk", "die"], "height": 0.95},
-	"jefe": {"dir": "res://assets/sprites/jefe_%s", "anims": ["walk", "attack", "die"], "height": 1.0},
-	"soldado": {"dir": "res://assets/sprites/soldado_%s", "anims": ["run", "die"], "height": 1.0},
 	# osito de dibujos animados en 3D horneado desde la cámara del juego (tools/toon/bake3d.gd);
 	# el fotograma deja margen alrededor del oso, por eso mide más
 	"oso3d": {"dir": "res://assets/toon/oso_%s", "anims": ["walk", "attack", "die"], "height": 1.75},
@@ -10573,7 +10924,7 @@ func _set_def(set_name: String) -> Dictionary:
 	return {"dir": "res://assets/toon/" + k + "_%s", "anims": ["walk", "die"], "height": float(Locales.def(k).get("height", 1.6))}
 
 
-func _load_bear_sprites() -> void:
+func _load_sprite_sets() -> void:
 	var names: Array = SPRITE_SETS.keys()
 	for k in Locales.all():
 		names.append(String(k) + "3d")
@@ -10596,7 +10947,6 @@ func _load_bear_sprites() -> void:
 			anims[anim] = m
 		if not anims.is_empty():
 			sprite_sets[set_name] = anims
-	bear_sprites = sprite_sets.get("oso", {})
 	_preload_sheets.call_deferred()
 
 
@@ -10714,6 +11064,10 @@ func _has_set(set_name: String, anim: String = "walk") -> bool:
 	return sprite_sets.has(set_name) and sprite_sets[set_name].has(anim)
 
 
+const FLOATING_ENEMIES := ["algodon", "astronauta", "fantasma", "murcielago"]
+const HOPPING_ENEMIES := ["resorte", "conejo", "conejo_gris", "unicornio", "loro"]
+
+
 func _apply_anim(sp: Sprite3D, set_name: String, anim: String) -> void:
 	var m: Dictionary = sprite_sets[set_name][anim]
 	sp.texture = _anim_tex(m)
@@ -10721,7 +11075,8 @@ func _apply_anim(sp: Sprite3D, set_name: String, anim: String) -> void:
 	sp.vframes = int(m["rows"])
 	# altura fija por personaje (el nodo lleva además su escala); los pies en el suelo
 	sp.pixel_size = float(_set_def(set_name)["height"]) / float(m["h"])
-	sp.offset = Vector2(0, float(m["h"]) * 0.5)
+	var airborne := set_name.trim_suffix("3d") in FLOATING_ENEMIES
+	sp.offset = Vector2(0, float(m["h"]) * 0.5 - (0.0 if airborne else float(m.get("bottom_margin", 0))))
 
 
 func _sprite_for(set_name: String, anim: String) -> Sprite3D:
@@ -10739,7 +11094,7 @@ func _sprite_for(set_name: String, anim: String) -> Sprite3D:
 	return sp
 
 
-func _build_bear_sprite(set_name: String = "oso") -> Dictionary:
+func _build_bear_sprite(set_name: String) -> Dictionary:
 	var root := Node3D.new()
 	var sp := _sprite_for(set_name, "walk")
 	root.add_child(sp)
@@ -10752,7 +11107,10 @@ func _build_bear_sprite(set_name: String = "oso") -> Dictionary:
 	var shm := _mesh_inst(zshadow_mesh, zshadow_mat, Vector3(0, 0.02, 0), root, false)
 	sp.visibility_range_end = 90.0
 	shm.visibility_range_end = 60.0
-	return {"root": root, "sprite": sp, "set": set_name, "anim": "walk", "frame_t": randf() * 10.0, "shadow": shm}
+	var kind := set_name.trim_suffix("3d")
+	return {"root": root, "sprite": sp, "set": set_name, "anim": "walk", "frame_t": randf() * 10.0, "shadow": shm,
+		"plant": kind not in FLOATING_ENEMIES and kind not in HOPPING_ENEMIES,
+		"stomps": kind not in FLOATING_ENEMIES and kind not in ["radiocontrol", "esquiador", "camarera"]}
 
 
 func _animate_bear_sprite(zb: Dictionary, delta: float, move: float) -> void:
@@ -10765,15 +11123,20 @@ func _animate_bear_sprite(zb: Dictionary, delta: float, move: float) -> void:
 		p["anim"] = want
 		p["frame_t"] = 0.0
 	var m: Dictionary = sprite_sets[set_name][want]
-	var ft: float = float(p["frame_t"]) + delta * float(m["fps"]) * (0.6 + 0.8 * clamp(move, 0.0, 1.5)) * float(zb.get("anim_speed", 1.0))
 	var nf: int = int(m["frames"])
+	var advance := float(zb["gait_cycles"]) * nf if want == "walk" else delta * float(m["fps"])
+	var ft := float(p["frame_t"]) + advance
 	# pisadas de los grandes: dos por ciclo de la animación, con polvo, temblor y golpe
-	if zb["big"] and want == "walk" and zb.get("active", false):
+	if zb["big"] and want == "walk" and zb.get("active", false) and p["stomps"]:
 		var half: int = max(nf / 2, 1)
 		if int(ft) / half != int(float(p["frame_t"])) / half:
-			_stomp(zb)
+			_stomp(zb, int(ft) / half % 2)
 	p["frame_t"] = ft
 	sp.frame = int(ft) % nf
+	# Los bípedos mantienen la planta visible en la lona aunque cambie el encuadre
+	# del fotograma. Conejos, resortes y voladores conservan su altura de salto.
+	if m.has("contacts") and p["plant"]:
+		sp.offset.y = float(m["h"]) * 0.5 - float(m["contacts"][sp.frame])
 	var sq: float = zb["squash"]
 	sp.scale = Vector3(1.0 + sq * 0.15, 1.0 - sq * 0.15, 1.0)
 	var fl: float = max(float(zb["flash"]) - delta * 8.0, 0.0)
@@ -10784,14 +11147,14 @@ func _animate_bear_sprite(zb: Dictionary, delta: float, move: float) -> void:
 	zb["squash"] = max(sq - delta * 6.0, 0.0)
 
 
-func _stomp(zb: Dictionary) -> void:
+func _stomp(zb: Dictionary, foot: int) -> void:
 	var node: Node3D = zb["node"]
 	var sc: float = node.scale.x
 	var fp: Vector3 = node.global_position
 	zb["squash"] = 0.35
-	for k in 2:
-		var side: float = -1.0 if k == 0 else 1.0
-		fx.emit(fp + Vector3(side * 0.25 * sc, 0.1, 0.15 * sc), Fx.K_PUFF, [Color("#D9C2A0"), Color("#BFA886")], 4, 0.6, 2.2, 0.7, -0.5, 0.5, 0.35 * sc, 2.5)
+	var side := -1.0 if foot == 0 else 1.0
+	var contact := node.to_global(Vector3(side * 0.25, 0.02, 0.15))
+	fx.emit(contact, Fx.K_PUFF, [Color("#D9C2A0"), Color("#BFA886")], 4, 0.6, 2.2, 0.7, -0.5, 0.5, 0.35 * sc, 2.5)
 	var d: float = Vector2(fp.x - squad_x, fp.z - squad_z).length()
 	if d < 30.0:
 		shake = max(shake, 0.25 * (1.0 - d / 30.0) * (sc / 4.0))
@@ -10806,6 +11169,7 @@ func _sprite_death(zb: Dictionary) -> void:
 	var set_name: String = p["set"]
 	if _has_set(set_name, "die"):
 		var sp := _sprite_for(set_name, "die")
+		sp.offset = (p["sprite"] as Sprite3D).offset
 		level_root.add_child(sp)
 		sp.global_position = node.global_position
 		sp.scale = node.scale
@@ -11901,26 +12265,81 @@ func _new_boss_attack(look: String) -> void:
 	match look:
 		"cascanueces":
 			if alt:
-				_boss_throw("nuez")
+				_prepare_ranged_gesture("nuez")
 			else:
 				_charge_start(false)
 		"robot":
 			if alt:
-				for k in 5:
-					_boss_throw("tuerca", k)
+				_prepare_ranged_gesture("tuerca")
 			else:
 				_charge_start(true)
 		"payaso":
 			if alt:
 				_jack_start()
 			else:
-				for k in (2 if _dl() < 2 else 3):
-					_cbomb_launch(k)
+				_prepare_ranged_gesture("globo")
 		"ventrilocuo":
 			if alt:
 				_charge_start(false, true)
 			else:
 				_gaze_start()
+
+
+func _prepare_ranged_gesture(kind: String) -> void:
+	boss["release_kind"] = kind
+	boss["release_time"] = 0.0
+	boss["released"] = 0
+	boss["eat"] = 0.0
+
+
+func _ranged_origin(kind: String, index: int) -> Vector3:
+	var parts: Dictionary = boss["parts"]
+	var side := index % 2
+	if parts.has("skel"):
+		var sk: Skeleton3D = parts["skel"]
+		var hand := Vector3(IA_HAND.x if side == 0 else -IA_HAND.x, IA_HAND.y, IA_HAND.z)
+		return sk.global_transform * (sk.get_bone_global_pose(5 + side) * hand)
+	if kind == "burbuja" and parts.has("jaw"):
+		return (parts.jaw as Node3D).to_global(Vector3(0, 0, 0.16))
+	if parts.has("arms") and not parts.arms.is_empty():
+		return (parts.arms[side] as Node3D).to_global(Vector3(0, -0.30, 0.12))
+	var sp: Sprite3D = parts.sprite
+	var height := float(_set_def(parts["set"])["height"])
+	return (boss.node as Node3D).to_global(sp.position + Vector3(-height * 0.16, height * 0.46, 0.16))
+
+
+func _step_ranged_gesture(delta: float) -> void:
+	var kind: String = boss.release_kind
+	var elapsed := float(boss.release_time) + delta
+	boss.release_time = elapsed
+	var shots := 1
+	if kind == "tuerca":
+		shots = 5
+	elif kind == "globo":
+		shots = 2 if _dl() < 2 else 3
+	var end := 0.48 + 0.09 * (shots - 1)
+	var load_arm := smoothstep(0.0, 0.34, elapsed) * (1.0 - smoothstep(0.36, 0.48, elapsed))
+	var push := smoothstep(0.36, 0.48, elapsed) * (1.0 - smoothstep(end, end + 0.25, elapsed))
+	_animate_bear(boss, delta, 0.0)
+	var parts: Dictionary = boss.parts
+	if parts.has("sprite"):
+		var sp: Sprite3D = parts.sprite
+		sp.scale *= Vector3(1.0 + load_arm * 0.055, 1.0 - load_arm * 0.08 + push * 0.04, 1)
+	elif parts.has("hip"):
+		(parts.hip as Node3D).rotation.x += -0.12 * load_arm + 0.16 * push
+		for i in 2:
+			_accent_joint(parts, 5 + i, Vector3(-0.65 * load_arm - 0.38 * push, 0, 0))
+		if parts.has("skel"):
+			_ground_boss_feet(parts, 0.0)
+	while int(boss.released) < shots and elapsed >= 0.48 + 0.09 * int(boss.released):
+		var index := int(boss.released)
+		if kind == "globo":
+			_cbomb_launch(index)
+		else:
+			_boss_throw(kind, index)
+		boss.released = index + 1
+	if elapsed >= end + 0.25:
+		boss.erase("release_kind")
 
 
 # ---- embestida (cascanueces en línea recta, robot en zigzag)
@@ -12343,14 +12762,13 @@ func _cbomb_launch(k: int) -> void:
 		g.append(MeshKit.ellip(Vector3(0, -1.05, 0), Vector3(0.07, 0.07, 0.07), Color("#FFB03A"), Vector3.ZERO, MeshKit.GLOW, 8))
 		g.append(MeshKit.ellip(Vector3(0.18, 1.1, 0.5), Vector3(0.12, 0.18, 0.06), Color("#FFFFFF"), Vector3.ZERO, MeshKit.GLOW, 10))
 		cbomb_mesh = MeshKit.merge([[g, MeshKit.PLASTIC, MeshKit.toy_mat()]])
-	var bpos: Vector3 = boss["pos"]
 	var n: int = 2 if _dl() < 2 else 3
 	var lane: float = clamp(squad_x + (float(k) - float(n - 1) * 0.5) * 2.2 + rng.randf_range(-0.4, 0.4), -TRACK_HALF + 1.0, TRACK_HALF - 1.0)
 	var node := MeshInstance3D.new()
 	node.mesh = cbomb_mesh
 	node.scale = Vector3.ONE * 1.25
 	level_root.add_child(node)
-	var p0 := Vector3(bpos.x + (float(k) - 1.0) * 1.2, 6.5, bpos.z + 1.5)
+	var p0 := level_root.to_local(_ranged_origin("globo", k)) + Vector3.UP * 1.1
 	node.position = p0
 	var hp: float = max(dps() * 0.35, 4.0)
 	cbombs.append({"node": node, "from": p0, "x": lane, "pos": Vector3(p0.x, 0.0, p0.z), "t": 0.0,
@@ -12375,7 +12793,7 @@ func _step_cbombs(delta: float) -> void:
 		var a: Vector3 = b["from"]
 		var to := Vector3(float(b["x"]), 2.2, squad_z)
 		var p: Vector3 = a.lerp(to, u)
-		p.x += sin(float(b["t"]) * 2.1 + float(b["id"])) * 0.4 * (1.0 - u)
+		p.x += sin(float(b["t"]) * 2.1 + float(b["id"])) * 0.4 * (1.0 - u) * smoothstep(0.0, 0.12, u)
 		p.y = lerp(a.y, to.y, u) + sin(float(b["t"]) * 3.0) * 0.15
 		node.position = p
 		node.rotation.z = sin(float(b["t"]) * 1.7) * 0.15

@@ -371,20 +371,20 @@ func _step_walk(delta: float) -> void:
 	var e: float = u * u * (3.0 - 2.0 * u)
 	root_z = step_z0 + step_d * e
 	var land_z: float = step_z0 + step_d + float(info["stride"]) * S * 0.25
-	feet[swing_leg] = lerp(swing_from, land_z, clamp((u - 0.05) / 0.85, 0.0, 1.0))
+	feet[swing_leg] = lerpf(swing_from, land_z, smoothstep(0.08, 0.90, u))
 	var turn := smoothstep(float(info["dist"]), START_BACK, float(m.z_stop) - root_z)
 	var lateral := _approach_side() * 18.0 * smoothstep(DISTANT_BACK, START_BACK, float(m.z_stop) - root_z)
 	node.position = Vector3(lateral, floor_y, root_z)
 	node.rotation.y = -_approach_side() * 0.25 * turn
 	_pose(delta)
 	# justo antes de pisar, revienta la regla donde va a caer el pie (y todo lo que deja atrás)
-	if u > 0.72 and not broke_this_step:
+	if u >= 0.90 and not broke_this_step:
 		broke_this_step = true
 		_break_behind(land_z + 0.1 * S, true)
+		_footfall(swing_leg)
 	if u >= 1.0:
 		step_t = -1.0
 		feet[swing_leg] = land_z
-		_footfall(swing_leg)
 
 
 func _footfall(leg: int) -> void:
@@ -800,7 +800,7 @@ func _pose(delta: float) -> void:
 	var swinging: bool = step_t >= 0.0
 	var su: float = clamp(step_t, 0.0, 1.0)
 	if swinging:
-		legs_lift[swing_leg] = sin(su * PI)
+		legs_lift[swing_leg] = sin(clampf((su - 0.08) / 0.82, 0.0, 1.0) * PI)
 	var sway: float = 0.0
 	if swinging:
 		sway = (1.0 if swing_leg == 0 else -1.0) * sin(su * PI) * 0.07

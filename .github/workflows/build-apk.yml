@@ -190,6 +190,33 @@ jobs:
           path: build/android/CrazyAttack-debug.apk
           retention-days: 14
 
+      - name: Exportar paquete de prueba interna
+        if: github.ref == 'refs/heads/main'
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/android_firma/debug.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
+        run: |
+          set -euo pipefail
+          test "${{ steps.gradle_export.outcome }}" = success
+          sed -i 's|^gradle_build/export_format=.*|gradle_build/export_format=1|' export_presets.cfg
+          bundle="build/play/Toy-Soldier-Z-${GITHUB_RUN_NUMBER}-unsigned.aab"
+          mkdir -p build/play
+          "$GODOT" --headless --path . --export-release "Android Debug" "$bundle"
+          zip -qd "$bundle" 'META-INF/*.SF' 'META-INF/*.RSA' META-INF/MANIFEST.MF
+          unzip -Z1 "$bundle" > /tmp/play-bundle-files
+          grep -q '^base/lib/arm64-v8a/' /tmp/play-bundle-files
+          grep -q '^assetPackInstallTime/assets/' /tmp/play-bundle-files
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: Toy-Soldier-Z-play-${{ github.run_number }}
+          path: build/play/*.aab
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
       - name: Comprobar la revisión vigente de main
         if: github.ref == 'refs/heads/main'
         id: revision

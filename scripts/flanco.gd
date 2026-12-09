@@ -281,7 +281,8 @@ func _step_giant(delta: float) -> void:
 			var lim: float = float(LIMIT[m._dl()])
 			var wind: float = clampf(1.0 - left / lim, 0.0, 1.0)
 			node.position.y = base_y + sin(t * 2.2) * 0.25
-			node.rotation.z = sin(t * 1.3) * 0.04 + side * float(g.get("reel", 0.0))
+			node.rotation.z = sin(t * 1.3) * 0.04 + side * (float(g.get("reel", 0.0)) - 0.09 * wind * wind)
+			node.rotation.x = -0.12 * wind * wind
 			g["reel"] = lerpf(float(g.get("reel", 0.0)), 0.0, minf(delta * 5.0, 1.0))
 			for i in arms.size():
 				var a: Node3D = arms[i]
@@ -306,9 +307,12 @@ func _step_giant(delta: float) -> void:
 		SLAM:
 			# manotazo sobre la pista: los brazos caen de golpe, luego se retira
 			var k2: float = clampf(tt / 0.16, 0.0, 1.0)
-			for a in arms:
-				(a as Node3D).rotation.x = lerpf(-3.0, -0.6, k2 * k2)
-			node.rotation.x = 0.25 * k2
+			var follow := 1.0 - smoothstep(0.23, 0.75, tt)
+			for i in arms.size():
+				if not _hand_dead(i):
+					(arms[i] as Node3D).rotation.x = lerpf(-1.5, lerpf(-3.0, -0.6, k2 * k2), follow)
+			node.rotation.x = lerpf(-0.12, 0.25, k2) * follow
+			node.rotation.z = side * lerpf(-0.09, 0.12, k2) * follow
 			if not g.get("hit", false) and k2 >= 1.0:
 				g["hit"] = true
 				_slam_hit()

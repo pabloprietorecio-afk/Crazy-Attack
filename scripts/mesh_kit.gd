@@ -2337,6 +2337,7 @@ const IA_SPECS := {
 		# un palo suelto que la IA pegó a la pata derecha (del poste del aro de la referencia)
 		"cortar": [AABB(Vector3(0.27, 0.02, -1.0), Vector3(1.0, 1.0, 2.0))]},
 	"muneca": {"glb": "res://modelos_ia/muneca.glb", "alto": 1.0,
+		"zapato_y": -0.39,
 		"cadera": Vector3(0, -0.26, 0), "cuello_p": Vector3(0, 0.06, 0.0), "cuello": [0.02, 0.1],
 		"boca_p": Vector3(0, 0.14, 0.08), "boca": [0.14, 0.2, 0.08, 0.13, 0.1],
 		"orejas_p": [Vector3(-0.22, 0.33, 0.0), Vector3(0.22, 0.33, 0.0)], "orejas": [0.05, 0.12, 0.2, 0.26],
@@ -2413,6 +2414,7 @@ static func _ia_skin(mesh: Mesh, sp: Dictionary) -> ArrayMesh:
 	var ore: Array = sp["orejas"]
 	var br: Array = sp["brazos"]
 	var ly: float = sp["piernas"]
+	var shoe_y: float = sp.get("zapato_y", -INF)
 	var cuts: Array = sp.get("cortar", [])
 	for si in mesh.get_surface_count():
 		var arr: Array = mesh.surface_get_arrays(si)
@@ -2433,6 +2435,10 @@ static func _ia_skin(mesh: Mesh, sp: Dictionary) -> ArrayMesh:
 			if br[3] > -0.5:
 				a *= _ss(br[3] - 0.04, br[3] + 0.04, v.z)
 			var l: float = (1.0 - _ss(ly - 0.06, ly + 0.03, v.y)) * _ss(0.0, 0.05, ax)
+			# La puntera interior de la muñeca llega al eje central. Sigue al pie,
+			# incluso allí donde el pantalón normalmente se mezcla con la cadera.
+			if v.y < shoe_y + 0.04:
+				l = maxf(l, 1.0 - smoothstep(shoe_y, shoe_y + 0.04, v.y))
 			var w := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 			var rem: float = 1.0
 			w[3 if v.x < 0.0 else 4] = rem * e
@@ -2508,6 +2514,7 @@ static func ia_rig(key: String) -> Dictionary:
 			mesh.surface_set_material(si, mat)
 		mesh = _ia_skin(mesh, sp)
 		_toon_bear_cache[ck] = {"mesh": mesh, "k": k, "off": off}
+		_toon_bear_cache[ck]["soles"] = _sole_supports(mesh)
 		sc.free()
 	var m: Dictionary = _toon_bear_cache[ck]
 	var root := Node3D.new()
@@ -2553,8 +2560,32 @@ static func ia_rig(key: String) -> Dictionary:
 		hip.add_child(l)
 		legs.append(l)
 	return {"root": root, "hip": hip, "neck": neck, "jaw": jaw, "arms": arms, "legs": legs, "meshes": [body],
-		"torso": torso, "toon": true, "ia": key, "lean": float(sp.get("lean", 0.0)), "skel": skel, "head_at": head_at,
+		"torso": torso, "toon": true, "ia": key, "soles": m.get("soles", []), "lean": float(sp.get("lean", 0.0)), "skel": skel, "head_at": head_at,
 		"eyes": (sp["ojos"] as Array).map(func(e): return e - piv[1]), "ears": not (sp["orejas_p"] as Array).is_empty()}
+
+
+## Agrupa la suela en celdas pequeñas. Sus esquinas inferiores envuelven incluso
+## los vértices situados entre el talón y la puntera cuando el pie gira.
+static func _sole_supports(mesh: Mesh) -> Array:
+	var cells := [{}, {}]
+	var bounds := mesh.get_aabb()
+	var cell_size := bounds.size.y / 32.0
+	for surface in mesh.get_surface_count():
+		var vertices: PackedVector3Array = mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+		for v in vertices:
+			if v.y >= bounds.position.y + bounds.size.y * 0.19:
+				continue
+			var foot: Dictionary = cells[int(v.x >= 0)]
+			var cell := Vector2i(floori(v.x / cell_size), floori(v.z / cell_size))
+			var box: AABB = foot.get(cell, AABB(v, Vector3.ZERO))
+			foot[cell] = box.expand(v)
+	var soles := [PackedVector3Array(), PackedVector3Array()]
+	for i in 2:
+		for box: AABB in cells[i].values():
+			for x: float in [box.position.x, box.end.x]:
+				for z: float in [box.position.z, box.end.z]:
+					soles[i].append(Vector3(x, box.position.y, z))
+	return soles
 
 
 # ------------------------------------------------------------ especiales nuevos (5 dic)

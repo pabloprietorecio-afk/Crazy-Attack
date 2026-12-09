@@ -18,7 +18,7 @@ signal difficulty_changed(idx: int)
 signal scene_changed(step: int)   # ronda 13: ◀ / ▶ del selector de escenario del menú
 signal pause_pressed
 signal resume_pressed
-signal settings_changed(sound: bool, vibration: bool, toon: bool)
+signal settings_changed(sound: bool, vibration: bool)
 signal gfx_changed(high: bool, fps: bool)
 signal mission_chosen(level: int)   # ronda 15: selector de misiones
 signal tip_play(level: int)         # recomendación tras varios fracasos: jugar una anterior
@@ -31,6 +31,9 @@ signal lang_pressed   # 6 dic: botón IDIOMA de OPCIONES (abre el selector de ba
 signal maneuver_pressed(kind: String)   # 5 dic: esquivas, separar («abrir») o juntar el pelotón
 signal training_pressed                  # 6 dic: minijuegos de entrenamiento del cuartel
 signal shop_ad(tag: String)              # 6 dic: botón de anuncio con premio en el cuartel
+signal retry_armed_pressed
+signal rescue_pressed
+signal rescue_declined
 signal result_ad_pressed                 # 6 dic: anuncio con premio en la pantalla de resultado
 
 const NAVY := Color("#1B2A4A")
@@ -155,7 +158,6 @@ var _shout_tw: Tween
 var _result_won: bool = false
 var _sound_on: bool = true
 var _vib_on: bool = true
-var _toon_on: bool = true
 var _gfx_high: bool = true
 var _fps_on: bool = false
 var gfx_btn: Button
@@ -172,6 +174,9 @@ var _prog_boss_on: bool = false
 # cuartel con la tienda dentro: pestañas que rellena main con set_shop
 const SHOP_TABS := [["armeria", "ARMERÍA"], ["reclutas", "RECLUTAS"], ["sastre", "SASTRE"], ["mejoras", "MEJORAS"], ["botones", "BOTONES"]]
 const C_AD := Color("#B04BE0")   # morado de los botones de anuncio con premio (6 dic)
+var rescue: ColorRect
+var rescue_ad: Button
+var result_armed: Button
 var result_ad: Button
 var _toast: Label
 var _toast_tw: Tween
@@ -427,6 +432,7 @@ func _coin_icon(s: int) -> Control:
 
 func set_top(level: int, diff: int, coins: int) -> void:
 	prog_label.text = tr("MISIÓN %d · %s") % [level, tr(DIFF_NAMES[diff])]
+	prog_boss.text = tr("JEFE")
 	top_coins.text = str(coins)
 
 
@@ -937,12 +943,12 @@ func _build_pause() -> void:
 	sound_btn.pressed.connect(func() -> void:
 		_sound_on = not _sound_on
 		_refresh_toggles()
-		settings_changed.emit(_sound_on, _vib_on, _toon_on)
+		settings_changed.emit(_sound_on, _vib_on)
 		_click())
 	vib_btn.pressed.connect(func() -> void:
 		_vib_on = not _vib_on
 		_refresh_toggles()
-		settings_changed.emit(_sound_on, _vib_on, _toon_on)
+		settings_changed.emit(_sound_on, _vib_on)
 		_click())
 
 	_refresh_toggles()
@@ -975,10 +981,9 @@ func _refresh_toggles() -> void:
 	_style_btn(vib_btn, C_BLUE if _vib_on else C_OFF)
 
 
-func set_settings(sound: bool, vibration: bool, toon: bool = true) -> void:
+func set_settings(sound: bool, vibration: bool) -> void:
 	_sound_on = sound
 	_vib_on = vibration
-	_toon_on = toon
 	_refresh_toggles()
 
 
@@ -1109,6 +1114,11 @@ func _build_result() -> void:
 		_click()
 		result_ad_pressed.emit())
 	v.add_child(result_ad)
+	result_armed = btn("", C_AD, F_BODY)
+	result_armed.custom_minimum_size = Vector2(0, 82)
+	result_armed.hide()
+	result_armed.pressed.connect(func() -> void: retry_armed_pressed.emit())
+	v.add_child(result_armed)
 	result_next = btn("SIGUIENTE", C_GREEN, F_H1 - 4)
 	result_next.custom_minimum_size = Vector2(0, 130)
 	result_next.pressed.connect(_on_result_main)
@@ -2453,3 +2463,26 @@ func show_options() -> void:
 
 func is_options_shown() -> bool:
 	return options.visible
+
+
+func offer_rescue(soldiers: int) -> void:
+	if not rescue:
+		rescue = ColorRect.new()
+		rescue.color = Color(0.06, 0.08, 0.16, 0.88)
+		root.add_child(rescue)
+		rescue.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var center := CenterContainer.new()
+		rescue.add_child(center)
+		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var choices := VBoxContainer.new()
+		center.add_child(choices)
+		choices.add_theme_constant_override("separation", S3)
+		choices.add_child(lbl(tr("¿VOLVER AL COMBATE?"), F_H2, C_YELLOW))
+		rescue_ad = btn("", C_AD, F_BODY)
+		rescue_ad.pressed.connect(func() -> void: rescue_pressed.emit())
+		choices.add_child(rescue_ad)
+		var finish := btn(tr("TERMINAR MISIÓN"), C_ORANGE, F_BODY)
+		finish.pressed.connect(func() -> void: rescue_declined.emit())
+		choices.add_child(finish)
+	rescue_ad.text = tr("▶ ANUNCIO · VOLVER CON %d SOLDADOS") % soldiers
+	rescue.show()

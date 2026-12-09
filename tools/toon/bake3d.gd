@@ -278,6 +278,8 @@ func _process(_d: float) -> bool:
 		var cols2: int = int(a[1]) if j[8] else _cols(j, int(a[1]))
 		var rows: int = anims.size() if j[8] else int(ceil(float(a[1]) / float(cols2)))
 		var meta := {"frames": int(a[1]) * (rows if j[8] else 1), "cols": cols2, "rows": rows, "w": w, "h": h, "fps": float(a[2])}
+		if a[0] in ["walk", "attack"]:
+			preload("res://tools/toon/atlas_ground.gd").measure(atlas, meta)
 		var f := FileAccess.open(base + ".json", FileAccess.WRITE)
 		f.store_string(JSON.stringify(meta))
 		f.close()

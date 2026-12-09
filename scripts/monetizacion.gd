@@ -135,6 +135,8 @@ func show_ad(tag: String) -> void:
 
 
 func _ad_closed() -> void:
+	if not _ad_busy:
+		return
 	_ad_busy = false
 	if not _ad_earned:
 		notice.emit("Hay que ver el anuncio entero para llevarse el premio.")
