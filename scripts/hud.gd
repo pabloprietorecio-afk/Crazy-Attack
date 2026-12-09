@@ -426,6 +426,7 @@ func _coin_icon(s: int) -> Control:
 
 func set_top(level: int, diff: int, coins: int) -> void:
 	prog_label.text = tr("MISIÓN %d · %s") % [level, tr(DIFF_NAMES[diff])]
+	prog_boss.text = tr("JEFE")
 	top_coins.text = str(coins)
 
 
