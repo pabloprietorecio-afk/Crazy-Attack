@@ -392,7 +392,6 @@ var _result_ad: String = ""     # premio del botón de anuncio del resultado ("d
 var sfx: Sfx
 var fx: Fx
 var bear_parts_cache: Array = []
-var bear_sprites: Dictionary = {}   # animaciones del oso sacadas de vídeo (assets/osos/*.png + .json)
 var sprite_sets: Dictionary = {}   # todos los personajes en sprite (ver SPRITE_SETS)
 var drum_meshes: Dictionary = {}
 var car_mesh: Mesh
@@ -428,7 +427,6 @@ var _prog: float = 0.0  # 0 al principio del nivel, 1 al final (rampa de dificul
 var sound_on: bool = true
 var vibration_on: bool = true
 var eleven_on: bool = true   # sonidos de ElevenLabs retocados (false: los anteriores, sintetizados)
-var toon_on: bool = true   # osos de dibujos animados en 3D (false: los de vídeo de PixVerse)
 var gfx_high: bool = true   # gráficos ALTOS: antialiasing 4x, sombras suaves y con más detalle, filtrado 16x
 var show_fps: bool = false  # contador de imágenes por segundo en la esquina (para medir en el móvil)
 var ui_font: Font
@@ -482,7 +480,7 @@ func _ready() -> void:
 	cam.far = 400.0
 	add_child(cam)
 	cam.current = true
-	_load_bear_sprites()
+	_load_sprite_sets()
 	drum_meshes = {"bazuca": MeshKit.drum(Color("#E8344E")), "fusil": MeshKit.drum(Color("#2FA8FF")), "tropas": MeshKit.drum(Color("#3FBF3F")),
 		"sargento": MeshKit.insignia(1), "capitan": MeshKit.insignia(2), "granadas": MeshKit.drum(Color("#6E8F2E"))}
 	car_mesh = MeshKit.toy_car(Color("#FF5F5F"))
@@ -545,7 +543,7 @@ func _ready() -> void:
 			_refresh_shop()
 		hud.set_top(level, difficulty, coins))
 	hud.sfx = sfx
-	hud.set_settings(sound_on, vibration_on, toon_on)
+	hud.set_settings(sound_on, vibration_on)
 	hud.set_gfx(gfx_high, show_fps)
 	_apply_gfx()
 	sfx.set_eleven(eleven_on)
@@ -748,7 +746,6 @@ func _load() -> void:
 			uniform = "verde"
 		sound_on = bool(cf.get_value("s", "sound", true))
 		vibration_on = bool(cf.get_value("s", "vibration", true))
-		toon_on = bool(cf.get_value("s", "toon", true))
 		eleven_on = bool(cf.get_value("s", "eleven", true))
 		gfx_high = bool(cf.get_value("s", "gfx_high", true))
 		show_fps = bool(cf.get_value("s", "fps", false))
@@ -784,7 +781,6 @@ func _save() -> void:
 	cf.set_value("p", "corps", corps if corps_trial == "" else corps_before)
 	cf.set_value("s", "sound", sound_on)
 	cf.set_value("s", "vibration", vibration_on)
-	cf.set_value("s", "toon", toon_on)
 	cf.set_value("s", "eleven", eleven_on)
 	cf.set_value("s", "gfx_high", gfx_high)
 	cf.set_value("s", "fps", show_fps)
@@ -793,10 +789,9 @@ func _save() -> void:
 	cf.save(SAVE_PATH)
 
 
-func _on_settings(sound: bool, vib: bool, toon: bool) -> void:
+func _on_settings(sound: bool, vib: bool) -> void:
 	sound_on = sound
 	vibration_on = vib
-	toon_on = toon
 	_apply_settings()
 	_save()
 
@@ -934,18 +929,16 @@ func _mesh_inst(mesh: Mesh, mat: Material, pos: Vector3, parent: Node3D, shadows
 	return mi
 
 
-## Hoja del soldadito según el ajuste de dibujo 3D / vídeo (se aplica en cada nivel).
+## Selecciona la hoja de la tropa o del cuerpo de élite.
 func _apply_soldier_look() -> void:
 	if flag_bearer != null:
 		flag_bearer.set_country(flag_bearer.country_of(corps))
 	if soldier_mat == null:
 		return
-	var key: String = "soldado3d" if toon_on and _has_set("soldado3d", "run") else "soldado"
-	if not _has_set(key, "run"):
-		key = "soldado3d"
+	var key: String = "soldado3d"
 	# cuerpo de élite: su hoja se carga solo cuando se lleva (cada una ocupa ~10 MB de vídeo)
 	var elite: bool = false
-	if corps != "" and key == "soldado3d":
+	if corps != "":
 		var ek: String = "elite_" + corps
 		if not sprite_sets.has(ek):
 			_load_elite_set(corps)
@@ -1005,7 +998,7 @@ func _build_rank_nodes() -> void:
 func _build_squad_nodes() -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	soldier_sprite = _has_set("soldado", "run") or _has_set("soldado3d", "run")
+	soldier_sprite = _has_set("soldado3d", "run")
 	if soldier_sprite:
 		# un cuadrado por soldado, animado en el shader (hoja de dibujo 3D o de vídeo)
 		soldier_quad = QuadMesh.new()
@@ -2059,14 +2052,8 @@ func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi
 	var rabid: bool = kind == "rabid"
 	var big: bool = kind == "big"
 	var set_name: String = ""
-	if big and toon_on:
-		set_name = ""
-	elif big and _has_set("jefe"):
-		set_name = "jefe"
-	elif rabid and toon_on and _has_set("conejo3d"):
+	if rabid and _has_set("conejo3d"):
 		set_name = "conejo3d"
-	elif rabid and _has_set("conejo"):
-		set_name = "conejo"
 	elif kind == "small":
 		if (Locales.has(look) or TOY_NAMES.has(look)) and _has_set(look + "3d"):
 			set_name = look + "3d"
@@ -2074,18 +2061,14 @@ func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi
 			set_name = "cascanueces3d"
 		elif IA_HORDE.has(look) and _has_set(look + "3d"):
 			set_name = look + "3d"
-		elif look == "muneca" and toon_on and _has_set("muneca3d"):
+		elif look == "muneca" and _has_set("muneca3d"):
 			set_name = "muneca3d"
-		elif look == "muneca" and _has_set("muneca"):
-			set_name = "muneca"
-		elif toon_on and _has_set("oso3d"):
+		elif _has_set("oso3d"):
 			set_name = "oso3d"
-		elif _has_set("oso"):
-			set_name = "oso"
 	var parts: Dictionary
 	if set_name != "":
 		parts = _build_bear_sprite(set_name)
-	elif big and toon_on:
+	elif big:
 		parts = MeshKit.toon_bear_rig(1)
 	else:
 		parts = _build_bear(1 if rabid else (2 if big else 0))
@@ -2129,38 +2112,23 @@ func _make_boss(d: Dictionary) -> void:
 			_make_partner(String(partners[i]), i, d)
 		return
 	var big: bool = level % 5 == 0
-	var use_sprite: bool = _has_set("jefe") and not toon_on
 	var parts: Dictionary
-	if toon_on and ia_conejo and MeshKit.ia_has("oso"):
+	if ia_conejo and MeshKit.ia_has("oso"):
 		parts = MeshKit.ia_rig("oso")
-	elif toon_on:
-		parts = MeshKit.toon_bear_rig(2 if big else 0)
-	elif use_sprite:
-		parts = _build_bear_sprite("jefe")
 	else:
-		parts = _build_bear(2 if not big else 0)
-	if parts.has("sprite"):
-		# el jefe se ve desde lejos: se le ve esperar al final de la regla
-		(parts["sprite"] as Sprite3D).visibility_range_end = 0.0
-		(parts["shadow"] as MeshInstance3D).visibility_range_end = 0.0
+		parts = MeshKit.toon_bear_rig(2 if big else 0)
 	var node: Node3D = parts["root"]
 	level_root.add_child(node)
 	# más cerca que antes (24 m) para que el gigante se vea de verdad; anda la mitad de rápido
 	# y sus bolas ruedan más despacio, así que llega y deja esquivar como antes
 	var pos := Vector3(0, 0, z_stop - 15.0)
 	node.position = pos
-	var sc: float = (7.8 if big else 6.6) if use_sprite else (5.5 if big else 4.2)
-	if toon_on:
-		# gigante de verdad (unas 8 veces un soldado); el radio de juego es el del jefe de vídeo
-		sc = 7.8 if big else 6.6
-		node.scale = Vector3.ONE * (10.0 if big else 9.0)
-	else:
-		node.scale = Vector3.ONE * sc
+	node.scale = Vector3.ONE * (10.0 if big else 9.0)
 	var hp: float = (220.0 + _lvd() * 150.0) * float(d["hp"]) * (1.4 if big else 1.0)
 	# (el círculo verde del suelo se cambió por el cuadrilátero de los relevos: Pablo no lo entendía)
 	_build_ring()
 	boss = {
-		"node": node, "parts": parts, "pos": pos, "hp": hp, "max": hp, "r": (0.36 * node.scale.x if toon_on else 0.45 * sc),
+		"node": node, "parts": parts, "pos": pos, "hp": hp, "max": hp, "r": 0.36 * node.scale.x,
 		"speed": 0.6 * float(d["speed"]), "name": "LA OSA MADRE" if big else "OSO GORDINFLÓN",
 		"active": false, "dead": false, "ph": 0.0, "walk": 0.0, "squash": 0.0, "flash": 0.0,
 		"tilt": 0.25, "twist": 0.0, "twist_t": 2.0, "lunge": 0.0, "eat": 0.0, "rabid": false, "big": true,
@@ -10458,11 +10426,7 @@ func _step_debris(delta: float) -> void:
 		i -= 1
 
 
-# ------------------------------------------------------------ osos en sprites (vídeo de PixVerse)
-
-## Personajes en sprite sacados de vídeos de PixVerse.
-## Conjunto -> animación -> metadatos del atlas (frames, cols, rows, w, h, fps, tex).
-## "oso" vive en assets/osos/<anim>; el resto en assets/sprites/<conjunto>_<anim>.
+## Hojas de animación renderizadas a partir de los personajes 3D.
 const SPRITE_SETS := {
 	"reno3d": {"dir": "res://assets/toon/reno_%s", "anims": ["walk"], "height": 1.65},
 	"jengibre3d": {"dir": "res://assets/toon/jengibre_%s", "anims": ["walk"], "height": 1.55},
@@ -10474,11 +10438,6 @@ const SPRITE_SETS := {
 	"caballito3d": {"dir": "res://assets/toon/caballito_%s", "anims": ["walk"], "height": 1.55},
 	"unicornio3d": {"dir": "res://assets/toon/unicornio_%s", "anims": ["walk"], "height": 1.7},
 	"dino_felpa3d": {"dir": "res://assets/toon/dino_felpa_%s", "anims": ["walk"], "height": 1.65},
-	"oso": {"dir": "res://assets/osos/%s", "anims": ["walk", "attack", "die"], "height": 1.1},
-	"muneca": {"dir": "res://assets/sprites/muneca_%s", "anims": ["walk", "die"], "height": 1.15},
-	"conejo": {"dir": "res://assets/sprites/conejo_%s", "anims": ["walk", "die"], "height": 0.95},
-	"jefe": {"dir": "res://assets/sprites/jefe_%s", "anims": ["walk", "attack", "die"], "height": 1.0},
-	"soldado": {"dir": "res://assets/sprites/soldado_%s", "anims": ["run", "die"], "height": 1.0},
 	# osito de dibujos animados en 3D horneado desde la cámara del juego (tools/toon/bake3d.gd);
 	# el fotograma deja margen alrededor del oso, por eso mide más
 	"oso3d": {"dir": "res://assets/toon/oso_%s", "anims": ["walk", "attack", "die"], "height": 1.75},
@@ -10573,7 +10532,7 @@ func _set_def(set_name: String) -> Dictionary:
 	return {"dir": "res://assets/toon/" + k + "_%s", "anims": ["walk", "die"], "height": float(Locales.def(k).get("height", 1.6))}
 
 
-func _load_bear_sprites() -> void:
+func _load_sprite_sets() -> void:
 	var names: Array = SPRITE_SETS.keys()
 	for k in Locales.all():
 		names.append(String(k) + "3d")
@@ -10596,7 +10555,6 @@ func _load_bear_sprites() -> void:
 			anims[anim] = m
 		if not anims.is_empty():
 			sprite_sets[set_name] = anims
-	bear_sprites = sprite_sets.get("oso", {})
 	_preload_sheets.call_deferred()
 
 
@@ -10739,7 +10697,7 @@ func _sprite_for(set_name: String, anim: String) -> Sprite3D:
 	return sp
 
 
-func _build_bear_sprite(set_name: String = "oso") -> Dictionary:
+func _build_bear_sprite(set_name: String) -> Dictionary:
 	var root := Node3D.new()
 	var sp := _sprite_for(set_name, "walk")
 	root.add_child(sp)

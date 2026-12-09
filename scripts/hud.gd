@@ -18,7 +18,7 @@ signal difficulty_changed(idx: int)
 signal scene_changed(step: int)   # ronda 13: ◀ / ▶ del selector de escenario del menú
 signal pause_pressed
 signal resume_pressed
-signal settings_changed(sound: bool, vibration: bool, toon: bool)
+signal settings_changed(sound: bool, vibration: bool)
 signal gfx_changed(high: bool, fps: bool)
 signal mission_chosen(level: int)   # ronda 15: selector de misiones
 signal tip_play(level: int)         # recomendación tras varios fracasos: jugar una anterior
@@ -155,7 +155,6 @@ var _shout_tw: Tween
 var _result_won: bool = false
 var _sound_on: bool = true
 var _vib_on: bool = true
-var _toon_on: bool = true
 var _gfx_high: bool = true
 var _fps_on: bool = false
 var gfx_btn: Button
@@ -937,12 +936,12 @@ func _build_pause() -> void:
 	sound_btn.pressed.connect(func() -> void:
 		_sound_on = not _sound_on
 		_refresh_toggles()
-		settings_changed.emit(_sound_on, _vib_on, _toon_on)
+		settings_changed.emit(_sound_on, _vib_on)
 		_click())
 	vib_btn.pressed.connect(func() -> void:
 		_vib_on = not _vib_on
 		_refresh_toggles()
-		settings_changed.emit(_sound_on, _vib_on, _toon_on)
+		settings_changed.emit(_sound_on, _vib_on)
 		_click())
 
 	_refresh_toggles()
@@ -975,10 +974,9 @@ func _refresh_toggles() -> void:
 	_style_btn(vib_btn, C_BLUE if _vib_on else C_OFF)
 
 
-func set_settings(sound: bool, vibration: bool, toon: bool = true) -> void:
+func set_settings(sound: bool, vibration: bool) -> void:
 	_sound_on = sound
 	_vib_on = vibration
-	_toon_on = toon
 	_refresh_toggles()
 
 

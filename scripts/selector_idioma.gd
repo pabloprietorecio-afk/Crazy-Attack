@@ -238,9 +238,8 @@ func _start_drop(code: String) -> void:
 	# soldadito: el cuadro de la hoja del pelotón, más grande
 	var sp := Sprite3D.new()
 	var sets: Dictionary = main.get("sprite_sets")
-	var key: String = "soldado3d" if sets.has("soldado3d") else "soldado"
-	if sets.has(key) and sets[key].has("run"):
-		var m: Dictionary = sets[key]["run"]
+	if sets.has("soldado3d") and sets["soldado3d"].has("run"):
+		var m: Dictionary = sets["soldado3d"]["run"]
 		var tex: Texture2D = main._anim_tex(m) if main.has_method("_anim_tex") else m["tex"]
 		var fw: float = float(tex.get_width()) / float(m["cols"])
 		var fh: float = float(tex.get_height()) / float(m["rows"])
