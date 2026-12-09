@@ -151,12 +151,14 @@ func _on_finished(won: bool) -> void:
 
 func _process(delta: float) -> bool:
 	if done:
-		return true
+		return false
 	timer += delta
 	if main and t_boss < 0 and int(main.get("state")) == 2:
 		t_boss = timer
 		boss_n = int(main.get("count"))
-	if main and timer > 240.0:
+	# Cronometra por separado el recorrido y el combate. Los titanes escalan con el pelotón que llega.
+	var phase_time := timer - t_boss if t_boss >= 0.0 else timer
+	if main and phase_time > 240.0:
 		print("BAL nivel=%d TIMEOUT" % cur[0])
 		failures += 1
 		_next()
@@ -167,4 +169,10 @@ func _report() -> void:
 	print("BAL resumen (error del bot %.0f%%): %d partidas, %d timeouts, victorias por dificultad %s" % [bot_error * 100.0, lines.size(), failures, str(wins)])
 	Engine.time_scale = 1.0
 	done = true
+	# Con --fixed-fps los fotogramas vacíos pueden pasar antes del siguiente ciclo de audio.
+	# Espera varios búferes reales para que el mezclador libere las reproducciones del último nivel.
+	var drain_until := Time.get_ticks_msec() + 350
+	while Time.get_ticks_msec() < drain_until:
+		await process_frame
+		OS.delay_msec(4)
 	quit(1 if failures > 0 else 0)

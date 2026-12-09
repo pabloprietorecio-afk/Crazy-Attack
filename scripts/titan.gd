@@ -438,7 +438,12 @@ func _start_fight() -> void:
 	m.sfx.say("jefe", 3)
 	b["active"] = true
 	b["tstate"] = "fight"
-	var floor_hp: float = m._fight_dps() * float(m.DIFF[m._dl()]["boss_t"]) * FIGHT_K
+	# Con miles de soldados la pérdida porcentual por golpe es enorme. Una formación excepcional
+	# debe acortar el duelo: por encima del millar sólo la mitad de los refuerzos aumenta su vida.
+	var strength: float = m._fight_dps()
+	if m.count > 1000:
+		strength *= (1000.0 + 0.5 * (m.count - 1000)) / m.count
+	var floor_hp: float = strength * float(m.DIFF[m._dl()]["boss_t"]) * FIGHT_K
 	if float(b["hp"]) < floor_hp:
 		b["hp"] = floor_hp
 		b["max"] = floor_hp

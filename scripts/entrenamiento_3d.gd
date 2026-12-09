@@ -21,6 +21,7 @@ var look := Vector2.ZERO
 var cutout: Node3D
 var card: MeshInstance3D
 
+var _bag_mesh: ArrayMesh
 var _sun: DirectionalLight3D
 var _spots: Array[Dictionary] = []
 var _covers: Array[AABB] = []
@@ -31,6 +32,7 @@ var _card_size := Vector2.ZERO
 var _field_size := Vector2.ZERO
 var _scale := 0.8
 var _quality_ceiling := 0.8
+var _last_sample_us := 0
 var _sample_time := 0.0
 var _sample_frames := 0
 var _good_samples := 0
@@ -45,6 +47,7 @@ func set_active(active: bool) -> void:
 		_build_world()
 	if viewport:
 		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
+	_last_sample_us = 0
 	set_process(active and OS.has_feature("mobile"))
 
 
@@ -63,7 +66,8 @@ func resize_for(size: Vector2) -> void:
 		return
 	_field_size = size
 	var native := Vector2(get_tree().root.size)
-	var ratio := minf(native.x / size.x, native.y / size.y)
+	var canvas := get_tree().root.get_visible_rect().size
+	var ratio := minf(native.x / canvas.x, native.y / canvas.y)
 	var resolution := (size * ratio * _scale).round().max(Vector2(2.0, 2.0))
 	if viewport.size != Vector2i(resolution):
 		viewport.size = Vector2i(resolution)
@@ -223,6 +227,19 @@ func _build_section(section: int) -> void:
 	var dark := _material(Color("#303c42"))
 	var wood := _material(Color("#d0a977"), "madera_refugio")
 	var line := _material(Color("#dec8a1"))
+	if _bag_mesh == null:
+		var pieces := [MeshKit.ellip(Vector3.ZERO, Vector3(0.39, 0.13, 0.23), Color("#91885b"), Vector3.ZERO, MeshKit.MATTE, 12)]
+		for side in [-1, 1]:
+			pieces.append(MeshKit.ellip(Vector3(side * 0.36, 0.025, 0), Vector3(0.075,0.10,0.18), Color("#81764e"), Vector3.ZERO, MeshKit.MATTE, 8))
+		_bag_mesh = Scenery.toy(pieces)
+	for row in 2:
+		for col in 3 - row:
+			var bag := MeshInstance3D.new()
+			bag.mesh = _bag_mesh
+			world.add_child(bag)
+			bag.position = Vector3(2.42, 0.13 + row * 0.20, z - 2.8 - col * 0.69 - row * 0.32)
+			bag.rotation.y = PI * 0.5 + 0.05 * sin(section + col)
+	_covers.append(AABB(Vector3(2.19, 0, z - 4.52), Vector3(0.46, 0.36, 2.1)))
 	for side in [-1.0, 1.0]:
 		_box(Vector3(0.28, 3.8, SECTION_DEPTH), Vector3(side * 3.05, 1.9, z - 5.2), wall, true)
 		_box(Vector3(0.35, 0.24, SECTION_DEPTH), Vector3(side * 2.98, 0.12, z - 5.2), dark)
@@ -296,7 +313,21 @@ func _box(dimensions: Vector3, at: Vector3, material: Material, cover: bool = fa
 		_covers.append(AABB(at - dimensions * 0.5, dimensions))
 
 
-func _process(delta: float) -> void:
+static func sample_target_fps() -> float:
+	var hz := DisplayServer.screen_get_refresh_rate()
+	var cap := Engine.max_fps
+	var target := minf(60.0, hz) if hz > 0 else 60.0
+	return minf(target, cap) if cap > 0 else target
+
+
+func _process(_delta: float) -> void:
+	var now := Time.get_ticks_usec()
+	var delta := float(now - _last_sample_us) / 1000000.0
+	_last_sample_us = now
+	if delta > 0.5:
+		_sample_time = 0.0
+		_sample_frames = 0
+		return
 	_sample_time += delta
 	_sample_frames += 1
 	if _sample_time < 3.0:
@@ -304,10 +335,11 @@ func _process(delta: float) -> void:
 	var fps := float(_sample_frames) / _sample_time
 	_sample_time = 0.0
 	_sample_frames = 0
-	if fps < 48.0:
+	var target := sample_target_fps()
+	if fps < target * 0.80:
 		_scale = maxf(0.55, _scale - 0.1)
 		_good_samples = 0
-	elif fps >= 57.0:
+	elif fps >= target * 0.95:
 		_good_samples += 1
 		if _good_samples >= 4:
 			_scale = minf(_quality_ceiling, _scale + 0.05)

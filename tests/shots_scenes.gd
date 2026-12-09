@@ -38,11 +38,10 @@ func _next() -> void:
 	if li >= levels.size():
 		quit()
 		return
-	if main:
-		main.queue_free()
-	main = load("res://scenes/main.tscn").instantiate()
-	main.set("skip_save", true)
-	root.add_child(main)
+	if main == null:
+		main = load("res://scenes/main.tscn").instantiate()
+		main.set("skip_save", true)
+		root.add_child(main)
 	main.set("level", int(levels[li]))
 	main.set("difficulty", 1)
 	var t0: int = Time.get_ticks_msec()
@@ -58,8 +57,8 @@ func _next() -> void:
 
 func _process(_delta: float) -> bool:
 	frame += 1
-	if frame > 3000:
-		quit()
+	if frame > 120 * levels.size() + 120:
+		quit(1)
 	if main == null or li < 0 or li >= levels.size():
 		return false
 	var k: int = frame - mark

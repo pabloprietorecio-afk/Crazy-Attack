@@ -698,6 +698,14 @@ func _load() -> void:
 		if fl is Array and fl.size() == 2:
 			fail_level = int(fl[0])
 			fail_n = int(fl[1])
+		if int(cf.get_value("p", "campaign_format", 1)) < 2:
+			level = Scenery.from_legacy_level(level)
+			level_top = Scenery.from_legacy_level(level_top)
+			fail_level = Scenery.from_legacy_level(fail_level)
+			var migrated := {}
+			for old in best_stars:
+				migrated[Scenery.from_legacy_level(int(old))] = best_stars[old]
+			best_stars = migrated
 		difficulty = clampi(int(cf.get_value("p", "difficulty", 1)), 0, TIER.size() - 1)
 		coins = int(cf.get_value("p", "coins", 0))
 		# partidas de antes de la graduación: méritos aproximados por el nivel alcanzado
@@ -752,6 +760,7 @@ func _save() -> void:
 	if skip_save:
 		return
 	var cf := ConfigFile.new()
+	cf.set_value("p", "campaign_format", 2)
 	cf.set_value("p", "level", level)
 	cf.set_value("p", "level_top", level_top)
 	cf.set_value("p", "stars", best_stars)
@@ -802,6 +811,11 @@ func _apply_settings() -> void:
 ## NORMALES deja lo de la 0.1.54 (las texturas al doble de resolución se quedan en los dos).
 func _apply_gfx() -> void:
 	var vp: Viewport = get_viewport()
+	if OS.has_feature("mobile") and _adaptive_frames == 0 and not _adaptive_initialized:
+		_adaptive_initialized = true
+		var modest := OS.get_processor_count() <= 4 or RenderingServer.get_current_rendering_method() == "gl_compatibility"
+		_adaptive_scale = 0.70 if modest else (1.0 if gfx_high else 0.8)
+		vp.scaling_3d_scale = _adaptive_scale
 	vp.msaa_3d = Viewport.MSAA_4X if gfx_high else Viewport.MSAA_2X
 	# 8x y no 16x: en las GPU Mali el filtrado anisótropo N cuesta hasta N veces más por muestra
 	# (hoja de referencia de Arm) y en el ordenador 16x añadía un 40 % al tiempo de dibujo
@@ -1065,10 +1079,11 @@ func setup_level(initial_load: bool = false) -> void:
 	man_t = 0.0
 	man_cd = 0.0
 	_apply_soldier_look()
-	if level_root:
-		level_root.queue_free()
 	if cielo and is_instance_valid(cielo):
 		cielo.release()
+	if level_root:
+		world.remove_child(level_root)
+		level_root.queue_free()
 	cielo = null
 	level_root = Node3D.new()
 	world.add_child(level_root)
@@ -1286,6 +1301,7 @@ func _build_track(has_titan: bool) -> void:
 	cam.far = 500.0 if has_titan else 400.0
 	# rincón de la casa de este nivel (ronda 10): cuarto, arenero, ciudad de bloques o selva
 	theme = scene_pick if scene_pick != "" else Scenery.theme_for(level)
+	_release_unused_atlases(theme)
 	room_toys.clear()
 	var room: bool = theme == "cuarto"
 	_apply_theme_env(theme)
@@ -1303,6 +1319,7 @@ func _build_track(has_titan: bool) -> void:
 	var slots: Array = _toy_slots(total) if room else []
 	if not room:
 		Scenery.new(level_root, scenery_total, level * 7717 + _dl() * 131 + seed_offset * 7).build(theme)
+	Dioramas.dress(level_root, theme, scenery_total)
 	_build_room_toys(slots)
 	# la pista es una pasarela elevada (una regla gigante sobre el cuarto); el suelo y los
 	# juguetes del decorado quedan abajo, para dar profundidad como un puente
@@ -1402,6 +1419,16 @@ func _apply_theme_env(th: String) -> void:
 	if env_res == null:
 		return
 	var e: Dictionary = Scenery.ENV[th]
+	env_res.background_mode = Environment.BG_COLOR
+	env_res.sky = null
+	if Dioramas.SURFACES.has(th):
+		var panorama := PanoramaSkyMaterial.new()
+		panorama.panorama = load("res://assets/panoramas/%s.webp" % th)
+		var sky := Sky.new()
+		sky.radiance_size = Sky.RADIANCE_SIZE_64
+		sky.sky_material = panorama
+		env_res.sky = sky
+		env_res.background_mode = Environment.BG_SKY
 	env_res.background_color = Color(e["bg"])
 	env_res.fog_light_color = Color(e["fog"])
 	env_res.fog_density = float(e["fog_d"])
@@ -2001,6 +2028,9 @@ func _make_group(z: float, d: Dictionary) -> void:
 		if not locs.is_empty():
 			look = locs[_local_n % locs.size()]
 			_local_n += 1
+	if DIORAMA_HORDES.has(theme) and groups.size() % 3 != 2:
+		var themed: Array = DIORAMA_HORDES[theme]
+		look = themed[(groups.size() - groups.size() / 3) % themed.size()]
 	if look == "conejo":
 		# una tanda entera de conejos rabiosos llega mucho antes: menos conejos (misma vida
 		# cada uno), para que no sea una trampa con un pelotón pequeño
@@ -2038,7 +2068,7 @@ func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi
 	elif rabid and _has_set("conejo"):
 		set_name = "conejo"
 	elif kind == "small":
-		if Locales.has(look) and _has_set(look + "3d"):
+		if (Locales.has(look) or TOY_NAMES.has(look)) and _has_set(look + "3d"):
 			set_name = look + "3d"
 		elif look == "cascanueces" and _has_set("cascanueces3d"):
 			set_name = "cascanueces3d"
@@ -2072,7 +2102,7 @@ func _spawn_zombie(pos: Vector3, kind: String, hp_base: float, d: Dictionary, gi
 	node.scale = Vector3.ONE * (6.2 if parts.has("toon") else vis)
 	var hp: float = hp_base * (0.7 if rabid else (14.0 if big else 1.0))
 	var zb := {
-		"node": node, "parts": parts, "pos": pos, "kind": kind,
+		"toy": look, "node": node, "parts": parts, "pos": pos, "kind": kind,
 		"hp": hp, "max": hp,
 		"speed": (3.6 if rabid else (1.3 if big else 1.7)) * float(d["speed"]) * rng.randf_range(0.85, 1.15),
 		"bite": 3 if rabid else 2, "r": (2.2 if parts.has("toon") else 0.36 * sc), "rabid": rabid, "big": big,
@@ -2407,15 +2437,20 @@ func _unhandled_input(event: InputEvent) -> void:
 # ------------------------------------------------------------ bucle
 
 # Resolución dinámica del mundo 3D; canvas_items conserva la nitidez de la UI.
+var _adaptive_initialized := false
 var _adaptive_scale: float = 1.0
+var _adaptive_last_us := 0
 var _adaptive_elapsed: float = 0.0
 var _adaptive_frames: int = 0
 var _adaptive_good: int = 0
 
-func _adaptive_graphics(delta: float) -> void:
+func _adaptive_graphics(_delta: float) -> void:
 	if not OS.has_feature("mobile"):
 		return
-	if state != State.RUN and state != State.BOSS:
+	var now := Time.get_ticks_usec()
+	var delta := float(now - _adaptive_last_us) / 1000000.0
+	_adaptive_last_us = now
+	if (state != State.RUN and state != State.BOSS) or delta > 0.5:
 		_adaptive_elapsed = 0.0
 		_adaptive_frames = 0
 		_adaptive_good = 0
@@ -2429,10 +2464,11 @@ func _adaptive_graphics(delta: float) -> void:
 	_adaptive_frames = 0
 	var ceiling: float = 1.0 if gfx_high else 0.8
 	var next_scale: float = minf(_adaptive_scale, ceiling)
-	if fps < 48.0:
+	var target := Entrenamiento3D.sample_target_fps()
+	if fps < target * 0.8:
 		next_scale = maxf(0.55, next_scale - 0.10)
 		_adaptive_good = 0
-	elif fps >= 57.0:
+	elif fps >= target * 0.95:
 		_adaptive_good += 1
 		if _adaptive_good >= 4:
 			next_scale = minf(ceiling, next_scale + 0.05)
@@ -2441,7 +2477,13 @@ func _adaptive_graphics(delta: float) -> void:
 		_adaptive_good = 0
 	if not is_equal_approx(next_scale, _adaptive_scale):
 		_adaptive_scale = next_scale
-		get_viewport().scaling_3d_scale = _adaptive_scale
+		var vp := get_viewport()
+		vp.scaling_3d_scale = _adaptive_scale
+		vp.mesh_lod_threshold = 2.0 if next_scale < 0.75 else 1.0
+		vp.msaa_3d = Viewport.MSAA_DISABLED if next_scale < 0.75 else (Viewport.MSAA_4X if gfx_high and next_scale >= 0.95 else Viewport.MSAA_2X)
+		if sun_light:
+			sun_light.directional_shadow_max_distance = lerpf(48.0, 110.0, inverse_lerp(0.55, 1.0, next_scale))
+		Fx.set_quality(gfx_high and next_scale >= 0.75)
 
 
 func _process(delta: float) -> void:
@@ -2704,9 +2746,13 @@ func _step_zombies(delta: float) -> void:
 					hud.shout_text(String(zb.get("name", "")), Color("#FF9A1F"), 60)
 				elif gi >= 0 and not groups[gi]["woke"]:
 					groups[gi]["woke"] = true
+					if groups[gi]["look"] in ["muneco_nieve", "duende"] and Dioramas.SURFACES.has(theme) and count >= 5 and -squad_z > level_len * 0.18 and sky_drops.is_empty() and _calm_now(true):
+						_throw_payload("regalo" if groups[gi]["look"] == "duende" else "nieve", pos + Vector3.UP * 4.0)
 					sfx.play("growl", -4.0, rng.randf_range(0.85, 1.15), 0.3)
 					# cada tanda se anuncia con su sonido (la muñeca da miedo; los peluches, en masa)
 					var look: String = String(groups[gi]["look"])
+					if sfx.has("toy_" + look):
+						sfx.play("toy_" + look, -1.0, 1.0, 0.6)
 					if look == "oso":
 						# los osos llegan gruñendo, con el gemido de la masa por debajo
 						sfx.play("osos", -2.0, rng.randf_range(0.92, 1.06), 1.5)
@@ -2736,6 +2782,16 @@ func _step_zombies(delta: float) -> void:
 		var lurch: float = 0.25 + 1.6 * pow(abs(sin(t * (5.0 if zb["rabid"] else 2.6) + ph)), 4.0)
 		if zb.get("march", false):
 			lurch = 0.85   # los cascanueces marchan al paso: misma velocidad media, sin tirones
+		var toy: String = zb.get("toy", "")
+		match toy:
+			"radiocontrol", "reno":
+				lurch = 2.4 if fmod(t + ph, 2.0) > 1.4 else 0.42
+			"hojalata":
+				lurch = 1.55 if sin(t * 4.0 + ph) > 0 else 0.25
+			"jengibre", "marioneta":
+				pos.x += delta * sin(4.0 * t + ph) * 1.9
+			"resorte", "caballito", "unicornio", "dino_felpa":
+				lurch = 0.42 + 1.7 * maxf(0, sin(t * 3.8 + ph))
 		var dist: float = Vector2(pos.x - squad_x, pos.z - squad_z).length()
 		# oso caído del cielo: se levanta mareado un momento (se le puede disparar y no muerde)
 		if zb.has("dizzy"):
@@ -2792,12 +2848,47 @@ func _step_zombies(delta: float) -> void:
 			zb["eat"] = 0.0
 			pos.z += sp * delta
 			var dx: float = squad_x - pos.x
+			if toy == "radiocontrol" and lurch > 2.0:
+				dx = 0.0  # al acelerar, las ruedas quedan rectas hasta la siguiente frenada
+			elif toy == "reno" and lunge > 0.0:
+				dx *= 0.30
+			elif toy == "unicornio":
+				dx += sin(2.1 * t + ph) * 1.4
 			pos.x += clamp(dx, -1.0, 1.0) * (1.4 if zb["rabid"] else 0.8) * delta * lurch
 			if not nades.is_empty() and not zb["big"]:
 				pos.x += _dodge(pos, zb["rabid"]) * delta
 		pos.x = clamp(pos.x, -TRACK_HALF, TRACK_HALF)
 		zb["pos"] = pos
 		node.position = pos
+		if toy in ["platillos", "hojalata"] and ahead < 13.0 and ahead > 4.0:
+			var group: int = zb["group"]
+			if group >= 0 and not groups[group].has("discharged"):
+				groups[group]["discharged"] = true
+				sfx.play("toy_" + toy, 1.0, 0.95)
+				if toy == "platillos":
+					_spawn_wave(pos, 0.5, false, 0.34)
+					waves.back()["limit"] = 6.0
+				else:
+					Fx.sparks(level_root, pos + Vector3.UP, Color.CYAN, 16)
+					if _calm_now(true):
+						_throw_payload("chispa", pos + Vector3.UP * 3.0)
+		match toy:
+			"resorte":
+				node.position.y += 1.8 * maxf(0.0, sin(t * 3.8 + ph))
+			"caballito":
+				node.rotation.z = 0.14 * sin(t * 3.8 + ph)
+			"unicornio":
+				node.position.y += 0.48 * maxf(0, sin(t * 3.8 + ph))
+			"patito":
+				node.rotation.z = 0.10 * sin(t * 6.0 + ph)
+			"marioneta":
+				node.rotation.z = sin(t * 5.3 + ph) * 0.14
+			"dino_felpa":
+				if lunge > 0:
+					node.position.y += 0.45 * sin(lunge * PI / 0.6)
+			"jengibre":
+				if float(zb["hp"]) < float(zb["max"]) * 0.5:
+					node.rotation.z = 0.22 * sin(t * 7.0 + ph)
 		if swiping:
 			node.position.z += _swipe_dz(zb)
 		node.rotation.y = lerp_angle(node.rotation.y, atan2(squad_x - pos.x, max(squad_z - pos.z + 6.0, 0.5)) * -0.3, delta * 3.0)
@@ -3990,7 +4081,7 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 	if p.has("ia"):
 		_animate_ia(zb, delta, move)
 		return
-	if zb.has("pose_kind"):
+	if zb.has("pose_kind") and not p.has("sprite"):
 		_animate_brute(zb, delta, move)
 		return
 	if p.has("sprite"):
@@ -4195,7 +4286,7 @@ func _step_waves(delta: float) -> void:
 		if not w["hit"] and rad >= dist - squad_radius() * 0.6:
 			w["hit"] = true
 			_wave_hit(float(w.get("power", 1.0)))
-		if fade <= 0.0 or float(w["life"]) > 3.0:
+		if fade <= 0.0 or float(w["life"]) > 3.0 or rad >= float(w.get("limit", INF)):
 			ring.queue_free()
 			wall.queue_free()
 			waves.remove_at(i)
@@ -4477,6 +4568,8 @@ func _place_brutes(d: Dictionary) -> void:
 
 ## Nombre y escala del bruto de cada tanda (los enemigos propios de cada rincón, en Locales)
 func _brute_info(look: String) -> Dictionary:
+	if TOY_NAMES.has(look):
+		return {"name": TOY_NAMES[look], "scale": 4.8}
 	if Locales.has(look):
 		var ld: Dictionary = Locales.def(look)
 		return {"name": String(ld.get("name", "GIGANTE")), "scale": float(ld.get("brute", 5.0))}
@@ -4485,7 +4578,9 @@ func _brute_info(look: String) -> Dictionary:
 
 func _spawn_brute(pos: Vector3, look: String, d: Dictionary) -> void:
 	var parts: Dictionary
-	if Locales.has(look):
+	if TOY_NAMES.has(look) and _has_set(look + "3d"):
+		parts = _build_bear_sprite(look + "3d")
+	elif Locales.has(look):
 		parts = Locales.rig(look)
 	else:
 		match look:
@@ -5384,7 +5479,7 @@ func _place_sky() -> void:
 		return
 	var evs: Array = []
 	for k in (1 if level < 6 else 2):
-		evs.append("avion")
+		evs.append("carga" if Dioramas.PAYLOADS.has(theme) and k == 0 else "avion")
 	for k in (0 if level < 3 else (1 if level < 7 else 2)):
 		evs.append("globo")
 	# avioneta en picado (ronda 11): una desde el nivel 2 y dos desde el 8
@@ -5412,7 +5507,9 @@ func _step_sky(delta: float) -> void:
 				ev["done"] = true
 				if OS.has_environment("CA_DEBUG"):
 					print("CIELO ", ev["kind"], " nivel=", level, " t=", snappedf(t, 0.1), " pelotón=", count, " z=", int(squad_z))
-				if ev["kind"] == "avion":
+				if ev["kind"] == "carga":
+					_throw_payload(Dioramas.PAYLOADS[theme][srng.randi_range(0, 1)])
+				elif ev["kind"] == "avion":
 					_launch_plane()
 				elif ev["kind"] == "picado":
 					_launch_dive()
@@ -5596,9 +5693,21 @@ func _step_planes(delta: float) -> void:
 		i -= 1
 
 
+func _throw_payload(kind: String, origin := Vector3.ZERO) -> void:
+	var target := Vector3(clampf(squad_x, -2.6, 2.6), 0.1, squad_z - 10.0)
+	var dr := {"x": target.x, "z": target.z, "rad": 1.55, "payload": kind, "roll": false,
+		"ring": _warn_ring(target, 1.55), "duration": 1.65}
+	sky_drops.append(dr)
+	_release_ball(dr, target + Vector3(0, 17, -2) if origin == Vector3.ZERO else origin)
+
+
 func _release_ball(dr: Dictionary, from: Vector3) -> void:
 	var bn := MeshInstance3D.new()
-	bn.mesh = MeshKit.bear_ball()
+	if dr.has("payload"):
+		var kind: String = dr["payload"]
+		bn.mesh = Scenery.cached("carga_" + kind, func() -> Mesh: return Dioramas.falling_mesh(kind))
+	else:
+		bn.mesh = MeshKit.bear_ball()
 	bn.scale = Vector3.ONE * BALL_SC
 	level_root.add_child(bn)
 	bn.position = from
@@ -5619,11 +5728,13 @@ func _step_sky_drops(delta: float) -> void:
 			(dr["ring"] as Node3D).scale = Vector3.ONE * (1.0 + sin(t * 16.0) * 0.04)
 		if int(dr["state"]) == 1:
 			dr["t"] = float(dr["t"]) + delta
-			var u: float = clamp(float(dr["t"]) / DROP_FALL, 0.0, 1.0)
+			var u: float = clamp(float(dr["t"]) / float(dr.get("duration", DROP_FALL)), 0.0, 1.0)
 			var a: Vector3 = dr["from"]
 			var b := Vector3(float(dr["x"]), BALL_SC * 0.95, float(dr["z"]))
 			var p: Vector3 = a.lerp(b, u)
 			p.y = lerp(a.y, b.y, u * u)
+			if dr.get("payload", "") == "nieve" and a.y < 8.0:
+				p.y += 20.0 * u * (1.0 - u)
 			var bn: Node3D = dr["node"]
 			bn.position = p
 			bn.rotation.x += delta * 7.0
@@ -5657,6 +5768,8 @@ func _ball_land(dr: Dictionary) -> void:
 	var sp: Vector2 = _screen(c + Vector3(0, 1.6, 0))
 	if sp.x >= 0.0:
 		hud.float_text("¡PLAF!" if lost == 0 else tr("¡PLAF! -%d") % lost, sp, Hud.C_LOSS, Hud.F_H2, 70.0)
+	if dr.has("payload"):
+		return
 	# se levanta como un oso zombi más
 	var d: Dictionary = DIFF[_dl()]
 	# poca vida: un oso con mucha vida muerde a muchos soldados al llegar
@@ -10253,6 +10366,16 @@ func _step_debris(delta: float) -> void:
 ## Conjunto -> animación -> metadatos del atlas (frames, cols, rows, w, h, fps, tex).
 ## "oso" vive en assets/osos/<anim>; el resto en assets/sprites/<conjunto>_<anim>.
 const SPRITE_SETS := {
+	"reno3d": {"dir": "res://assets/toon/reno_%s", "anims": ["walk"], "height": 1.65},
+	"jengibre3d": {"dir": "res://assets/toon/jengibre_%s", "anims": ["walk"], "height": 1.55},
+	"hojalata3d": {"dir": "res://assets/toon/hojalata_%s", "anims": ["walk"], "height": 1.7},
+	"resorte3d": {"dir": "res://assets/toon/resorte_%s", "anims": ["walk"], "height": 1.95},
+	"marioneta3d": {"dir": "res://assets/toon/marioneta_%s", "anims": ["walk"], "height": 1.85},
+	"radiocontrol3d": {"dir": "res://assets/toon/radiocontrol_%s", "anims": ["walk"], "height": 1.1},
+	"platillos3d": {"dir": "res://assets/toon/platillos_%s", "anims": ["walk"], "height": 1.7},
+	"caballito3d": {"dir": "res://assets/toon/caballito_%s", "anims": ["walk"], "height": 1.55},
+	"unicornio3d": {"dir": "res://assets/toon/unicornio_%s", "anims": ["walk"], "height": 1.7},
+	"dino_felpa3d": {"dir": "res://assets/toon/dino_felpa_%s", "anims": ["walk"], "height": 1.65},
 	"oso": {"dir": "res://assets/osos/%s", "anims": ["walk", "attack", "die"], "height": 1.1},
 	"muneca": {"dir": "res://assets/sprites/muneca_%s", "anims": ["walk", "die"], "height": 1.15},
 	"conejo": {"dir": "res://assets/sprites/conejo_%s", "anims": ["walk", "die"], "height": 0.95},
@@ -10275,6 +10398,71 @@ const SPRITE_SETS := {
 	"conejo_gris3d": {"dir": "res://assets/toon/conejo_gris_%s", "anims": ["walk", "die"], "height": 1.6},
 }
 ## Peluches de IA que salen en las hordas por turnos, además de los de siempre (7 dic)
+const DIORAMA_HORDES := {
+	"navidad": [
+		"muneco_nieve",
+		"reno",
+		"duende"
+	],
+	"mercado": [
+		"cascanueces",
+		"duende",
+		"jengibre"
+	],
+	"aldea": [
+		"reno",
+		"jengibre",
+		"muneco_nieve"
+	],
+	"estacion": [
+		"radiocontrol",
+		"hojalata"
+	],
+	"japones": [
+		"marioneta",
+		"unicornio"
+	],
+	"relojero": [
+		"hojalata",
+		"platillos"
+	],
+	"museo": [
+		"dino_felpa",
+		"caballito"
+	],
+	"egipto": [
+		"momiita",
+		"marioneta"
+	],
+	"arcade": [
+		"radiocontrol",
+		"resorte"
+	],
+	"flotante": [
+		"caballito",
+		"hojalata"
+	],
+	"bosque_luz": [
+		"unicornio",
+		"dino_felpa"
+	],
+	"dulces": [
+		"jengibre",
+		"resorte"
+	]
+}
+const TOY_NAMES := {
+	"reno": "RENO DE PELUCHE",
+	"jengibre": "MUÑECO DE JENGIBRE",
+	"hojalata": "ROBOT DE HOJALATA",
+	"resorte": "PAYASO DE RESORTE",
+	"marioneta": "MARIONETA",
+	"radiocontrol": "COCHE TELEDIRIGIDO",
+	"platillos": "MONO DE LOS PLATILLOS",
+	"caballito": "CABALLITO DE MADERA",
+	"unicornio": "UNICORNIO DE PELUCHE",
+	"dino_felpa": "DINOSAURIO DE PELUCHE"
+}
 const IA_HORDE := ["oso_pardo", "conejo_gris"]
 
 
@@ -10316,12 +10504,39 @@ func _load_bear_sprites() -> void:
 
 ## Pide en segundo plano (otros hilos) todas las hojas que aún no están cargadas, para que al salir un personaje
 ## nuevo en la partida no haya tirón.
-func _preload_sheets() -> void:
+func _release_unused_atlases(next_theme: String) -> void:
+	var keep := Locales.for_theme(next_theme)
+	keep.append_array(DIORAMA_HORDES.get(next_theme, []))
 	for set_name in sprite_sets:
+		var kind := String(set_name).trim_suffix("3d")
+		if keep.has(kind) or (not Locales.has(kind) and not TOY_NAMES.has(kind)):
+			continue
+		for meta in (sprite_sets[set_name] as Dictionary).values():
+			if meta.get("tex") != null:
+				_sheet_cache.erase(meta["path"])
+				meta["tex"] = null
+
+
+var _pending_sheets: Dictionary = {}
+
+func _exit_tree() -> void:
+	for path in _pending_sheets:
+		ResourceLoader.load_threaded_get(path)
+	_pending_sheets.clear()
+
+func _preload_sheets() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for set_name in sprite_sets:
+		# Las hojas temáticas se cargan al aparecer en su misión.
+		var kind := String(set_name).trim_suffix("3d")
+		if Locales.has(kind) or TOY_NAMES.has(kind):
+			continue
 		for anim in sprite_sets[set_name]:
 			var m: Dictionary = sprite_sets[set_name][anim]
 			if m.get("tex") == null and m.has("path") and not _sheet_cache.has(m["path"]):
-				ResourceLoader.load_threaded_request(m["path"], "", true)
+				if not _pending_sheets.has(m["path"]) and ResourceLoader.load_threaded_request(m["path"], "", true) == OK:
+					_pending_sheets[m["path"]] = true
 
 
 ## Textura de una animación de sprite_sets; si aún no está, la carga (o recoge la que se cargó en otro hilo).
@@ -10385,8 +10600,7 @@ func _sheet_tex(path: String) -> Texture2D:
 	if _sheet_cache.has(path):
 		return _sheet_cache[path]
 	var tex: Texture2D
-	var st := ResourceLoader.load_threaded_get_status(path)
-	if st == ResourceLoader.THREAD_LOAD_LOADED or st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+	if _pending_sheets.erase(path):
 		tex = ResourceLoader.load_threaded_get(path)
 	else:
 		tex = load(path)
