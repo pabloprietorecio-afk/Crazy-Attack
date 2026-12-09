@@ -2641,7 +2641,8 @@ func squad_radius() -> float:
 
 
 func _step_squad(delta: float) -> void:
-	if difficulty == INFERNO and state == State.BOSS:
+	# La entrada y la caída cinematográficas de un titán no consumen tiempo de duelo.
+	if difficulty == INFERNO and state == State.BOSS and (titan == null or titan.fighting()):
 		_inferno_ring_left = maxf(0.0, _inferno_ring_left - delta)
 		var seconds := ceili(_inferno_ring_left)
 		hud.prog_boss.text = "%d:%02d" % [seconds / 60, seconds % 60]
