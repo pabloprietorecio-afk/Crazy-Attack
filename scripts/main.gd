@@ -216,6 +216,7 @@ const INFERNO_REQUIREMENT := 2
 # Inferno: resistencia real en el recorrido, sin bloqueo artificial al llegar al jefe.
 const INFERNO_FRONT_FROM := 0.22
 const INFERNO_FRONT_HOLD := 1.65
+const INFERNO_FINAL_FRONT_HOLD := 1.65
 const INFERNO_FRONT_SPEED := 1.30
 const INFERNO_ARMOR_K := 0.45
 const INFERNO_RING_SECONDS := 120.0
@@ -1304,13 +1305,22 @@ func setup_level(initial_load: bool = false) -> void:
 	# En Inferno, ninguna semilla de la primera misión debe quedar sin resistencia
 	# organizada en el último tramo. Se combate contra peluches reales, sin bloqueo de equipo.
 	if difficulty == INFERNO and level == 1:
-		var late_front := false
-		for group in groups:
-			if group.get("inferno_front", false) and float(group["z"]) <= z_stop + 55.0:
-				late_front = true
-		if not late_front:
+		var last_front := -1
+		for i in groups.size():
+			if groups[i].get("inferno_front", false) and float(groups[i]["z"]) <= z_stop + 55.0:
+				if last_front < 0 or float(groups[i]["z"]) < float(groups[last_front]["z"]):
+					last_front = i
+		if last_front < 0:
 			_prog = 0.93
 			_make_group(z_stop + 20.0, d)
+			last_front = groups.size() - 1
+		# Refuerzo físico de la última horda, idéntico con y sin equipo.
+		# El armamento de área permite abrirse paso; nunca se bloquea por inventario.
+		groups[last_front]["inferno_final_front"] = true
+		for zb in zombies:
+			if int(zb["group"]) == last_front:
+				zb["hp"] = float(zb["hp"]) * INFERNO_FINAL_FRONT_HOLD
+				zb["max"] = float(zb["max"]) * INFERNO_FINAL_FRONT_HOLD
 	if initial_load:
 		await _startup_stage(0.97, "Preparando misión")
 	if not titan_kind.is_empty():

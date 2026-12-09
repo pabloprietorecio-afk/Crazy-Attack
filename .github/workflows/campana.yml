@@ -62,9 +62,14 @@ jobs:
           con_ganan=$(grep -c '^BAL nivel=.* GANA ' inferno-con-apoyo.log || true)
           echo "CALIBRACION sin_apoyo=$sin_total llegan=$sin_llegan ganan=$sin_ganan con_apoyo=$con_total llegan=$con_llegan ganan=$con_ganan" | tee -a inferno-balance.log
           # Objetivos de diseño: llegar sin equipo es excepcional y con equipo existe una vía de victoria.
-          test "$sin_total" -eq 5 && test "$con_total" -eq 5
-          test "$sin_llegan" -le 1 && test "$sin_ganan" -eq 0
-          test "$con_llegan" -ge 3 && test "$con_ganan" -ge 1
+          # Cada condición debe fallar por separado: Bash no aplica errexit a
+          # una condición no final de una lista con &&.
+          test "$sin_total" -eq 5
+          test "$con_total" -eq 5
+          test "$sin_llegan" -le 1
+          test "$sin_ganan" -eq 0
+          test "$con_llegan" -ge 3
+          test "$con_ganan" -ge 1
       - uses: actions/upload-artifact@v4
         if: always() && matrix.tramo == '1-13' && matrix.dificultad == 0
         with:

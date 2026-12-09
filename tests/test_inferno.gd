@@ -22,9 +22,14 @@ func _run() -> void:
 	game.start_run()
 	_expect(game.state == game.State.RUN, "Inferno permite salir sin equipo del cuartel")
 	var fronts := 0
+	var final_fronts := 0
 	for group in game.groups:
 		fronts += int(group.get("inferno_front", false))
+		if group.get("inferno_final_front", false):
+			final_fronts += 1
+			_expect(float(group["z"]) <= game.z_stop + 55.0 and int(group["alive"]) > 0, "la última horda reforzada es un grupo real en el tramo final")
 	_expect(fronts > 0, "la misión 1 tiene líneas reales de enemigos en Inferno")
+	_expect(final_fronts == 1, "la misión 1 tiene exactamente un frente final reforzado")
 	game.count = 9
 	game.squad_z = game.z_stop + 1.0
 	game._step_squad(1.0)
