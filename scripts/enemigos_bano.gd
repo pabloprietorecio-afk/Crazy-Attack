@@ -63,12 +63,23 @@ static func _patito() -> Dictionary:
 		var hf: Array = []
 		var hl: Array = []
 		h.append(_e(Vector3(0, 0.14, 0.02), Vector3(0.2, 0.19, 0.19), DUCK, Vector3.ZERO, MeshKit.T_HARD, 20))
-		hf.append(_e(Vector3(0, 0.3, -0.02), Vector3(0.05, 0.06, 0.03), duck_d, Vector3(0, 0, 20), MeshKit.T_HARD, 8))
+		# Gorra de marinero ladeada: corona de lona, cinta azul y bordado frontal.
+		var navy := Color("#203C59")
+		var brass := Color("#EBB956")
+		h.append(_e(Vector3(-0.027, 0.337, -0.013), Vector3(0.168, 0.069, 0.141), GLOVE, Vector3(0, 0, 9), MeshKit.T_CLOTH, 28))
+		hf.append(_e(Vector3(-0.023, 0.313, 0.006), Vector3(0.157, 0.036, 0.14), navy, Vector3(0, 0, 9), MeshKit.T_CLOTH, 24))
+		hf.append(_e(Vector3(-0.016, 0.306, 0.097), Vector3(0.14, 0.016, 0.093), navy, Vector3(8, 0, 9), MeshKit.T_HARD, 24))
+		var badge := Vector3(-0.025, 0.326, 0.142)
+		hl.append(MeshKit.limb(badge + Vector3.UP * 0.023, badge - Vector3.UP * 0.016, 0.005, brass, MeshKit.T_HARD))
+		for side in [-1.0, 1.0]:
+			hl.append(MeshKit.limb(badge - Vector3.UP * 0.016, badge + Vector3(side * 0.022, -0.002, 0), 0.005, brass, MeshKit.T_HARD))
 		GigantesNuevos._eyes(h, hf, hl, Vector3(-0.08, 0.18, 0.17), Vector3(0.08, 0.18, 0.17), 0.045)
 		for s in [-1.0, 1.0]:
 			hl.append(_p(MeshKit.capsule(0.012, 0.08), Vector3(s * 0.08, 0.25, 0.18), THREAD, Vector3.ONE, Vector3(-10, 0, -s * 62), MeshKit.T_MATTE))
 		# pico de arriba (con la cabeza)
 		h.append(_e(Vector3(0, 0.1, 0.23), Vector3(0.15, 0.045, 0.13), BEAK, Vector3.ZERO, MeshKit.T_HARD, 12))
+		for side in [-1.0, 1.0]:
+			hl.append(_e(Vector3(side * 0.054, 0.14, 0.244), Vector3(0.012, 0.005, 0.019), Color("#934424"), Vector3.ZERO, MeshKit.T_MATTE, 12))
 		var j: Array = []
 		var jf: Array = []
 		# pico de abajo (la mandíbula) con dientes
@@ -109,6 +120,12 @@ static func _pasta() -> Dictionary:
 			tl.append(_p(_box(Vector3(0.46, 0.012, 0.01)), Vector3(0, 0.035 + (q - 1) * 0.02, 0.035), Color("#B4B4AE"), Vector3.ONE, Vector3.ZERO, MeshKit.T_MATTE))
 		tf.append(_p(_box(Vector3(0.34, 0.1, 0.02)), Vector3(0, 0.3, 0.13), blue, Vector3.ONE, Vector3(-4, 0, 0), MeshKit.T_MATTE))
 		tf.append(_p(_box(Vector3(0.28, 0.05, 0.02)), Vector3(0, 0.42, 0.115), red, Vector3.ONE, Vector3(-4, 0, 0), MeshKit.T_MATTE))
+		# Sello impreso, legible aun cuando el tubo se agacha para embestir.
+		var seal := Vector3(0, 0.307, 0.149)
+		tf.append(_e(seal, Vector3(0.092, 0.085, 0.013), Color("#114976"), Vector3.ZERO, MeshKit.T_MATTE, 24))
+		for side in [-1.0, 1.0]:
+			tf.append(_e(seal + Vector3(side * 0.021, 0.018, 0.015), Vector3(0.034, 0.031, 0.006), GLOVE, Vector3.ZERO, MeshKit.T_HARD, 18))
+			tf.append(_e(seal + Vector3(side * 0.024, -0.013, 0.017), Vector3(0.018, 0.036, 0.005), GLOVE, Vector3(0, 0, side * -12), MeshKit.T_HARD, 16))
 		# estrujones (pliegues oscuros) y una raja con pasta asomando
 		for q in 3:
 			tl.append(_p(_box(Vector3(0.16, 0.012, 0.01)), Vector3(-0.08 + q * 0.08, 0.18 + q * 0.03, 0.11), Color("#A8A8A2"), Vector3.ONE, Vector3(0, 0, -25 + q * 25), MeshKit.T_MATTE))

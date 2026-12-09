@@ -6807,6 +6807,8 @@ func _boss_roster() -> Array:
 	return lineup.slice(1, 2 if level <= 9 else 3)
 
 
+var _finalista_mat: ShaderMaterial
+
 func _make_partner(look: String, slot: int, d: Dictionary) -> void:
 	var parts: Dictionary
 	if Locales.has(look):
@@ -6830,6 +6832,18 @@ func _make_partner(look: String, slot: int, d: Dictionary) -> void:
 		info = {"name": "VÁTER ZOMBI", "scale": 7.6}
 	var opening := slot < 0
 	var node: Node3D = parts["root"]
+	if parts.has("sprite"):
+		# La distancia de descarte de la horda hacía desaparecer al finalista en su esquina.
+		var figure: Sprite3D = parts["sprite"]
+		figure.visibility_range_end = 0.0
+		figure.shaded = true
+		(parts["shadow"] as MeshInstance3D).visibility_range_end = 0.0
+	elif not parts.has("ia"):
+		if _finalista_mat == null:
+			_finalista_mat = ShaderMaterial.new()
+			_finalista_mat.shader = preload("res://shaders/finalista.gdshader")
+		for mesh: MeshInstance3D in parts["meshes"]:
+			mesh.material_override = _finalista_mat
 	level_root.add_child(node)
 	# cada compañero espera en su esquina del cuadrilátero
 	var bench := Vector3(0 if opening else (6.2 if slot == 0 else -6.2), 0.0, z_stop - 29.0)

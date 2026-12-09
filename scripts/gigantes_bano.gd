@@ -66,6 +66,17 @@ static func vater_rig() -> Dictionary:
 		h.append(_p(_box(Vector3(0.84, 0.07, 0.36)), Vector3(0, 0.59, -0.24), PORC_D, Vector3.ONE, Vector3.ZERO, MeshKit.T_HARD))
 		hf.append(_p(MeshKit.cylinder(0.09, 0.06, 16), Vector3(0, 0.65, -0.24), CHROME, Vector3.ONE, Vector3.ZERO, MeshKit.T_HARD))
 		hf.append(_p(MeshKit.cylinder(0.05, 0.04, 12), Vector3(0, 0.69, -0.24), Color("#9AA4B2"), Vector3.ONE, Vector3.ZERO, MeshKit.T_HARD))
+		# Palanca lateral de latón, con eslabones alternos y tirador de porcelana.
+		var brass := Color("#BA9359")
+		hf.append(MeshKit.limb(Vector3(-0.34, 0.49, -0.15), Vector3(-0.49, 0.48, -0.12), 0.024, brass, MeshKit.T_HARD))
+		var link := TorusMesh.new()
+		link.inner_radius = 0.015
+		link.outer_radius = 0.025
+		link.rings = 12
+		link.ring_segments = 6
+		for i in 6:
+			hf.append(_p(link, Vector3(-0.485, 0.455 - i * 0.04, -0.12), brass, Vector3(1, 1, 1.35), Vector3(90, 45 * (i % 2), 0), MeshKit.T_HARD))
+		hf.append(_e(Vector3(-0.485, 0.20, -0.12), Vector3(0.034, 0.054, 0.034), PORC, Vector3.ZERO, MeshKit.T_HARD, 18))
 		# grieta de la cisterna con agua que gotea
 		for q in 4:
 			tl.append(_p(_box(Vector3(0.012, 0.07, 0.01)), Vector3(0.22 + q * 0.03, 0.72 - q * 0.06, -0.08), Color("#5A5E66"), Vector3.ONE, Vector3(0, 0, -30 if q % 2 == 0 else 30), MeshKit.T_MATTE))
