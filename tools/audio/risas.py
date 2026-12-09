@@ -37,6 +37,8 @@ RISAS = {
     "oso": ("em_alex", "es", "¡Ja, ja, ja, ja, ja, ja!", -5.0, "acrusher=bits=9:mode=log:aa=1"),
     "payaso": ("am_michael", "en-us", "Hyuk hyuk hyuk, ha ha ha ha!", 3.0, "vibrato=f=5:d=0.4"),
     "ventrilocuo": ("bm_george", "en-gb", "Ha ha ha ha ha ha!", -2.0, "tremolo=f=7:d=0.3,vibrato=f=4:d=0.3"),
+    "mono": ("am_michael", "en-us", "Ooh ooh ah ah! Ee ee ee ee!", 4.0, "tremolo=f=9:d=0.35"),
+    "pato": ("af_heart", "en-us", "Quack! Ha ha ha ha ha!", 5.0, "acrusher=bits=9:mode=log:aa=1,vibrato=f=7:d=0.3"),
     "jefe": ("am_onyx", "en-us", "Mwahahahahaha!", -7.0, "acrusher=bits=8:mode=log:aa=1"),
 }
 

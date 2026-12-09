@@ -18,11 +18,14 @@ const VILLANOS := [
 	# fila 0 = delante (pequeños), 1 = en medio, 2 = detrás (los grandes)
 	{"rig": "ia:muneca", "risa": "muneca", "alto": 1.3, "fila": 0},
 	{"rig": "ia:conejo_gris", "risa": "conejo", "alto": 1.2, "fila": 0},
+	{"rig": "ia:pato", "risa": "pato", "alto": 1.15, "fila": 0},
 	{"rig": "ia:ventrilocuo", "risa": "ventrilocuo", "alto": 1.35, "fila": 0},
 	{"rig": "cangrejo", "risa": "cangrejo", "alto": 1.0, "fila": 0},
 	{"rig": "ia:cascanueces", "risa": "cascanueces", "alto": 1.6, "fila": 1},
 	{"rig": "ia:payaso", "risa": "payaso", "alto": 1.55, "fila": 1},
+	{"rig": "ia:mono_platillos", "risa": "mono", "alto": 1.5, "fila": 1},
 	{"rig": "ia:robot", "risa": "robot", "alto": 1.6, "fila": 1},
+	{"rig": "ia:cascanueces_engranajes", "risa": "cascanueces", "alto": 1.65, "fila": 1},
 	{"rig": "ia:oso", "risa": "oso", "alto": 2.0, "fila": 2},
 	{"rig": "ia:oso_pardo", "risa": "oso", "alto": 2.0, "fila": 2},
 	{"rig": "gorila", "risa": "gorila", "alto": 2.1, "fila": 2},
@@ -248,7 +251,7 @@ func _build_cast() -> void:
 	var rows: Array = [[], [], []]
 	for v in VILLANOS:
 		(rows[int(v["fila"])] as Array).append(v)
-	for row in [[rows[2], -2.3, 1.7], [rows[1], -1.15, 1.35], [rows[0], 0.0, 1.1]]:
+	for row in [[rows[2], -2.3, 1.7], [rows[1], -1.15, 1.1], [rows[0], 0.0, 0.92]]:
 		var vs: Array = row[0]
 		var n: int = vs.size()
 		for i in n:
