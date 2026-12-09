@@ -2,9 +2,8 @@ class_name Titanes
 ## Titanes (6 dic, Pablo: «un enemigo épico gigantesco que acongoje mientras se acerca y todo
 ## tiembla bajo su paso»): juguetes zombis del tamaño de un edificio que cierran las misiones
 ## múltiplos de 5, por turno. Mismo estilo que el resto (piezas + shaders/toon.gdshader con
-## contorno), pero con más detalle: se ven muy de cerca y ocupan media pantalla.
-## Medidas en unidades del muñeco (raíz en los pies, mira hacia +Z); en el juego se escalan ~13-15
-## veces y se plantan a horcajadas sobre la regla (los pies en el suelo del rincón, a los lados).
+## contorno), con una silueta que se reconoce desde el otro extremo del rincón.
+## La raíz está en los pies, que se apoyan a los lados de la regla; cada muñeco mira hacia +Z.
 ##
 ## Cada rig devuelve las claves de siempre (root, hip, neck, jaw, arms, legs, meshes, toon) y además:
 ##   "hand": marcador en la mano (o en el morro del dinosaurio) con el que se apunta el golpe;
@@ -18,12 +17,13 @@ static var _cache: Dictionary = {}
 ## Turno de titanes: el de la misión 5 es el oso, el de la 10 el dinosaurio, luego otra vez...
 const TURNO := ["oso", "rex"]
 ## scale: veces el muñeco; dist: a cuántos metros del pelotón se planta; chest: altura del pecho
-## (en unidades del muñeco); leg: largo de la pierna; stride: zancada (unidades del muñeco)
-## 6 dic (Pablo, tras el primer vídeo): «de trapo más realista (ya tenemos un ejemplo)», «aún más
-## grande» y que venga de más lejos: el oso es el modelo de IA del oso jefe a unos 40 m de alto.
+## (en unidades del muñeco); leg: largo de la pierna; stride: zancada.
+## height y face_z encuadran la cabeza y dejan espacio para la boca al rugir.
 const INFO := {
-	"oso": {"name": "OSO TITÁN", "scale": 36.0, "dist": 31.0, "chest": 0.62, "leg": 0.3, "stride": 0.34},
-	"rex": {"name": "REX DE GOMA", "scale": 21.0, "dist": 31.0, "chest": 1.05, "leg": 0.92, "stride": 0.6},
+	"oso": {"name": "OSO TITÁN", "scale": 54.0, "dist": 43.0, "chest": 0.62, "leg": 0.3, "stride": 0.34,
+		"height": 1.16, "face_z": 0.20},
+	"rex": {"name": "REX DE GOMA", "scale": 31.5, "dist": 49.0, "chest": 1.05, "leg": 0.92, "stride": 0.60,
+		"height": 2.12, "face_z": 0.80},
 }
 
 
@@ -46,20 +46,20 @@ static func oso_ia_rig() -> Dictionary:
 	var base_mat: Material = body.mesh.surface_get_material(0)
 	if base_mat is ShaderMaterial:
 		var mat: ShaderMaterial = (base_mat as ShaderMaterial).duplicate()
-		mat.set_shader_parameter("brillo", 1.02)
-		mat.set_shader_parameter("saturacion", 1.05)
-		mat.set_shader_parameter("propia", 0.22)
+		mat.set_shader_parameter("brillo", 0.78)
+		mat.set_shader_parameter("saturacion", 0.88)
+		mat.set_shader_parameter("propia", 0.11)
 		body.material_override = mat
 	body.extra_cull_margin = 2.0
 	var head_at: BoneAttachment3D = r["head_at"]
-	var gm := MeshKit.glow_mat(Color("#7CFF3A"), 5.0)
-	for e in r["eyes"]:
-		var mi := MeshInstance3D.new()
-		mi.mesh = MeshKit.sphere(0.028, 14, 8)
-		mi.material_override = gm
-		mi.position = (e as Vector3) + Vector3(0, 0, 0.012)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		head_at.add_child(mi)
+	var eye := MeshInstance3D.new()
+	eye.mesh = MeshKit.sphere(0.026, 14, 8)
+	eye.material_override = MeshKit.glow_mat(Color("#ACFC48"), 2.0)
+	eye.position = (r["eyes"][1] as Vector3) + Vector3(0, -0.022, 0.014)
+	eye.scale = Vector3(1.0, 0.53, 0.7)
+	eye.rotation.z = 0.20
+	eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	head_at.add_child(eye)
 	r["ia_titan"] = true
 	return r
 
@@ -394,26 +394,55 @@ static func oso_rig() -> Dictionary:
 ## verde), cabezota de morro largo con la boca abierta llena de dientes, la goma agrietada y mordida
 ## (es hueca: por los bocados se ve el interior oscuro), ojos verdes que brillan, babas, una mano
 ## arrancada que deja ver el alambre y la cola que barre a un lado (se ve desde delante).
+## Secciones transversales del molde: centro XYZ, semiancho y semialto.
+## Para la cola, orienta los anillos según la curva de su eje.
+static func _rex_shell(mesh: ArrayMesh, rings: Array, paint: Color, material: Material, tail: bool) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_material(material)
+	paint.a = M.T_HARD / 10.0
+	var sides := 32
+	for i in rings.size():
+		var ring: Array = rings[i]
+		var center: Vector3 = ring[0]
+		var tangent: Vector3 = (rings[mini(i + 1, rings.size() - 1)][0] - rings[maxi(i - 1, 0)][0]).normalized()
+		var right := Vector3.UP.cross(tangent).normalized()
+		var up := tangent.cross(right).normalized()
+		for k in sides:
+			var angle := TAU * k / sides
+			var x := cos(angle)
+			var y := sin(angle)
+			var exponent := 0.96 if tail else 0.63
+			st.set_color(paint)
+			st.add_vertex(center + right * signf(x) * pow(absf(x), exponent) * float(ring[1]) + up * signf(y) * pow(absf(y), exponent) * float(ring[2]))
+			if i > 0:
+				var a := (i - 1) * sides + k
+				var b := (i - 1) * sides + (k + 1) % sides
+				for index in [a, a + sides, b, b, a + sides, b + sides]:
+					st.add_index(index)
+	st.generate_normals()
+	st.commit(mesh)
+
+
 static func rex_parts() -> Dictionary:
-	var body := Color("#E8572F")
-	var body_d := Color("#A8321B")
-	var belly := Color("#F9C74F")
-	var plate := Color("#2EC4B6")
+	var body := Color("#D64730")
+	var body_d := Color("#803022")
+	var belly := Color("#D6A552")
+	var plate := Color("#348F90")
 	var bone := Color("#FFF6DC")
 	var hollow := Color("#16100E")
 	var crack := Color("#4A140A")
 	var glow := Color("#9CFF3A")
 	var ooze := Color("#8CF03A")
-	var line := M.toon_mat(0.02)
-	var fine := M.toon_mat(0.011)
-	var flat := M.toon_mat(0.0)
+	var vinyl := ShaderMaterial.new()
+	vinyl.shader = preload("res://shaders/rex_vinilo.gdshader")
 
 	# --- tronco (pivote en la cadera, a 0,96 del suelo), echado hacia delante
 	var t: Array = []
 	var tf: Array = []
 	var tl: Array = []
 	var bc := Vector3(0, 0.32, 0.04)
-	var br := Vector3(0.36, 0.5, 0.4)
+	var br := Vector3(0.405, 0.54, 0.48)
 	var tilt := Vector3(32, 0, 0)
 	t.append(M.ellip(bc, br, body, tilt, M.T_HARD, 36))
 	t.append(M.ellip(Vector3(0, 0.26, 0.22), Vector3(0.25, 0.38, 0.22), belly, tilt, M.T_HARD, 30))
@@ -427,7 +456,7 @@ static func rex_parts() -> Dictionary:
 	for k in 6:
 		var u: float = float(k) / 5.0
 		var p2 := Vector3(0, 0.8 - u * 0.75, -0.08 - u * 0.32)
-		tf.append(M.part(PrismMesh.new(), p2, plate, Vector3(0.06, 0.22 - u * 0.06, 0.18), Vector3(-40, 0, 0), M.T_HARD))
+		tf.append(M.ellip(p2, Vector3(0.055, 0.15 - u * 0.04, 0.085), plate, Vector3(-32, 0, 0), M.T_HARD, 16))
 	# bocados en la goma: agujeros con el borde roto y el interior hueco, babas que caen
 	for bd in [[Vector3(0.95, 0.1, 0.35), Vector2(0.13, 0.11)], [Vector3(-0.8, -0.35, 0.55), Vector2(0.1, 0.09)], [Vector3(-0.6, 0.45, 0.6), Vector2(0.08, 0.07)]]:
 		var dd: Vector3 = bd[0]
@@ -450,13 +479,14 @@ static func rex_parts() -> Dictionary:
 	tf.append(M.part(M.box(Vector3(0.12, 0.08, 0.008)), Vector3(0.3, -0.02, 0.3), Color("#F4F0E6"), Vector3.ONE, Vector3(10, 30, -15), M.T_MATTE))
 	tl.append(M.limb(Vector3(0.27, 0.05, 0.28), Vector3(0.29, 0.01, 0.3), 0.004, Color("#C8202E"), M.T_MATTE))
 	# cola: arrastra por el suelo y barre hacia la derecha (se ve desde delante)
-	for k in 8:
-		var u2: float = float(k + 1) / 8.0
-		var c := Vector3(sin(u2 * 2.0) * 0.75, -0.1 - u2 * 0.8, -0.3 - u2 * 0.9 + u2 * u2 * 0.5)
-		var r: float = 0.27 * (1.0 - u2 * 0.82)
-		t.append(M.ellip(c, Vector3(r, r * 0.95, r * 1.3), body, Vector3(-20 - u2 * 20, rad_to_deg(u2 * 1.4), 0), M.T_HARD, 22))
+	var tail_rings: Array = [[Vector3(0, 0.17, -0.15), 0.26, 0.25]]
+	for k in 12:
+		var u2: float = float(k + 1) / 12.0
+		var c := Vector3(u2 * 1.05, 0.14 - sin(u2 * PI) * 0.19 + u2 * u2 * 0.34, -0.19 - sin(u2 * PI * 0.6) * 0.86)
+		var r: float = 0.26 * (1.0 - u2 * 0.99)
+		tail_rings.append([c, r, r * 0.95])
 		if k % 2 == 0:
-			tf.append(M.part(PrismMesh.new(), c + Vector3(0, r * 0.95, 0), plate, Vector3(0.045, 0.13 * (1.0 - u2 * 0.6), 0.13), Vector3(-40, rad_to_deg(u2 * 1.4), 0), M.T_HARD))
+			tf.append(M.ellip(c + Vector3(0, r * 0.85, 0), Vector3(0.055, 0.10, 0.065) * (1.0 - u2 * 0.45), plate, Vector3(-25, 0, -18), M.T_HARD, 14))
 		if k % 3 == 1:
 			t.append(M.ellip(c + Vector3(0, r * 0.5, r * 0.4), Vector3(0.05, 0.05, 0.03) * (1.0 - u2 * 0.5), body_d, Vector3(0, 0, 0), M.T_HARD, 10))
 
@@ -464,8 +494,6 @@ static func rex_parts() -> Dictionary:
 	var h: Array = []
 	var hf: Array = []
 	var hl: Array = []
-	h.append(M.ellip(Vector3(0, 0.15, 0.2), Vector3(0.25, 0.21, 0.3), body, Vector3(-4, 0, 0), M.T_HARD, 32))
-	h.append(M.ellip(Vector3(0, 0.1, 0.52), Vector3(0.2, 0.13, 0.3), body, Vector3(-3, 0, 0), M.T_HARD, 28))
 	h.append(M.ellip(Vector3(0, 0.05, 0.42), Vector3(0.21, 0.06, 0.36), body_d, Vector3.ZERO, M.T_HARD, 20))
 	# bultos de goma por encima del cráneo
 	for k in 7:
@@ -475,12 +503,12 @@ static func rex_parts() -> Dictionary:
 	for s in [-1.0, 1.0]:
 		# arcos de las cejas, enfadados
 		h.append(M.ellip(Vector3(s * 0.15, 0.3, 0.32), Vector3(0.1, 0.045, 0.1), body_d, Vector3(-10, s * 20, s * 30), M.T_HARD, 16))
-		hl.append(M.ellip(Vector3(s * 0.08, 0.18, 0.8), Vector3(0.025, 0.018, 0.012), hollow, Vector3.ZERO, M.T_MATTE, 10))
+		hl.append(M.ellip(Vector3(s * 0.084, 0.165, 0.792), Vector3(0.024, 0.017, 0.012), hollow, Vector3.ZERO, M.T_MATTE, 14))
 		# ojos verdes que brillan en la cuenca oscura, pupila de reptil
-		var ep := Vector3(s * 0.19, 0.22, 0.36)
+		var ep := Vector3(s * 0.197, 0.249, 0.383)
 		hf.append(M.ellip(ep, Vector3(0.07, 0.055, 0.055), hollow, Vector3(0, s * 35, 0), M.T_MATTE, 14))
 		hf.append(M.ellip(ep + Vector3(s * 0.014, 0, 0.022), Vector3(0.052, 0.042, 0.035), glow, Vector3(0, s * 35, 0), M.T_GLOW, 16))
-		hl.append(M.ellip(ep + Vector3(s * 0.026, 0, 0.05), Vector3(0.008, 0.032, 0.006), Color("#0A1402"), Vector3(0, s * 35, 0), M.T_MATTE, 8))
+		hl.append(M.ellip(ep + Vector3(s * 0.031, 0.006, 0.05), Vector3(0.021, 0.025, 0.012), Color("#ECFF9B"), Vector3(0, s * 35, 0), M.T_GLOW, 12))
 	# bocado en la mejilla izquierda (goma hueca) con babas
 	M._tear(hf, Vector3(-0.23, 0.1, 0.3), Vector3(-1, 0.1, 0.3).normalized(), Vector2(0.07, 0.05), body_d, 31, hollow)
 	# boca: paladar rojo oscuro y dientes de arriba grandes y desiguales en todo el borde
@@ -488,19 +516,19 @@ static func rex_parts() -> Dictionary:
 	for s2 in [-1.0, 1.0]:
 		for k in 8:
 			var zz: float = 0.78 - k * 0.07
-			var xx: float = s2 * (0.05 + k * 0.021)
-			var ln3: float = 0.1 if k % 2 == 0 else 0.065
-			hf.append(M.cone(Vector3(xx, 0.0 - ln3 * 0.45, zz), 0.024, ln3, bone, Vector3(180, 0, 0), M.T_HARD))
+			var xx: float = s2 * (0.105 if k == 0 else 0.15 + 0.004 * k)
+			var ln3: float = 0.084 if k % 3 == 1 else 0.058
+			hf.append(M.cone(Vector3(xx, 0.038 - ln3 * 0.45, zz), 0.027, ln3, bone, Vector3(180, 0, 0), M.T_HARD))
 	hf.append(M.part(M.capsule(0.015, 0.24), Vector3(0.13, -0.13, 0.62), ooze, Vector3.ONE, Vector3(0, 0, 4), M.T_HARD))
 	hf.append(M.ellip(Vector3(0.132, -0.26, 0.62), Vector3(0.026, 0.032, 0.026), ooze, Vector3.ZERO, M.T_HARD, 10))
 
 	# --- mandíbula (pivote atrás, bajo el cráneo): se abre mucho
 	var j: Array = []
 	var jf: Array = []
-	j.append(M.ellip(Vector3(0, -0.07, 0.36), Vector3(0.19, 0.07, 0.36), body, Vector3.ZERO, M.T_HARD, 24))
+	j.append(M.ellip(Vector3(0, -0.07, 0.36), Vector3(0.19, 0.082, 0.36), belly, Vector3.ZERO, M.T_HARD, 28))
 	j.append(M.ellip(Vector3(0, -0.1, 0.34), Vector3(0.15, 0.05, 0.3), belly, Vector3.ZERO, M.T_HARD, 18))
-	jf.append(M.ellip(Vector3(0, -0.025, 0.38), Vector3(0.14, 0.03, 0.27), Color("#A01A34"), Vector3.ZERO, M.T_MATTE, 14))
-	jf.append(M.ellip(Vector3(0, -0.005, 0.32), Vector3(0.08, 0.025, 0.18), Color("#D04060"), Vector3.ZERO, M.T_HARD, 12))
+	jf.append(M.ellip(Vector3(0, -0.018, 0.36), Vector3(0.168, 0.044, 0.313), Color("#681B29"), Vector3.ZERO, M.T_MATTE, 24))
+	jf.append(M.ellip(Vector3(0, 0.015, 0.34), Vector3(0.097, 0.043, 0.207), Color("#9C4351"), Vector3.ZERO, M.T_HARD, 20))
 	for s3 in [-1.0, 1.0]:
 		for k in 7:
 			var zz2: float = 0.66 - k * 0.07
@@ -514,39 +542,44 @@ static func rex_parts() -> Dictionary:
 	a.append(M.limb(Vector3(0, -0.12, 0.1), Vector3(0, -0.14, 0.24), 0.04, body, M.T_HARD))
 	for s4 in [-1.0, 1.0]:
 		af.append(M.cone(Vector3(s4 * 0.02, -0.15, 0.3), 0.015, 0.07, bone, Vector3(80, 0, 0), M.T_HARD))
-	var ar: Array = [M.limb(Vector3(0, 0, 0), Vector3(0, -0.1, 0.08), 0.05, body, M.T_HARD)]
-	var arf: Array = []
-	M._tear(arf, Vector3(0, -0.11, 0.1), Vector3(0, -0.5, 0.8).normalized(), Vector2(0.04, 0.035), body_d, 41, hollow)
-	arf.append(M.limb(Vector3(0, -0.1, 0.1), Vector3(0.03, -0.2, 0.2), 0.006, Color("#B8BEC8"), M.T_HARD))
-	arf.append(M.limb(Vector3(0.03, -0.2, 0.2), Vector3(-0.02, -0.26, 0.24), 0.006, Color("#B8BEC8"), M.T_HARD))
 
 	# --- pata (pivote en la cadera): muslo enorme, pie de tres dedos con garras
 	var l: Array = []
 	var lf: Array = []
 	l.append(M.ellip(Vector3(0.05, -0.12, 0.02), Vector3(0.22, 0.36, 0.3), body, Vector3(10, 0, 8), M.T_HARD, 30))
-	l.append(M.limb(Vector3(0.08, -0.4, -0.06), Vector3(0.12, -0.84, -0.04), 0.12, body, M.T_HARD))
-	l.append(M.ellip(Vector3(0.12, -0.9, 0.06), Vector3(0.16, 0.065, 0.24), body, Vector3.ZERO, M.T_HARD, 22))
+	l.append(M.ellip(Vector3(0.085, -0.57, -0.065), Vector3(0.145, 0.30, 0.16), body, Vector3(15, 0, 0), M.T_HARD, 24))
+	l.append(M.ellip(Vector3(0.10, -0.83, 0.055), Vector3(0.18, 0.13, 0.25), body, Vector3.ZERO, M.T_HARD, 26))
 	for k in 3:
 		var tx: float = 0.12 + (k - 1) * 0.08
 		l.append(M.ellip(Vector3(tx, -0.91, 0.27), Vector3(0.05, 0.05, 0.08), body, Vector3(0, (k - 1) * 14, 0), M.T_HARD, 14))
-		lf.append(M.cone(Vector3(tx, -0.93, 0.35), 0.03, 0.1, bone, Vector3(90, 0, 0), M.T_HARD))
+		lf.append(M.ellip(Vector3(tx, -0.924, 0.323), Vector3(0.041, 0.034, 0.062), Color("#483430"), Vector3(-12, (k - 1) * 14, 0), M.T_HARD, 16))
 	for k in 4:
 		lf.append(M.ellip(M._surf(Vector3(0.05, -0.12, 0.02), Vector3(0.22, 0.36, 0.3), Vector3(0.9, -0.3 + k * 0.3, 0.2 + k * 0.1), -0.01), Vector3(0.05, 0.05, 0.02), body_d, Vector3(0, 80, 0), M.T_HARD, 10))
 
+	var torso_mesh := M.merge([[t + tf + tl, M.T_HARD, vinyl]])
+	_rex_shell(torso_mesh, tail_rings, body, vinyl, true)
+	var head_mesh := M.merge([[h + hf + hl, M.T_HARD, vinyl]])
+	_rex_shell(head_mesh, [
+		[Vector3(0, 0.13, -0.11), 0.015, 0.016], [Vector3(0, 0.14, -0.045), 0.18, 0.15],
+		[Vector3(0, 0.15, 0.10), 0.245, 0.197], [Vector3(0, 0.14, 0.26), 0.24, 0.19],
+		[Vector3(0, 0.108, 0.38), 0.199, 0.122], [Vector3(0, 0.104, 0.53), 0.186, 0.105],
+		[Vector3(0, 0.105, 0.70), 0.182, 0.10], [Vector3(0, 0.101, 0.775), 0.155, 0.083],
+		[Vector3(0, 0.10, 0.805), 0.104, 0.052], [Vector3(0, 0.10, 0.813), 0.001, 0.001]
+	], body, vinyl, false)
 	return {
-		"torso": M.merge([[t, M.T_HARD, line], [tf, M.T_HARD, fine], [tl, M.T_MATTE, flat]]),
-		"head": M.merge([[h, M.T_HARD, line], [hf, M.T_HARD, fine], [hl, M.T_MATTE, flat]]),
-		"jaw": M.merge([[j, M.T_HARD, line], [jf, M.T_HARD, fine]]),
-		"arm": M.merge([[a, M.T_HARD, line], [af, M.T_HARD, fine]]),
-		"arm_r": M.merge([[ar, M.T_HARD, line], [arf, M.T_HARD, fine]]),
-		"leg": M.merge([[l, M.T_HARD, line], [lf, M.T_HARD, fine]]),
+		"torso": torso_mesh,
+		"head": head_mesh,
+		"jaw": M.merge([[j + jf, M.T_HARD, vinyl]]),
+		"arm": M.merge([[a + af, M.T_HARD, vinyl]]),
+		"leg": M.merge([[l + lf, M.T_HARD, vinyl]]),
 	}
 
 
 static func rex_rig() -> Dictionary:
 	if not _cache.has("rex"):
 		_cache["rex"] = rex_parts()
-	var r: Dictionary = _assemble(_cache["rex"], 0.96, Vector3(0, 0.76, 0.34), Vector3(0, 0.02, 0.1), Vector3(0.26, 0.48, 0.34), 0.44)
+	var r: Dictionary = _assemble(_cache["rex"], 0.96, Vector3(0, 0.76, 0.34), Vector3(0, 0.02, 0.1), Vector3(0.28, 0.48, 0.34), 0.32)
+	(r["neck"] as Node3D).scale = Vector3(1.50, 1.24, 1.0)
 	var mk := Node3D.new()
 	mk.position = Vector3(0, -0.02, 0.8)
 	(r["neck"] as Node3D).add_child(mk)

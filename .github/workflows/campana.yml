@@ -1,0 +1,51 @@
+name: Validar campaña Godot
+on:
+  pull_request:
+    branches: [main]
+    paths: ["scripts/**", "assets/**", "shaders/**", "tests/**", "idiomas/**", ".github/workflows/campana.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: validar-campana-${{ github.head_ref || github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  simulacion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        tramo: ["1-13", "14-25", "26-37"]
+        dificultad: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar Godot
+        run: |
+          curl -fsSL --retry 4 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          echo "GODOT=/tmp/godot/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Importar
+        run: '"$GODOT" --headless --path . --import > /tmp/import.log 2>&1 || { tail -100 /tmp/import.log; exit 1; }'
+      - name: Catálogo y partidas guardadas
+        run: '"$GODOT" --headless --path . -s tests/campana_37.gd'
+      - name: Verificar los jefes de escenario
+        if: matrix.tramo == '1-13' && matrix.dificultad == 0
+        run: '"$GODOT" --headless --path . -s tests/finales_tematicos.gd'
+      - name: Simular campaña
+        shell: bash
+        run: |
+          set -o pipefail
+          equipo=()
+          if [[ ${{ matrix.dificultad }} == 2 ]]; then equipo=(especiales=1,0,0 solo_jefe); fi
+          "$GODOT" --headless --verbose --fixed-fps 30 -s tests/balance.gd -- levels=${{ matrix.tramo }} diffs=${{ matrix.dificultad }} "${equipo[@]}" |& tee balance.log
+          grep -q '0 timeouts' balance.log
+          if grep -Eq 'SCRIPT ERROR|^ERROR:' balance.log; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: balance-${{ matrix.tramo }}-dif-${{ matrix.dificultad }}
+          path: balance.log

@@ -13,6 +13,7 @@ const DARK := Color("1a0a24")
 const STITCH := Color("e8d9b5")
 
 var progress := 0.0
+var _stage_text := "Cargando recursos"
 var _shown := 0.0
 var _t := 0.0
 var _z: TextureRect
@@ -53,6 +54,13 @@ func _ready() -> void:
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_label)
+
+
+func update_progress(value: float, stage: String) -> void:
+	progress = clampf(maxf(progress, value), 0.0, 1.0)
+	_stage_text = stage
+	if progress == 1.0:
+		_shown = 1.0
 
 
 ## Texto centrado con sitio para los tres puntos (que se dibujan en _draw). Se recoloca cada fotograma porque
@@ -127,6 +135,10 @@ func _draw() -> void:
 			draw_line(Vector2(xs, yy - 3), Vector2(xs + 9, yy + 3), STITCH, 2.5)
 			xs += 22.0
 	_draw_dots()
+	var status := "%d %%   %s" % [int(round(_shown * 100.0)), tr(_stage_text)]
+	var fs := int(vp.x * 0.040)
+	var width := _font.get_string_size(status, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string(_font, Vector2((vp.x - width) * 0.5, vp.y * 0.775), status, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, STITCH)
 
 
 func _draw_dots() -> void:

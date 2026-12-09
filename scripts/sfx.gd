@@ -85,6 +85,7 @@ const FILES := {
 	"v_oh": "voz_oh",
 	# explosión y salida de la bazuca grabadas (Freedoom, BSD; ver assets/audio/LICENCIAS.md)
 	"boom": "explosion", "rocket": "bazuca",
+	"flank_cannon": "cannon_flank", # misma muestra que en A Tank Story (CC BY 4.0)
 	# llegada de cada tanda: caja de música de la muñeca, gemido en masa de los peluches
 	# y chillidos de los conejos
 	"muneca": "muneca", "horda": "horda", "conejos": "conejos",
@@ -114,6 +115,9 @@ const FILES := {
 	# ronda 15: zarpazo lateral de los jefes y del oso grande, y láser de los ojos del conejo jefe
 	# (tools/gen_audio.py ataques)
 	"zarpazo": "zarpazo", "laser_carga": "laser_carga", "laser": "laser",
+	# 7 dic: muñeco de ventrílocuo (tools/audio/ventrilocuo.py): risa de madera al entrar,
+	# castañeteo de la dentellada y zumbido del ojo amarillo que enfoca
+	"ventri_risa": "ventri_risa", "ventri_dentellada": "ventri_dentellada", "ventri_mirada": "ventri_mirada",
 	# ronda 16: ficha rota que se arrastra hasta el pelotón y trueno de la tormenta del cielo
 	"arrastre": "arrastre", "trueno": "trueno", "arranque": "arranque",
 	# 6 dic: truenos nuevos (onda de choque): dos cercanos que se alternan y uno lejano
@@ -148,8 +152,8 @@ static func prebuild() -> void:
 	if not _cache.is_empty():
 		return
 	var tmp := Sfx.new()
-	tmp._build_streams()
 	tmp._load_files()
+	tmp._build_streams()
 	_cache = tmp._streams
 	tmp.free()
 
@@ -158,8 +162,8 @@ func _ready() -> void:
 	if not _cache.is_empty():
 		_streams = _cache
 	else:
-		_build_streams()
 		_load_files()
+		_build_streams()
 		_cache = _streams
 	_make_bus()
 	for name in _streams:
@@ -285,6 +289,9 @@ func _ready() -> void:
 
 
 func _load_files() -> void:
+	for file in ResourceLoader.list_directory("res://assets/audio/juguetes"):
+		if file.ends_with(".wav"):
+			_streams["toy_" + file.get_basename()] = load("res://assets/audio/juguetes/" + file)
 	for key in FILES:
 		var path: String = "res://assets/audio/%s.ogg" % FILES[key]
 		if not ResourceLoader.exists(path):
@@ -367,17 +374,25 @@ func _build_streams() -> void:
 	_streams["gate_good"] = _make(0.42, _gate_good)
 	_streams["gate_bad"] = _make(0.45, _gate_bad)
 	_streams["clac"] = _make(0.05, _clac)
-	_streams["boom"] = _make(0.6, _boom)
-	_streams["boss"] = _make(1.6, _boss)
-	_streams["win"] = _make(1.3, _win)
-	_streams["lose"] = _make(1.8, _lose)
+	if not _streams.has("boom"):
+		_streams["boom"] = _make(0.6, _boom)
+	if not _streams.has("boss"):
+		_streams["boss"] = _make(1.6, _boss)
+	if not _streams.has("win"):
+		_streams["win"] = _make(1.3, _win)
+	if not _streams.has("lose"):
+		_streams["lose"] = _make(1.8, _lose)
 	_streams["click"] = _make(0.05, _click)
-	_streams["growl"] = _buf_to_wav(_growl_buf(0.9, 78.0, 1.0))
-	_streams["growl2"] = _buf_to_wav(_growl_buf(0.6, 95.0, 0.8))
-	_streams["roar"] = _buf_to_wav(_growl_buf(1.6, 48.0, 1.6))
+	if not _streams.has("growl"):
+		_streams["growl"] = _buf_to_wav(_growl_buf(0.9, 78.0, 1.0))
+	if not _streams.has("growl2"):
+		_streams["growl2"] = _buf_to_wav(_growl_buf(0.6, 95.0, 0.8))
+	if not _streams.has("roar"):
+		_streams["roar"] = _buf_to_wav(_growl_buf(1.6, 48.0, 1.6))
 	_streams["rip"] = _buf_to_wav(_rip_buf(0.32))
 	_streams["whisper"] = _buf_to_wav(_whisper_buf(1.1))
-	_streams["rocket"] = _make(0.35, _rocket)
+	if not _streams.has("rocket"):
+		_streams["rocket"] = _make(0.35, _rocket)
 	_streams["flame"] = _make(0.3, _flame)
 	_streams["agua"] = _make(0.32, _water)
 	_streams["bola"] = _make(1.3, _bowl_roll)
@@ -390,7 +405,8 @@ func _build_streams() -> void:
 	_streams["fw_pop"] = _make(0.8, _fw_pop)
 	_streams["mortero"] = _make(0.55, _mortar)
 	_streams["chof"] = _make(0.28, _splash)
-	_streams["grito_muneca"] = _make(1.7, _scream)
+	if not _streams.has("grito_muneca"):
+		_streams["grito_muneca"] = _make(1.7, _scream)
 	_streams["pickup"] = _make(0.6, _pickup)
 	_streams["squelch"] = _make(0.18, _squelch)
 	_streams["thud"] = _make(0.3, _thud)
@@ -404,8 +420,10 @@ func _build_streams() -> void:
 	_streams["dron"] = _make(1.0, _drone_buzz)
 	_streams["sirena"] = _make(1.6, _siren)
 	_streams["cura"] = _make(0.55, _heal)
-	_streams["music"] = _make_loop(_march_len(), _march)
-	_streams["tension"] = _make_loop(4.0, _tension)
+	if not _streams.has("music"):
+		_streams["music"] = _make_loop(_march_len(), _march)
+	if not _streams.has("tension"):
+		_streams["tension"] = _make_loop(4.0, _tension)
 
 
 ## Sonidos nuevos (ElevenLabs, retocados en plan dibujos) o los anteriores (sintetizados).

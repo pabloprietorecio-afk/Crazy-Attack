@@ -627,7 +627,7 @@ Suelo limpio: %d %%,Suelo limpio: %d %%,Floor clean: %d %%,Sol propre : %d %%,B
 %s: %s","SUBIU PARA O NÍVEL %d!
 %s: %s"
 ¡ES UN AMIGO! -1,¡ES UN AMIGO! -1,THAT'S A FRIEND! -1,C'EST UN AMI ! -1,DAS IST EIN FREUND! -1,È UN AMICO! -1,É UM AMIGO! -1
-¡DIANA!,¡DIANA!,BULLSEYE!,EN PLEIN DANS LE MILLE !,VOLLTREFFER!,CENTRO!,NA MOSCA!
+¡DIANA!,¡DIANA!,BULLSEYE!,EN PLEIN DANS LE MILLE !,VOLLTREFFER!,FATTO CENTRO!,NA MOSCA!
 AMIGO,AMIGO,FRIEND,AMI,FREUND,AMICO,AMIGO
 ¡LIMPIO!,¡LIMPIO!,CLEAN!,NICKEL !,SAUBER!,PULITO!,LIMPO!
 ¡AY!,¡AY!,OUCH!,AÏE !,AUA!,AHI!,AI!
@@ -649,3 +649,108 @@ BRAZO,BRAZO,ARM,BRAS,ARM,BRACCIO,BRAÇO
 ¡ABATIDO!  +%d,¡ABATIDO!  +%d,DOWN!  +%d,ABATTU !  +%d,ERLEDIGT!  +%d,ABBATTUTO!  +%d,ABATIDO!  +%d
 Arrastra la mira a sus puntos débiles,Arrastra la mira a sus puntos débiles,Drag the sight to its weak spots,Fais glisser le viseur sur ses points faibles,Zieh das Visier auf seine Schwachstellen,Trascina il mirino sui suoi punti deboli,Arraste a mira até os pontos fracos
 CARGANDO,CARGANDO,LOADING,CHARGEMENT,LADEN,CARICAMENTO,CARREGANDO
+Dormitorio,Dormitorio,Bedroom,Chambre,Schlafzimmer,Camera,Quarto
+EL DORMITORIO,EL DORMITORIO,THE BEDROOM,LA CHAMBRE,DAS SCHLAFZIMMER,LA CAMERA DA LETTO,O QUARTO
+Baño,Baño,Bathroom,Salle de bain,Bad,Bagno,Banheiro
+EL BAÑO,EL BAÑO,THE BATHROOM,LA SALLE DE BAIN,DAS BADEZIMMER,IL BAGNO,O BANHEIRO
+PATITO GIGANTE,PATITO GIGANTE,GIANT DUCKY,CANARD GÉANT,RIESENENTCHEN,PAPERELLA GIGANTE,PATINHO GIGANTE
+¡PATITOS ZOMBIS!,¡PATITOS ZOMBIS!,ZOMBIE DUCKIES!,CANARDS ZOMBIES !,ZOMBIE-ENTCHEN!,PAPERELLE ZOMBI!,PATINHOS ZUMBIS!
+PASTA DE DIENTES GIGANTE,PASTA DE DIENTES GIGANTE,GIANT TOOTHPASTE,DENTIFRICE GÉANT,RIESEN-ZAHNPASTA,DENTIFRICIO GIGANTE,PASTA DE DENTE GIGANTE
+¡PASTA DE DIENTES ZOMBI!,¡PASTA DE DIENTES ZOMBI!,ZOMBIE TOOTHPASTE!,DENTIFRICE ZOMBIE !,ZOMBIE-ZAHNPASTA!,DENTIFRICIO ZOMBI!,PASTA DE DENTE ZUMBI!
+Tiro rápido,Tiro rápido,Quick shot,Tir rapide,Schnellschuss,Tiro rapido,Tiro rápido
+"Apunta con el joystick y dispara con el botón.
+Solo a los peluches: ¡a los amigos no!","Apunta con el joystick y dispara con el botón.
+Solo a los peluches: ¡a los amigos no!","Aim with the joystick and fire with the button.
+Only the plushies: not your friends!","Vise avec le joystick et tire avec le bouton.
+Seulement les peluches : pas les amis !","Ziele mit dem Joystick und schieß mit dem Knopf.
+Nur auf Plüschtiere: nicht auf Freunde!","Mira con il joystick e spara con il pulsante.
+Solo i peluche: non gli amici!","Mire com o joystick e atire com o botão.
+Só nas pelúcias: nos amigos não!"
+PUNTERÍA,PUNTERÍA,MARKSMAN,PRÉCISION,ZIELEN,PRECISIONE,PONTARIA
+Pulso firme,Pulso firme,Steady hand,Main sûre,Ruhige Hand,Mano ferma,Mão firme
+de daño a jefes y gigantes,de daño a jefes y gigantes,damage to bosses and giants,de dégâts aux boss et géants,Schaden an Bossen und Riesen,di danno a boss e giganti,de dano a chefes e gigantes
+"Lleva la mira a la diana. Mantén el botón para
+contener la respiración y suéltalo para disparar.","Lleva la mira a la diana. Mantén el botón para
+contener la respiración y suéltalo para disparar.","Bring the scope onto the target. Hold the button
+to hold your breath and release it to fire.","Amène la lunette sur la cible. Maintiens le bouton
+pour retenir ton souffle, relâche-le pour tirer.","Bring das Visier auf die Scheibe. Halte den Knopf,
+um den Atem anzuhalten, und lass los zum Schießen.","Porta il mirino sul bersaglio. Tieni premuto per
+trattenere il respiro e rilascia per sparare.","Leve a mira até o alvo. Segure o botão para
+prender a respiração e solte para atirar."
+"Toca izquierda, centro o derecha cuando la nota
+llegue a la raya. A la par: los dos lados a la vez.","Toca izquierda, centro o derecha cuando la nota
+llegue a la raya. A la par: los dos lados a la vez.","Tap left, centre or right when the note
+reaches the line. Together: both sides at once.","Touche gauche, centre ou droite quand la note
+atteint la ligne. Ensemble : les deux côtés à la fois.","Tippe links, Mitte oder rechts, wenn die Note
+die Linie erreicht. Zusammen: beide Seiten zugleich.","Tocca sinistra, centro o destra quando la nota
+arriva alla linea. Insieme: entrambi i lati.","Toque esquerda, centro ou direita quando a nota
+chegar à linha. Juntos: os dois lados ao mesmo tempo."
+%d PUNTOS,%d PUNTOS,%d POINTS,%d POINTS,%d PUNKTE,%d PUNTI,%d PONTOS
+Aciertos: %d de %d · Certeros: %d%s,Aciertos: %d de %d · Certeros: %d%s,Hits: %d of %d · Bullseyes: %d%s,Touchés : %d sur %d · Mouches : %d%s,Treffer: %d von %d · Volltreffer: %d%s,Colpi: %d su %d · Centri: %d%s,Acertos: %d de %d · Certeiros: %d%s
+Puntos: %d de %d,Puntos: %d de %d,Points: %d of %d,Points : %d sur %d,Punkte: %d von %d,Punti: %d su %d,Pontos: %d de %d
+¡TE HA DADO!,¡TE HA DADO!,YOU'RE HIT!,TOUCHÉ !,GETROFFEN!,SEI COLPITO!,VOCÊ FOI ATINGIDO!
+¡RECARGA!,¡RECARGA!,RELOAD!,RECHARGE !,NACHLADEN!,RICARICA!,RECARREGUE!
+¡ES UN AMIGO!,¡ES UN AMIGO!,THAT'S A FRIEND!,C'EST UN AMI !,DAS IST EIN FREUND!,È UN AMICO!,É UM AMIGO!
+¡CERTERO!,¡CERTERO!,BULLSEYE!,EN PLEIN DANS LE MILLE !,VOLLTREFFER!,FATTO CENTRO!,NA MOSCA!
+FUEGO,FUEGO,FIRE,FEU,FEUER,FUOCO,FOGO
+TIENDA,TIENDA,SHOP,BOUTIQUE,LADEN,NEGOZIO,LOJA
+¡TIEMPO!,¡TIEMPO!,TIME!,TEMPS !,ZEIT!,TEMPO!,TEMPO!
+¡10! ¡EN EL CENTRO!,¡10! ¡EN EL CENTRO!,10! DEAD CENTRE!,10 ! EN PLEIN CENTRE !,10! GENAU IN DIE MITTE!,10! IN PIENO CENTRO!,10! NO CENTRO!
+VIENTO,VIENTO,WIND,VENT,WIND,VENTO,VENTO
+MANTÉN Y SUELTA,MANTÉN Y SUELTA,HOLD AND RELEASE,MAINTIENS ET LÂCHE,"HALTEN, LOSLASSEN",TIENI E RILASCIA,SEGURE E SOLTE
+MARCHA: %s,MARCHA: %s,MARCH: %s,MARCHE : %s,MARSCH: %s,MARCIA: %s,MARCHA: %s
+¡SALUDO!,¡SALUDO!,SALUTE!,SALUT !,SALUTIEREN!,SALUTO!,CONTINÊNCIA!
+¡VISTA A LA DERECHA!,¡VISTA A LA DERECHA!,EYES RIGHT!,TÊTE À DROITE !,AUGEN RECHTS!,ATTENTI A DESTRA!,OLHAR À DIREITA!
+¡A LA PAR!,¡A LA PAR!,TOGETHER!,ENSEMBLE !,ZUSAMMEN!,INSIEME!,JUNTOS!
+¡REDOBLE!,¡REDOBLE!,DRUM ROLL!,ROULEMENT !,TROMMELWIRBEL!,RULLO!,RUFAR!
+CENTRO,CENTRO,CENTRE,CENTRE,MITTE,CENTRO,CENTRO
+A LA PAR,A LA PAR,TOGETHER,ENSEMBLE,ZUSAMMEN,INSIEME,JUNTOS
+SALUDO,SALUDO,SALUTE,SALUT,GRUSS,SALUTO,SAUDAÇÃO
+VISTA,VISTA,EYES,TÊTE,AUGEN,OCCHI,OLHAR
+Soldaditos de plástico,Soldaditos de plástico,Little plastic soldiers,Petits soldats en plastique,Kleine Plastiksoldaten,Soldatini di plastica,Soldadinhos de plástico
+Paso de los valientes,Paso de los valientes,March of the brave,Le pas des braves,Marsch der Tapferen,Passo dei valorosi,Passo dos valentes
+Carga de caballería,Carga de caballería,Cavalry charge,Charge de cavalerie,Kavallerieangriff,Carica di cavalleria,Carga de cavalaria
+IDENTIFICACIÓN 3D,IDENTIFICACIÓN 3D,3D IDENTIFICATION,IDENTIFICATION 3D,3D-IDENTIFIZIERUNG,IDENTIFICAZIONE 3D,IDENTIFICAÇÃO 3D
+Tiro selectivo,Tiro selectivo,Selective shooting,Tir sélectif,Selektives Schießen,Tiro selettivo,Tiro seletivo
+"Apunta con el joystick o desliza para mirar.
+Dispara a los peluches zombis y protege a los soldaditos.","Apunta con el joystick o desliza para mirar.
+Dispara a los peluches zombis y protege a los soldaditos.","Use the joystick or swipe to look.
+Shoot the zombie plushies and protect the toy soldiers.","Utilise le joystick ou balaie l’écran pour regarder.
+Tire sur les peluches zombies et protège les petits soldats.","Schau dich mit dem Joystick oder durch Wischen um.
+Triff die Zombieplüschtiere und schütze die Spielzeugsoldaten.","Guarda con il joystick o scorrendo sullo schermo.
+Spara ai peluche zombi e proteggi i soldatini.","Use o joystick ou deslize para olhar.
+Atire nos bichinhos de pelúcia zumbis e proteja os soldadinhos."
+TRAMO %d/%d,TRAMO %d/%d,SECTOR %d/%d,SECTEUR %d/%d,ABSCHNITT %d/%d,SETTORE %d/%d,SETOR %d/%d
+¡SE ESCAPÓ!,¡SE ESCAPÓ!,IT GOT AWAY!,IL S’EST ÉCHAPPÉ !,ENTWISCHT!,È SCAPPATO!,ESCAPOU!
+Inferno,Inferno,Inferno,Inferno,Inferno,Inferno,Inferno
+Extremo,Extremo,Extreme,Extrême,Extrem,Estremo,Extremo
+Cargando recursos,Cargando recursos,Loading assets,Chargement des ressources,Ressourcen werden geladen,Caricamento delle risorse,Carregando recursos
+Preparando sonido,Preparando sonido,Preparing audio,Préparation du son,Ton wird vorbereitet,Preparazione dell’audio,Preparando o áudio
+Preparando pelotón,Preparando pelotón,Preparing the squad,Préparation du peloton,Trupp wird vorbereitet,Preparazione della squadra,Preparando o pelotão
+Montando el juego,Montando el juego,Setting up the game,Préparation du jeu,Spiel wird eingerichtet,Preparazione del gioco,Preparando o jogo
+Preparando escenario,Preparando escenario,Preparing the environment,Préparation du décor,Umgebung wird vorbereitet,Preparazione dello scenario,Preparando o cenário
+Preparando misión,Preparando misión,Preparing the mission,Préparation de la mission,Mission wird vorbereitet,Preparazione della missione,Preparando a missão
+LA NOCHE DE NAVIDAD,LA NOCHE DE NAVIDAD,CHRISTMAS NIGHT,LA NUIT DE NOËL,DIE WEIHNACHTSNACHT,LA NOTTE DI NATALE,A NOITE DE NATAL
+EL MERCADO NAVIDEÑO,EL MERCADO NAVIDEÑO,THE CHRISTMAS MARKET,LE MARCHÉ DE NOËL,DER WEIHNACHTSMARKT,IL MERCATINO DI NATALE,O MERCADO DE NATAL
+LA ESTACIÓN DE TRENES,LA ESTACIÓN DE TRENES,THE RAILWAY STATION,LA GARE,DER BAHNHOF,LA STAZIONE,A ESTAÇÃO
+EL JARDÍN JAPONÉS,EL JARDÍN JAPONÉS,THE JAPANESE GARDEN,LE JARDIN JAPONAIS,DER JAPANISCHE GARTEN,IL GIARDINO GIAPPONESE,O JARDIM JAPONÊS
+EL TALLER DEL RELOJERO,EL TALLER DEL RELOJERO,THE WATCHMAKER’S WORKSHOP,L’ATELIER DE L’HORLOGER,DIE UHRMACHERWERKSTATT,LA BOTTEGA DELL’OROLOGIAIO,A OFICINA DO RELOJOEIRO
+EL TEMPLO EGIPCIO,EL TEMPLO EGIPCIO,THE EGYPTIAN TEMPLE,LE TEMPLE ÉGYPTIEN,DER ÄGYPTISCHE TEMPEL,IL TEMPIO EGIZIO,O TEMPLO EGÍPCIO
+EL SALÓN RECREATIVO,EL SALÓN RECREATIVO,THE ARCADE,LA SALLE D’ARCADE,DIE SPIELHALLE,LA SALA GIOCHI,O FLIPERAMA
+EL MUSEO DE DINOSAURIOS,EL MUSEO DE DINOSAURIOS,THE DINOSAUR MUSEUM,LE MUSÉE DES DINOSAURES,DAS DINOSAURIERMUSEUM,IL MUSEO DEI DINOSAURI,O MUSEU DOS DINOSSAUROS
+LA ALDEA NAVIDEÑA,LA ALDEA NAVIDEÑA,THE CHRISTMAS VILLAGE,LE VILLAGE DE NOËL,DAS WEIHNACHTSDORF,IL VILLAGGIO DI NATALE,A ALDEIA DE NATAL
+LA CIUDAD FLOTANTE,LA CIUDAD FLOTANTE,THE FLOATING CITY,LA CITÉ FLOTTANTE,DIE SCHWEBENDE STADT,LA CITTÀ SOSPESA,A CIDADE FLUTUANTE
+EL BOSQUE BIOLUMINISCENTE,EL BOSQUE BIOLUMINISCENTE,THE BIOLUMINESCENT FOREST,LA FORÊT BIOLUMINESCENTE,DER BIOLUMINESZENTE WALD,LA FORESTA BIOLUMINESCENTE,A FLORESTA BIOLUMINESCENTE
+EL REINO DE LOS DULCES,EL REINO DE LOS DULCES,THE CANDY KINGDOM,LE ROYAUME DES BONBONS,DAS SÜSSIGKEITENREICH,IL REGNO DEI DOLCI,O REINO DOS DOCES
+RENO DE PELUCHE,RENO DE PELUCHE,PLUSH REINDEER,RENNE EN PELUCHE,PLÜSCHRENTIER,RENNA DI PELUCHE,RENA DE PELÚCIA
+MUÑECO DE JENGIBRE,MUÑECO DE JENGIBRE,GINGERBREAD DOLL,BONHOMME EN PAIN D’ÉPICES,LEBKUCHENMANN,OMINO DI PAN DI ZENZERO,BONECO DE GENGIBRE
+ROBOT DE HOJALATA,ROBOT DE HOJALATA,TIN ROBOT,ROBOT EN FER-BLANC,BLECHROBOTER,ROBOT DI LATTA,ROBÔ DE LATA
+PAYASO DE RESORTE,PAYASO DE RESORTE,JACK-IN-THE-BOX,DIABLE EN BOÎTE,SPRINGTEUFEL,PAGLIACCIO A MOLLA,PALHAÇO DE MOLA
+MARIONETA,MARIONETA,MARIONETTE,MARIONNETTE,MARIONETTE,MARIONETTA,MARIONETE
+COCHE TELEDIRIGIDO,COCHE TELEDIRIGIDO,RC CAR,VOITURE TÉLÉCOMMANDÉE,FERNGESTEUERTES AUTO,AUTO RADIOCOMANDATA,CARRO DE CONTROLE REMOTO
+MONO DE LOS PLATILLOS,MONO DE LOS PLATILLOS,CYMBAL MONKEY,SINGE AUX CYMBALES,BECKENAFFE,SCIMMIA CON I PIATTI,MACACO DOS PRATOS
+CABALLITO DE MADERA,CABALLITO DE MADERA,WOODEN ROCKING HORSE,CHEVAL À BASCULE,SCHAUKELPFERD,CAVALLO A DONDOLO,CAVALO DE BALANÇO
+UNICORNIO DE PELUCHE,UNICORNIO DE PELUCHE,PLUSH UNICORN,LICORNE EN PELUCHE,PLÜSCHEINHORN,UNICORNO DI PELUCHE,UNICÓRNIO DE PELÚCIA
+DINOSAURIO DE PELUCHE,DINOSAURIO DE PELUCHE,PLUSH DINOSAUR,DINOSAURE EN PELUCHE,PLÜSCHDINOSAURIER,DINOSAURO DI PELUCHE,DINOSSAURO DE PELÚCIA
+MUÑECO DE NIEVE,MUÑECO DE NIEVE,SNOWMAN,BONHOMME DE NEIGE,SCHNEEMANN,PUPAZZO DI NEVE,BONECO DE NEVE
+¡MUÑECOS DE NIEVE!,¡MUÑECOS DE NIEVE!,SNOWMEN!,BONHOMMES DE NEIGE !,SCHNEEMÄNNER!,PUPAZZI DI NEVE!,BONECOS DE NEVE!

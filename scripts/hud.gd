@@ -20,7 +20,6 @@ signal pause_pressed
 signal resume_pressed
 signal settings_changed(sound: bool, vibration: bool, toon: bool)
 signal gfx_changed(high: bool, fps: bool)
-signal sounds_changed(eleven: bool)
 signal mission_chosen(level: int)   # ronda 15: selector de misiones
 signal tip_play(level: int)         # recomendación tras varios fracasos: jugar una anterior
 signal tip_shop
@@ -62,8 +61,8 @@ const S3 := 24
 const S4 := 40
 const TOP_H := 88
 
-const DIFF_NAMES := ["Siesta", "Recreo", "Pesadilla"]
-const DIFF_DESC := ["Fácil", "Normal", "Difícil"]
+const DIFF_NAMES := ["Siesta", "Recreo", "Pesadilla", "Inferno"]
+const DIFF_DESC := ["Fácil", "Normal", "Difícil", "Extremo"]
 
 var sfx: Node   # lo pone main: sonidos de la interfaz
 
@@ -94,8 +93,6 @@ var lang_btn: Button
 var pause_layer: Control
 var sound_btn: Button
 var vib_btn: Button
-var toon_btn: Button
-var eleven_btn: Button
 var result: Control
 var result_box: VBoxContainer
 var result_title: Label
@@ -133,10 +130,10 @@ const MIS_PAGE := 16
 const THEME_COLS := {"cuarto": Color("#2FA8FF"), "arenero": Color("#F2A93B"), "ciudad": Color("#E8344E"), "selva": Color("#3FBF3F"),
 	"playa": Color("#1FB8D8"), "cojines": Color("#E0609E"), "jardin": Color("#6FAE2E"), "espacio": Color("#5B4BD8"), "hamburgueseria": Color("#FF4F7E"),
 	"hospital": Color("#2FB89A"), "libreria": Color("#A0522D"), "cine": Color("#C8203A"), "despacho": Color("#3A7BD5"),
-	"cocina": Color("#E8743A"), "feria": Color("#D8287A"), "encantada": Color("#7A3AC8"), "fabrica": Color("#E8A21A"),
+	"bano": Color("#2FB6C8"), "cocina": Color("#E8743A"), "feria": Color("#D8287A"), "encantada": Color("#7A3AC8"), "fabrica": Color("#E8A21A"),
 	"castillo": Color("#8E8478"), "barco": Color("#2A3A5A"), "volcan": Color("#E2541E"), "polo": Color("#5FB8E8"),
 	"hielo": Color("#5FB8F0"), "caverna": Color("#7A5AC8"), "fondo_marino": Color("#1E8EC8")}
-const THEME_SHORT := {"cuarto": "Cuarto", "arenero": "Arenero", "ciudad": "Ciudad", "selva": "Selva",
+const THEME_SHORT := {"cuarto": "Dormitorio", "bano": "Baño", "arenero": "Arenero", "ciudad": "Ciudad", "selva": "Selva",
 	"playa": "Playa", "cojines": "Cojines", "jardin": "Jardín", "espacio": "Espacio", "hamburgueseria": "Burger",
 	"hospital": "Hospital", "libreria": "Librería", "cine": "Cine", "despacho": "Despacho",
 	"cocina": "Cocina", "feria": "Feria", "encantada": "Encantada", "fabrica": "Fábrica",
@@ -166,7 +163,6 @@ var gfx_btn: Button
 var fps_btn: Button
 var fps_lbl: Label
 var _fps_t: float = 0.0
-var _eleven_on: bool = true
 var _safe_top: float = 0.0
 var _safe_bottom: float = 0.0
 var _count_flash_col: Color = C_BLUE
@@ -583,10 +579,10 @@ func _build_menu() -> void:
 	v.offset_bottom = -80
 	v.add_theme_constant_override("separation", 22)
 	menu.add_child(v)
-	# logo del título (6 dic): «TOY WAR» de juguete con relieve y la Z de tela cosida del icono
-	# (assets/ui/logo_toywarz.png, generado con tools/gen_logo.py)
+	# logo del título (6 dic): «TOY SOLDIER» de juguete con relieve y la Z de tela cosida del icono
+	# (assets/ui/logo_toysoldierz.png, generado con tools/gen_logo.py)
 	var logo := TextureRect.new()
-	logo.texture = load("res://assets/ui/logo_toywarz.png")
+	logo.texture = load("res://assets/ui/logo_toysoldierz.png")
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	logo.custom_minimum_size = Vector2(0, 300)
@@ -641,8 +637,8 @@ func _build_menu() -> void:
 	var dh := HBoxContainer.new()
 	dh.add_theme_constant_override("separation", 12)
 	v.add_child(dh)
-	for i in 3:
-		var b := btn(Idioma.t(DIFF_NAMES[i]) + "\n" + Idioma.t(DIFF_DESC[i]), C_BLUE, 30)
+	for i in DIFF_NAMES.size():
+		var b := btn(Idioma.t(DIFF_NAMES[i]) + "\n" + Idioma.t(DIFF_DESC[i]), C_BLUE, 25)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(_on_diff.bind(i))
 		dh.add_child(b)
@@ -877,7 +873,7 @@ func set_scene(name: String, by_level: bool) -> void:
 func set_difficulty(i: int) -> void:
 	for k in diff_buttons.size():
 		var b: Button = diff_buttons[k]
-		var c: Color = C_BLUE if k != i else C_RED if k == 2 else Color("#1E90FF")
+		var c: Color = C_BLUE if k != i else Color("#9C342B") if k == 3 else C_RED if k == 2 else Color("#1E90FF")
 		_style_btn(b, c, Color.WHITE if k == i else NAVY, 8 if k == i else 6)
 		b.modulate = Color.WHITE if k == i else Color(1, 1, 1, 0.75)
 
@@ -903,8 +899,7 @@ func _build_pause() -> void:
 	card.set_anchors_preset(Control.PRESET_CENTER)
 	card.offset_left = -290
 	card.offset_right = 290
-	card.offset_top = -500
-	card.offset_bottom = 500
+	card.grow_vertical = Control.GROW_DIRECTION_BOTH
 	pause_layer.add_child(card)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", S3)
@@ -950,24 +945,7 @@ func _build_pause() -> void:
 		_refresh_toggles()
 		settings_changed.emit(_sound_on, _vib_on, _toon_on)
 		_click())
-	# osos de dibujos animados en 3D o los de vídeo (se nota al reiniciar o en el siguiente nivel)
-	toon_btn = btn("", C_BLUE, 30)
-	toon_btn.custom_minimum_size = Vector2(0, 96)
-	v.add_child(toon_btn)
-	toon_btn.pressed.connect(func() -> void:
-		_toon_on = not _toon_on
-		_refresh_toggles()
-		settings_changed.emit(_sound_on, _vib_on, _toon_on)
-		_click())
-	# sonidos de ElevenLabs (retocados en plan dibujos) o los anteriores: cambia al momento
-	eleven_btn = btn("", C_BLUE, 30)
-	eleven_btn.custom_minimum_size = Vector2(0, 96)
-	v.add_child(eleven_btn)
-	eleven_btn.pressed.connect(func() -> void:
-		_eleven_on = not _eleven_on
-		_refresh_toggles()
-		sounds_changed.emit(_eleven_on)
-		_click())
+
 	_refresh_toggles()
 
 
@@ -994,11 +972,6 @@ func _refresh_toggles() -> void:
 		return
 	sound_btn.text = tr("SONIDO") + "\n" + tr("SÍ" if _sound_on else "NO")
 	vib_btn.text = tr("VIBRACIÓN") + "\n" + tr("SÍ" if _vib_on else "NO")
-	toon_btn.text = tr("PERSONAJES: %s") % tr("DIBUJO 3D" if _toon_on else "VÍDEO") + "\n" + tr("(al reiniciar)")
-	_style_btn(toon_btn, C_PINK if _toon_on else C_OFF)
-	if eleven_btn:
-		eleven_btn.text = tr("RUGIDOS Y GRITOS") + "\n" + tr("NUEVOS" if _eleven_on else "ANTERIORES")
-		_style_btn(eleven_btn, C_PINK if _eleven_on else C_OFF)
 	_style_btn(sound_btn, C_BLUE if _sound_on else C_OFF)
 	_style_btn(vib_btn, C_BLUE if _vib_on else C_OFF)
 
@@ -1035,11 +1008,6 @@ func _update_fps(delta: float) -> void:
 	if _fps_t <= 0.0:
 		_fps_t = 0.5
 		fps_lbl.text = "%d FPS" % int(round(Engine.get_frames_per_second()))
-
-
-func set_sounds(eleven: bool) -> void:
-	_eleven_on = eleven
-	_refresh_toggles()
 
 
 func show_pause() -> void:

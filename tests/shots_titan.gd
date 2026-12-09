@@ -1,6 +1,6 @@
 extends SceneTree
 ## Capturas (o vídeo con --write-movie) de la llegada y la pelea del titán (scripts/titan.gd).
-## Salta casi al final de la regla con un pelotón fijo y deja jugar al bot.
+## Salta antes de que asome el titán, con un pelotón fijo, y deja jugar al bot.
 ## Uso: godot --path . --resolution 720x1280 -s tests/shots_titan.gd -- out=carpeta [nivel=5] [cada=20] [fin=1500] [bot=1]
 
 var main: Node
@@ -66,7 +66,7 @@ func _process(_delta: float) -> bool:
 		for zb in main.get("zombies"):
 			zb["dead"] = true
 			(zb["node"] as Node3D).visible = false
-		main.set("squad_z", float(main.get("z_stop")) + 14.0)
+		main.set("squad_z", float(main.get("z_stop")) + Titan.REVEAL_DISTANCE + 8.0)
 	if frame < 24:
 		return false
 	if int(main.get("count")) < 40 and main.get("titan") != null and not main.get("titan").fighting():

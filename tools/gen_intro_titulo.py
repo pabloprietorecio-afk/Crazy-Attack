@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Piezas de la intro del título «TOY WAR Z» (scripts/intro_titulo.gd), hechas por código.
+"""Piezas de la intro del título «TOY SOLDIER Z» (scripts/intro_titulo.gd), hechas por código.
 
 Imágenes (assets/ui/):
-  intro_toy.png, intro_war.png  las palabras «TOY» y «WAR» de juguete con relieve, iguales que en el logo
+  intro_toy.png, intro_soldier.png  las palabras «TOY» y «SOLDIER» de juguete con relieve, iguales que en el logo
                                 del menú (tools/gen_logo.py) pero a 1,5 veces su tamaño y sin girar, para
                                 que la intro las mueva, las gire y las vea nítidas en pantallas grandes.
   La Z es assets/ui/z_cosida.png (la del icono, del hilo del nombre); aquí no se toca.
@@ -76,10 +76,10 @@ def word(txt, size, top, bottom, depth, track=0):
 
 def images():
     toy = word("TOY", 210, (255, 236, 160), (232, 170, 50), 16, track=6)
-    war = word("WAR", 300, (255, 236, 160), (226, 150, 40), 22, track=4)
+    soldier = word("SOLDIER", 215, (255, 236, 160), (226, 150, 40), 22, track=3)
     toy.save(os.path.join(UI, "intro_toy.png"), optimize=True)
-    war.save(os.path.join(UI, "intro_war.png"), optimize=True)
-    print("intro_toy.png", toy.size, "intro_war.png", war.size)
+    soldier.save(os.path.join(UI, "intro_soldier.png"), optimize=True)
+    print("intro_toy.png", toy.size, "intro_soldier.png", soldier.size)
 
 
 # ------------------------------------------------------------------ sonidos
@@ -133,8 +133,8 @@ def bell(t, f, decay=0.9):
     return x * np.minimum(t / 0.002, 1.0)
 
 
-# momentos de las palabras (iguales que SHOT_TOY, SHOT_WAR y SHOT_Z de scripts/intro_titulo.gd)
-T_TOY, T_WAR, T_Z = 0.7, 1.6, 2.7
+# momentos de las palabras (iguales que SHOT_TOY, SHOT_SOLDIER y SHOT_Z de scripts/intro_titulo.gd)
+T_TOY, T_SOLDIER, T_Z = 0.7, 1.6, 2.7
 DUR = 5.6
 
 
@@ -149,22 +149,22 @@ def music_bed():
     cada palabra y que dure lo bastante para dar miedo de verdad). Empieza con play().
       0 s      dron grave, viento y caja de música desafinada que va lenta; latido lento
       TOY      entran las cuerdas graves en trémolo
-      WAR      cuerdas agudas que rozan un semitono, metales graves, el latido se acelera
+      SOLDIER  cuerdas agudas que rozan un semitono, metales graves, el latido se acelera
       Z        todo a la vez con coro «aaah»; la caja de música se tuerce y se para; se apaga hasta el final"""
     t = np.arange(int(SR * DUR)) / SR
     x = np.zeros_like(t)
     fade = np.minimum((DUR - t) / 1.8, 1.0) ** 1.5
     # dron y viento desde el principio
-    x += lp(cluster(t, [55.0, 82.41]), 300, 2) * (0.25 + 0.15 * ramp(t, T_WAR, 1.0)) * 0.9
+    x += lp(cluster(t, [55.0, 82.41]), 300, 2) * (0.25 + 0.15 * ramp(t, T_SOLDIER, 1.0)) * 0.9
     wind = bp(rng.standard_normal(t.size), 300, 1400) * (0.5 + 0.5 * np.sin(2 * np.pi * 0.23 * t + 1.0)) ** 2
     x += wind * 0.12
     # TOY: cuerdas graves en trémolo
     trem = 0.7 + 0.3 * np.sin(2 * np.pi * 7.0 * t)
     x += lp(cluster(t, [110.0, 130.81, 164.81]), 900, 2) * trem * ramp(t, T_TOY) * 0.55
-    # WAR: cuerdas agudas en semitono (si bemol contra la) y metales graves
+    # SOLDIER: cuerdas agudas en semitono (si bemol contra la) y metales graves
     trem2 = 0.6 + 0.4 * np.sin(2 * np.pi * 9.0 * t)
-    x += lp(cluster(t, [440.0, 466.16]), 2600, 2) * trem2 * ramp(t, T_WAR) * 0.28
-    x += np.tanh(lp(cluster(t, [55.0, 58.27, 77.78]), 700, 2) * 2.5) * ramp(t, T_WAR) * 0.35
+    x += lp(cluster(t, [440.0, 466.16]), 2600, 2) * trem2 * ramp(t, T_SOLDIER) * 0.28
+    x += np.tanh(lp(cluster(t, [55.0, 58.27, 77.78]), 700, 2) * 2.5) * ramp(t, T_SOLDIER) * 0.35
     # Z: coro y metales a tope
     x += choir(t, [220.0, 261.63, 311.13, 440.0]) * ramp(t, T_Z) * 1.6
     x += np.tanh(lp(cluster(t, [41.2, 43.65, 61.74, 82.41]), 900, 2) * 3.0) * ramp(t, T_Z) * 0.45
@@ -189,10 +189,10 @@ def music_bed():
         i = int(at * SR)
         tt = t[: t.size - i]
         wob = 1.0 + 0.012 * np.sin(2 * np.pi * 1.7 * tt)
-        x[i:] += bell(tt, f * 0.985 * slow * wob, 1.1) * (0.3 + 0.1 * ramp(t[i:i + 1], T_WAR)[0])
-        at += 0.3 if at < T_WAR else 0.24
+        x[i:] += bell(tt, f * 0.985 * slow * wob, 1.1) * (0.3 + 0.1 * ramp(t[i:i + 1], T_SOLDIER)[0])
+        at += 0.3 if at < T_SOLDIER else 0.24
         k += 1
-    # latido: lento al principio, más rápido con WAR, se para con la Z
+    # latido: lento al principio, más rápido con SOLDIER, se para con la Z
     beat_at = 0.0
     while beat_at < T_Z:
         for dbl in (0.0, 0.16):
@@ -200,7 +200,7 @@ def music_bed():
             ln = int(SR * 0.2)
             tt = np.arange(ln) / SR
             x[i:i + ln] += np.sin(2 * np.pi * 52 * tt) * np.exp(-tt / 0.06) * (0.55 if dbl == 0 else 0.35)
-        beat_at += 0.7 if beat_at < T_WAR else 0.45
+        beat_at += 0.7 if beat_at < T_SOLDIER else 0.45
     x *= fade
     y = reverb(x, 2.8, 0.5, 2400)[: int(SR * DUR)]
     # limitador suave: más presencia sin saturar (como el resto de la música del juego, ~-12 LUFS)

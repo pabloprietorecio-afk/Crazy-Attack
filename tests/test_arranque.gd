@@ -26,13 +26,25 @@ func _initialize() -> void:
 			carga = c.get_child(0)
 	_ok(carga != null, "pantalla de carga debajo del sello")
 	var main: Node = null
+	var last_progress := 0.0
+	var progress_samples := 0
+	var monotonic := true
 	while Time.get_ticks_msec() - t0 < 30000:
 		await process_frame
+		if is_instance_valid(carga):
+			monotonic = monotonic and carga.progress >= last_progress
+			if carga.progress > last_progress:
+				progress_samples += 1
+				last_progress = carga.progress
 		if current_scene and current_scene.name == "Main":
 			main = current_scene
 			break
 	_ok(main != null, "el juego se monta solo (%d ms)" % (Time.get_ticks_msec() - t0))
+	_ok(monotonic and progress_samples >= 5 and last_progress == 1.0, "la carga avanza por etapas hasta el 100 %% (%d etapas)" % progress_samples)
 	_ok(Time.get_ticks_msec() - t0 >= 2000, "no antes de que acabe el sello")
+	if main == null:
+		quit(1)
+		return
 	await create_timer(0.8).timeout
 	var intro = main.get("title_intro") if main else null
 	_ok(is_instance_valid(intro) and intro._t >= 0.0, "la intro del título está en marcha")

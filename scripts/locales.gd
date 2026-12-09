@@ -20,6 +20,8 @@ extends RefCounted
 ##   sound   sonido al llegar la tanda (clave de Sfx; vacío = gemido de la horda)
 ##   speed   multiplicador de velocidad (1 = la de un oso); brute: escala del bruto (la muñeca, 5.2)
 const KINDS := {
+	"muneco_nieve": {"theme": "polo", "name": "MUÑECO DE NIEVE", "shout": "¡MUÑECOS DE NIEVE!",
+		"frame": [384, 480, -0.16, 1.94], "height": 1.76, "sound": "", "speed": 0.89, "brute": 4.8},
 	"enfermera": {"theme": "hospital", "name": "ENFERMERA GIGANTE", "shout": "¡ENFERMERAS ZOMBIS!",
 		"frame": [272, 384, -0.16, 1.9], "height": 1.6, "sound": "enfermeras", "speed": 1.1, "brute": 5.2},
 	"doctor": {"theme": "hospital", "name": "DOCTOR LOCO GIGANTE", "shout": "¡DOCTORES LOCOS!",
@@ -31,13 +33,17 @@ const MODULES: Array = [
 	preload("res://scripts/enemigos_tanda7.gd"),
 	preload("res://scripts/locales_extremos.gd"),
 	preload("res://scripts/enemigos_tanda6.gd"),
+	preload("res://scripts/enemigos_bano.gd"),
 ]
 
+static var _catalog: Dictionary = {}
 static var _cache: Dictionary = {}
 
 
 ## Todos los tipos: {tipo: [módulo o null si es de este archivo, definición]}
 static func all() -> Dictionary:
+	if not _catalog.is_empty():
+		return _catalog
 	var out: Dictionary = {}
 	for k in KINDS:
 		out[k] = [null, KINDS[k]]
@@ -45,7 +51,9 @@ static func all() -> Dictionary:
 		var kinds: Dictionary = m.KINDS
 		for k in kinds:
 			out[k] = [m, kinds[k]]
-	return out
+	out.make_read_only()
+	_catalog = out
+	return _catalog
 
 
 static func has(kind: String) -> bool:
@@ -74,6 +82,8 @@ static func rig(kind: String) -> Dictionary:
 	if a[kind][0] != null:
 		return a[kind][0].rig(kind)
 	match kind:
+		"muneco_nieve":
+			return GigantesTanda7.muneco_nieve_rig()
 		"enfermera":
 			return nurse_rig()
 		"doctor":
@@ -87,6 +97,14 @@ static func pose(rig_d: Dictionary, kind: String, anim: String, u: float) -> voi
 		a[kind][0].pose(rig_d, kind, anim, u)
 		return
 	match kind:
+		"muneco_nieve":
+			var phase := u * TAU
+			(rig_d["hip"] as Node3D).rotation.z = 0.09 * sin(phase)
+			(rig_d["neck"] as Node3D).rotation.y = 0.18 * cos(phase)
+			for i in 2:
+				var stride := sin(phase + PI * i)
+				(rig_d["arms"][i] as Node3D).rotation.x = 0.46 * stride
+				(rig_d["legs"][i] as Node3D).rotation.x = -0.38 * stride
 		"enfermera":
 			_nurse(rig_d, anim, u)
 		"doctor":

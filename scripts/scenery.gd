@@ -15,12 +15,27 @@ extends RefCounted
 ## 6 dic: castillo, barco pirata, volcán y Polo Norte (decorado en rincones_tanda7.gd)
 ## 6 dic: montaña de hielo, caverna y fondo marino (decorado en rincones_extremos.gd)
 ## 6 dic (tarde): cocina, feria nocturna, casa encantada y fábrica de juguetes (rincones_tanda6.gd)
-const THEMES := ["cuarto", "arenero", "ciudad", "selva", "playa", "cojines", "jardin", "espacio", "hamburgueseria",
-	"hospital", "libreria", "cine", "despacho",
-	"cocina", "feria", "encantada", "fabrica",
-	"castillo", "barco", "volcan", "polo",
-	"hielo", "caverna", "fondo_marino"]
-const NAMES := {"cuarto": "EL CUARTO", "arenero": "EL ARENERO", "ciudad": "LA CIUDAD DE BLOQUES", "selva": "LA SELVA DE MACETAS",
+## 7 dic (Pablo: «Intentemos darle a los escenarios un orden. Empezamos en el dormitorio cuando nos
+## levantamos. Pasamos al baño (nuevo escenario). De ahí a desayunar a la cocina. De ahí a la
+## ciudad. De ahí a la oficina...»): la campaña es un día entero. Mañana en casa y de camino al
+## trabajo, comida y recados, tarde en la calle, noche en casa y, al dormir, los sueños (lo
+## fantástico). Después del fondo del mar se vuelve al dormitorio: un día nuevo.
+const LEGACY_THEMES := ["cuarto","bano","cocina","ciudad","despacho","hamburgueseria","hospital","libreria","arenero","jardin","selva","playa","fabrica","feria","cine","cojines","encantada","espacio","castillo","barco","volcan","polo","hielo","caverna","fondo_marino"]
+const THEMES := ["cuarto","bano","cocina","navidad","ciudad","despacho","hamburgueseria","hospital","mercado","libreria","estacion","arenero","jardin","japones","selva","playa","fabrica","relojero","museo","feria","arcade","cine","cojines","encantada","espacio","flotante","castillo","egipto","barco","volcan","polo","aldea","hielo","caverna","bosque_luz","dulces","fondo_marino"]
+const NAMES := {
+	"navidad": "LA NOCHE DE NAVIDAD",
+	"mercado": "EL MERCADO NAVIDEÑO",
+	"estacion": "LA ESTACIÓN DE TRENES",
+	"japones": "EL JARDÍN JAPONÉS",
+	"relojero": "EL TALLER DEL RELOJERO",
+	"egipto": "EL TEMPLO EGIPCIO",
+	"arcade": "EL SALÓN RECREATIVO",
+	"museo": "EL MUSEO DE DINOSAURIOS",
+	"aldea": "LA ALDEA NAVIDEÑA",
+	"flotante": "LA CIUDAD FLOTANTE",
+	"bosque_luz": "EL BOSQUE BIOLUMINISCENTE",
+	"dulces": "EL REINO DE LOS DULCES",
+	"cuarto": "EL DORMITORIO", "bano": "EL BAÑO", "arenero": "EL ARENERO", "ciudad": "LA CIUDAD DE BLOQUES", "selva": "LA SELVA DE MACETAS",
 	"playa": "LA PLAYA", "cojines": "LA MONTAÑA DE COJINES", "jardin": "EL JARDÍN", "espacio": "EL ESPACIO",
 	"hamburgueseria": "LA HAMBURGUESERÍA", "hospital": "EL HOSPITAL", "libreria": "LA LIBRERÍA", "cine": "EL CINE",
 	"despacho": "EL DESPACHO",
@@ -37,6 +52,18 @@ const MID := 220.0
 
 ## Luz y niebla de cada rincón
 const ENV := {
+	"navidad": {"bg": "#9c373a", "fog": "#9c373a", "fog_d": 0.0016, "amb": Color("#e0d9eb"), "amb_e": 0.53, "sun": Color("#ffca83"), "sun_e": 1.14},
+	"mercado": {"bg": "#394e80", "fog": "#394e80", "fog_d": 0.0016, "amb": Color("#8fa5d4"), "amb_e": 0.44, "sun": Color("#a5b8ee"), "sun_e": 0.58},
+	"estacion": {"bg": "#66727c", "fog": "#66727c", "fog_d": 0.0016, "amb": Color("#e0d9eb"), "amb_e": 0.53, "sun": Color("#f9dbaf"), "sun_e": 1.14},
+	"japones": {"bg": "#b88f9f", "fog": "#b88f9f", "fog_d": 0.0016, "amb": Color("#e0d9eb"), "amb_e": 0.53, "sun": Color("#ffe5ce"), "sun_e": 1.14},
+	"relojero": {"bg": "#745744", "fog": "#745744", "fog_d": 0.0016, "amb": Color("#e0d9eb"), "amb_e": 0.53, "sun": Color("#ffc47c"), "sun_e": 1.14},
+	"egipto": {"bg": "#ac835f", "fog": "#ac835f", "fog_d": 0.0016, "amb": Color("#e0d9eb"), "amb_e": 0.53, "sun": Color("#ffdc83"), "sun_e": 1.14},
+	"arcade": {"bg": "#432762", "fog": "#432762", "fog_d": 0.0016, "amb": Color("#e0d9eb"), "amb_e": 0.53, "sun": Color("#b8d7ff"), "sun_e": 1.14},
+	"museo": {"bg": "#877662", "fog": "#877662", "fog_d": 0.0016, "amb": Color("#e0d9eb"), "amb_e": 0.53, "sun": Color("#ffe8bb"), "sun_e": 1.14},
+	"aldea": {"bg": "#54678c", "fog": "#54678c", "fog_d": 0.0016, "amb": Color("#e0d9eb"), "amb_e": 0.53, "sun": Color("#ffe1ad"), "sun_e": 1.14},
+	"flotante": {"bg": "#8faac8", "fog": "#8faac8", "fog_d": 0.0016, "amb": Color("#e0d9eb"), "amb_e": 0.53, "sun": Color("#fff2cb"), "sun_e": 1.14},
+	"bosque_luz": {"bg": "#293c60", "fog": "#293c60", "fog_d": 0.0016, "amb": Color("#e0d9eb"), "amb_e": 0.53, "sun": Color("#a9efd8"), "sun_e": 1.14},
+	"dulces": {"bg": "#d890a0", "fog": "#d890a0", "fog_d": 0.0016, "amb": Color("#e0d9eb"), "amb_e": 0.53, "sun": Color("#ffe4b2"), "sun_e": 1.14},
 	"cuarto": {"bg": "#8FD0FF", "fog": "#BFE3FF", "fog_d": 0.0016, "amb": Color(0.78, 0.84, 1.0), "amb_e": 0.5, "sun": Color(1.0, 0.92, 0.8), "sun_e": 1.15},
 	"arenero": {"bg": "#8ED3FF", "fog": "#FFF0D2", "fog_d": 0.0018, "amb": Color(0.9, 0.88, 0.95), "amb_e": 0.55, "sun": Color(1.0, 0.92, 0.78), "sun_e": 1.3},
 	"ciudad": {"bg": "#A9DAFF", "fog": "#DCEBFF", "fog_d": 0.0016, "amb": Color(0.8, 0.86, 1.0), "amb_e": 0.55, "sun": Color(1.0, 0.95, 0.86), "sun_e": 1.2},
@@ -57,6 +84,7 @@ const ENV := {
 	"hielo": {"bg": "#DCEEFF", "fog": "#E6F2FF", "fog_d": 0.0022, "amb": Color(0.82, 0.9, 1.0), "amb_e": 0.62, "sun": Color(1.0, 0.97, 0.92), "sun_e": 1.25},
 	"caverna": {"bg": "#1E1830", "fog": "#2A2240", "fog_d": 0.0045, "amb": Color(0.72, 0.66, 1.0), "amb_e": 0.62, "sun": Color(1.0, 0.86, 0.66), "sun_e": 1.05},
 	"fondo_marino": {"bg": "#0E5E8E", "fog": "#1A7CAA", "fog_d": 0.0058, "amb": Color(0.6, 0.86, 1.0), "amb_e": 0.66, "sun": Color(0.82, 0.96, 1.0), "sun_e": 1.15},
+	"bano": {"bg": "#E8F8F6", "fog": "#E4F6F4", "fog_d": 0.0018, "amb": Color(0.9, 0.97, 1.0), "amb_e": 0.62, "sun": Color(1.0, 0.93, 0.82), "sun_e": 1.25},
 	"cocina": {"bg": "#F4EEE2", "fog": "#F2ECE0", "fog_d": 0.0018, "amb": Color(1.0, 0.95, 0.88), "amb_e": 0.6, "sun": Color(1.0, 0.95, 0.86), "sun_e": 1.25},
 	"feria": {"bg": "#2A1E5E", "fog": "#2A2060", "fog_d": 0.002, "amb": Color(0.78, 0.7, 1.0), "amb_e": 0.75, "sun": Color(1.0, 0.84, 0.7), "sun_e": 0.95},
 	"encantada": {"bg": "#2E1E3E", "fog": "#3A2A4E", "fog_d": 0.0026, "amb": Color(0.78, 0.72, 1.0), "amb_e": 0.72, "sun": Color(0.85, 0.88, 1.0), "sun_e": 0.95},
@@ -71,6 +99,15 @@ var total: float
 var r := RandomNumberGenerator.new()
 var _types: Dictionary = {}
 var _items: Dictionary = {}
+
+
+static func from_legacy_level(old: int) -> int:
+	if old <= 0:
+		return old
+	var index := old - 1
+	var cycle := index / LEGACY_THEMES.size()
+	var theme: String = LEGACY_THEMES[index % LEGACY_THEMES.size()]
+	return cycle * THEMES.size() + THEMES.find(theme) + 1
 
 
 static func theme_for(level: int) -> String:
@@ -123,6 +160,8 @@ func build(theme: String) -> void:
 			RinconesExtremos.caverna(self)
 		"fondo_marino":
 			RinconesExtremos.fondo_marino(self)
+		"bano":
+			RinconBano.bano(self)
 		"cocina":
 			RinconesTanda6.cocina(self)
 		"feria":
@@ -131,6 +170,8 @@ func build(theme: String) -> void:
 			RinconesTanda6.encantada(self)
 		"fabrica":
 			RinconesTanda6.fabrica(self)
+		_:
+			Dioramas.build(self, theme)
 	_extras(theme)
 	_finish()
 
@@ -140,7 +181,7 @@ func build(theme: String) -> void:
 ## Material con textura proyectada en coordenadas del mundo (sirve para suelos, cajas y
 ## montones sin UV) y su mapa de normales si existe.
 static func tex(name: String, per_m: float, rough: float = 0.85, tint: Color = Color.WHITE, nscale: float = 1.0, offset: Vector3 = Vector3.ZERO) -> StandardMaterial3D:
-	var key: String = "%s_%s_%s_%s_%s" % [name, per_m, tint.to_html(), nscale, offset]
+	var key: String = "%s_%s_%s_%s_%s_%s" % [name, per_m, rough, tint.to_html(), nscale, offset]
 	if _mat_cache.has(key):
 		return _mat_cache[key]
 	var m := StandardMaterial3D.new()
@@ -197,7 +238,11 @@ static func flat_mat(c: Color, rough: float = 0.6, glow: float = 0.0) -> Standar
 
 ## Juguete de plástico de varias piezas (material de juguete del juego, sin contorno)
 static func toy(parts: Array) -> ArrayMesh:
-	return MeshKit.merge([[parts, MeshKit.PLASTIC, MeshKit.toy_mat()]])
+	if not _mat_cache.has("decor"):
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/decor.gdshader")
+		_mat_cache["decor"] = mat
+	return MeshKit.merge([[parts, MeshKit.PLASTIC, _mat_cache["decor"]]])
 
 
 static func P(mesh: PrimitiveMesh, pos: Vector3, c: Color, sc: Vector3 = Vector3.ONE, rot: Vector3 = Vector3.ZERO, kind: int = -1) -> Dictionary:

@@ -9,7 +9,7 @@ A) Una sola pista llamada intro.* (.mp3 o .wav): se normaliza, se buscan sus tre
    assets/audio/intro_eleven.ogg y scripts/intro_tiempos.gd con sus tiempos; cada palabra sale con su golpe, aunque
    ElevenLabs no los haya puesto exactos.
 B) Solo música, sin golpes, llamada musica.*: va a assets/audio/intro_musica.ogg y las palabras salen a los
-   tiempos de siempre (SHOT_TOY, SHOT_WAR y SHOT_Z de scripts/intro_titulo.gd: 0,7, 1,6 y 2,7 s).
+   tiempos de siempre (SHOT_TOY, SHOT_SOLDIER y SHOT_Z de scripts/intro_titulo.gd: 0,7, 1,6 y 2,7 s).
 A todo le quita lo que hay por debajo de 45 Hz y lo deja a una sonoridad fija con un limitador.
 
 Uso: python3 tools/audio/intro_eleven.py <carpeta>
