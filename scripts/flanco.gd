@@ -18,6 +18,8 @@ const KILL_T := [4.2, 5.2, 6.2, 7.0, 7.6]
 const HIT_LOSS := [0.2, 0.28, 0.35, 0.42, 0.47]
 const BULLET_V := 55.0
 const CANNON_RATE := 2.8
+const STICK_DEAD_ZONE := 0.10
+const AIM_WIDTHS_PER_SECOND := 1.15
 
 enum { IDLE, INTRO, FIGHT, WON, SLAM, DONE }
 
@@ -587,7 +589,7 @@ func _stick_press(id: int, pos: Vector2, pressed: bool) -> void:
 
 func _set_stick(pos: Vector2) -> void:
 	var local := stick.get_global_transform_with_canvas().affine_inverse() * pos
-	stick.axis = ((local - stick.size * 0.5) / (stick.size.x * 0.36)).limit_length()
+	stick.axis = ((local - stick.size * 0.5) / (stick.size.x * 0.27)).limit_length()
 	stick.queue_redraw()
 
 
@@ -595,17 +597,20 @@ func _step_aim(delta: float) -> void:
 	if phase != FIGHT:
 		return
 	var vs: Vector2 = m.get_viewport().get_visible_rect().size
+	var lower := Vector2(32.0, vs.y * 0.14)
+	var upper := Vector2(vs.x - 32.0, vs.y * 0.76)
 	if aim.x < 0.0:
-		# empieza abajo, sobre el pelotón: hay que llevarla a lo que brilla
-		aim = Vector2(vs.x * 0.5, vs.y * 0.64)
+		aim = vs * Vector2(0.5, 0.58)
 		aim_goal = aim
 	if bool(m.autoplay) and not no_bot_aim:
 		_bot_aim(delta)
+		aim = aim.lerp(aim_goal.clamp(lower, upper), minf(delta * 22.0, 1.0))
 	elif stick != null:
-		var strength: float = smoothstep(0.10, 1.0, stick.axis.length())
-		aim_goal += stick.axis.normalized() * strength * vs.y * 0.85 * delta
-	aim_goal = aim_goal.clamp(Vector2(20, 120), vs - Vector2(20, 40))
-	aim = aim.lerp(aim_goal, minf(delta * 22.0, 1.0))
+		# La dirección sigue el eje del mando y el desplazamiento cesa al soltarlo.
+		var strength := inverse_lerp(STICK_DEAD_ZONE, 1.0, maxf(stick.axis.length(), STICK_DEAD_ZONE))
+		var movement := stick.axis.normalized() * strength * minf(vs.x, vs.y) * AIM_WIDTHS_PER_SECOND
+		aim = (aim + movement * delta).clamp(lower, upper)
+		aim_goal = aim
 	if mira:
 		mira.position = aim - mira.size * 0.5
 		mira.set("hot", _aimed() != null)
@@ -913,18 +918,20 @@ class Mira extends Control:
 	var hot: bool = false
 
 	func _draw() -> void:
-		var c: Vector2 = size * 0.5
-		var col: Color = Color("#7DFF8A") if hot else Color(1, 1, 1, 0.95)
-		var sh := Color(0, 0, 0, 0.45)
-		var r: float = size.x * 0.36
-		draw_arc(c, r + 2.0, 0.0, TAU, 48, sh, 7.0, true)
-		draw_arc(c, r, 0.0, TAU, 48, col, 4.0, true)
+		var center := size * 0.5
+		var radius := size.x * 0.29
+		var ink := Color("#07101C")
+		var color := Color("#A2FF70") if hot else Color("#55F3FF")
+		draw_arc(center, radius, 0.0, TAU, 48, ink, 12.0, true)
+		draw_arc(center, radius, 0.0, TAU, 48, color, 5.0, true)
 		for k in 4:
-			var d: Vector2 = Vector2.RIGHT.rotated(k * PI * 0.5)
-			draw_line(c + d * (r - 14.0), c + d * (r + 18.0), sh, 8.0, true)
-			draw_line(c + d * (r - 12.0), c + d * (r + 16.0), col, 4.0, true)
-		draw_circle(c, 6.0, sh)
-		draw_circle(c, 4.0, col)
+			var dir := Vector2.RIGHT.rotated(k * PI * 0.5)
+			var start := center + dir * (radius - 9.0)
+			var end := center + dir * (radius + 14.0)
+			draw_line(start, end, ink, 12.0, true)
+			draw_line(start, end, color, 5.0, true)
+		draw_circle(center, 8.0, ink, true, -1.0, true)
+		draw_circle(center, 4.0, Color.WHITE, true, -1.0, true)
 
 
 class AimStick extends Control:
@@ -932,10 +939,17 @@ class AimStick extends Control:
 
 	func _draw() -> void:
 		var center := size * 0.5
-		var radius := size.x * 0.44
-		draw_circle(center, radius, Color(0.04, 0.06, 0.09, 0.76), true, -1.0, true)
-		draw_arc(center, radius, 0.0, TAU, 48, Color(0.82, 0.88, 0.86, 0.8), 3.0, true)
-		draw_circle(center + axis * size.x * 0.26, radius * 0.39, Color("#E9F4D6"), true, -1.0, true)
+		var radius := size.x * 0.46
+		var rim := Color("#55F3FF")
+		draw_circle(center, radius + 3.0, Color("#07101C"), true, -1.0, true)
+		draw_circle(center, radius, Color("#173247"), true, -1.0, true)
+		draw_arc(center, radius - 3.0, 0.0, TAU, 64, rim, 5.0, true)
+		for k in 4:
+			var dir := Vector2.RIGHT.rotated(k * PI * 0.5)
+			draw_line(center + dir * radius * 0.67, center + dir * radius * 0.85, rim, 4.0, true)
+		var thumb := center + axis * size.x * 0.27
+		draw_circle(thumb, radius * 0.40, Color("#07101C"), true, -1.0, true)
+		draw_circle(thumb, radius * 0.34, Color("#E0FAFF"), true, -1.0, true)
 
 
 func _ui(on: bool) -> void:
@@ -946,20 +960,22 @@ func _ui(on: bool) -> void:
 		if not is_instance_valid(stick):
 			stick = AimStick.new()
 			stick.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			stick.z_index = 6
+			stick.z_index = 24
 			hud.add_child(stick)
 			stick.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-		var center_x: float = -side * minf(m.get_viewport().get_visible_rect().size.x * 0.28, 180.0)
-		stick.offset_left = center_x - 80.0
-		stick.offset_right = center_x + 80.0
-		stick.offset_bottom = minf(-170.0, m.hud.weapons.offset_top - 12.0)
-		stick.offset_top = stick.offset_bottom - 160.0
+		var viewport_width: float = m.get_viewport().get_visible_rect().size.x
+		var diameter := clampf(viewport_width * 0.28, 138.0, 216.0)
+		var center_x := -side * minf(viewport_width * 0.25, 180.0)
+		stick.offset_left = center_x - diameter * 0.5
+		stick.offset_right = center_x + diameter * 0.5
+		stick.offset_bottom = minf(-166.0, m.hud.weapons.offset_top - 10.0)
+		stick.offset_top = stick.offset_bottom - diameter
 		stick.show()
 		if mira == null or not is_instance_valid(mira):
 			mira = Mira.new()
-			mira.size = Vector2(130, 130)
+			mira.size = Vector2(138, 138)
 			mira.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			mira.z_index = 6
+			mira.z_index = 25
 			hud.add_child(mira)
 		mira.visible = true
 		if count_lbl == null or not is_instance_valid(count_lbl):
