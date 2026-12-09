@@ -1,0 +1,139 @@
+name: Preparar AAB para prueba cerrada
+on:
+  push:
+    branches: [entrega/play-213]
+concurrency:
+  group: play-aab-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+env:
+  GODOT_VERSION: "4.7.2"
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Cache Godot y plantillas
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-dl
+          key: godot-${{ env.GODOT_VERSION }}-android-v3   # v3: con android_source.zip para Gradle (anuncios y compras)
+
+      - name: Descargar Godot y plantillas de Android
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot-dl/templates && cd ~/godot-dl
+          BASE=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          wget -nv --tries=6 --waitretry=15 --retry-connrefused --retry-on-http-error=429,500,502,503,504 $BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          unzip -q Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip && rm Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          wget -nv --tries=6 --waitretry=15 --retry-connrefused --retry-on-http-error=429,500,502,503,504 $BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          unzip -q -j Godot_v${GODOT_VERSION}-stable_export_templates.tpz templates/android_debug.apk templates/android_release.apk templates/android_source.zip templates/version.txt -d templates/
+          rm Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+
+      - name: Preparar plantillas, firma y ajustes del editor
+        run: |
+          T=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p $T ~/.config/godot
+          cp ~/godot-dl/templates/* $T/
+          cp android_firma/debug.keystore ~/debug.keystore
+          sed -i "s/^version\/code=.*/version\/code=213/; s/^version\/name=.*/version\/name=\"0.1.213\"/" export_presets.cfg
+          V=$(echo $GODOT_VERSION | cut -d. -f1,2)
+          cat > ~/.config/godot/editor_settings-$V.tres <<EOT
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$HOME/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOT
+          echo "GODOT=$HOME/godot-dl/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> $GITHUB_ENV
+
+      - name: Importar el proyecto
+        run: $GODOT --headless --path . --import 2>&1 | tail -30 || true
+
+      - name: Caché de Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-apk-${{ hashFiles('android_plugins/**/*.kts', 'android_plugins/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-apk-
+
+      - name: Plugins de Android (anuncios y compras) y plantilla de Gradle
+        id: gradle_prep
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          SDKM=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+          yes | $SDKM --licenses > /dev/null 2>&1 || true
+          $SDKM "platform-tools" "platforms;android-35" "platforms;android-36" "build-tools;35.0.1" "build-tools;36.0.0" 2>&1 | tail -3 || true
+          # los dos AAR: anuncios (propio) y compras (copia del plugin oficial 3.3.0)
+          cd android_plugins
+          chmod +x gradlew
+          ./gradlew --no-daemon -q :anuncios:assembleRelease :cobros:assembleRelease :cobros:assembleDebug
+          cd ..
+          mkdir -p addons/crazy_anuncios/bin addons/GodotGooglePlayBilling/bin/release addons/GodotGooglePlayBilling/bin/debug
+          cp android_plugins/anuncios/build/outputs/aar/anuncios-release.aar addons/crazy_anuncios/bin/CrazyAnuncios-release.aar
+          cp android_plugins/cobros/build/outputs/aar/cobros-release.aar addons/GodotGooglePlayBilling/bin/release/GodotGooglePlayBilling-release.aar
+          cp android_plugins/cobros/build/outputs/aar/cobros-debug.aar addons/GodotGooglePlayBilling/bin/debug/GodotGooglePlayBilling-debug.aar
+          ls -la addons/*/bin addons/GodotGooglePlayBilling/bin/*
+          # lo mismo que «Proyecto > Instalar plantilla de compilación de Android» (solo en esta copia)
+          mkdir -p android/build
+          unzip -q -o ~/godot-dl/templates/android_source.zip -d android/build
+          echo -n "${GODOT_VERSION}.stable" > android/.build_version
+          touch android/build/.gdignore
+          grep -rhoE "(compileSdk|minSdk|targetSdk)[A-Za-z]* *[:=] *['\"]?[0-9.]+" android/build/config.gradle android/build/build.gradle 2>/dev/null | sort -u || true
+          sed -i "s/^gradle_build\/use_gradle_build=.*/gradle_build\/use_gradle_build=true/" export_presets.cfg
+          grep "^gradle_build" export_presets.cfg
+
+      - name: Exportar y verificar el paquete de entrega
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/android_firma/debug.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
+        run: |
+          set -euo pipefail
+          mkdir -p build/play
+          sed -i 's|^gradle_build/export_format=.*|gradle_build/export_format=1|' export_presets.cfg
+          "$GODOT" --headless --import
+          "$GODOT" --headless --export-release "Android Debug" build/play/Toy-Soldier-Z-213.aab
+          cd build/play
+          zip -qd Toy-Soldier-Z-213.aab 'META-INF/*.SF' 'META-INF/*.RSA' META-INF/MANIFEST.MF
+          unzip -Z1 Toy-Soldier-Z-213.aab > entries.txt
+          grep -q '^assetPackInstallTime/assets/' entries.txt
+          grep -q '^base/lib/arm64-v8a/' entries.txt
+          mv Toy-Soldier-Z-213.aab Toy-Soldier-Z-213-unsigned.aab
+      - name: Firmar si está disponible la clave de subida registrada
+        env:
+          KEY_B64: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
+          STORE_PASS: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEY_B64" || -z "$STORE_PASS" || -z "$KEY_ALIAS" ]]; then echo "::warning::Falta la clave de subida registrada"; exit 0; fi
+          umask 077
+          ks=$(mktemp)
+          trap 'rm -f "$ks"' EXIT
+          printf '%s' "$KEY_B64" | base64 -d > "$ks"
+          actual=$(keytool -exportcert -keystore "$ks" -alias "$KEY_ALIAS" -storepass:env STORE_PASS | sha256sum | cut -d' ' -f1)
+          if [[ "$actual" != "3c7cb9a2ebedaedc7a6bed8b4ecc487dbb7967be53d6d3edadd33bd40c20742e" ]]; then echo "::warning::La firma configurada difiere de la versión 200"; exit 0; fi
+          cd build/play
+          jarsigner -keystore "$ks" -storepass:env STORE_PASS -keypass:env STORE_PASS -signedjar Toy-Soldier-Z-213.aab Toy-Soldier-Z-213-unsigned.aab "$KEY_ALIAS"
+          jarsigner -verify Toy-Soldier-Z-213.aab
+          rm Toy-Soldier-Z-213-unsigned.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Toy-Soldier-Z-213-bundle
+          path: build/play/*.aab
+          compression-level: 0
+          if-no-files-found: error
