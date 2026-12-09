@@ -2986,6 +2986,9 @@ func _step_boss(delta: float) -> void:
 		_animate_bear(boss, delta, 0.0)
 		hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, head_h))
 		return
+	if _step_key_stun(delta) or _step_clap(delta):
+		hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, head_h))
+		return
 	if _step_gaze(delta):
 		hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, head_h))
 		return
@@ -3048,7 +3051,7 @@ func _step_boss(delta: float) -> void:
 			"muneca":
 				boss["throw_cd"] = cd * 2.2 * rng.randf_range(0.85, 1.15)
 				_doll_scream()
-			"cascanueces", "payaso", "robot", "ventrilocuo":
+			"cascanueces", "payaso", "robot", "ventrilocuo", "mono_platillos", "pato", "cascanueces_engranajes":
 				boss["throw_cd"] = cd * 2.0 * rng.randf_range(0.85, 1.15)
 				_new_boss_attack(look)
 			"conejo":
@@ -3107,6 +3110,25 @@ func _boss_throw(kind: String = "balon", k: int = 0) -> void:
 		spd *= 1.35
 		hit_k = 0.45
 		lane = clamp(squad_x + (float(k) - 2.0) * 1.35, -TRACK_HALF + 0.6, TRACK_HALF - 0.6)
+	elif kind == "disco":
+		# platillo del mono: vuela plano girando y rebota entre los bordes del camino
+		mesh = _cymbal_mesh()
+		rad = 0.95
+		spd *= 0.8
+		hit_k = 0.5
+	elif kind == "engranaje":
+		# rueda dentada del cascanueces de cuerda: rueda de canto echando chispas
+		mesh = _gear_mesh()
+		rad = 1.05
+		spd *= 0.95
+		hit_k = 0.6
+		lane = clamp(squad_x + (-1.0 if k == 0 else 1.0) * rng.randf_range(0.9, 2.0), -TRACK_HALF + 1.0, TRACK_HALF - 1.0)
+	elif kind == "patito":
+		# patito de goma zombi de la fila del pato
+		mesh = _rubber_duck_mesh()
+		rad = 0.8
+		spd *= 0.75
+		hit_k = 0.4
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.scale = Vector3.ONE * rad
@@ -3115,10 +3137,30 @@ func _boss_throw(kind: String = "balon", k: int = 0) -> void:
 	var p := Vector3(lerp(bpos.x, lane, 0.4), rad, bpos.z + float(boss["r"]) * 0.6)
 	if kind == "tuerca":
 		p = Vector3(bpos.x + (float(k) - 2.0) * 0.5, 2.6, bpos.z + float(boss["r"]) * 0.6)
+	var vx: float = 0.0
+	if kind == "disco":
+		p = Vector3(bpos.x + (float(k) - 1.0) * 0.8, 1.3, bpos.z + float(boss["r"]) * 0.6)
+		vx = (1.0 if k % 2 == 0 else -1.0) * rng.randf_range(3.6, 5.0)
+		lane = p.x
 	node.position = p
 	_pball_id += 1
-	pballs.append({"node": node, "pos": p, "x": lane, "r": rad, "speed": spd, "done": false, "id": _pball_id,
-		"kind": kind, "hit_k": hit_k})
+	var ball := {"node": node, "pos": p, "x": lane, "r": rad, "speed": spd, "done": false, "id": _pball_id,
+		"kind": kind, "hit_k": hit_k}
+	if vx != 0.0:
+		ball["vx"] = vx
+	pballs.append(ball)
+	if kind == "disco":
+		boss["lunge"] = 0.4
+		sfx.play("mono_disco", -2.0, rng.randf_range(0.95, 1.08), 0.1)
+		return
+	if kind == "engranaje":
+		boss["lunge"] = 0.4
+		boss["squash"] = 0.6
+		sfx.play("engr_ruedas", -2.0, rng.randf_range(0.95, 1.05), 0.2)
+		return
+	if kind == "patito":
+		ball["quiet"] = k > 0
+		return
 	if kind != "balon":
 		boss["lunge"] = 0.4
 		boss["squash"] = 0.6
@@ -3136,7 +3178,16 @@ func _step_pballs(delta: float) -> void:
 		var b: Dictionary = pballs[i]
 		var p: Vector3 = b["pos"]
 		p.z += float(b["speed"]) * delta
-		p.x = lerp(p.x, float(b["x"]), min(delta * 4.0, 1.0))
+		if b.has("vx"):
+			p.x += float(b["vx"]) * delta
+			var lim: float = TRACK_HALF - float(b["r"]) * 0.6
+			if absf(p.x) > lim:
+				p.x = signf(p.x) * lim
+				b["vx"] = -float(b["vx"])
+				sfx.play("pickup", -8.0, 0.6, 0.05)
+				Fx.sparks(level_root, p, Color("#FFD23F"), 8)
+		else:
+			p.x = lerp(p.x, float(b["x"]), min(delta * 4.0, 1.0))
 		b["pos"] = p
 		var node: MeshInstance3D = b["node"]
 		# balón de playa: va botando mientras rueda; la nuez rueda pegada al suelo; las tuercas
@@ -3148,10 +3199,23 @@ func _step_pballs(delta: float) -> void:
 			b["pos"] = p
 			node.position = p
 			node.rotate_y(delta * 18.0)
+		elif kind == "disco":
+			p.y = move_toward(p.y, 1.0, delta * 1.5)
+			b["pos"] = p
+			node.position = p
+			node.rotate_y(delta * 22.0)
+		elif kind == "patito":
+			node.position = p + Vector3(0, absf(sin(p.z * 0.9 + float(b["id"]))) * 0.5, 0)
+			node.rotation = Vector3(0, PI, sin(t * 9.0 + float(b["id"])) * 0.25)
+		elif kind == "engranaje":
+			node.position = p
+			node.rotate_x(float(b["speed"]) * delta / float(b["r"]))
+			if rng.randf() < 0.35:
+				Fx.sparks(level_root, p + Vector3(0, -float(b["r"]) * 0.9, 0), Color("#FFB03A"), 3)
 		else:
 			node.position = p + Vector3(0, bounce, 0)
 			node.rotate_x(float(b["speed"]) * delta / float(b["r"]))
-		if kind != "tuerca" and bounce < 0.12 and rng.randf() < 0.5:
+		if not kind in ["tuerca", "disco", "patito", "engranaje"] and bounce < 0.12 and rng.randf() < 0.5:
 			fx.emit(p + Vector3(0, -0.9, 0), Fx.K_PUFF, [Color("#E9E2D2"), Color("#CFC6B4")], 2, 0.4, 1.4, 0.4, 0.0, 0.3, 0.5, 2.0)
 		if not b["done"] and p.z >= squad_z:
 			b["done"] = true
@@ -3175,7 +3239,7 @@ func _pball_hit(b: Dictionary) -> void:
 			inside += 1
 	var sp: Vector2 = _screen(Vector3(bx, 1.2, squad_z))
 	if inside == 0:
-		if sp.x >= 0.0:
+		if sp.x >= 0.0 and not bool(b.get("quiet", false)):
 			hud.float_text("¡ESQUIVADO!", sp + Vector2(0, -40), Hud.C_CYAN, Hud.F_BODY, 70.0)
 		sfx.play("pickup", -10.0, 1.6, 0.1)
 		return
@@ -4245,6 +4309,13 @@ func _boss_cry(b: Dictionary) -> void:
 			_bunny_voice()
 		"ventrilocuo":
 			sfx.play("ventri_risa", 0.0, rng.randf_range(0.95, 1.05))
+		"mono_platillos":
+			sfx.play("mono_chillido", 0.0, rng.randf_range(0.95, 1.05))
+		"pato":
+			sfx.play("pato_graznido", 0.0, rng.randf_range(0.95, 1.05))
+		"cascanueces_engranajes":
+			sfx.play("engr_cuerda", 0.0, 0.8)
+			sfx.play("cascanueces", -3.0, 0.75)
 		_:
 			sfx.play("roar", 0.0, 0.8)
 
@@ -4768,12 +4839,13 @@ func _pose_ia(zb: Dictionary, p: Dictionary, u: float, eat: float, amp: float) -
 			sk.set_bone_pose_rotation(3 + i, Quaternion.from_euler(Vector3(-0.1 * lag - lunge * 0.2, 0.0, -sd * flop)))
 	# brazos: zombi que intenta agarrar (alternos, a destiempo de las piernas); arañan al morder;
 	# zarpazo: suben hacia un lado y barren; láser: se levantan
+	var clap: float = clamp(float(zb.get("clap", 0.0)), 0.0, 1.0)
 	for i in 2:
 		var sd: float = -1.0 if i == 0 else 1.0
-		var swing: float = sin(a + float(i) * PI + PI) * 0.25 * walking
+		var swing: float = sin(a + float(i) * PI + PI) * 0.25 * walking - clap * 0.55
 		var claw: float = maxf(sin(t * 9.0 + ph + float(i) * PI), 0.0) * 0.45 * eat
 		var x: float = -0.15 + swing - claw - sw_load * 0.5 + sw_hit * 0.3 - laser * 0.45 + sin(t * 7.0 + ph + float(i) * 2.0) * 0.04
-		var z: float = sd * (0.1 * claw + laser * 0.2) - side * sw_load * 0.3 + side * sw_hit * 0.6
+		var z: float = sd * (0.1 * claw + laser * 0.2 - clap * 0.7) - side * sw_load * 0.3 + side * sw_hit * 0.6
 		sk.set_bone_pose_rotation(5 + i, Quaternion.from_euler(Vector3(x, -sd * sw_load * 0.2, z)))
 	_pose_ia_eye(zb, sk)
 
@@ -6678,6 +6750,10 @@ const BOSS_LOOKS := {
 	"radiocontrol": {"name": "COCHE TELEDIRIGIDO", "scale": 9.2, "head": 1.55, "framing_height": 0.82, "enter": "COCHE TELEDIRIGIDO"},
 	# 7 dic: primero de los siete personajes nuevos de IA (dentellada y mirada del ojo amarillo)
 	"ventrilocuo": {"name": "MUÑECO DE VENTRÍLOCUO", "scale": 8.0, "head": 2.5, "enter": "¡ENTRA EL VENTRÍLOCUO!"},
+	# 9 dic: tres más de los siete de IA (ataques aprobados por Pablo el 7 dic)
+	"mono_platillos": {"name": "MONO DE PLATILLOS", "scale": 8.4, "head": 2.4, "enter": "¡ENTRA EL MONO!"},
+	"pato": {"name": "PATO DESCOSIDO", "scale": 8.6, "head": 2.5, "enter": "¡ENTRA EL PATO!"},
+	"cascanueces_engranajes": {"name": "CASCANUECES DE CUERDA", "scale": 7.6, "head": 2.8, "enter": "¡ENTRA EL CASCANUECES DE CUERDA!"},
 }
 const FINALISTAS := {
 	"cuarto": ["oso", "muneca", "conejo"],
@@ -6694,10 +6770,10 @@ const FINALISTAS := {
 	"arenero": ["arenoso", "explorador", "obrero"],
 	"jardin": ["gnomo", "conejo", "marioneta"],
 	"japones": ["marioneta", "gnomo", "unicornio"],
-	"selva": ["explorador", "platillos", "dino_felpa"],
-	"playa": ["banista", "patito", "buzo"],
+	"selva": ["explorador", "mono_platillos", "dino_felpa"],
+	"playa": ["banista", "pato", "buzo"],
 	"fabrica": ["robot", "juguete_roto", "hojalata"],
-	"relojero": ["hojalata", "cascanueces", "marioneta"],
+	"relojero": ["hojalata", "cascanueces_engranajes", "marioneta"],
 	"museo": ["dino_felpa", "cria_dino", "explorador"],
 	"feria": ["payaso", "algodon", "resorte"],
 	"arcade": ["radiocontrol", "robot", "resorte"],
@@ -6926,6 +7002,10 @@ func _tag_out() -> void:
 			_charge_strip.visible = false
 	_laser_clear()
 	_gaze_clear()
+	out["clap_t"] = -1.0
+	out["clap"] = 0.0
+	out["key_stun"] = 0.0
+	out.erase("key_hp")
 	if not out.has("bench"):
 		out["bench"] = Vector3(0.0, 0.0, z_stop - 27.0)
 	sfx.play("growl2", 0.0, 0.5)
@@ -6945,6 +7025,13 @@ func _tag_in(inn: Dictionary) -> void:
 		_bunny_voice()
 	elif inn["look"] == "ventrilocuo":
 		sfx.play("ventri_risa", 1.0, rng.randf_range(0.95, 1.05))
+	elif inn["look"] == "mono_platillos":
+		sfx.play("mono_platillazo", -2.0, 1.0)
+		sfx.play("mono_chillido", 0.0, 1.0)
+	elif inn["look"] == "pato":
+		sfx.play("pato_graznido", 1.0, 1.0)
+	elif inn["look"] == "cascanueces_engranajes":
+		sfx.play("engr_cuerda", 0.0, 1.0)
 	else:
 		sfx.play("roar", 0.0, 0.9 if inn["look"] == "oso" else 1.3)
 	if inn["look"] == "muneca":
@@ -7239,7 +7326,7 @@ func _step_rage(delta: float) -> void:
 
 
 ## Conejo: salta sobre el pelotón; un círculo rojo avisa de dónde va a caer
-func _bunny_leap_start() -> void:
+func _bunny_leap_start(who: String = "conejo") -> void:
 	var sx: float = clamp(squad_x, -TRACK_HALF + 1.5, TRACK_HALF - 1.5)
 	var rad: float = clamp(squad_radius() * 0.85, 2.2, 3.4)
 	var c := Vector3(sx, 0.16, squad_z - squad_radius() * 0.3)
@@ -7279,7 +7366,14 @@ func _bunny_leap_start() -> void:
 	boss["leap"] = {"t": 0.0, "from": boss["pos"], "c": c, "rad": rad, "ring": ring,
 		"to": Vector3(sx, 0.0, squad_z - squad_radius() - float(boss["r"]) * 0.7)}
 	boss["squash"] = 1.0
-	_bunny_voice()
+	if who == "pato":
+		# pato descosido: aletea, grazna y se lanza en picado sobre el centro del pelotón
+		sfx.play("pato_aleteo", 0.0, rng.randf_range(0.95, 1.05))
+		var sp: Vector2 = _head_screen(boss, float(boss.get("head_h", 2.5)))
+		if sp.x >= 0.0:
+			hud.float_text("¡EN PICADO!", sp + Vector2(0, 80), Hud.C_LOSS, Hud.F_H2)
+	else:
+		_bunny_voice()
 
 
 func _step_bunny_leap(delta: float) -> bool:
@@ -11921,6 +12015,23 @@ func _new_boss_attack(look: String) -> void:
 				_charge_start(false, true)
 			else:
 				_gaze_start()
+		"mono_platillos":
+			if alt:
+				_clap_start()
+			else:
+				for k in (2 if _dl() < 2 else 3):
+					_boss_throw("disco", k)
+		"pato":
+			if alt:
+				_duck_row()
+			else:
+				_bunny_leap_start("pato")
+		"cascanueces_engranajes":
+			if alt:
+				_charge_start(false)
+			else:
+				for k in 2:
+					_boss_throw("engranaje", k)
 
 
 # ---- embestida (cascanueces en línea recta, robot en zigzag)
@@ -11958,6 +12069,9 @@ func _charge_start(zig: bool, bite: bool = false) -> void:
 	elif zig:
 		sfx.play("laser_carga", -2.0, 0.55)
 		sfx.play("growl2", -4.0, 1.4, 0.2)
+	elif String(boss.get("look", "")) == "cascanueces_engranajes":
+		# se da cuerda: la llave gira con su carraca y luego sale disparado
+		sfx.play("engr_cuerda", 0.0, 1.0)
 	else:
 		sfx.play("cascanueces", 0.0, 0.8)
 	var sp: Vector2 = _head_screen(boss, float(boss.get("head_h", 2.6)))
@@ -12062,6 +12176,170 @@ func _lane_hit(lx: float, half: float, k: float, txt: String) -> void:
 	if sp.x >= 0.0:
 		hud.float_text("%s -%d" % [tr(txt), before - count], sp + Vector2(0, -60), Hud.C_LOSS, Hud.F_H2, 70.0)
 	sfx.voice("oh")
+
+
+# ---- mono de platillos, pato descosido y cascanueces de cuerda (9 dic)
+
+const CLAP_WIND := [1.0, 0.9, 0.8, 0.72]   # brazos abiertos antes del platillazo
+const CLAP_POWER := 0.75                    # la onda tumba las filas delanteras (el rugido = 1)
+const KEY_STUN := 2.4                       # segundos parado al quedarse sin cuerda
+const KEY_DMG := 0.16                       # parte de la vida que hay que quitarle para pararlo
+var cymbal_mesh: ArrayMesh
+var gear_mesh: ArrayMesh
+var duck_mesh: ArrayMesh
+
+
+func _clap_start() -> void:
+	boss["clap_t"] = 0.0
+	boss["clap_hit"] = false
+	sfx.play("mono_chillido", -2.0, rng.randf_range(0.95, 1.05))
+	var sp: Vector2 = _head_screen(boss, float(boss.get("head_h", 2.4)))
+	if sp.x >= 0.0:
+		hud.float_text("¡PLATILLAZO!", sp + Vector2(0, 80), Hud.C_LOSS, Hud.F_H2)
+
+
+## Abre los brazos, choca los platillos y sale una onda en anillo. true mientras dura.
+func _step_clap(delta: float) -> bool:
+	var ct: float = float(boss.get("clap_t", -1.0))
+	if ct < 0.0:
+		return false
+	ct += delta
+	boss["clap_t"] = ct
+	var wind: float = float(CLAP_WIND[_dl()]) / (1.0 + boss_rage * 0.4)
+	if ct < wind:
+		boss["clap"] = _ss01(ct / wind)
+	elif ct < wind + 0.12:
+		boss["clap"] = 1.0 - (ct - wind) / 0.12
+		if not bool(boss["clap_hit"]):
+			boss["clap_hit"] = true
+			var c: Vector3 = boss["pos"]
+			_spawn_wave(c, float(boss["r"]) * 0.6, false, CLAP_POWER)
+			sfx.play("mono_platillazo", 2.0, rng.randf_range(0.96, 1.04))
+			Fx.sparks(level_root, c + Vector3(0, float(boss.get("head_h", 2.4)) * 1.6, 1.0), Color("#FFD23F"), 40)
+			shake = maxf(shake, 0.7)
+			fov_kick = 4.0
+			_vibrate(100)
+			boss["squash"] = 0.9
+	elif ct < wind + 0.6:
+		boss["clap"] = 0.0
+	else:
+		boss["clap_t"] = -1.0
+		boss["clap"] = 0.0
+		return false
+	_animate_bear(boss, delta, 0.0)
+	return true
+
+
+## El mono va con cuerda: si le quitáis de golpe una buena parte de la vida, se le acaba y se
+## queda parado un momento, con la llave girando despacio. true mientras está parado.
+func _step_key_stun(delta: float) -> bool:
+	if String(boss.get("look", "")) != "mono_platillos":
+		return false
+	var hp: float = boss["hp"]
+	var mx: float = boss["max"]
+	if not boss.has("key_hp"):
+		boss["key_hp"] = hp
+	var st: float = float(boss.get("key_stun", 0.0))
+	if st > 0.0:
+		st -= delta
+		boss["key_stun"] = st
+		boss["eat"] = 0.0
+		boss["clap"] = 0.0
+		if st <= 0.0:
+			boss["key_hp"] = hp
+			sfx.play("mono_chillido", -3.0, 1.1)
+		_animate_bear(boss, delta, 0.0)
+		return st > 0.0
+	# ataque a medias o ya cargando: no se corta
+	if float(boss.get("clap_t", -1.0)) >= 0.0:
+		return false
+	if float(boss["key_hp"]) - hp >= mx * KEY_DMG:
+		boss["key_stun"] = KEY_STUN
+		sfx.play("engr_cuerda", -1.0, 0.6)
+		var sp: Vector2 = _head_screen(boss, float(boss.get("head_h", 2.4)))
+		if sp.x >= 0.0:
+			hud.float_text("¡SIN CUERDA!", sp + Vector2(0, 80), Hud.C_CYAN, Hud.F_H2)
+		return true
+	return false
+
+
+## Fila de patitos de goma zombis que cruza el camino como bolos, con un hueco para escapar
+func _duck_row() -> void:
+	var lanes: Array = [-3.0, -1.5, 0.0, 1.5, 3.0]
+	var gap: int = rng.randi() % lanes.size()
+	# el hueco nunca cae justo donde está el pelotón: hay que moverse
+	var mine: int = 0
+	for i in lanes.size():
+		if absf(float(lanes[i]) - squad_x) < absf(float(lanes[mine]) - squad_x):
+			mine = i
+	if gap == mine:
+		gap = (gap + 2) % lanes.size()
+	var k: int = 0
+	for i in lanes.size():
+		if i == gap:
+			continue
+		_boss_throw("patito", k)
+		var b: Dictionary = pballs.back()
+		var lx: float = float(lanes[i])
+		b["x"] = lx
+		var p: Vector3 = b["pos"]
+		p.x = lx
+		p.y = 0.7
+		b["pos"] = p
+		(b["node"] as Node3D).position = p
+		k += 1
+	boss["lunge"] = 0.5
+	sfx.play("pato_patitos", 0.0, rng.randf_range(0.95, 1.05))
+	var sp: Vector2 = _head_screen(boss, float(boss.get("head_h", 2.5)))
+	if sp.x >= 0.0:
+		hud.float_text("¡PATITOS!", sp + Vector2(0, 80), Hud.C_LOSS, Hud.F_H2)
+
+
+func _cymbal_mesh() -> ArrayMesh:
+	if cymbal_mesh == null:
+		var g := []
+		# platillo de latón con la cúpula y el borde algo más oscuro
+		g.append(MeshKit.part(MeshKit.cylinder(1.0, 0.05, 28), Vector3.ZERO, Color("#D9A93A"), Vector3.ONE, Vector3.ZERO, MeshKit.PLASTIC))
+		g.append(MeshKit.part(MeshKit.cylinder(0.98, 0.04, 28), Vector3(0, 0.035, 0), Color("#F2CF66"), Vector3(1, 1, 1), Vector3.ZERO, MeshKit.PLASTIC))
+		g.append(MeshKit.ellip(Vector3(0, 0.06, 0), Vector3(0.3, 0.14, 0.3), Color("#B8862A"), Vector3.ZERO, MeshKit.PLASTIC, 16))
+		g.append(MeshKit.part(MeshKit.cylinder(1.02, 0.03, 28), Vector3(0, -0.02, 0), Color("#8C6420"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE))
+		cymbal_mesh = MeshKit.merge([[g, MeshKit.PLASTIC, MeshKit.toy_mat()]])
+	return cymbal_mesh
+
+
+func _gear_mesh() -> ArrayMesh:
+	if gear_mesh == null:
+		var g := []
+		# rueda dentada de latón oxidado puesta de canto (gira sobre el eje X)
+		g.append(MeshKit.part(MeshKit.cylinder(0.78, 0.32, 24), Vector3.ZERO, Color("#B98A3E"), Vector3.ONE, Vector3(0, 0, 90), MeshKit.PLASTIC))
+		g.append(MeshKit.part(MeshKit.cylinder(0.26, 0.4, 14), Vector3.ZERO, Color("#5A4128"), Vector3.ONE, Vector3(0, 0, 90), MeshKit.MATTE))
+		for k in 12:
+			var a: float = float(k) * TAU / 12.0
+			g.append(MeshKit.part(MeshKit.box(Vector3(0.3, 0.28, 0.24)), Vector3(0, cos(a) * 0.86, sin(a) * 0.86), Color("#A87A34"), Vector3.ONE, Vector3(rad_to_deg(-a), 0, 0), MeshKit.PLASTIC))
+		for k in 4:
+			var a2: float = float(k) * TAU / 4.0 + 0.4
+			g.append(MeshKit.part(MeshKit.cylinder(0.12, 0.34, 10), Vector3(0, cos(a2) * 0.52, sin(a2) * 0.52), Color("#3E2E1E"), Vector3.ONE, Vector3(0, 0, 90), MeshKit.MATTE))
+		gear_mesh = MeshKit.merge([[g, MeshKit.PLASTIC, MeshKit.toy_mat()]])
+	return gear_mesh
+
+
+func _rubber_duck_mesh() -> ArrayMesh:
+	if duck_mesh == null:
+		var g := []
+		# patito de goma zombi: amarillo sucio, pico naranja abierto con dientes y un ojo rojo
+		g.append(MeshKit.ellip(Vector3(0, 0.0, 0), Vector3(0.75, 0.55, 0.9), Color("#F2C230"), Vector3.ZERO, MeshKit.PLASTIC, 20))
+		g.append(MeshKit.ellip(Vector3(0, 0.62, 0.38), Vector3(0.45, 0.45, 0.45), Color("#F5CC3A"), Vector3.ZERO, MeshKit.PLASTIC, 18))
+		g.append(MeshKit.ellip(Vector3(0, 0.55, 0.85), Vector3(0.28, 0.1, 0.22), Color("#FF7A1F"), Vector3.ZERO, MeshKit.PLASTIC, 14))
+		g.append(MeshKit.ellip(Vector3(0, 0.44, 0.83), Vector3(0.24, 0.08, 0.2), Color("#E0601A"), Vector3.ZERO, MeshKit.PLASTIC, 14))
+		for k in 4:
+			g.append(MeshKit.cone(Vector3(-0.12 + k * 0.08, 0.5, 0.95), 0.025, 0.07, Color("#F4ECD2"), Vector3(180, 0, 0), MeshKit.PLASTIC))
+		g.append(MeshKit.ellip(Vector3(-0.2, 0.75, 0.72), Vector3(0.1, 0.1, 0.05), Color("#FFFFFF"), Vector3.ZERO, MeshKit.MATTE, 10))
+		g.append(MeshKit.ellip(Vector3(-0.2, 0.75, 0.76), Vector3(0.05, 0.05, 0.03), Color("#111111"), Vector3.ZERO, MeshKit.MATTE, 8))
+		g.append(MeshKit.ellip(Vector3(0.2, 0.75, 0.72), Vector3(0.11, 0.11, 0.05), Color("#FF2A3A"), Vector3.ZERO, MeshKit.GLOW, 10))
+		g.append(MeshKit.ellip(Vector3(0, 0.15, -0.85), Vector3(0.3, 0.25, 0.2), Color("#E8B42A"), Vector3(30, 0, 0), MeshKit.PLASTIC, 12))
+		g.append(MeshKit.ellip(Vector3(0.45, 0.05, 0.1), Vector3(0.12, 0.12, 0.12), Color("#E8C95A"), Vector3.ZERO, MeshKit.COTTON, 10))
+		duck_mesh = MeshKit.merge([[g, MeshKit.PLASTIC, MeshKit.toy_mat()]])
+	return duck_mesh
 
 
 # ---- mirada del ojo amarillo (ventrílocuo)
