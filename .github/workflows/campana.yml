@@ -29,6 +29,7 @@ jobs:
           unzip -q /tmp/godot.zip -d /tmp/godot
           echo "GODOT=/tmp/godot/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
       - name: Importar
+        id: import_project
         run: '"$GODOT" --headless --path . --import > /tmp/import.log 2>&1 || { tail -100 /tmp/import.log; exit 1; }'
       - name: Catálogo y partidas guardadas
         run: '"$GODOT" --headless --path . -s tests/campana_37.gd'
@@ -42,22 +43,24 @@ jobs:
           "$GODOT" --headless --path . -s tests/test_inferno.gd |& tee inferno.log
           if grep -Eq 'SCRIPT ERROR|^ERROR:' inferno.log; then exit 1; fi
       - name: Calibrar primera misión de Inferno
-        if: matrix.tramo == '1-13' && matrix.dificultad == 0
+        if: ${{ !cancelled() && steps.import_project.outcome == 'success' && matrix.tramo == '1-13' && matrix.dificultad == 0 }}
         shell: bash
         run: |
           set -o pipefail
           for seed in 0 1 2; do
-            echo "Inferno semilla $seed sin apoyos" | tee -a inferno.log
-            "$GODOT" --headless --path . --fixed-fps 30 -s tests/balance.gd -- levels=1 diffs=3 error=0 seed=$seed |& tee -a inferno.log
-            echo "Inferno semilla $seed con armas y refuerzos" | tee -a inferno.log
-            "$GODOT" --headless --path . --fixed-fps 30 -s tests/balance.gd -- levels=1 diffs=3 error=0 seed=$seed especiales=3,2,2,1,1,1 cuerpo=legion |& tee -a inferno.log
+            echo "Inferno semilla $seed sin apoyos" | tee -a inferno-balance.log
+            "$GODOT" --headless --path . --fixed-fps 30 -s tests/balance.gd -- levels=1 diffs=3 error=0 seed=$seed |& tee -a inferno-balance.log
+            echo "Inferno semilla $seed con armas y refuerzos" | tee -a inferno-balance.log
+            "$GODOT" --headless --path . --fixed-fps 30 -s tests/balance.gd -- levels=1 diffs=3 error=0 seed=$seed especiales=3,2,2,1,1,1 cuerpo=legion |& tee -a inferno-balance.log
           done
-          if grep -Eq 'SCRIPT ERROR|^ERROR:|TIMEOUT' inferno.log; then exit 1; fi
+          if grep -Eq 'SCRIPT ERROR|^ERROR:|TIMEOUT' inferno-balance.log; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always() && matrix.tramo == '1-13' && matrix.dificultad == 0
         with:
           name: inferno-mision-1
-          path: inferno.log
+          path: |
+            inferno.log
+            inferno-balance.log
       - name: Simular campaña
         shell: bash
         run: |

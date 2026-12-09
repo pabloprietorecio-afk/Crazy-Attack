@@ -16,6 +16,8 @@ func _run() -> void:
 	game.difficulty = game.INFERNO
 	root.add_child(game)
 	game.set_process(false)
+	# Las pruebas avanzan el tiempo a mano. Evitar el temporizador real de resultados.
+	game.autoplay = true
 	_expect(game._dl() == 4 and game.hud.diff_buttons.size() == 4, "Inferno tiene su propia dificultad en el menú")
 	game.start_run()
 	_expect(game.state == game.State.RUN, "Inferno permite salir sin equipo del cuartel")
@@ -35,17 +37,31 @@ func _run() -> void:
 	_expect(game.count < prior, "el borde de la pista no evita la onda de furia")
 	game._step_squad(game.INFERNO_RING_SECONDS)
 	_expect(game.state == game.State.END and not game.result_won, "el duelo no queda abierto indefinidamente")
+	# _end difiere la pantalla de derrota un segundo; construirla explícitamente
+	# antes de medirla, de lo contrario está oculta y _layout_result no se ejecuta.
+	game.hud.show_result(false, game.last_stats)
 	game.hud.set_result_ad("▶ REINTENTAR CON +10 SOLDADOS")
 	game.hud.result_armed.text = "▶ ANUNCIO · REINTENTAR CON 2 MISILES"
 	game.hud.result_armed.show()
-	await process_frame
-	await process_frame
-	game.hud._layout_result()
+	var panel: Control = game.hud.result
 	var box: Control = game.hud.result_box
-	var display: Vector2 = game.hud.result.size
-	var visual: Vector2 = box.size * box.scale
-	_expect(box.position.x > 0.0 and box.position.x + visual.x < display.x and absf(box.position.x - (display.x - box.position.x - visual.x)) < 1.0, "resultados centrados con los dos botones de anuncio")
-	_expect(box.position.y + visual.y <= display.y, "resultados dentro de la altura visible")
+	_expect(panel.is_visible_in_tree(), "pantalla de resultados abierta antes de medir")
+	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	# 9:20 como la captura del móvil, formato original y un ancho aún más exigente.
+	for requested: Vector2 in [Vector2(720, 1600), Vector2(720, 1280), Vector2(540, 1280)]:
+		panel.size = requested
+		await process_frame
+		await process_frame
+		game.hud._layout_result()
+		await process_frame
+		var display: Vector2 = panel.size
+		var visual: Vector2 = box.size * box.scale
+		var left: float = box.position.x
+		var right: float = display.x - left - visual.x
+		print("HUD formato=", display, " mínimo=", box.get_combined_minimum_size(), " caja=", box.size, " escala=", box.scale, " márgenes=", left, "/", right)
+		_expect(left >= 35.0 and right >= 35.0 and absf(left - right) < 1.0, "resultados centrados con dos anuncios: %s" % str(requested))
+		_expect(box.position.y + visual.y <= display.y - 79.0, "resultados dentro de la altura visible: %s" % str(requested))
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	game.setup_level()
 	game.start_run()
 	game.specials["misil"] = 2

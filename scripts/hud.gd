@@ -1150,9 +1150,13 @@ func _layout_result() -> void:
 	var minimum := result_box.get_combined_minimum_size()
 	var content_width := maxf(available.x, minimum.x)
 	var fit := minf(1.0, minf(available.x / maxf(content_width, 1.0), available.y / maxf(minimum.y, 1.0)))
-	result_box.scale = Vector2.ONE * fit
+	# Godot puede ampliar size al mínimo que impongan los hijos. Medir el
+	# tamaño real después de asignarlo, no centrar a partir del tamaño solicitado.
 	result_box.size = Vector2(content_width, available.y / fit)
-	result_box.position = Vector2((vis.x - content_width * fit) * 0.5, top_y)
+	var actual := result_box.size
+	fit = minf(1.0, minf(available.x / maxf(actual.x, 1.0), available.y / maxf(actual.y, 1.0)))
+	result_box.scale = Vector2.ONE * fit
+	result_box.position = Vector2((vis.x - actual.x * fit) * 0.5, top_y)
 
 
 func _row(name: String, value: String, color: Color = Color.WHITE) -> Label:
