@@ -2,8 +2,13 @@ name: Build Android APK (Godot 4)
 
 on:
   push:
+    branches: [main, claude/project-thread-3kbb51]
     paths-ignore: ["tools/ia3d/**", ".github/workflows/ia3d.yml", "modelos_ia/**"]
   workflow_dispatch:
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   GODOT_VERSION: "4.7.2"
@@ -182,8 +187,15 @@ jobs:
           path: build/android/CrazyAttack-debug.apk
           retention-days: 14
 
-      - name: APK en la versión preliminar (enlace fijo)
+      - name: Comprobar la revisión vigente de main
         if: github.ref == 'refs/heads/main'
+        id: revision
+        run: |
+          head=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          if [[ "$head" == "$GITHUB_SHA" ]]; then echo "vigente=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: APK en la versión preliminar (enlace fijo)
+        if: steps.revision.outputs.vigente == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ultimo-apk

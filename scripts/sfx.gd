@@ -288,6 +288,9 @@ func _ready() -> void:
 
 
 func _load_files() -> void:
+	for file in ResourceLoader.list_directory("res://assets/audio/juguetes"):
+		if file.ends_with(".wav"):
+			_streams["toy_" + file.get_basename()] = load("res://assets/audio/juguetes/" + file)
 	for key in FILES:
 		var path: String = "res://assets/audio/%s.ogg" % FILES[key]
 		if not ResourceLoader.exists(path):
