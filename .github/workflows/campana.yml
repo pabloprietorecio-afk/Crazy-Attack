@@ -38,7 +38,7 @@ jobs:
           set -o pipefail
           equipo=()
           if [[ ${{ matrix.dificultad }} == 2 ]]; then equipo=(especiales=1,0,0 solo_jefe); fi
-          "$GODOT" --headless --fixed-fps 30 -s tests/balance.gd -- levels=${{ matrix.tramo }} diffs=${{ matrix.dificultad }} "${equipo[@]}" |& tee balance.log
+          "$GODOT" --headless --verbose --fixed-fps 30 -s tests/balance.gd -- levels=${{ matrix.tramo }} diffs=${{ matrix.dificultad }} "${equipo[@]}" |& tee balance.log
           grep -q '0 timeouts' balance.log
           if grep -Eq 'SCRIPT ERROR|^ERROR:' balance.log; then exit 1; fi
       - uses: actions/upload-artifact@v4

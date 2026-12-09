@@ -213,6 +213,8 @@ static func dress(parent: Node3D, theme: String, length: float) -> void:
 			var side := 1.0 if (count + i) % 2 == 0 else -1.0
 			var prop := Sprite3D.new()
 			prop.texture = art
+			if theme == "mercado":
+				prop.modulate = Color("#d6cccf")
 			prop.pixel_size = height / art.get_height()
 			prop.offset.y = art.get_height() * 0.5
 			prop.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
@@ -227,7 +229,7 @@ static func dress(parent: Node3D, theme: String, length: float) -> void:
 			if theme in ["mercado", "navidad"]:
 				prop.position.y = -0.10
 			if theme == "navidad" and i == 0 and count == 0:
-				prop.position = Vector3(17, -0.1, -29)
+				prop.position = Vector3(15, -0.1, -51)
 			z -= step
 			count += 1
 
@@ -290,19 +292,32 @@ static func _christmas_room(s: Scenery, theme: String) -> void:
 	var ground := PlaneMesh.new()
 	ground.size = Vector2(490, depth)
 	var floor_tex := "madera" if indoors else "nieve"
-	s._mesh(ground, Scenery.tex(floor_tex, 0.07, 0.74, Color("#88745e") if indoors else Color("#abbcd5")), Vector3(0,-0.12,80 - depth * 0.5))
+	s._mesh(ground, Scenery.tex(floor_tex, 0.07, 0.74, Color("#88745e") if indoors else Color("#506989")), Vector3(0,-0.12,80 - depth * 0.5))
 	var path := PlaneMesh.new()
 	path.size = Vector2(12.0 if indoors else 17.0, depth)
-	s._mesh(path, Scenery.tex(SURFACES[theme][1], 0.12 if indoors else 0.23, 0.90 if indoors else 0.37), Vector3(0,-0.02,80 - depth * 0.5))
+	s._mesh(path, Scenery.tex(SURFACES[theme][1], 0.12 if indoors else 0.23, 0.90 if indoors else 0.48, Color("#dbb392") if indoors else Color("#7688ac"), 0.55), Vector3(0,-0.02,80 - depth * 0.5))
 	if indoors:
-		_railway(s, Vector3(17, -0.10, -29))
+		_railway(s, Vector3(15, -0.10, -51))
 	else:
 		var carousel := s._mesh(Scenery.cached("market_carousel", RinconesTanda6._carousel_mesh), null, Vector3(-20,-0.10,-45), true)
 		carousel.create_tween().set_loops().tween_property(carousel,"rotation:y",TAU,19.0).from(0.0)
 	var brass := Scenery.flat_mat(Color("#886637"), 0.40)
 	s._type("guirnalda_poste", MeshKit.cylinder(0.10, 8.0, 10), brass, false, 120.0)
 	s._type("guirnalda_cable", MeshKit.box(Vector3(1.0, 0.045, 0.045)), brass, false, 120.0)
-	s._type("guirnalda_luz", MeshKit.sphere(0.12, 8, 4), Scenery.flat_mat(Color("#ffe2a4"), 0.35, 1.8), false, 110.0)
+	var bulbs := Scenery.flat_mat(Color("#ffe2a4"), 0.35, 1.8).duplicate() as StandardMaterial3D
+	s._type("guirnalda_luz", MeshKit.sphere(0.14, 8, 4), bulbs, false, 110.0)
+	var glow := s.root.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+	glow.tween_property(bulbs, "emission_energy_multiplier", 0.75, 1.6)
+	glow.tween_property(bulbs, "emission_energy_multiplier", 1.8, 1.6)
+	for depth_offset in [36.0, 94.0]:
+		var lamp := OmniLight3D.new()
+		lamp.light_color = Color("#ffb057")
+		lamp.light_energy = 2.4
+		lamp.omni_range = 14.0
+		lamp.distance_fade_enabled = true
+		lamp.distance_fade_begin = 32.0
+		s.root.add_child(lamp)
+		lamp.position = Vector3(-8.5, 3.0, -depth_offset)
 	var z := -31.0
 	while z > -s.total:
 		for side in [-1,1]:

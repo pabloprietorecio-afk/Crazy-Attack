@@ -53,7 +53,7 @@ const MID := 220.0
 ## Luz y niebla de cada rincón
 const ENV := {
 	"navidad": {"bg": "#9c373a", "fog": "#9c373a", "fog_d": 0.0016, "amb": Color("#e0d9eb"), "amb_e": 0.53, "sun": Color("#ffca83"), "sun_e": 1.14},
-	"mercado": {"bg": "#394e80", "fog": "#394e80", "fog_d": 0.0016, "amb": Color("#e0d9eb"), "amb_e": 0.53, "sun": Color("#ffd695"), "sun_e": 1.14},
+	"mercado": {"bg": "#394e80", "fog": "#394e80", "fog_d": 0.0016, "amb": Color("#8fa5d4"), "amb_e": 0.44, "sun": Color("#a5b8ee"), "sun_e": 0.58},
 	"estacion": {"bg": "#66727c", "fog": "#66727c", "fog_d": 0.0016, "amb": Color("#e0d9eb"), "amb_e": 0.53, "sun": Color("#f9dbaf"), "sun_e": 1.14},
 	"japones": {"bg": "#b88f9f", "fog": "#b88f9f", "fog_d": 0.0016, "amb": Color("#e0d9eb"), "amb_e": 0.53, "sun": Color("#ffe5ce"), "sun_e": 1.14},
 	"relojero": {"bg": "#745744", "fog": "#745744", "fog_d": 0.0016, "amb": Color("#e0d9eb"), "amb_e": 0.53, "sun": Color("#ffc47c"), "sun_e": 1.14},
