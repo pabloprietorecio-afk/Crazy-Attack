@@ -99,12 +99,14 @@ static func pose(rig_d: Dictionary, kind: String, anim: String, u: float) -> voi
 	match kind:
 		"muneco_nieve":
 			var phase := u * TAU
-			(rig_d["hip"] as Node3D).rotation.z = 0.09 * sin(phase)
-			(rig_d["neck"] as Node3D).rotation.y = 0.18 * cos(phase)
+			# Cada pose parte del reposo: el zarpazo y el lanzamiento añaden inclinación.
+			(rig_d["hip"] as Node3D).rotation = Vector3(0, 0, 0.09 * sin(phase))
+			(rig_d["neck"] as Node3D).rotation = Vector3(0, 0.18 * cos(phase), 0)
+			(rig_d["jaw"] as Node3D).rotation = Vector3.ZERO
 			for i in 2:
 				var stride := sin(phase + PI * i)
-				(rig_d["arms"][i] as Node3D).rotation.x = 0.46 * stride
-				(rig_d["legs"][i] as Node3D).rotation.x = -0.38 * stride
+				(rig_d["arms"][i] as Node3D).rotation = Vector3(0.46 * stride, 0, 0)
+				(rig_d["legs"][i] as Node3D).rotation = Vector3(-0.38 * stride, 0, 0)
 		"enfermera":
 			_nurse(rig_d, anim, u)
 		"doctor":

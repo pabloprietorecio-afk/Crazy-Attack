@@ -3115,6 +3115,10 @@ func _step_boss(delta: float) -> void:
 	var look: String = boss.get("look", "oso")
 	var head_h: float = float(boss.get("head_h", 2.9 if boss["parts"].has("toon") else 4.6))
 	_step_rage(delta)
+	if boss.has("melt"):
+		_step_snow_melt(delta)
+		hud.set_boss(String(boss.name), float(boss.hp) / float(boss.max), ceili(boss.hp), _head_screen(boss, head_h))
+		return
 	# relevo: a punto de caer, si hay un compañero descansado entra él (con furia, ya no)
 	if boss.has("ball_time"):
 		_step_bear_delivery(delta)
@@ -3197,6 +3201,13 @@ func _step_boss(delta: float) -> void:
 	if float(boss["throw_cd"]) <= 0.0:
 		var cd: float = float(DIFF[_dl()]["ball_cd"])
 		match look:
+			"muneco_nieve":
+				boss["throw_cd"] = cd * 1.4
+				if boss.get("melt_next", false):
+					_start_snow_melt()
+				else:
+					_prepare_boss_toss(look)
+				boss["melt_next"] = not boss.get("melt_next", false)
 			"patito", "pasta", "vater":
 				boss["throw_cd"] = cd * rng.randf_range(0.95, 1.15)
 				if look == "vater":
@@ -3783,6 +3794,7 @@ func _group_dec(gi: int) -> void:
 func _kill_boss() -> void:
 	if boss["dead"]:
 		return
+	_clear_snow_melt()
 	if titan != null:
 		titan.die()
 		return
@@ -7222,10 +7234,10 @@ func _build_ring() -> void:
 	_mesh_inst(disc2, _mat(Color("#FFD23F"), 0.7), Vector3(0, 0.08, zc), ring, false)
 	var star := Label3D.new()
 	star.font = ui_font
-	star.text = "TOY\nWAR Z"
-	star.font_size = 150
+	star.text = "TOY\nSOLDIER Z"
+	star.font_size = 105
 	star.pixel_size = 0.01
-	star.line_spacing = -30.0
+	star.line_spacing = -21.0
 	star.modulate = Color("#1B2A4A")
 	star.rotation_degrees = Vector3(-90, 0, 0)
 	star.position = Vector3(0, 0.1, zc)
@@ -7757,6 +7769,66 @@ func _step_rage(delta: float) -> void:
 			print("  furia t=%.1f vida=%.0f dps=%.0f soldados=%d" % [boss_fight_t, team_hp, dps_now, count])
 
 
+func _start_snow_melt() -> void:
+	var center := Vector3(squad_x, 0.0, squad_z)
+	var radius := clampf(squad_radius() * 0.8, 1.8, 2.8)
+	var ring := _warn_ring(center + Vector3.UP * 0.16, radius)
+	var puddle := MeshInstance3D.new()
+	puddle.mesh = Scenery.cached("charco_muneco_nieve", func() -> Mesh: return MeshKit.cylinder(1.0, 0.04, 32))
+	puddle.material_override = Scenery.flat_mat(Color("#9FDCEB"), 0.15)
+	puddle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level_root.add_child(puddle)
+	puddle.hide()
+	_atk_n += 1
+	boss["melt"] = {"time": 0.0, "from": boss.pos, "center": center, "radius": radius, "ring": ring, "puddle": puddle, "hit": false, "id": _atk_n}
+	boss["eat"] = 0.0
+	sfx.play("agua", -3.0)
+
+
+func _step_snow_melt(delta: float) -> void:
+	var melt: Dictionary = boss.melt
+	var elapsed := float(melt.time) + delta
+	melt.time = elapsed
+	var node: Node3D = boss.node
+	var height := 1.0 - smoothstep(0.0, 0.34, elapsed)
+	var pos: Vector3 = melt.from
+	if elapsed >= 0.34 and elapsed < 1.65:
+		pos = melt.center
+		height = smoothstep(0.80, 1.10, elapsed) * (1.0 - smoothstep(1.40, 1.65, elapsed))
+	elif elapsed >= 1.65:
+		height = smoothstep(1.68, 2.0, elapsed)
+	node.position = pos
+	boss.pos = pos
+	_animate_bear(boss, delta, 0.0)
+	node.visible = height > 0.005
+	node.scale = float(boss.base_scale) * Vector3(1.0 + 0.24 * (1.0 - height), maxf(0.005, height), 1.0 + 0.24 * (1.0 - height))
+	var puddle: MeshInstance3D = melt.puddle
+	var spread := lerpf(0.1, float(melt.radius), 1.0 - height)
+	puddle.position = pos + Vector3.UP * 0.11
+	puddle.scale = Vector3(spread, 1.0, spread * 0.85)
+	puddle.visible = height < 0.98
+	if elapsed >= 0.98 and not melt.hit:
+		melt.hit = true
+		(melt.ring as Node3D).hide()
+		var lost := _crush_in_circle(melt.center, melt.radius, float(DIFF[_dl()]["ball_hit"]))
+		Fx.confetti(level_root, melt.center + Vector3.UP, Color.SNOW, 24)
+		sfx.play("thud", -1.0, 0.8)
+		hud.float_text("-%d" % lost if lost else "¡ESQUIVADO!", _screen(melt.center + Vector3.UP), Hud.C_LOSS if lost else Hud.C_CYAN, Hud.F_BODY)
+	if elapsed >= 2.0:
+		_clear_snow_melt()
+
+
+func _clear_snow_melt() -> void:
+	if not boss.has("melt"):
+		return
+	var node: Node3D = boss.node
+	node.show()
+	node.scale = Vector3.ONE * float(boss.base_scale)
+	(boss.melt.ring as Node3D).queue_free()
+	(boss.melt.puddle as Node3D).queue_free()
+	boss.erase("melt")
+
+
 ## Conejo: salta sobre el pelotón; un círculo rojo avisa de dónde va a caer
 func _bunny_leap_start(who: String = "conejo") -> void:
 	var sx: float = clamp(squad_x, -TRACK_HALF + 1.5, TRACK_HALF - 1.5)
@@ -8159,6 +8231,7 @@ func _on_coins_granted(n: int, _why: String) -> void:
 func _reset_boss_rescue() -> void:
 	if titan == null and not boss.is_empty() and not boss.get("dead", false):
 		# Cancelar ataques que se quedaron congelados al aparecer el anuncio.
+		_clear_snow_melt()
 		_laser_clear()
 		_gaze_clear()
 		if is_instance_valid(_charge_strip):
@@ -10971,6 +11044,8 @@ func _boss_burst_damage(target: Dictionary, damage: float) -> float:
 func _damage(tg: Dictionary, dmg: float) -> void:
 	if tg["dead"]:
 		return
+	if tg.has("melt") and not (tg.node as Node3D).visible:
+		return
 	# marcado por el láser del dron: +50 % (+25 % a lo grande)
 	if float(tg.get("mark_t", -1.0)) > t:
 		dmg *= 1.25 if (bool(tg.get("big", false)) or is_same(tg, boss) or tg.has("giant")) else 1.5
@@ -11626,6 +11701,11 @@ func _bot() -> void:
 		for k in cands.size():
 			if absf(float(cands[k]) - float(boss["ch_x"])) < CHARGE_HALF + r * 0.8:
 				scores[k] -= 90.0
+	if boss.has("melt") and not boss.melt.hit and not _bot_ignores("snow" + str(boss.melt.id)):
+		for k in cands.size():
+			var distance := absf(float(cands[k]) - float(boss.melt.center.x))
+			var clearance := float(boss.melt.radius) + r * 0.6
+			scores[k] -= 90.0 * maxf(0.0, 1.0 - distance / clearance)
 	for jk in jacks:
 		if jk["node"] != null or _bot_ignores("j" + str(jk["id"])):
 			continue

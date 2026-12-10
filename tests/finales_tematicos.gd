@@ -64,6 +64,43 @@ func run() -> void:
 					"pasta": check(b.get("ch_t",-1.0) >= 0.0, "embestida")
 					"vater": check(not game.waves.is_empty(), "descarga")
 
+	game.level = 4
+	game.difficulty = game.PESADILLA
+	game.setup_level()
+	game.start_run()
+	game.squad_z = game.z_stop
+	game._step_squad(0.0)
+	var snow: Dictionary = game.boss
+	check(snow.look == "muneco_nieve", "muñeco de nieve en la misión 4")
+	for i in 90:
+		snow.sw_t = 0.25
+		snow.sw_wind = 0.8
+		snow.sw_side = 1.0
+		game._animate_bear(snow, 1.0 / 60.0, 0.0)
+		check((snow.parts.neck as Node3D).global_position.y > snow.base_scale, "cabeza sobre la lona durante el zarpazo")
+	snow.sw_t = -1.0
+	for dodge in [true, false]:
+		game.squad_x = 0.0
+		game.count = 10
+		game.offs.fill(Vector3.ZERO)
+		snow.melt_next = true
+		snow.throw_cd = 0.0
+		game._step_boss(0.01)
+		var origin: Vector3 = snow.pos
+		game._step_boss(0.40)
+		check(not snow.node.visible and snow.melt.ring.visible and snow.melt.puddle.visible, "charco y aviso antes de la reaparición")
+		var before_hp := float(snow.hp)
+		game._damage(snow, 100.0)
+		check(is_equal_approx(snow.hp, before_hp), "el charco no recibe disparos")
+		if dodge:
+			game.squad_x = 4.0
+		game._step_boss(0.60)
+		check(snow.node.visible and is_equal_approx(snow.node.position.z, game.squad_z), "reaparece en el pelotón")
+		check((game.count == 10) == dodge, "impacto limitado al área marcada")
+		var survivors: int = game.count
+		game._step_boss(1.05)
+		check(game.count == survivors and not snow.has("melt") and snow.node.visible and snow.node.position.is_equal_approx(origin) and is_equal_approx(snow.node.scale.y, snow.base_scale), "un impacto y regreso a la lona")
+
 	# Rescate: misma separación y cámara de entrada, misma vida y una sola recompensa.
 	game.level = 1
 	game.setup_level()
