@@ -105,6 +105,9 @@ func run() -> void:
 			if seen.has(look):
 				continue
 			seen[look] = true
+			if game.TOY_NAMES.has(look) and not Locales.has(look):
+				atlas_only.append(look)
+				continue
 			game._make_partner(look, -1, game.DIFF[game._dl()])
 			var fighter: Dictionary = game.bosses.pop_back()
 			var parts: Dictionary = fighter.parts
