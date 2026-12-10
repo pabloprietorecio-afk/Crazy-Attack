@@ -4445,6 +4445,8 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 	BossMotion.animate(parts, zb, phase * (TAU if zb.has("pose_kind") and not parts.has("ia") else 1.0), stride, t)
 	if parts.has("ia") and not zb.has("release_kind"):
 		_ground_boss_feet(parts, stride)
+	elif not parts.has("ia") and look not in FLOATING_ENEMIES and not zb.has("leap") and zb.get("tstate", "") != "enter":
+		BossMotion.ground(parts, stride)
 
 
 func _ground_boss_feet(parts: Dictionary, stride: float) -> void:
@@ -12498,6 +12500,7 @@ func _step_ranged_gesture(delta: float) -> void:
 	if kind == "burbuja" and parts.has("mouth"):
 		# Se hincha el pecho, abre el pico y expulsa la pompa; cierra al recuperar.
 		BossMotion.duck_release(parts, load_arm, elapsed)
+		BossMotion.ground(parts, 0.0)
 	elif parts.has("sprite"):
 		var sp: Sprite3D = parts.sprite
 		sp.scale *= Vector3(1.0 + load_arm * 0.055, 1.0 - load_arm * 0.08 + push * 0.04, 1)
@@ -12509,6 +12512,8 @@ func _step_ranged_gesture(delta: float) -> void:
 			BossMotion.bend(parts, 1, i, 0.06 + 0.16 * load_arm)
 		if parts.has("skel"):
 			_ground_boss_feet(parts, 0.0)
+		elif boss.get("look", "") not in FLOATING_ENEMIES:
+			BossMotion.ground(parts, 0.0)
 	while int(boss.released) < shots and elapsed >= 0.48 + 0.09 * int(boss.released):
 		var index := int(boss.released)
 		if kind == "globo":
