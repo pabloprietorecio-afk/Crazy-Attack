@@ -1,5 +1,7 @@
 class_name Titan
 extends RefCounted
+
+const BossMotion := preload("res://scripts/boss_motion.gd")
 ## Titán del final de las misiones múltiplos de 5 (6 dic, Pablo: «algo gigantesco que acongoje
 ## al jugador mientras se acerca y todo tiembla bajo el paso ensordecedor del enemigo»; «cada 5
 ## misiones, el titán va cambiando»). Sustituye al cuadrilátero de jefes en esas misiones.
@@ -87,6 +89,7 @@ func _init(main: Node, k: String) -> void:
 
 func make(d: Dictionary) -> void:
 	rig = Titanes.rig(kind)
+	BossMotion.prepare(rig, kind)
 	ia = rig.has("ia")
 	if kind == "oso" and not ia:
 		# El oso articulado de piezas tiene el modelo base aproximadamente al doble de altura.
@@ -953,14 +956,28 @@ func _pose(delta: float) -> void:
 		neck.rotation = neck.rotation.lerp(Vector3(neck_x, neck_y, 0.0), k10)
 		var jaw: Node3D = rig["jaw"]
 		jaw.rotation.x = lerp(jaw.rotation.x, jaw_open, min(delta * 10.0, 1.0) if delta > 0.0 else 1.0)
+	# Mantener la pierna de apoyo estable; flexionar la rodilla de la pierna
+	# que se eleva, y el codo que carga el puñetazo o lanzamiento.
+	var wind_up := 0.0
+	if not att.is_empty():
+		var elapsed := float(att["t"])
+		var wind := maxf(float(att.get("wind", 1.05)), 0.1)
+		wind_up = smoothstep(0.0, wind * 0.8, elapsed) * (1.0 - smoothstep(wind, wind + 0.18, elapsed))
+	for i in 2:
+		var elbow := -0.10 - wind_up * (0.32 if kind == "rex" else 0.62)
+		if swinging:
+			elbow -= 0.15 * sin(su * PI) if i == swing_leg else 0.06
+		BossMotion.bend(rig, 0, i, elbow)
+		BossMotion.bend(rig, 1, i, 0.04 + 0.38 * clampf(float(legs_lift[i]), 0.0, 1.6))
 
 
 ## Dónde tiene la zarpa (arm 0 izquierda, 1 derecha), en el mundo
 func _hand_pos(arm: int) -> Vector3:
 	if ia:
-		var sk: Skeleton3D = rig["skel"]
 		var hand: Vector3 = m.IA_HAND * Vector3(1.0 if arm == 0 else -1.0, 1.0, 1.0)
-		return sk.global_transform * (sk.get_bone_global_pose(5 + arm) * hand)
+		return BossMotion.hand(rig, arm, hand)
+	if kind == "oso":
+		return BossMotion.hand(rig, arm, Vector3(0, -1.12, 0.1))
 	return (rig["hands"][arm] as Node3D).global_position
 
 
