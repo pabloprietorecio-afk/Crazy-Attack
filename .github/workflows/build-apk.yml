@@ -275,8 +275,8 @@ jobs:
           printf '%s' "$UPLOAD_KEYSTORE_B64" | base64 --decode > "$store"
           unset UPLOAD_KEYSTORE_B64
 
-          # Certificado de subida del AAB 0.1.200, en SHA-256 sin separadores.
-          expected=3c7cb9a2ebedaedc7a6bed8b4ecc487dbb7967be53d6d3edadd33bd40c20742e
+          # Certificado de la clave de subida nueva (restablecida en Play el 10 dic 2026, válida desde el 12 dic), SHA-256 sin separadores.
+          expected=dd86984549b5a84b47225fc81ac7d2ea7cbeab10aabdf626fe2ccd53e65ee939
           if ! cert=$(keytool -exportcert -storetype PKCS12 -keystore "$store"               -storepass:env UPLOAD_KEYSTORE_PASSWORD -alias "$UPLOAD_KEY_ALIAS" 2>/dev/null               | sha256sum | cut -d ' ' -f1) || [[ "$cert" != "$expected" ]]; then
             echo "::error::La clave de subida no coincide con el certificado autorizado."
             exit 1
