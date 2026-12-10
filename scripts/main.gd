@@ -9,6 +9,8 @@ signal startup_ready
 
 enum State { MENU, RUN, BOSS, END }
 
+const BossMotion := preload("res://scripts/boss_motion.gd")
+
 const BRIDGE_H := 7.0
 const SOLDIER_VIS := 1.5   # tamaño visual de los soldados
 const TRACK_HALF := 4.0
@@ -2194,6 +2196,7 @@ func _make_boss(d: Dictionary) -> void:
 		parts = MeshKit.ia_rig("oso")
 	else:
 		parts = MeshKit.toon_bear_rig(2 if big else 0)
+	BossMotion.prepare(parts, "oso")
 	var node: Node3D = parts["root"]
 	level_root.add_child(node)
 	# más cerca que antes (24 m) para que el gigante se vea de verdad; anda la mitad de rápido
@@ -3154,6 +3157,9 @@ func _step_boss(delta: float) -> void:
 		node.position = pos + Vector3(0, 0, _swipe_dz(boss))
 	elif dist > reach:
 		var lurch: float = 0.3 + 1.4 * pow(abs(sin(t * 1.8)), 4.0)
+		# El patito anadea con un avance regular, no a tirones de oso.
+		if look == "patito":
+			lurch = 0.825 + 0.12 * sin(t * 2.4)
 		pos.z += float(boss["speed"]) * lurch * delta * (1.0 + 3.0 * boss_rage)
 		pos.x = lerp(pos.x, squad_x, delta * 0.4)
 		boss["pos"] = pos
@@ -3305,6 +3311,7 @@ func _boss_throw(kind: String = "balon", k: int = 0, held: MeshInstance3D = null
 		pballs.back()["vy"] = 2.8 if kind == "balon" else 0.0
 	elif kind == "burbuja":
 		pballs.back()["age"] = 0.0
+		node.scale = Vector3.ONE * 0.15
 	if kind != "balon":
 		boss["lunge"] = 0.4
 		boss["squash"] = 0.6
@@ -3349,12 +3356,13 @@ func _step_pballs(delta: float) -> void:
 		else:
 			if kind == "burbuja":
 				b["age"] = float(b["age"]) + delta
+				node.scale = Vector3.ONE * lerpf(0.15, float(b["r"]), smoothstep(0.0, 0.24, float(b["age"])))
 				p.y = move_toward(p.y, float(b["r"]), delta * 1.2)
 				b["pos"] = p
 				bounce *= smoothstep(0.0, 0.5, float(b["age"]))
 			node.position = p + Vector3(0, bounce, 0)
 			node.rotate_x(float(b["speed"]) * delta / float(b["r"]))
-		if kind != "tuerca" and bounce < 0.12 and rng.randf() < 0.5:
+		if kind not in ["tuerca", "burbuja"] and bounce < 0.12 and rng.randf() < 0.5:
 			fx.emit(p + Vector3(0, -0.9, 0), Fx.K_PUFF, [Color("#E9E2D2"), Color("#CFC6B4")], 2, 0.4, 1.4, 0.4, 0.0, 0.3, 0.5, 2.0)
 		if not b["done"] and p.z >= squad_z:
 			b["done"] = true
@@ -4387,6 +4395,11 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 	zb["gait_cycles"] = cycles
 	if move > 0.0:
 		move = 1.0 if cycles > 0.00001 else 0.0
+	# Aceleración y frenada de la marcha, no congelar una pose en mitad del paso.
+	if zb.has("tstate") and not zb["parts"].has("sprite"):
+		var blend := move_toward(float(zb.get("motion_stride", 0.0)), clampf(move, 0.0, 1.0), delta * 4.5)
+		zb["motion_stride"] = blend
+		move = blend
 	_animate_bear_base(zb, delta, move)
 	var parts: Dictionary = zb["parts"]
 	if not zb.has("scream_time") and (parts.has("ia") or parts.has("sprite") or zb.has("pose_kind")) and float(zb.get("roar", 0.0)) > 0.0:
@@ -4429,6 +4442,7 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 			_accent_joint(parts, 5 + i, Vector3(-0.25 * inhale - 0.15 * shout, -side * 0.12 * inhale, side * (0.28 * shout - 0.07 * inhale)))
 			if parts.has("skel"):
 				_accent_joint(parts, 3 + i, Vector3(-0.16 * shout, 0, side * 0.17 * shout))
+	BossMotion.animate(parts, zb, phase * (TAU if zb.has("pose_kind") and not parts.has("ia") else 1.0), stride, t)
 	if parts.has("ia") and not zb.has("release_kind"):
 		_ground_boss_feet(parts, stride)
 
@@ -4442,7 +4456,8 @@ func _ground_boss_feet(parts: Dictionary, stride: float) -> void:
 		var leg := 7 + i
 		var rest := sk.get_bone_rest(leg)
 		sk.set_bone_pose_position(leg, rest.origin)
-		var skin := sk.global_transform * sk.get_bone_global_pose(leg) * sk.get_bone_global_rest(leg).affine_inverse()
+		var foot := 11 + i if sk.get_bone_count() >= 13 else leg
+		var skin := sk.global_transform * sk.get_bone_global_pose(foot) * sk.get_bone_global_rest(foot).affine_inverse()
 		var lowest := INF
 		for point: Vector3 in parts["soles"][i]:
 			lowest = minf(lowest, (skin * point).y)
@@ -5009,9 +5024,21 @@ func _animate_brute(zb: Dictionary, delta: float, move: float) -> void:
 	var u := fmod(float(zb["walk"]) + (delta * 0.95 if eat > 0.0 else float(zb["gait_cycles"])), 1.0)
 	zb["walk"] = u
 	ToonPoses.pose(p, kind, "attack" if eat > 0.0 and kind == "oso" else "walk", u)
+	if zb.has("tstate") and p.has("hip_rest"):
+		var stride := clampf(move, 0.0, 1.0)
+		if kind == "patito":
+			BossMotion.duck(p, u * TAU, stride, t, eat, (squad_x - float(zb["pos"].x)) * 0.05)
+		elif not kind in FLOATING_ENEMIES and not kind in ["vater", "muneco_nieve"]:
+			var body: Node3D = p["hip"]
+			var rest: Vector3 = p["hip_rest"]
+			body.position = rest.lerp(body.position, stride)
+			body.position.y += sin(t * 2.2) * 0.009 * (1.0 - stride)
+			body.rotation.z *= stride
+			for leg: Node3D in p["legs"]:
+				leg.rotation.x *= stride
 	# ronda 15: los jefes muñeca y conejo dan zarpazos alternos al morder, el zarpazo lateral
 	# y el conejo levanta las garras y baja la cabeza mientras dispara el láser por los ojos
-	if eat > 0.0 and kind != "oso" and float(zb.get("sw_t", -1.0)) < 0.0:
+	if eat > 0.0 and kind not in ["oso", "patito", "vater"] and float(zb.get("sw_t", -1.0)) < 0.0:
 		_pose_rake(p["arms"], p["hip"], float(zb.get("ph", 0.0)), 1.35)
 	_pose_swipe(zb, p["arms"], p["hip"], p["neck"], p.get("jaw"))
 	if float(zb.get("lz_t", -1.0)) >= 0.0:
@@ -7027,6 +7054,8 @@ func _heavy_water(delta: float, firing: bool) -> void:
 var ia_conejo: bool = true
 
 const BOSS_LOOKS := {
+	# Altura física de unos 10 m, igual que el oso; no la escala de un bruto de camino.
+	"patito": {"name": "PATITO GIGANTE", "scale": 10.4, "head": 1.65, "framing_height": 1.02, "enter": "¡ENTRA EL PATITO!"},
 	"muneca": {"name": "MUÑECA DE TRAPO", "scale": 9.4, "head": 2.2, "enter": "¡ENTRA LA MUÑECA!"},
 	"conejo": {"name": "CONEJO RABIOSO", "scale": 9.0, "head": 2.4, "enter": "¡ENTRA EL CONEJO!"},
 	# jefes nuevos (5 dic): hasta tener su modelo de IA van con el muñeco de piezas más parecido
@@ -7190,6 +7219,7 @@ func _make_partner(look: String, slot: int, d: Dictionary) -> void:
 	var info: Dictionary = BOSS_LOOKS.get(look, _brute_info(look))
 	if look == "vater":
 		info = {"name": "VÁTER ZOMBI", "scale": 7.6}
+	BossMotion.prepare(parts, look)
 	var opening := slot < 0
 	var node: Node3D = parts["root"]
 	if parts.has("sprite"):
@@ -8021,6 +8051,56 @@ func _on_coins_granted(n: int, _why: String) -> void:
 	_refresh_menu()
 
 
+## Reanudar en el encuadre y separación de entrada al ring, conservando la vida
+## del jefe, el progreso, el armamento y el reloj de dificultad. No se reinicia la misión.
+func _reset_boss_rescue() -> void:
+	if titan == null and not boss.is_empty() and not boss.get("dead", false):
+		# Cancelar ataques que se quedaron congelados al aparecer el anuncio.
+		_laser_clear()
+		_gaze_clear()
+		if is_instance_valid(_charge_strip):
+			_charge_strip.hide()
+		for hazards: Array in [pballs, waves, cones, eyes, jacks, cbombs]:
+			for hazard: Dictionary in hazards:
+				for key in ["node", "ring", "wall", "warn"]:
+					var n: Variant = hazard.get(key)
+					if is_instance_valid(n):
+						(n as Node).queue_free()
+			hazards.clear()
+		for n: Variant in [boss.get("held_ball"), boss.get("leap", {}).get("ring")]:
+			if is_instance_valid(n):
+				(n as Node).queue_free()
+		for key in ["held_ball", "ball_time", "ball_start", "release_kind", "release_time", "released", "leap", "scream_time", "gait_position"]:
+			boss.erase(key)
+		for key in ["sw_t", "lz_t", "ch_t", "ey_t", "gz_t"]:
+			boss[key] = -1.0
+		for key in ["eat", "lunge", "roar", "squash", "ey_f", "clack", "bite_open", "motion_stride"]:
+			boss[key] = 0.0
+		boss["throw_cd"] = 1.4
+		var node: Node3D = boss["node"]
+		var start := Vector3(0.0, 0.0, squad_z - 15.0)
+		if boss.get("tstate", "") == "enter":
+			# Si la derrota ocurrió durante un relevo, no saltarse su entrada.
+			boss["leap_t"] = 0.0
+			boss["leap_from"] = boss["bench"]
+			boss["leap_to"] = start
+			start = boss["bench"]
+		boss["pos"] = start
+		node.position = start
+		node.rotation = Vector3.ZERO
+		squad_x = 0.0
+		target_x = 0.0
+		_animate_bear(boss, 0.0, 0.0)
+		_sync_soldiers(0.0)
+	# Resolver la cámara antes del primer fotograma de vuelta, no recuperar
+	# lentamente el zoom de la derrota con cero soldados.
+	boss_dolly = 0.0
+	shake = 0.0
+	fov_kick = 0.0
+	fov_kick_prev = 0.0
+	_update_camera(1.0)
+
+
 ## Premio de un anuncio visto entero
 func _on_ad_rewarded(tag: String) -> void:
 	if tag.contains(":"):
@@ -8032,6 +8112,8 @@ func _on_ad_rewarded(tag: String) -> void:
 			state = _resume_state
 			_resume_state = -1
 			boss_eat_timer = maxf(boss_eat_timer, 1.0)
+			if state == State.BOSS:
+				_reset_boss_rescue()
 			hud.rescue.hide()
 			hud.shout_text(tr("¡REFUERZOS!"), Hud.C_GAIN, 52)
 			return
@@ -12069,12 +12151,11 @@ func _eye_entry(id: int) -> Dictionary:
 func _eye_hand(b: Dictionary) -> Vector3:
 	var pp: Dictionary = b["parts"]
 	if pp.has("ia") and pp.has("skel"):
-		var sk: Skeleton3D = pp["skel"]
-		return sk.global_transform * (sk.get_bone_global_pose(5) * IA_HAND)
+		return BossMotion.hand(pp, 0, IA_HAND)
 	var arms: Array = b["parts"].get("arms", [])
 	if arms.is_empty():
 		return (b["node"] as Node3D).global_position + Vector3(0, 5.0, 1.0)
-	return (arms[0] as Node3D).global_transform * Vector3(0.0, -0.42, 0.06)
+	return BossMotion.hand(pp, 0, Vector3(0.0, -0.42, 0.06))
 
 
 ## Mientras se lo arranca, el jefe se queda quieto; devuelve true hasta que lo suelta
@@ -12386,14 +12467,15 @@ func _prepare_ranged_gesture(kind: String) -> void:
 func _ranged_origin(kind: String, index: int) -> Vector3:
 	var parts: Dictionary = boss["parts"]
 	var side := index % 2
+	if kind == "burbuja" and parts.has("mouth"):
+		return (parts["mouth"] as Node3D).global_position
 	if parts.has("skel"):
-		var sk: Skeleton3D = parts["skel"]
 		var hand := Vector3(IA_HAND.x if side == 0 else -IA_HAND.x, IA_HAND.y, IA_HAND.z)
-		return sk.global_transform * (sk.get_bone_global_pose(5 + side) * hand)
+		return BossMotion.hand(parts, side, hand)
 	if kind == "burbuja" and parts.has("jaw"):
 		return (parts.jaw as Node3D).to_global(Vector3(0, 0, 0.16))
-	if parts.has("arms") and not parts.arms.is_empty():
-		return (parts.arms[side] as Node3D).to_global(Vector3(0, -0.30, 0.12))
+	if parts.has("arms") and side < parts.arms.size():
+		return BossMotion.hand(parts, side, Vector3(0, -0.30, 0.12))
 	var sp: Sprite3D = parts.sprite
 	var height := float(_set_def(parts["set"])["height"])
 	return (boss.node as Node3D).to_global(sp.position + Vector3(-height * 0.16, height * 0.46, 0.16))
@@ -12413,13 +12495,18 @@ func _step_ranged_gesture(delta: float) -> void:
 	var push := smoothstep(0.36, 0.48, elapsed) * (1.0 - smoothstep(end, end + 0.25, elapsed))
 	_animate_bear(boss, delta, 0.0)
 	var parts: Dictionary = boss.parts
-	if parts.has("sprite"):
+	if kind == "burbuja" and parts.has("mouth"):
+		# Se hincha el pecho, abre el pico y expulsa la pompa; cierra al recuperar.
+		BossMotion.duck_release(parts, load_arm, elapsed)
+	elif parts.has("sprite"):
 		var sp: Sprite3D = parts.sprite
 		sp.scale *= Vector3(1.0 + load_arm * 0.055, 1.0 - load_arm * 0.08 + push * 0.04, 1)
 	elif parts.has("hip"):
 		(parts.hip as Node3D).rotation.x += -0.12 * load_arm + 0.16 * push
 		for i in 2:
 			_accent_joint(parts, 5 + i, Vector3(-0.65 * load_arm - 0.38 * push, 0, 0))
+			BossMotion.bend(parts, 0, i, -0.10 - 0.60 * load_arm + 0.05 * push)
+			BossMotion.bend(parts, 1, i, 0.06 + 0.16 * load_arm)
 		if parts.has("skel"):
 			_ground_boss_feet(parts, 0.0)
 	while int(boss.released) < shots and elapsed >= 0.48 + 0.09 * int(boss.released):
