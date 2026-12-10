@@ -19,6 +19,10 @@ static func prepare(parts: Dictionary, kind: String) -> void:
 			joints.append(_joint(limb))
 	parts["boss_joints"] = [elbows, knees]
 	parts["hip_rest"] = (parts["hip"] as Node3D).position
+	var leg_rest: Array = []
+	for leg: Node3D in parts["legs"]:
+		leg_rest.append(leg.position)
+	parts["leg_rest"] = leg_rest
 	if kind == "patito":
 		# La salida está entre las dos valvas, en la punta del pico superior.
 		var mouth := Node3D.new()
@@ -44,6 +48,7 @@ static func _joint(limb: Node3D) -> Skeleton3D:
 	if not _limbs.has(key):
 		var pivot := Vector3(0.0, -length * 0.50, 0.0)
 		var skin_mesh := ArrayMesh.new()
+		var samples: Dictionary = {}
 		for si in source.get_surface_count():
 			var arr: Array = source.surface_get_arrays(si)
 			var vertices: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
@@ -57,11 +62,20 @@ static func _joint(limb: Node3D) -> Skeleton3D:
 				bones[i * 4 + 1] = 1
 				weights[i * 4] = 1.0 - blend
 				weights[i * 4 + 1] = blend
+				var v: Vector3 = vertices[i]
+				if v.y < bounds.position.y + length * 0.15:
+					var cell := Vector2i(floori(v.x / (length * 0.12)), floori(v.z / (length * 0.12)))
+					if not samples.has(cell) or v.y < (samples[cell] as Vector3).y:
+						samples[cell] = v
 			arr[Mesh.ARRAY_BONES] = bones
 			arr[Mesh.ARRAY_WEIGHTS] = weights
 			skin_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 			skin_mesh.surface_set_material(si, source.surface_get_material(si))
-		_limbs[key] = {"mesh": skin_mesh, "pivot": pivot, "source": source}
+		# Limitar la caché: las hordas nunca usan estos esqueletos y sólo hay
+		# hasta tres jefes simultáneos. Los nodos vivos conservan su propia malla.
+		if _limbs.size() >= 48:
+			_limbs.erase(_limbs.keys()[0])
+		_limbs[key] = {"mesh": skin_mesh, "pivot": pivot, "source": source, "sole": samples.values()}
 	var data: Dictionary = _limbs[key]
 	var sk := Skeleton3D.new()
 	sk.name = "Articulacion"
@@ -80,6 +94,7 @@ static func _joint(limb: Node3D) -> Skeleton3D:
 	mi.skeleton = NodePath("..")
 	mi.skin = sk.create_skin_from_rest_transforms()
 	mi.extra_cull_margin = maxf(mi.extra_cull_margin, length)
+	sk.set_meta("sole", data["sole"])
 	return sk
 
 static func bend(parts: Dictionary, group: int, side: int, angle: float) -> void:
@@ -150,6 +165,33 @@ static func animate(parts: Dictionary, b: Dictionary, phase: float, stride: floa
 			elbow = -0.04
 		bend(parts, 0, i, elbow)
 		bend(parts, 1, i, 0.06 + 0.48 * swing + 0.24 * load + 0.50 * jump)
+
+## Ajuste de apoyo de los pies de piezas en la lona. Durante la marcha se
+## corrige la penetración, pero no se aplasta el pie que está en el aire.
+static func ground(parts: Dictionary, stride: float) -> void:
+	if not parts.has("boss_joints"):
+		return
+	var root: Node3D = parts["root"]
+	var floor_y := root.global_position.y + 0.025
+	for i in (parts["legs"] as Array).size():
+		var sk: Skeleton3D = parts["boss_joints"][1][i]
+		if not is_instance_valid(sk):
+			continue
+		var leg: Node3D = parts["legs"][i]
+		var rest: Vector3 = parts["leg_rest"][i]
+		leg.position = rest
+		var skin := sk.global_transform * sk.get_bone_global_pose(1) * sk.get_bone_global_rest(1).affine_inverse()
+		var lowest := INF
+		for point: Vector3 in sk.get_meta("sole", []):
+			lowest = minf(lowest, (skin * point).y)
+		if lowest == INF:
+			continue
+		var shift := floor_y - lowest
+		if shift < 0.0:
+			shift *= 1.0 - stride
+		var local_shift: Vector3 = (leg.get_parent() as Node3D).global_basis.inverse() * Vector3.UP * shift
+		leg.position = rest + local_shift.limit_length(0.10)
+
 
 ## Pato: cabeza con retraso, cambio de apoyo y alas articuladas, no zarpazos de oso.
 static func duck(parts: Dictionary, phase: float, stride: float, time: float, eat: float, gaze: float) -> void:
