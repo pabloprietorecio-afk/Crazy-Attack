@@ -54,6 +54,7 @@ var swing_from: float = 0.0
 var broke_this_step: bool = false
 # ataques
 var att: Dictionary = {}
+var reinforced_bear := false
 var att_cd: float = 2.0
 var att_n: int = 0
 var roars: int = 0
@@ -83,6 +84,7 @@ static func kind_for(lv: int) -> String:
 func _init(main: Node, k: String) -> void:
 	m = main
 	kind = k
+	reinforced_bear = k == "oso" and m.level == 5 and m.difficulty == 1
 	info = Titanes.INFO[k]
 	S = float(info["scale"])
 
@@ -91,6 +93,8 @@ func make(d: Dictionary) -> void:
 	rig = Titanes.rig(kind)
 	BossMotion.prepare(rig, kind)
 	ia = rig.has("ia")
+	if ia and kind == "oso":
+		MeshKit.equip_bear(rig, m.level != 5)
 	if kind == "oso" and not ia:
 		# El oso articulado de piezas tiene el modelo base aproximadamente al doble de altura.
 		info = info.duplicate()
@@ -447,10 +451,12 @@ func _start_fight() -> void:
 	if m.count > 1000:
 		strength *= (1000.0 + 0.5 * (m.count - 1000)) / m.count
 	var floor_hp: float = strength * float(m.DIFF[m._dl()]["boss_t"]) * FIGHT_K
+	if reinforced_bear:
+		floor_hp = maxf(floor_hp, float(b["hp"])) * 1.14
 	if float(b["hp"]) < floor_hp:
 		b["hp"] = floor_hp
 		b["max"] = floor_hp
-	att_cd = 1.4
+	att_cd = 0.9 if reinforced_bear else 1.4
 	m.hud.set_boss(String(b["name"]), 1.0)
 
 
@@ -480,7 +486,8 @@ func _step_fight(delta: float) -> void:
 func _next_attack() -> void:
 	att_n += 1
 	var cd: float = float(m.DIFF[m._dl()]["ball_cd"])
-	att_cd = cd * 1.15 * randf_range(0.85, 1.15)
+	var recovery := 0.90 if reinforced_bear else 1.15
+	att_cd = cd * recovery * randf_range(0.85, 1.15)
 	# La silueta puede acercarse unos metros durante la pelea sin invadir el pelotón.
 	if att_n % 4 == 0 and root_z < stand_z + COMBAT_ADVANCE - 0.5:
 		_start_step()

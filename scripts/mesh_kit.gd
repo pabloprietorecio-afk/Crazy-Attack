@@ -3268,3 +3268,49 @@ static func trooper_gear(kind: String) -> Dictionary:
 	var out := {"head": merge([[h, T_HARD, toon_mat(0.016)]]), "back": merge([[b, T_HARD, toon_mat(0.016)]])}
 	_toon_bear_cache[key] = out
 	return out
+
+## Accesorios de juguete compartidos por los osos. Cada accesorio usa una sola malla.
+static var _bear_equipment: Dictionary = {}
+
+static func equip_bear(rig: Dictionary, helmet: bool) -> void:
+	var navy := Color("#304958")
+	var enamel := Color("#407B83")
+	var brass := Color("#E6B75E")
+	if not _bear_equipment.has(helmet):
+		var pieces: Array = []
+		if helmet:
+			var dome := sphere(1.0, 32, 12)
+			dome.is_hemisphere = true
+			dome.height = 1.0
+			pieces.append(part(dome, Vector3.ZERO, enamel, Vector3(0.39, 0.21, 0.33)))
+			pieces.append(ellip(Vector3(0, 0.005, 0.018), Vector3(0.415, 0.025, 0.37), navy))
+			pieces.append(ellip(Vector3(0, 0.09, 0.293), Vector3(0.047, 0.05, 0.014), brass))
+		else:
+			pieces.append(ellip(Vector3.ZERO, Vector3(0.34, 0.26, 0.115), navy))
+			pieces.append(ellip(Vector3(0, 0.012, 0.022), Vector3(0.318, 0.237, 0.107), enamel))
+			for side in [-1, 1]:
+				pieces.append(limb(Vector3(side * 0.19, 0.17, 0.035), Vector3(side * 0.22, 0.24, -0.18), 0.047, navy))
+				for y in [-0.09, 0.11]:
+					pieces.append(ellip(Vector3(side * 0.245, y, 0.08), Vector3(0.023, 0.023, 0.016), brass))
+				pieces.append(limb(Vector3(side * 0.087, 0.055, 0.12), Vector3(0, -0.015, 0.137), 0.018, brass))
+		_bear_equipment[helmet] = merge([[pieces, T_HARD, toon_mat()]])
+	var gear := MeshInstance3D.new()
+	gear.mesh = _bear_equipment[helmet]
+	if rig.has("ia"):
+		# El modelo importado usa las unidades del esqueleto original.
+		var socket: Node3D
+		if helmet:
+			socket = rig["head_at"]
+			gear.position = Vector3(0, 0.295, -0.02)
+		else:
+			var anchor := BoneAttachment3D.new()
+			(rig["skel"] as Skeleton3D).add_child(anchor)
+			anchor.bone_idx = 0
+			socket = anchor
+			gear.position = Vector3(0, 0.145, 0.20)
+		gear.scale = Vector3.ONE * (0.72 if helmet else 0.62)
+		socket.add_child(gear)
+	else:
+		var socket: Node3D = rig["neck"] if helmet else rig["hip"]
+		gear.position = Vector3(0, 0.49, 0.02) if helmet else Vector3(0, 0.21, 0.33)
+		socket.add_child(gear)

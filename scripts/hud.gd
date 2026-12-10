@@ -294,6 +294,8 @@ static func btn(text: String, c: Color, size: int = F_H2) -> Button:
 	b.add_theme_constant_override("outline_size", 10)
 	_style_btn(b, c)
 	b.focus_mode = Control.FOCUS_NONE
+	b.button_down.connect(func() -> void: b.self_modulate = Color(1.0, 0.87, 0.64))
+	b.button_up.connect(func() -> void: b.self_modulate = Color.WHITE)
 	return b
 
 
@@ -309,6 +311,31 @@ static func _style_btn(b: Button, c: Color, border: Color = NAVY, bw: int = 6) -
 	b.add_theme_stylebox_override("pressed", pr)
 	b.add_theme_stylebox_override("hover_pressed", pr)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
+
+var loading_cover: ColorRect
+
+func load_screen(action: Callable) -> void:
+	if loading_cover and loading_cover.visible:
+		return
+	if not loading_cover:
+		loading_cover = ColorRect.new()
+		loading_cover.color = Color(0.04, 0.07, 0.13, 0.8)
+		root.add_child(loading_cover)
+		loading_cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var message := lbl(tr("Cargando recursos") + "…", F_H2, C_YELLOW)
+		loading_cover.add_child(message)
+		message.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		message.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	loading_cover.move_to_front()
+	loading_cover.show()
+	# Dejar que se presente el aviso antes de construir el escenario en el hilo principal.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	action.call()
+	loading_cover.hide()
 
 
 func _click() -> void:

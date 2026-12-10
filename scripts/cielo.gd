@@ -110,6 +110,8 @@ func setup(camera: Camera3D, environment: Environment, light: DirectionalLight3D
 	# el volcán: sin sol (el cielo es de ceniza) y nubes grises
 	_sun.visible = bool(pal.get("sun", true))
 	_build_clouds(pal)
+	# Preparar las mallas compartidas antes de que llegue la primera tormenta.
+	storm_meshes()
 	_build_veil()
 	# la primera tormenta llega pronto (para que se vea en casi todas las misiones)
 	_storm_cd = rng.randf_range(14.0, 32.0)

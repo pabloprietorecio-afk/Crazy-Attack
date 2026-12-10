@@ -515,21 +515,19 @@ func _ready() -> void:
 	add_child(hud)
 	hud.play_pressed.connect(_on_play)
 	# 6 dic: al salir de la pantalla de resultado puede tocar un anuncio normal (Monetizacion)
-	hud.next_pressed.connect(func() -> void: _after_result(_on_next))
-	hud.retry_pressed.connect(func() -> void: _after_result(_on_retry))
-	hud.menu_pressed.connect(_on_menu)
-	hud.difficulty_changed.connect(_on_difficulty)
-	hud.scene_changed.connect(_on_scene)
-	hud.mission_chosen.connect(_on_mission)
-	hud.tip_play.connect(func(lv: int) -> void: _after_result(func() -> void: _on_tip_play(lv)))
+	hud.next_pressed.connect(func() -> void: _after_result(func() -> void: hud.load_screen(_on_next)))
+	hud.retry_pressed.connect(func() -> void: _after_result(func() -> void: hud.load_screen(_on_retry)))
+	hud.menu_pressed.connect(func() -> void: hud.load_screen(_on_menu))
+	hud.difficulty_changed.connect(func(i: int) -> void: hud.load_screen(_on_difficulty.bind(i)))
+	hud.scene_changed.connect(func(i: int) -> void: hud.load_screen(_on_scene.bind(i)))
+	hud.mission_chosen.connect(func(i: int) -> void: hud.load_screen(_on_mission.bind(i)))
+	hud.tip_play.connect(func(lv: int) -> void: _after_result(func() -> void: hud.load_screen(_on_tip_play.bind(lv))))
 	hud.volumes_changed.connect(func(m: float, fx: float) -> void:
 		vol_music = m
 		vol_fx = fx
 		sfx.set_volumes(m, fx)
 		_save())
-	hud.tip_shop.connect(func() -> void: _after_result(func() -> void:
-		_on_menu()
-		_on_shop_open()))
+	hud.tip_shop.connect(func() -> void: _after_result(func() -> void: hud.load_screen(_on_next)))
 	hud.pause_pressed.connect(pause_game)
 	hud.resume_pressed.connect(resume_game)
 	hud.settings_changed.connect(_on_settings)
@@ -538,7 +536,7 @@ func _ready() -> void:
 		show_fps = fps
 		_apply_gfx()
 		_save())
-	hud.shop_opened.connect(_on_shop_open)
+	hud.shop_opened.connect(func() -> void: hud.load_screen(_on_shop_open))
 	hud.shop_buy.connect(_on_shop_buy)
 	hud.special_pressed.connect(use_special)
 	hud.maneuver_pressed.connect(maneuver)
@@ -571,7 +569,7 @@ func _ready() -> void:
 	entreno = Entrenamiento.new()
 	entreno.setup(self)
 	hud.root.add_child(entreno)
-	hud.training_pressed.connect(entreno.open)
+	hud.training_pressed.connect(func() -> void: hud.load_screen(entreno.open))
 	entreno.changed.connect(func() -> void:
 		if hud.shop.visible:
 			_refresh_shop()
@@ -1341,6 +1339,16 @@ func setup_level(initial_load: bool = false) -> void:
 	flank.plan()
 	srng.seed = level * 49157 + _dl() * 101 + seed_offset * 2741
 	_place_sky()
+	# Preparar una sola vez los cambios de animación del reparto de esta misión.
+	var cast := {}
+	for enemy in zombies + bosses:
+		var set_name: String = enemy.get("parts", {}).get("set", "")
+		if not set_name.is_empty():
+			cast[set_name] = true
+	for set_name in cast:
+		for anim in ["attack", "die"]:
+			if _has_set(set_name, anim):
+				_anim_tex(sprite_sets[set_name][anim])
 	total_enemies = zombies.size() + 1
 	_sync_soldiers(0.0)
 	_update_camera(1.0)
@@ -2200,6 +2208,8 @@ func _make_boss(d: Dictionary) -> void:
 	else:
 		parts = MeshKit.toon_bear_rig(2 if big else 0)
 	BossMotion.prepare(parts, "oso")
+	if level > 1:
+		MeshKit.equip_bear(parts, level % 2 == 0)
 	var node: Node3D = parts["root"]
 	level_root.add_child(node)
 	# más cerca que antes (24 m) para que el gigante se vea de verdad; anda la mitad de rápido
@@ -2521,6 +2531,7 @@ var _adaptive_last_us := 0
 var _adaptive_elapsed: float = 0.0
 var _adaptive_frames: int = 0
 var _adaptive_good: int = 0
+var _adaptive_slow: int = 0
 
 func _adaptive_graphics(_delta: float) -> void:
 	if not OS.has_feature("mobile"):
@@ -2528,10 +2539,11 @@ func _adaptive_graphics(_delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	var delta := float(now - _adaptive_last_us) / 1000000.0
 	_adaptive_last_us = now
-	if (state != State.RUN and state != State.BOSS) or delta > 0.5:
+	if (state != State.RUN and state != State.BOSS) or delta > 0.5 or get_tree().paused:
 		_adaptive_elapsed = 0.0
 		_adaptive_frames = 0
 		_adaptive_good = 0
+		_adaptive_slow = 0
 		return
 	_adaptive_elapsed += delta
 	_adaptive_frames += 1
@@ -2544,14 +2556,19 @@ func _adaptive_graphics(_delta: float) -> void:
 	var next_scale: float = minf(_adaptive_scale, ceiling)
 	var target := Entrenamiento3D.sample_target_fps()
 	if fps < target * 0.8:
-		next_scale = maxf(0.55, next_scale - 0.10)
+		_adaptive_slow += 1
+		if _adaptive_slow >= 2 or fps < target * 0.55:
+			next_scale = maxf(0.55, next_scale - 0.10)
+			_adaptive_slow = 0
 		_adaptive_good = 0
 	elif fps >= target * 0.95:
+		_adaptive_slow = 0
 		_adaptive_good += 1
 		if _adaptive_good >= 4:
 			next_scale = minf(ceiling, next_scale + 0.05)
 			_adaptive_good = 0
 	else:
+		_adaptive_slow = 0
 		_adaptive_good = 0
 	if not is_equal_approx(next_scale, _adaptive_scale):
 		_adaptive_scale = next_scale
@@ -3622,6 +3639,8 @@ func _step_fire(delta: float) -> void:
 
 ## Fracción del trayecto donde la bala toca por primera vez la silueta horizontal.
 static func _bullet_contact(start: Vector3, finish: Vector3, center: Vector3, width: float, depth: float) -> float:
+	if center.z + depth < minf(start.z, finish.z) or center.z - depth > maxf(start.z, finish.z):
+		return -1.0
 	var ray := finish - start
 	var near := 0.0
 	var far := 1.0
@@ -4248,6 +4267,8 @@ func _make_miniboss(z: float, d: Dictionary) -> void:
 	var hp_base: float = (3.0 + _lvd() * 1.1) * float(d["hp"])
 	var zb := _spawn_zombie(Vector3(rng.randf_range(-1.5, 1.5), 0, z), "big", hp_base, d, -1)
 	zb["name"] = "OSO GRANDE"
+	if level % 3 != 1:
+		MeshKit.equip_bear(zb["parts"], level % 3 == 2)
 
 
 func _make_barrel(z: float, d: Dictionary) -> void:
@@ -8493,7 +8514,7 @@ func _refresh_specials_hud() -> void:
 		var d: Dictionary = _special_on(k)
 		if not d.is_empty():
 			active[k] = max(float(d.get("life", 0.0)), 0.01)
-	var stock := specials.duplicate()
+	var stock := specials if _trial_specials.is_empty() else specials.duplicate()
 	for key in _trial_specials:
 		stock[key] = int(stock.get(key, 0)) + int(_trial_specials[key])
 	hud.set_specials(stock, active, state == State.RUN or state == State.BOSS)
