@@ -70,9 +70,20 @@ func run() -> void:
 		game._animate_bear(b, 0.02, 0.0)
 		b.node.position.z += 0.1
 		game._animate_bear(b, 0.02, 1.0)
-		var attack: String = special.get(kind, "balon")
+		if kind in ["muneca", "conejo", "pasta", "vater", "ventrilocuo"]:
+			game.bosses.erase(b)
+			b.node.free()
+			continue
+		var attack: String = special.get(kind, kind)
 		var before: int = game.pballs.size() + game.cbombs.size()
-		game._prepare_ranged_gesture(attack)
+		var held: Node3D
+		if attack == kind:
+			b.throw_cd = 0.0
+			game._step_boss(0.02)
+			held = b.get("held_prop")
+			check(held != null, "Objeto en mano: " + kind)
+		else:
+			game._prepare_ranged_gesture(attack)
 		game._step_ranged_gesture(0.30)
 		check(game.pballs.size() + game.cbombs.size() == before, "Disparo sin aviso: " + kind)
 		for tick in 50:
@@ -82,6 +93,13 @@ func run() -> void:
 		if attack == "tuerca": shots = 5
 		if attack == "globo": shots = 2 if game._dl() < 2 else 3
 		check(game.pballs.size() + game.cbombs.size() == before + shots and not b.has("release_kind"), "Descarga: " + kind)
+		if held != null:
+			var shot: Dictionary = game.pballs.back()
+			check(shot.kind == kind and shot.node == held and held.get_parent() == game.level_root, "Suelta el mismo objeto: " + kind)
+			game._step_boss_toss(shot, shot.duration * 0.5)
+			check(held.position.y > (shot.from.y + shot.landing.y) * 0.5, "Arco: " + kind)
+			check(game._step_boss_toss(shot, shot.duration), "Impacto: " + kind)
+			game.pballs.pop_back()
 		game.bosses.erase(b)
 		b.node.free()
 	for kind: String in game.GIANT_FIT:

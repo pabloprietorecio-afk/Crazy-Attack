@@ -3205,17 +3205,18 @@ func _step_boss(delta: float) -> void:
 				else:
 					_bunny_leap_start()
 				boss["lz_next"] = not bool(boss.get("lz_next", true))
-			_:
+			"oso":
 				boss["throw_cd"] = cd * rng.randf_range(0.8, 1.2)
 				# ronda 16 (Pablo): de cada tres lanzamientos, uno es el ojo de botón arrancado
 				var tn: int = int(boss.get("throw_n", 0)) + 1
 				boss["throw_n"] = tn
-				if look == "oso" and tn % 3 == 0 and float(boss.get("ey_t", -1.0)) < 0.0:
+				if tn % 3 == 0 and float(boss.get("ey_t", -1.0)) < 0.0:
 					_eye_start(boss)
-				elif look == "oso":
-					_start_bear_delivery()
 				else:
-					_prepare_ranged_gesture("balon")
+					_start_bear_delivery()
+			_:
+				boss["throw_cd"] = cd * rng.randf_range(0.8, 1.2)
+				_prepare_boss_toss(look)
 	_animate_bear(boss, delta, move)
 	hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, head_h))
 
@@ -3259,7 +3260,7 @@ func _step_bear_delivery(delta: float) -> void:
 		boss.erase("ball_start")
 
 
-func _boss_throw(kind: String = "balon", k: int = 0, held: MeshInstance3D = null) -> void:
+func _boss_throw(kind: String, k: int = 0, held: MeshInstance3D = null) -> void:
 	if pball_mesh == null:
 		pball_mesh = MeshKit.beach_ball()
 	var lane: float = clamp(squad_x + rng.randf_range(-1.8, 1.8), -TRACK_HALF + 1.1, TRACK_HALF - 1.1)
@@ -3320,6 +3321,11 @@ func _step_pballs(delta: float) -> void:
 	var i: int = pballs.size() - 1
 	while i >= 0:
 		var b: Dictionary = pballs[i]
+		if b.has("landing"):
+			if _step_boss_toss(b, delta):
+				pballs.remove_at(i)
+			i -= 1
+			continue
 		var p: Vector3 = b["pos"]
 		p.z += float(b["speed"]) * delta
 		p.x = lerp(p.x, float(b["x"]), min(delta * 4.0, 1.0))
@@ -12383,6 +12389,62 @@ func _prepare_ranged_gesture(kind: String) -> void:
 	boss["eat"] = 0.0
 
 
+func _prepare_boss_toss(look: String) -> void:
+	var mesh := preload("res://scripts/proyectiles_finalistas.gd").mesh_for(look)
+	if mesh == null:
+		return
+	var prop := Node3D.new()
+	var visual := MeshInstance3D.new()
+	visual.mesh = mesh
+	var bounds := mesh.get_aabb()
+	var size_k := 2.3 / bounds.size[bounds.size.max_axis_index()]
+	visual.scale = Vector3.ONE * size_k
+	visual.position = -bounds.get_center() * size_k
+	prop.add_child(visual)
+	(boss.node as Node3D).add_child(prop)
+	prop.global_basis = Basis.IDENTITY
+	prop.global_position = _ranged_origin(look, 0)
+	boss["held_prop"] = prop
+	_prepare_ranged_gesture(look)
+
+
+func _release_boss_toss(kind: String) -> void:
+	var prop: Node3D = boss.held_prop
+	prop.reparent(level_root, true)
+	boss.erase("held_prop")
+	var start := prop.position
+	var x := clampf(squad_x + rng.randf_range(-1.8, 1.8), -TRACK_HALF + 1.1, TRACK_HALF - 1.1)
+	var landing := Vector3(x, 0.55, squad_z)
+	var speed := float(DIFF[_dl()]["ball_speed"]) * 0.65
+	_pball_id += 1
+	pballs.append({"node": prop, "pos": start, "from": start, "landing": landing,
+		"duration": maxf(0.55, (landing.z - start.z) / speed), "age": 0.0,
+		"x": x, "r": 1.15, "id": _pball_id, "kind": kind, "done": false})
+	sfx.play("silbido", -8.0, 1.15, 0.1)
+
+
+func _step_boss_toss(b: Dictionary, delta: float) -> bool:
+	b.age += delta
+	var u := minf(1.0, float(b.age) / float(b.duration))
+	var start: Vector3 = b.from
+	var pos := start.lerp(b.landing, u)
+	pos.y += 4.0 * u * (1.0 - u) * clampf(float(b.duration) * 1.4, 1.4, 4.0)
+	var prop: Node3D = b.node
+	prop.position = pos
+	prop.rotate_x(delta * 2.8)
+	b.pos = pos
+	if u < 1.0:
+		return false
+	_pball_hit(b)
+	if b.kind == "huevo":
+		fx.emit(pos, Fx.K_PUFF, [Color("#FFF0D0"), Color.WHITE], 9, 0.6, 2.0, 0.8, 0.0, 0.4, 0.6, 3.0)
+		Fx.confetti(level_root, pos, Color("#FFC328"), 8)
+	else:
+		Fx.smoke(level_root, pos, 5)
+	prop.queue_free()
+	return true
+
+
 func _ranged_origin(kind: String, index: int) -> Vector3:
 	var parts: Dictionary = boss["parts"]
 	var side := index % 2
@@ -12419,12 +12481,22 @@ func _step_ranged_gesture(delta: float) -> void:
 	elif parts.has("hip"):
 		(parts.hip as Node3D).rotation.x += -0.12 * load_arm + 0.16 * push
 		for i in 2:
-			_accent_joint(parts, 5 + i, Vector3(-0.65 * load_arm - 0.38 * push, 0, 0))
+			if kind == boss.look and i == 0:
+				_accent_joint(parts, 5, Vector3(0.9 * load_arm - 1.3 * push, 0, 0))
+			else:
+				_accent_joint(parts, 5 + i, Vector3(-0.65 * load_arm - 0.38 * push, 0, 0))
 		if parts.has("skel"):
 			_ground_boss_feet(parts, 0.0)
+	if boss.has("held_prop"):
+		var origin := _ranged_origin(kind, 0)
+		if parts.has("sprite"):
+			origin += Vector3(-0.35 * load_arm, 0.65 * load_arm, 0.85 * push)
+		(boss.held_prop as Node3D).global_position = origin
 	while int(boss.released) < shots and elapsed >= 0.48 + 0.09 * int(boss.released):
 		var index := int(boss.released)
-		if kind == "globo":
+		if boss.has("held_prop"):
+			_release_boss_toss(kind)
+		elif kind == "globo":
 			_cbomb_launch(index)
 		else:
 			_boss_throw(kind, index)

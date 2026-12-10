@@ -190,33 +190,6 @@ jobs:
           path: build/android/CrazyAttack-debug.apk
           retention-days: 14
 
-      - name: Exportar paquete de prueba interna
-        if: github.ref == 'refs/heads/main'
-        env:
-          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/android_firma/debug.keystore
-          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
-          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
-        run: |
-          set -euo pipefail
-          test "${{ steps.gradle_export.outcome }}" = success
-          sed -i 's|^gradle_build/export_format=.*|gradle_build/export_format=1|' export_presets.cfg
-          bundle="build/play/Toy-Soldier-Z-${GITHUB_RUN_NUMBER}-unsigned.aab"
-          mkdir -p build/play
-          "$GODOT" --headless --path . --export-release "Android Debug" "$bundle"
-          zip -qd "$bundle" 'META-INF/*.SF' 'META-INF/*.RSA' META-INF/MANIFEST.MF
-          unzip -Z1 "$bundle" > /tmp/play-bundle-files
-          grep -q '^base/lib/arm64-v8a/' /tmp/play-bundle-files
-          grep -q '^assetPackInstallTime/assets/' /tmp/play-bundle-files
-
-      - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/main'
-        with:
-          name: Toy-Soldier-Z-play-${{ github.run_number }}
-          path: build/play/*.aab
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
-
       - name: Comprobar la revisión vigente de main
         if: github.ref == 'refs/heads/main'
         id: revision
@@ -252,3 +225,84 @@ jobs:
           files: build/android/CrazyAttack-debug.apk
           overwrite_files: true
 
+      # La firma de Play se limita a main en este repositorio. La exportación y Gradle
+      # nunca reciben la clave de subida, y solo se publica el archivo ya validado.
+      - name: Exportar paquete de prueba interna
+        id: play_export
+        if: >-
+          github.repository == 'pabloprietorecio-afk/Crazy-Attack' &&
+          github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/android_firma/debug.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
+        run: |
+          set -euo pipefail
+          test "${{ steps.gradle_export.outcome }}" = success
+          sed -i 's|^gradle_build/export_format=.*|gradle_build/export_format=1|' export_presets.cfg
+          bundle="$RUNNER_TEMP/Toy-Soldier-Z-${GITHUB_RUN_NUMBER}-unsigned.aab"
+          "$GODOT" --headless --path . --export-release "Android Debug" "$bundle"
+          zip -qd "$bundle" 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.DSA' 'META-INF/*.EC' 'META-INF/SIG-*' META-INF/MANIFEST.MF
+          unzip -Z1 "$bundle" > "$RUNNER_TEMP/play-bundle-files"
+          grep -q '^base/lib/arm64-v8a/' "$RUNNER_TEMP/play-bundle-files"
+          grep -q '^assetPackInstallTime/assets/' "$RUNNER_TEMP/play-bundle-files"
+
+      - name: Firmar y verificar el AAB de Play
+        id: play_sign
+        if: >-
+          github.repository == 'pabloprietorecio-afk/Crazy-Attack' &&
+          github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          steps.play_export.outcome == 'success'
+        env:
+          UPLOAD_KEYSTORE_B64: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${UPLOAD_KEYSTORE_B64:-}" || -z "${UPLOAD_KEYSTORE_PASSWORD:-}" || -z "${UPLOAD_KEY_ALIAS:-}" ]]; then
+            echo "::error::Faltan secretos de firma del AAB de Play."
+            exit 1
+          fi
+
+          umask 077
+          unsigned="$RUNNER_TEMP/Toy-Soldier-Z-${GITHUB_RUN_NUMBER}-unsigned.aab"
+          signing_dir=$(mktemp -d "$RUNNER_TEMP/play-signing.XXXXXXXX")
+          trap 'rm -rf -- "$signing_dir"; rm -f -- "$unsigned"' EXIT
+          store="$signing_dir/upload.p12"
+          signed="$signing_dir/Toy-Soldier-Z-${GITHUB_RUN_NUMBER}.aab"
+          printf '%s' "$UPLOAD_KEYSTORE_B64" | base64 --decode > "$store"
+          unset UPLOAD_KEYSTORE_B64
+
+          # Certificado de la clave de subida nueva (restablecida en Play el 10 dic 2026, válida desde el 12 dic), SHA-256 sin separadores.
+          expected=dd86984549b5a84b47225fc81ac7d2ea7cbeab10aabdf626fe2ccd53e65ee939
+          if ! cert=$(keytool -exportcert -storetype PKCS12 -keystore "$store"               -storepass:env UPLOAD_KEYSTORE_PASSWORD -alias "$UPLOAD_KEY_ALIAS" 2>/dev/null               | sha256sum | cut -d ' ' -f1) || [[ "$cert" != "$expected" ]]; then
+            echo "::error::La clave de subida no coincide con el certificado autorizado."
+            exit 1
+          fi
+
+          if ! jarsigner -storetype PKCS12 -keystore "$store" -storepass:env UPLOAD_KEYSTORE_PASSWORD               -signedjar "$signed" "$unsigned" "$UPLOAD_KEY_ALIAS" > /dev/null 2>&1 ||
+             ! jarsigner -verify -strict -storetype PKCS12 -keystore "$store"               -storepass:env UPLOAD_KEYSTORE_PASSWORD "$signed" > /dev/null 2>&1; then
+            echo "::error::Falló la firma o la verificación estricta del AAB."
+            exit 1
+          fi
+          unset UPLOAD_KEYSTORE_PASSWORD UPLOAD_KEY_ALIAS
+          if ! cert=$(LC_ALL=C keytool -printcert -jarfile "$signed" 2>/dev/null               | awk '/SHA256:/{gsub(":", "", $2); print tolower($2)}') || [[ "$cert" != "$expected" ]]; then
+            echo "::error::El firmante del AAB no coincide con el certificado autorizado."
+            exit 1
+          fi
+
+          mkdir -p build/play
+          final="build/play/Toy-Soldier-Z-${GITHUB_RUN_NUMBER}.aab"
+          mv "$signed" "$final"
+          sha256sum "$final"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.play_sign.outcome == 'success'
+        with:
+          name: Toy-Soldier-Z-play-${{ github.run_number }}
+          path: build/play/Toy-Soldier-Z-${{ github.run_number }}.aab
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
