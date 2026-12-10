@@ -55,12 +55,17 @@ func _run() -> void:
 		var stick := flank.stick
 		var center: Vector2 = stick.get_global_transform_with_canvas() * (stick.size * 0.5)
 		var d := stick.size.x
+		_check(center.x + d * 0.5 < root.get_visible_rect().size.x * 0.5, "El joystick debe quedar a la izquierda en ambos flancos.")
+		_check(stick.visible and stick.cue_time == 0.0, "El aviso debe empezar en cada encuentro.")
+		flank.tt = 2.1
+		flank._update_ui()
+		_check(stick.visible and stick.cue_time >= 2.0, "Al terminar el parpadeo el mando debe seguir visible.")
 		flank.aim = root.get_visible_rect().size * Vector2(0.5, 0.5)
 		var neutral := flank.aim
 		_touch(1, center, true)
 		flank._step_aim(0.1)
 		_check(flank.pointer == 1 and flank.aim.is_equal_approx(neutral), "El centro no debe mover la mira.")
-		_drag(1, center + Vector2(d * 0.18, 0.0))
+		_drag(1, center + Vector2(d * Flanco.AimStick.TRAVEL * 0.5, 0.0))
 		flank._step_aim(0.1)
 		var fine := flank.aim - neutral
 		_check(fine.x > 0.0 and absf(fine.y) < 0.01, "El arrastre a la derecha solo debe mover el eje X.")
@@ -71,7 +76,13 @@ func _run() -> void:
 		_drag(1, center + Vector2(d, 0.0))
 		var before := flank.aim
 		flank._step_aim(0.1)
-		_check(flank.aim.x - before.x > fine.x, "El mando debe permitir un ajuste fino antes de la velocidad máxima.")
+		_check(is_equal_approx(flank.aim.x - before.x, fine.x * 2.0), "Medio recorrido debe dar la mitad de velocidad.")
+		for direction in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2(1, -1).normalized()]:
+			_drag(1, center + direction * d)
+			before = flank.aim
+			flank._step_aim(0.05)
+			_check((flank.aim - before).normalized().is_equal_approx(direction), "La mira debe seguir la dirección del mando: " + str(direction))
+			_check((flank.mira.position + flank.mira.size * 0.5).is_equal_approx(flank.aim), "La mira visible debe coincidir con la puntería.")
 		_touch(1, center + Vector2(d, 0.0), false)
 		before = flank.aim
 		flank._step_aim(0.2)
@@ -86,6 +97,24 @@ func _run() -> void:
 		main.resume_game()
 		_check(flank.pointer == -2 and stick.axis.is_zero_approx(), "La pausa no debe dejar un eje enganchado.")
 		flank._ui(false)
+
+	main.count = 10
+	flank._make_cannon()
+	var target := MeshInstance3D.new()
+	var mark := Node3D.new()
+	main.level_root.add_child(target)
+	main.level_root.add_child(mark)
+	target.global_position = main.cam.project_position(flank.aim, 12.0)
+	mark.global_position = target.global_position + Vector3.RIGHT * 2.0
+	var weak := {"dead": false, "vis": target, "mark": mark, "hp": 100000.0}
+	flank.weak.append(weak)
+	flank._fire(1.0 / Flanco.CANNON_RATE)
+	_check(flank.shots.size() == 1, "El cañón debe disparar automáticamente.")
+	if flank.shots.size() == 1:
+		var shot: Dictionary = flank.shots[0]
+		_check((shot.end as Vector3).is_equal_approx(target.global_position), "El disparo debe ir a la diana visible bajo la mira.")
+		flank._step_shots(float(shot.life) + 0.01)
+		_check(weak.hp < 100000.0, "El impacto debe quitar vida al punto débil seleccionado.")
 
 	var cannon_audio: AudioStreamPlayer = main.sfx._players.get("flank_cannon")
 	_check(cannon_audio != null and cannon_audio.stream is AudioStreamOggVorbis

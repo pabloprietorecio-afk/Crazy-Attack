@@ -18,9 +18,7 @@ const KILL_T := [4.2, 5.2, 6.2, 7.0, 7.6]
 const HIT_LOSS := [0.2, 0.28, 0.35, 0.42, 0.47]
 const BULLET_V := 55.0
 const CANNON_RATE := 2.8
-const STICK_DEAD_ZONE := 0.10
 const AIM_WIDTHS_PER_SECOND := 0.80
-const AIM_RESPONSE_EXPONENT := 1.55
 
 enum { IDLE, INTRO, FIGHT, WON, SLAM, DONE }
 
@@ -612,7 +610,7 @@ func cancel_aim_input() -> void:
 
 
 func _set_stick(local: Vector2) -> void:
-	stick.axis = ((local - stick.size * 0.5) / (stick.size.x * 0.36)).limit_length()
+	stick.axis = ((local - stick.size * 0.5) / (stick.size.x * AimStick.TRAVEL)).limit_length()
 	stick.queue_redraw()
 
 
@@ -630,9 +628,7 @@ func _step_aim(delta: float) -> void:
 		aim = aim.lerp(aim_goal.clamp(lower, upper), minf(delta * 22.0, 1.0))
 	elif stick != null:
 		# La dirección sigue el eje del mando y el desplazamiento cesa al soltarlo.
-		var strength := inverse_lerp(STICK_DEAD_ZONE, 1.0, maxf(stick.axis.length(), STICK_DEAD_ZONE))
-		var speed := pow(strength, AIM_RESPONSE_EXPONENT) * minf(vs.x, vs.y) * AIM_WIDTHS_PER_SECOND
-		var movement := stick.axis.normalized() * speed
+		var movement := stick.axis * minf(vs.x, vs.y) * AIM_WIDTHS_PER_SECOND
 		aim = (aim + movement * delta).clamp(lower, upper)
 		aim_goal = aim
 	if mira:
@@ -687,7 +683,7 @@ func _fire(delta: float) -> void:
 	var cam: Camera3D = m.cam
 	var to: Vector3
 	if tgt != null:
-		to = (tgt["mark"] as Node3D).global_position
+		to = (tgt["vis"] as Node3D).global_position
 	else:
 		var giant: Node3D = g["node"]
 		var depth: float = (cam.global_transform.affine_inverse() * giant.global_position).z
@@ -959,19 +955,24 @@ class Mira extends Control:
 
 
 class AimStick extends Control:
+	const TRAVEL := 0.27
 	var axis := Vector2.ZERO
+	var cue_time := 0.0
 
 	func _draw() -> void:
 		var center := size * 0.5
 		var radius := size.x * 0.46
 		var rim := Color("#55F3FF")
 		draw_circle(center, radius + 3.0, Color("#07101C"), true, -1.0, true)
+		if cue_time < 2.0:
+			var pulse := 0.5 + 0.5 * cos(cue_time * TAU * 1.5)
+			draw_arc(center, radius + 5.0, 0.0, TAU, 64, Color(1.0, 0.88, 0.24, pulse), 7.0, true)
 		draw_circle(center, radius, Color("#173247"), true, -1.0, true)
 		draw_arc(center, radius - 3.0, 0.0, TAU, 64, rim, 5.0, true)
 		for k in 4:
 			var dir := Vector2.RIGHT.rotated(k * PI * 0.5)
 			draw_line(center + dir * radius * 0.67, center + dir * radius * 0.85, rim, 4.0, true)
-		var thumb := center + axis * size.x * 0.27
+		var thumb := center + axis * size.x * TRAVEL
 		draw_circle(thumb, radius * 0.40, Color("#07101C"), true, -1.0, true)
 		draw_circle(thumb, radius * 0.34, Color("#E0FAFF"), true, -1.0, true)
 
@@ -986,14 +987,15 @@ func _ui(on: bool) -> void:
 			stick.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			stick.z_index = 24
 			hud.add_child(stick)
-			stick.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+			stick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 		var viewport_width: float = m.get_viewport().get_visible_rect().size.x
 		var diameter := clampf(viewport_width * 0.28, 138.0, 216.0)
-		var center_x := -side * minf(viewport_width * 0.25, 180.0)
-		stick.offset_left = center_x - diameter * 0.5
-		stick.offset_right = center_x + diameter * 0.5
+		stick.offset_left = m.hud._safe_side + 16.0
+		stick.offset_right = stick.offset_left + diameter
 		stick.offset_bottom = minf(-166.0, m.hud.weapons.offset_top - 10.0)
 		stick.offset_top = stick.offset_bottom - diameter
+		stick.cue_time = 0.0
+		stick.queue_redraw()
 		stick.show()
 		if mira == null or not is_instance_valid(mira):
 			mira = Mira.new()
@@ -1044,6 +1046,9 @@ func _ui(on: bool) -> void:
 
 
 func _update_ui() -> void:
+	if stick.cue_time < 2.0:
+		stick.cue_time = tt
+		stick.queue_redraw()
 	if count_lbl:
 		count_lbl.visible = tt > 1.0
 		var sec: int = int(ceil(left))
