@@ -2313,8 +2313,8 @@ static func squashed_soldier(c: Color) -> ArrayMesh:
 ## huesos puestos por código: el peso de cada vértice sale de zonas con transiciones suaves, así
 ## la piel se dobla sin costuras (cada modelo es una sola pieza). Coordenadas del .glb: mira a +Z,
 ## de -0,5 a 0,5 de alto. Huesos: cuerpo, cabeza, boca, orejas (o coletas), brazos y piernas.
-const IA_BONES := ["cuerpo", "cabeza", "boca", "oreja_i", "oreja_d", "brazo_i", "brazo_d", "pierna_i", "pierna_d"]
-const IA_PARENT := [-1, 0, 1, 1, 1, 0, 0, 0, 0]
+const IA_BONES := ["cuerpo", "cabeza", "boca", "oreja_i", "oreja_d", "brazo_i", "brazo_d", "pierna_i", "pierna_d", "codo_i", "codo_d", "rodilla_i", "rodilla_d"]
+const IA_PARENT := [-1, 0, 1, 1, 1, 0, 0, 0, 0, 5, 6, 7, 8]
 ## Por personaje: alto en el juego (unidades del muñeco, luego se escala como el jefe), pivotes
 ## y zonas. cuello [y0, y1]; boca [z0, z1, y0, y1, ancho]; orejas [y0, y1, x0, x1] o vacío;
 ## brazos [x0, y0, y1, z0]; piernas: y de la cadera; ojos: de donde sale el láser.
@@ -2392,6 +2392,31 @@ const IA_SPECS := {
 		"ojos": [Vector3(-0.06, 0.38, 0.12), Vector3(0.05, 0.37, 0.12)], "lean": -0.12, "sat": 1.12, "brillo": 1.2, "propia": 0.32,
 		# la peana negra que la IA puso bajo los pies
 		"cortar": [AABB(Vector3(-1.0, -1.0, -1.0), Vector3(2.0, 0.52, 2.0))]},
+	"mono_platillos": {"glb": "res://modelos_ia/mono_platillos.glb", "alto": 1.05,
+		"cadera": Vector3(0, -0.22, 0), "cuello_p": Vector3(0, 0.03, 0.0), "cuello": [0.02, 0.08],
+		"boca_p": Vector3(0, 0.07, 0.12), "boca": [0.14, 0.2, -0.02, 0.07, 0.12],
+		"orejas_p": [], "orejas": [],
+		# los brazos llevan los platillos: al moverlos chocan
+		"brazos_p": [Vector3(-0.2, 0.06, 0.0), Vector3(0.2, 0.06, 0.0)], "brazos": [0.2, -0.3, 0.13, -1.0],
+		"piernas_p": [Vector3(-0.1, -0.25, 0.0), Vector3(0.1, -0.25, 0.0)], "piernas": -0.25,
+		"ojos": [Vector3(-0.12, 0.22, 0.2), Vector3(0.07, 0.22, 0.24)], "lean": -0.15, "sat": 1.15, "brillo": 1.25, "propia": 0.34,
+		# la peana que la IA puso bajo los pies
+		"cortar": [AABB(Vector3(-1.0, -1.0, -1.0), Vector3(2.0, 0.52, 2.0))]},
+	"pato": {"glb": "res://modelos_ia/pato.glb", "alto": 1.0,
+		"cadera": Vector3(0, -0.3, 0), "cuello_p": Vector3(0, 0.1, 0.0), "cuello": [0.08, 0.14],
+		# la mitad de abajo del pico
+		"boca_p": Vector3(0, 0.2, 0.12), "boca": [0.14, 0.2, 0.14, 0.2, 0.12],
+		"orejas_p": [], "orejas": [],
+		"brazos_p": [Vector3(-0.19, -0.02, 0.0), Vector3(0.19, -0.02, 0.0)], "brazos": [0.2, -0.34, 0.02, -1.0],
+		"piernas_p": [Vector3(-0.1, -0.33, 0.0), Vector3(0.1, -0.33, 0.0)], "piernas": -0.33,
+		"ojos": [Vector3(-0.08, 0.28, 0.22), Vector3(0.08, 0.28, 0.2)], "lean": -0.12, "sat": 1.1, "brillo": 1.2, "propia": 0.32},
+	"cascanueces_engranajes": {"glb": "res://modelos_ia/cascanueces_engranajes.glb", "alto": 1.15,
+		"cadera": Vector3(0, -0.3, 0), "cuello_p": Vector3(0, 0.12, 0.0), "cuello": [0.1, 0.15],
+		"boca_p": Vector3(0, 0.12, 0.06), "boca": [0.06, 0.11, 0.06, 0.12, 0.08],
+		"orejas_p": [], "orejas": [],
+		"brazos_p": [Vector3(-0.19, 0.09, 0.0), Vector3(0.19, 0.09, 0.0)], "brazos": [0.17, -0.4, 0.13, -1.0],
+		"piernas_p": [Vector3(-0.1, -0.35, 0.0), Vector3(0.1, -0.35, 0.0)], "piernas": -0.35,
+		"ojos": [Vector3(-0.07, 0.22, 0.1), Vector3(0.07, 0.22, 0.13)], "lean": -0.12, "sat": 1.15, "brillo": 1.25, "propia": 0.34},
 }
 const IA_HIP_Y := 0.3
 
@@ -2403,9 +2428,19 @@ static func _ss(a: float, b: float, x: float) -> float:
 
 static func _ia_pivots(sp: Dictionary) -> Array:
 	var ears: Array = sp["orejas_p"]
-	return [sp["cadera"], sp["cuello_p"], sp["boca_p"],
+	var piv: Array = [sp["cadera"], sp["cuello_p"], sp["boca_p"],
 		ears[0] if not ears.is_empty() else sp["cuello_p"], ears[1] if not ears.is_empty() else sp["cuello_p"],
 		sp["brazos_p"][0], sp["brazos_p"][1], sp["piernas_p"][0], sp["piernas_p"][1]]
+	# Conservar los índices anteriores de ojos, mandíbula y ataques.
+	for i in 2:
+		var shoulder: Vector3 = piv[5 + i]
+		var side := -1.0 if i == 0 else 1.0
+		var end_y: float = float(sp["brazos"][1])
+		piv.append(Vector3(shoulder.x + side * 0.055, lerpf(shoulder.y, end_y, 0.50), shoulder.z + 0.012))
+	for i in 2:
+		var leg: Vector3 = piv[7 + i]
+		piv.append(Vector3(leg.x, lerpf(leg.y, -0.47, 0.50), leg.z + 0.012))
+	return piv
 
 static func _ia_skin(mesh: Mesh, sp: Dictionary) -> ArrayMesh:
 	var out := ArrayMesh.new()
@@ -2416,6 +2451,7 @@ static func _ia_skin(mesh: Mesh, sp: Dictionary) -> ArrayMesh:
 	var ly: float = sp["piernas"]
 	var shoe_y: float = sp.get("zapato_y", -INF)
 	var cuts: Array = sp.get("cortar", [])
+	var piv := _ia_pivots(sp)
 	for si in mesh.get_surface_count():
 		var arr: Array = mesh.surface_get_arrays(si)
 		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
@@ -2439,7 +2475,9 @@ static func _ia_skin(mesh: Mesh, sp: Dictionary) -> ArrayMesh:
 			# incluso allí donde el pantalón normalmente se mezcla con la cadera.
 			if v.y < shoe_y + 0.04:
 				l = maxf(l, 1.0 - smoothstep(shoe_y, shoe_y + 0.04, v.y))
-			var w := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+			var w: Array = []
+			w.resize(IA_BONES.size())
+			w.fill(0.0)
 			var rem: float = 1.0
 			w[3 if v.x < 0.0 else 4] = rem * e
 			rem -= rem * e
@@ -2452,7 +2490,18 @@ static func _ia_skin(mesh: Mesh, sp: Dictionary) -> ArrayMesh:
 			w[7 if v.x < 0.0 else 8] = rem * l
 			rem -= rem * l
 			w[0] = rem
-			var idx := [0, 1, 2, 3, 4, 5, 6, 7, 8]
+			# Transiciones de piel en codo y rodilla sin tocar la cabeza o el torso.
+			var side := int(v.x >= 0.0)
+			for group in 2:
+				var upper := 5 + group * 2 + side
+				var lower := 9 + group * 2 + side
+				var start: Vector3 = piv[upper]
+				var axis: Vector3 = (piv[lower] as Vector3) - start
+				var along := (v - start).dot(axis) / maxf(axis.length_squared(), 0.0001)
+				var blend := smoothstep(0.68, 1.35, along)
+				w[lower] = float(w[upper]) * blend
+				w[upper] = float(w[upper]) * (1.0 - blend)
+			var idx := range(IA_BONES.size())
 			idx.sort_custom(func(p, q): return w[p] > w[q])
 			var tot: float = 0.0
 			for k in 4:

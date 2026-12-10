@@ -118,6 +118,10 @@ const FILES := {
 	# 7 dic: muñeco de ventrílocuo (tools/audio/ventrilocuo.py): risa de madera al entrar,
 	# castañeteo de la dentellada y zumbido del ojo amarillo que enfoca
 	"ventri_risa": "ventri_risa", "ventri_dentellada": "ventri_dentellada", "ventri_mirada": "ventri_mirada",
+	# 9 dic: mono de platillos, pato descosido y cascanueces de cuerda (tools/audio/mono_pato_engranajes.py)
+	"mono_chillido": "mono_chillido", "mono_platillazo": "mono_platillazo", "mono_disco": "mono_disco",
+	"pato_graznido": "pato_graznido", "pato_patitos": "pato_patitos", "pato_aleteo": "pato_aleteo",
+	"engr_cuerda": "engr_cuerda", "engr_ruedas": "engr_ruedas",
 	# ronda 16: ficha rota que se arrastra hasta el pelotón y trueno de la tormenta del cielo
 	"arrastre": "arrastre", "trueno": "trueno", "arranque": "arranque",
 	# 6 dic: truenos nuevos (onda de choque): dos cercanos que se alternan y uno lejano

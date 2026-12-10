@@ -9,6 +9,8 @@ signal startup_ready
 
 enum State { MENU, RUN, BOSS, END }
 
+const BossMotion := preload("res://scripts/boss_motion.gd")
+
 const BRIDGE_H := 7.0
 const SOLDIER_VIS := 1.5   # tamaño visual de los soldados
 const TRACK_HALF := 4.0
@@ -55,6 +57,9 @@ const PESADILLA := 2
 const INFERNO := 3
 # Fracción de la resistencia que puede ceder por segundo bajo una ráfaga concentrada.
 const BOSS_DAMAGE_PACE := [0.082, 0.076, 0.067, 0.050, 0.044]
+## 9 dic (Pablo: «que sea más difícil que ahora llegar al jefe y aún más difícil vencerlo»): en
+## Recreo, Pesadilla e Inferno las hordas aguantan un 12 % más (horde_t) y los brutos un 10 % más
+## (brute_t); los jefes ya se endurecieron el 8 dic
 const DIFF := [
 	# Siesta: un 30 % del camino hacia el Recreo de antes (antes: hp 0,7, horde_t 0,6, eat 0,5…)
 	{"hp": 0.83, "speed": 0.92, "bad": 0.54, "reward": 0.8, "count": 0.91, "horde_t": 0.9, "eat": 0.61,
@@ -65,17 +70,17 @@ const DIFF := [
 		"boss_t": 13.0, "mini_t": 3.0, "both_bad": 0.15, "minus": [0.2, 0.42], "ball_cd": 2.3, "ball_hit": 0.3, "ball_speed": 10.0, "roar": 0.09,
 		"brute_t": 2.3, "brute_p": 0.4, "giant_t": 1.5, "giant_hit": 0.4, "sky_hit": 0.18, "balloon_t": 3.1, "sp_k": 0.5, "mis_boss": 0.12, "sp_boss": 0.3},
 	# Recreo: el jefe da margen para recuperarse entre ataques.
-	{"hp": 1.35, "speed": 1.15, "bad": 0.85, "reward": 1.5, "count": 1.15, "horde_t": 1.9, "eat": 0.95,
+	{"hp": 1.35, "speed": 1.15, "bad": 0.85, "reward": 1.5, "count": 1.15, "horde_t": 2.13, "eat": 0.95,
 		"boss_t": 17.2, "boss_bite": 0.017, "mini_t": 3.6, "both_bad": 0.2, "minus": [0.25, 0.45], "ball_cd": 2.02, "ball_hit": 0.30, "ball_speed": 11.0, "roar": 0.12,
-		"brute_t": 2.6, "brute_p": 0.45, "giant_t": 1.8, "giant_hit": 0.5, "sky_hit": 0.24, "balloon_t": 3.7, "sp_k": 0.5, "mis_boss": 0.12, "sp_boss": 0.15},
+		"brute_t": 2.86, "brute_p": 0.45, "giant_t": 1.8, "giant_hit": 0.5, "sky_hit": 0.24, "balloon_t": 3.7, "sp_k": 0.5, "mis_boss": 0.12, "sp_boss": 0.15},
 	# Pesadilla nueva: todo más duro y los especiales cunden menos contra el jefe
-	{"hp": 1.45, "speed": 1.18, "bad": 0.87, "reward": 1.6, "count": 1.2, "horde_t": 2.1, "eat": 1.0,
+	{"hp": 1.45, "speed": 1.18, "bad": 0.87, "reward": 1.6, "count": 1.2, "horde_t": 2.35, "eat": 1.0,
 		"boss_t": 23.0, "mini_t": 3.9, "both_bad": 0.22, "minus": [0.26, 0.47], "ball_cd": 1.62, "ball_hit": 0.36, "ball_speed": 11.3, "roar": 0.13,
-		"brute_t": 2.8, "brute_p": 0.47, "giant_t": 2.0, "giant_hit": 0.52, "sky_hit": 0.26, "balloon_t": 4.1, "sp_k": 0.7, "mis_boss": 0.09, "sp_boss": 0.25},
+		"brute_t": 3.08, "brute_p": 0.47, "giant_t": 2.0, "giant_hit": 0.52, "sky_hit": 0.26, "balloon_t": 4.1, "sp_k": 0.7, "mis_boss": 0.09, "sp_boss": 0.25},
 	# Inferno: marcha más exigente, jefe de larga duración y apoyos que merecen desplegarse.
-	{"hp": 1.60, "speed": 1.23, "bad": 0.90, "reward": 2.0, "count": 1.24, "horde_t": 2.22, "eat": 1.32,
+	{"hp": 1.60, "speed": 1.23, "bad": 0.90, "reward": 2.0, "count": 1.24, "horde_t": 2.49, "eat": 1.32,
 		"boss_t": 25.0, "boss_bite": 0.0175, "mini_t": 5.3, "both_bad": 0.24, "minus": [0.28, 0.48], "ball_cd": 1.48, "ball_hit": 0.40, "ball_speed": 11.8, "roar": 0.15,
-		"brute_t": 3.0, "brute_p": 0.49, "giant_t": 2.15, "giant_hit": 0.54, "sky_hit": 0.27, "balloon_t": 4.3, "sp_k": 0.6, "mis_boss": 0.15, "sp_boss": 0.44},
+		"brute_t": 3.3, "brute_p": 0.49, "giant_t": 2.15, "giant_hit": 0.54, "sky_hit": 0.27, "balloon_t": 4.3, "sp_k": 0.6, "mis_boss": 0.15, "sp_boss": 0.44},
 ]
 
 
@@ -2194,6 +2199,7 @@ func _make_boss(d: Dictionary) -> void:
 		parts = MeshKit.ia_rig("oso")
 	else:
 		parts = MeshKit.toon_bear_rig(2 if big else 0)
+	BossMotion.prepare(parts, "oso")
 	var node: Node3D = parts["root"]
 	level_root.add_child(node)
 	# más cerca que antes (24 m) para que el gigante se vea de verdad; anda la mitad de rápido
@@ -2397,10 +2403,13 @@ func _end(won: bool) -> void:
 	var tip: int = 0
 	if won:
 		gain = int((kills + count / 2 + level * 10) * float(d["reward"]))
-		# estrellas: ganar es una; las otras dos premian perder pocos soldados por el
-		# camino (puertas malas, mordiscos, obstáculos) frente a los que se ganaron
-		var ratio: float = float(lost_total) / float(max(gained_total, 1))
-		stars = 1 + (1 if ratio <= 0.4 else 0) + (1 if ratio <= 0.15 else 0)
+		# estrellas: ganar es una; las otras dos, según los soldados que llegan vivos frente al
+		# pelotón más grande que se tuvo. (9 dic, Pablo: «todas las misiones se acaban con una
+		# estrella». Antes se medía lo perdido frente a lo ganado en toda la misión, y con jefes
+		# que se comen medio pelotón casi nunca bajaba del 40 %: el bot sacaba 1 en 37 de 38
+		# victorias en Recreo. Ahora, en Recreo, 2 estrellas en ~6 de cada 10 y 3 en ~1 de 4)
+		var alive_k: float = float(count) / float(max(peak_count, 1))
+		stars = 1 + (1 if alive_k >= 0.15 else 0) + (1 if alive_k >= 0.4 else 0)
 		if stars > best_before:
 			best_stars[lvl_played] = stars
 		level += 1
@@ -3132,6 +3141,9 @@ func _step_boss(delta: float) -> void:
 		_animate_bear(boss, delta, 0.0)
 		hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, head_h))
 		return
+	if _step_key_stun(delta) or _step_clap(delta):
+		hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, head_h))
+		return
 	if _step_gaze(delta):
 		hud.set_boss(String(boss["name"]), float(boss["hp"]) / float(boss["max"]), int(ceil(float(boss["hp"]))), _head_screen(boss, head_h))
 		return
@@ -3154,6 +3166,9 @@ func _step_boss(delta: float) -> void:
 		node.position = pos + Vector3(0, 0, _swipe_dz(boss))
 	elif dist > reach:
 		var lurch: float = 0.3 + 1.4 * pow(abs(sin(t * 1.8)), 4.0)
+		# El patito anadea con un avance regular, no a tirones de oso.
+		if look == "patito":
+			lurch = 0.825 + 0.12 * sin(t * 2.4)
 		pos.z += float(boss["speed"]) * lurch * delta * (1.0 + 3.0 * boss_rage)
 		pos.x = lerp(pos.x, squad_x, delta * 0.4)
 		boss["pos"] = pos
@@ -3194,7 +3209,7 @@ func _step_boss(delta: float) -> void:
 			"muneca":
 				boss["throw_cd"] = cd * 2.2 * rng.randf_range(0.85, 1.15)
 				_doll_scream()
-			"cascanueces", "payaso", "robot", "ventrilocuo":
+			"cascanueces", "payaso", "robot", "ventrilocuo", "mono_platillos", "pato", "cascanueces_engranajes":
 				boss["throw_cd"] = cd * 2.0 * rng.randf_range(0.85, 1.15)
 				_new_boss_attack(look)
 			"conejo":
@@ -3290,6 +3305,25 @@ func _boss_throw(kind: String, k: int = 0, held: MeshInstance3D = null) -> void:
 		spd *= 1.35
 		hit_k = 0.45
 		lane = clamp(squad_x + (float(k) - 2.0) * 1.35, -TRACK_HALF + 0.6, TRACK_HALF - 0.6)
+	elif kind == "disco":
+		# platillo del mono: vuela plano girando y rebota entre los bordes del camino
+		mesh = _cymbal_mesh()
+		rad = 0.95
+		spd *= 0.8
+		hit_k = 0.5
+	elif kind == "engranaje":
+		# rueda dentada del cascanueces de cuerda: rueda de canto echando chispas
+		mesh = _gear_mesh()
+		rad = 1.05
+		spd *= 0.95
+		hit_k = 0.6
+		lane = clamp(squad_x + (-1.0 if k == 0 else 1.0) * rng.randf_range(0.9, 2.0), -TRACK_HALF + 1.0, TRACK_HALF - 1.0)
+	elif kind == "patito":
+		# patito de goma zombi de la fila del pato
+		mesh = _rubber_duck_mesh()
+		rad = 0.8
+		spd *= 0.75
+		hit_k = 0.4
 	var node := held
 	if node == null:
 		node = MeshInstance3D.new()
@@ -3306,6 +3340,20 @@ func _boss_throw(kind: String, k: int = 0, held: MeshInstance3D = null) -> void:
 		pballs.back()["vy"] = 2.8 if kind == "balon" else 0.0
 	elif kind == "burbuja":
 		pballs.back()["age"] = 0.0
+		node.scale = Vector3.ONE * 0.15
+	if kind == "disco":
+		pballs.back()["vx"] = (1.0 if k % 2 == 0 else -1.0) * rng.randf_range(3.6, 5.0)
+		boss["lunge"] = 0.4
+		sfx.play("mono_disco", -2.0, rng.randf_range(0.95, 1.08), 0.1)
+		return
+	if kind == "engranaje":
+		boss["lunge"] = 0.4
+		boss["squash"] = 0.6
+		sfx.play("engr_ruedas", -2.0, rng.randf_range(0.95, 1.05), 0.2)
+		return
+	if kind == "patito":
+		pballs.back()["quiet"] = k > 0
+		return
 	if kind != "balon":
 		boss["lunge"] = 0.4
 		boss["squash"] = 0.6
@@ -3328,7 +3376,16 @@ func _step_pballs(delta: float) -> void:
 			continue
 		var p: Vector3 = b["pos"]
 		p.z += float(b["speed"]) * delta
-		p.x = lerp(p.x, float(b["x"]), min(delta * 4.0, 1.0))
+		if b.has("vx"):
+			p.x += float(b["vx"]) * delta
+			var lim: float = TRACK_HALF - float(b["r"]) * 0.6
+			if absf(p.x) > lim:
+				p.x = signf(p.x) * lim
+				b["vx"] = -float(b["vx"])
+				sfx.play("pickup", -8.0, 0.6, 0.05)
+				Fx.sparks(level_root, p, Color("#FFD23F"), 8)
+		else:
+			p.x = lerp(p.x, float(b["x"]), min(delta * 4.0, 1.0))
 		b["pos"] = p
 		var node: MeshInstance3D = b["node"]
 		# balón de playa: va botando mientras rueda; la nuez rueda pegada al suelo; las tuercas
@@ -3352,15 +3409,31 @@ func _step_pballs(delta: float) -> void:
 			b["pos"] = p
 			node.position = p
 			node.rotate_y(delta * 18.0)
+		elif kind == "disco":
+			p.y = move_toward(p.y, 1.0, delta * 1.5)
+			b["pos"] = p
+			node.position = p
+			node.rotate_y(delta * 22.0)
+		elif kind == "patito":
+			node.position = p + Vector3(0, absf(sin(p.z * 0.9 + float(b["id"]))) * 0.5, 0)
+			node.rotation = Vector3(0, PI, sin(t * 9.0 + float(b["id"])) * 0.25)
+		elif kind == "engranaje":
+			p.y = move_toward(p.y, float(b["r"]), delta * 6.0)
+			b["pos"] = p
+			node.position = p
+			node.rotate_x(float(b["speed"]) * delta / float(b["r"]))
+			if rng.randf() < 0.35:
+				Fx.sparks(level_root, p + Vector3(0, -float(b["r"]) * 0.9, 0), Color("#FFB03A"), 3)
 		else:
 			if kind == "burbuja":
 				b["age"] = float(b["age"]) + delta
+				node.scale = Vector3.ONE * lerpf(0.15, float(b["r"]), smoothstep(0.0, 0.24, float(b["age"])))
 				p.y = move_toward(p.y, float(b["r"]), delta * 1.2)
 				b["pos"] = p
 				bounce *= smoothstep(0.0, 0.5, float(b["age"]))
 			node.position = p + Vector3(0, bounce, 0)
 			node.rotate_x(float(b["speed"]) * delta / float(b["r"]))
-		if kind != "tuerca" and bounce < 0.12 and rng.randf() < 0.5:
+		if kind not in ["tuerca", "burbuja", "disco", "patito", "engranaje"] and bounce < 0.12 and rng.randf() < 0.5:
 			fx.emit(p + Vector3(0, -0.9, 0), Fx.K_PUFF, [Color("#E9E2D2"), Color("#CFC6B4")], 2, 0.4, 1.4, 0.4, 0.0, 0.3, 0.5, 2.0)
 		if not b["done"] and p.z >= squad_z:
 			b["done"] = true
@@ -3384,7 +3457,7 @@ func _pball_hit(b: Dictionary) -> void:
 			inside += 1
 	var sp: Vector2 = _screen(Vector3(bx, 1.2, squad_z))
 	if inside == 0:
-		if sp.x >= 0.0:
+		if sp.x >= 0.0 and not bool(b.get("quiet", false)):
 			hud.float_text("¡ESQUIVADO!", sp + Vector2(0, -40), Hud.C_CYAN, Hud.F_BODY, 70.0)
 		sfx.play("pickup", -10.0, 1.6, 0.1)
 		return
@@ -4393,6 +4466,11 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 	zb["gait_cycles"] = cycles
 	if move > 0.0:
 		move = 1.0 if cycles > 0.00001 else 0.0
+	# Aceleración y frenada de la marcha, no congelar una pose en mitad del paso.
+	if zb.has("tstate") and not zb["parts"].has("sprite"):
+		var blend := move_toward(float(zb.get("motion_stride", 0.0)), clampf(move, 0.0, 1.0), delta * 4.5)
+		zb["motion_stride"] = blend
+		move = blend
 	_animate_bear_base(zb, delta, move)
 	var parts: Dictionary = zb["parts"]
 	if not zb.has("scream_time") and (parts.has("ia") or parts.has("sprite") or zb.has("pose_kind")) and float(zb.get("roar", 0.0)) > 0.0:
@@ -4435,8 +4513,11 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 			_accent_joint(parts, 5 + i, Vector3(-0.25 * inhale - 0.15 * shout, -side * 0.12 * inhale, side * (0.28 * shout - 0.07 * inhale)))
 			if parts.has("skel"):
 				_accent_joint(parts, 3 + i, Vector3(-0.16 * shout, 0, side * 0.17 * shout))
+	BossMotion.animate(parts, zb, phase * (TAU if zb.has("pose_kind") and not parts.has("ia") else 1.0), stride, t)
 	if parts.has("ia") and not zb.has("release_kind"):
 		_ground_boss_feet(parts, stride)
+	elif not parts.has("ia") and look not in FLOATING_ENEMIES and not zb.has("leap") and zb.get("tstate", "") != "enter":
+		BossMotion.ground(parts, stride)
 
 
 func _ground_boss_feet(parts: Dictionary, stride: float) -> void:
@@ -4448,7 +4529,8 @@ func _ground_boss_feet(parts: Dictionary, stride: float) -> void:
 		var leg := 7 + i
 		var rest := sk.get_bone_rest(leg)
 		sk.set_bone_pose_position(leg, rest.origin)
-		var skin := sk.global_transform * sk.get_bone_global_pose(leg) * sk.get_bone_global_rest(leg).affine_inverse()
+		var foot := 11 + i if sk.get_bone_count() >= 13 else leg
+		var skin := sk.global_transform * sk.get_bone_global_pose(foot) * sk.get_bone_global_rest(foot).affine_inverse()
 		var lowest := INF
 		for point: Vector3 in parts["soles"][i]:
 			lowest = minf(lowest, (skin * point).y)
@@ -4606,6 +4688,13 @@ func _boss_cry(b: Dictionary) -> void:
 			_bunny_voice()
 		"ventrilocuo":
 			sfx.play("ventri_risa", 0.0, rng.randf_range(0.95, 1.05))
+		"mono_platillos":
+			sfx.play("mono_chillido", 0.0, rng.randf_range(0.95, 1.05))
+		"pato":
+			sfx.play("pato_graznido", 0.0, rng.randf_range(0.95, 1.05))
+		"cascanueces_engranajes":
+			sfx.play("engr_cuerda", 0.0, 0.8)
+			sfx.play("cascanueces", -3.0, 0.75)
 		_:
 			sfx.play("roar", 0.0, 0.8)
 
@@ -5015,9 +5104,21 @@ func _animate_brute(zb: Dictionary, delta: float, move: float) -> void:
 	var u := fmod(float(zb["walk"]) + (delta * 0.95 if eat > 0.0 else float(zb["gait_cycles"])), 1.0)
 	zb["walk"] = u
 	ToonPoses.pose(p, kind, "attack" if eat > 0.0 and kind == "oso" else "walk", u)
+	if zb.has("tstate") and p.has("hip_rest"):
+		var stride := clampf(move, 0.0, 1.0)
+		if kind == "patito":
+			BossMotion.duck(p, u * TAU, stride, t, eat, (squad_x - float(zb["pos"].x)) * 0.05)
+		elif not kind in FLOATING_ENEMIES and not kind in ["vater", "muneco_nieve"]:
+			var body: Node3D = p["hip"]
+			var rest: Vector3 = p["hip_rest"]
+			body.position = rest.lerp(body.position, stride)
+			body.position.y += sin(t * 2.2) * 0.009 * (1.0 - stride)
+			body.rotation.z *= stride
+			for leg: Node3D in p["legs"]:
+				leg.rotation.x *= stride
 	# ronda 15: los jefes muñeca y conejo dan zarpazos alternos al morder, el zarpazo lateral
 	# y el conejo levanta las garras y baja la cabeza mientras dispara el láser por los ojos
-	if eat > 0.0 and kind != "oso" and float(zb.get("sw_t", -1.0)) < 0.0:
+	if eat > 0.0 and kind not in ["oso", "patito", "vater"] and float(zb.get("sw_t", -1.0)) < 0.0:
 		_pose_rake(p["arms"], p["hip"], float(zb.get("ph", 0.0)), 1.35)
 	_pose_swipe(zb, p["arms"], p["hip"], p["neck"], p.get("jaw"))
 	if float(zb.get("lz_t", -1.0)) >= 0.0:
@@ -5127,12 +5228,13 @@ func _pose_ia(zb: Dictionary, p: Dictionary, u: float, eat: float, amp: float) -
 			sk.set_bone_pose_rotation(3 + i, Quaternion.from_euler(Vector3(-0.1 * lag - lunge * 0.2, 0.0, -sd * flop)))
 	# brazos: zombi que intenta agarrar (alternos, a destiempo de las piernas); arañan al morder;
 	# zarpazo: suben hacia un lado y barren; láser: se levantan
+	var clap: float = clamp(float(zb.get("clap", 0.0)), 0.0, 1.0)
 	for i in 2:
 		var sd: float = -1.0 if i == 0 else 1.0
-		var swing: float = sin(a + float(i) * PI + PI) * 0.25 * walking
+		var swing: float = sin(a + float(i) * PI + PI) * 0.25 * walking - clap * 0.55
 		var claw: float = maxf(sin(t * 9.0 + ph + float(i) * PI), 0.0) * 0.45 * eat
 		var x: float = -0.15 + swing - claw - sw_load * 0.5 + sw_hit * 0.3 - laser * 0.45 + sin(t * 7.0 + ph + float(i) * 2.0) * 0.04
-		var z: float = sd * (0.1 * claw + laser * 0.2) - side * sw_load * 0.3 + side * sw_hit * 0.6
+		var z: float = sd * (0.1 * claw + laser * 0.2 - clap * 0.7) - side * sw_load * 0.3 + side * sw_hit * 0.6
 		sk.set_bone_pose_rotation(5 + i, Quaternion.from_euler(Vector3(x, -sd * sw_load * 0.2, z)))
 	_pose_ia_eye(zb, sk)
 
@@ -7033,6 +7135,8 @@ func _heavy_water(delta: float, firing: bool) -> void:
 var ia_conejo: bool = true
 
 const BOSS_LOOKS := {
+	# Altura física de unos 10 m, igual que el oso; no la escala de un bruto de camino.
+	"patito": {"name": "PATITO GIGANTE", "scale": 10.4, "head": 1.65, "framing_height": 1.02, "enter": "¡ENTRA EL PATITO!"},
 	"muneca": {"name": "MUÑECA DE TRAPO", "scale": 9.4, "head": 2.2, "enter": "¡ENTRA LA MUÑECA!"},
 	"conejo": {"name": "CONEJO RABIOSO", "scale": 9.0, "head": 2.4, "enter": "¡ENTRA EL CONEJO!"},
 	# jefes nuevos (5 dic): hasta tener su modelo de IA van con el muñeco de piezas más parecido
@@ -7042,6 +7146,10 @@ const BOSS_LOOKS := {
 	"radiocontrol": {"name": "COCHE TELEDIRIGIDO", "scale": 9.2, "head": 1.55, "framing_height": 0.82, "enter": "COCHE TELEDIRIGIDO"},
 	# 7 dic: primero de los siete personajes nuevos de IA (dentellada y mirada del ojo amarillo)
 	"ventrilocuo": {"name": "MUÑECO DE VENTRÍLOCUO", "scale": 8.0, "head": 2.5, "enter": "¡ENTRA EL VENTRÍLOCUO!"},
+	# 9 dic: tres más de los siete de IA (ataques aprobados por Pablo el 7 dic)
+	"mono_platillos": {"name": "MONO DE PLATILLOS", "scale": 8.4, "head": 2.4, "enter": "¡ENTRA EL MONO!"},
+	"pato": {"name": "PATO DESCOSIDO", "scale": 8.6, "head": 2.5, "enter": "¡ENTRA EL PATO!"},
+	"cascanueces_engranajes": {"name": "CASCANUECES DE CUERDA", "scale": 7.6, "head": 2.8, "enter": "¡ENTRA EL CASCANUECES DE CUERDA!"},
 }
 const FINALISTAS := {
 	"cuarto": ["oso", "muneca", "conejo"],
@@ -7058,10 +7166,10 @@ const FINALISTAS := {
 	"arenero": ["arenoso", "explorador", "obrero"],
 	"jardin": ["gnomo", "conejo", "marioneta"],
 	"japones": ["marioneta", "gnomo", "unicornio"],
-	"selva": ["explorador", "platillos", "dino_felpa"],
-	"playa": ["banista", "patito", "buzo"],
+	"selva": ["explorador", "mono_platillos", "dino_felpa"],
+	"playa": ["banista", "pato", "buzo"],
 	"fabrica": ["robot", "juguete_roto", "hojalata"],
-	"relojero": ["hojalata", "cascanueces", "marioneta"],
+	"relojero": ["hojalata", "cascanueces_engranajes", "marioneta"],
 	"museo": ["dino_felpa", "cria_dino", "explorador"],
 	"feria": ["payaso", "algodon", "resorte"],
 	"arcade": ["radiocontrol", "robot", "resorte"],
@@ -7196,6 +7304,7 @@ func _make_partner(look: String, slot: int, d: Dictionary) -> void:
 	var info: Dictionary = BOSS_LOOKS.get(look, _brute_info(look))
 	if look == "vater":
 		info = {"name": "VÁTER ZOMBI", "scale": 7.6}
+	BossMotion.prepare(parts, look)
 	var opening := slot < 0
 	var node: Node3D = parts["root"]
 	if parts.has("sprite"):
@@ -7290,6 +7399,10 @@ func _tag_out() -> void:
 			_charge_strip.visible = false
 	_laser_clear()
 	_gaze_clear()
+	out["clap_t"] = -1.0
+	out["clap"] = 0.0
+	out["key_stun"] = 0.0
+	out.erase("key_hp")
 	if not out.has("bench"):
 		out["bench"] = Vector3(0.0, 0.0, z_stop - 27.0)
 	sfx.play("growl2", 0.0, 0.5)
@@ -7309,6 +7422,13 @@ func _tag_in(inn: Dictionary) -> void:
 		_bunny_voice()
 	elif inn["look"] == "ventrilocuo":
 		sfx.play("ventri_risa", 1.0, rng.randf_range(0.95, 1.05))
+	elif inn["look"] == "mono_platillos":
+		sfx.play("mono_platillazo", -2.0, 1.0)
+		sfx.play("mono_chillido", 0.0, 1.0)
+	elif inn["look"] == "pato":
+		sfx.play("pato_graznido", 1.0, 1.0)
+	elif inn["look"] == "cascanueces_engranajes":
+		sfx.play("engr_cuerda", 0.0, 1.0)
 	else:
 		sfx.play("roar", 0.0, 0.9 if inn["look"] == "oso" else 1.3)
 	if inn["look"] == "muneca":
@@ -7638,7 +7758,7 @@ func _step_rage(delta: float) -> void:
 
 
 ## Conejo: salta sobre el pelotón; un círculo rojo avisa de dónde va a caer
-func _bunny_leap_start() -> void:
+func _bunny_leap_start(who: String = "conejo") -> void:
 	var sx: float = clamp(squad_x, -TRACK_HALF + 1.5, TRACK_HALF - 1.5)
 	var rad: float = clamp(squad_radius() * 0.85, 2.2, 3.4)
 	var c := Vector3(sx, 0.16, squad_z - squad_radius() * 0.3)
@@ -7678,7 +7798,14 @@ func _bunny_leap_start() -> void:
 	boss["leap"] = {"t": 0.0, "from": boss["pos"], "c": c, "rad": rad, "ring": ring,
 		"to": Vector3(sx, 0.0, squad_z - squad_radius() - float(boss["r"]) * 0.7)}
 	boss["squash"] = 1.0
-	_bunny_voice()
+	if who == "pato":
+		# pato descosido: aletea, grazna y se lanza en picado sobre el centro del pelotón
+		sfx.play("pato_aleteo", 0.0, rng.randf_range(0.95, 1.05))
+		var sp: Vector2 = _head_screen(boss, float(boss.get("head_h", 2.5)))
+		if sp.x >= 0.0:
+			hud.float_text("¡EN PICADO!", sp + Vector2(0, 80), Hud.C_LOSS, Hud.F_H2)
+	else:
+		_bunny_voice()
 
 
 func _step_bunny_leap(delta: float) -> bool:
@@ -8027,6 +8154,56 @@ func _on_coins_granted(n: int, _why: String) -> void:
 	_refresh_menu()
 
 
+## Reanudar en el encuadre y separación de entrada al ring, conservando la vida
+## del jefe, el progreso, el armamento y el reloj de dificultad. No se reinicia la misión.
+func _reset_boss_rescue() -> void:
+	if titan == null and not boss.is_empty() and not boss.get("dead", false):
+		# Cancelar ataques que se quedaron congelados al aparecer el anuncio.
+		_laser_clear()
+		_gaze_clear()
+		if is_instance_valid(_charge_strip):
+			_charge_strip.hide()
+		for hazards: Array in [pballs, waves, cones, eyes, jacks, cbombs]:
+			for hazard: Dictionary in hazards:
+				for key in ["node", "ring", "wall", "warn"]:
+					var n: Variant = hazard.get(key)
+					if is_instance_valid(n):
+						(n as Node).queue_free()
+			hazards.clear()
+		for n: Variant in [boss.get("held_prop"), boss.get("held_ball"), boss.get("leap", {}).get("ring")]:
+			if is_instance_valid(n):
+				(n as Node).queue_free()
+		for key in ["held_prop", "held_ball", "ball_time", "ball_start", "release_kind", "release_time", "released", "leap", "scream_time", "gait_position"]:
+			boss.erase(key)
+		for key in ["sw_t", "lz_t", "ch_t", "ey_t", "gz_t"]:
+			boss[key] = -1.0
+		for key in ["eat", "lunge", "roar", "squash", "ey_f", "clack", "bite_open", "motion_stride"]:
+			boss[key] = 0.0
+		boss["throw_cd"] = 1.4
+		var node: Node3D = boss["node"]
+		var start := Vector3(0.0, 0.0, squad_z - 15.0)
+		if boss.get("tstate", "") == "enter":
+			# Si la derrota ocurrió durante un relevo, no saltarse su entrada.
+			boss["leap_t"] = 0.0
+			boss["leap_from"] = boss["bench"]
+			boss["leap_to"] = start
+			start = boss["bench"]
+		boss["pos"] = start
+		node.position = start
+		node.rotation = Vector3.ZERO
+		squad_x = 0.0
+		target_x = 0.0
+		_animate_bear(boss, 0.0, 0.0)
+		_sync_soldiers(0.0)
+	# Resolver la cámara antes del primer fotograma de vuelta, no recuperar
+	# lentamente el zoom de la derrota con cero soldados.
+	boss_dolly = 0.0
+	shake = 0.0
+	fov_kick = 0.0
+	fov_kick_prev = 0.0
+	_update_camera(1.0)
+
+
 ## Premio de un anuncio visto entero
 func _on_ad_rewarded(tag: String) -> void:
 	if tag.contains(":"):
@@ -8038,6 +8215,8 @@ func _on_ad_rewarded(tag: String) -> void:
 			state = _resume_state
 			_resume_state = -1
 			boss_eat_timer = maxf(boss_eat_timer, 1.0)
+			if state == State.BOSS:
+				_reset_boss_rescue()
 			hud.rescue.hide()
 			hud.shout_text(tr("¡REFUERZOS!"), Hud.C_GAIN, 52)
 			return
@@ -12075,12 +12254,11 @@ func _eye_entry(id: int) -> Dictionary:
 func _eye_hand(b: Dictionary) -> Vector3:
 	var pp: Dictionary = b["parts"]
 	if pp.has("ia") and pp.has("skel"):
-		var sk: Skeleton3D = pp["skel"]
-		return sk.global_transform * (sk.get_bone_global_pose(5) * IA_HAND)
+		return BossMotion.hand(pp, 0, IA_HAND)
 	var arms: Array = b["parts"].get("arms", [])
 	if arms.is_empty():
 		return (b["node"] as Node3D).global_position + Vector3(0, 5.0, 1.0)
-	return (arms[0] as Node3D).global_transform * Vector3(0.0, -0.42, 0.06)
+	return BossMotion.hand(pp, 0, Vector3(0.0, -0.42, 0.06))
 
 
 ## Mientras se lo arranca, el jefe se queda quieto; devuelve true hasta que lo suelta
@@ -12380,6 +12558,21 @@ func _new_boss_attack(look: String) -> void:
 				_charge_start(false, true)
 			else:
 				_gaze_start()
+		"mono_platillos":
+			if alt:
+				_clap_start()
+			else:
+				_prepare_ranged_gesture("disco")
+		"pato":
+			if alt:
+				_duck_row()
+			else:
+				_bunny_leap_start("pato")
+		"cascanueces_engranajes":
+			if alt:
+				_charge_start(false)
+			else:
+				_prepare_ranged_gesture("engranaje")
 
 
 func _prepare_ranged_gesture(kind: String) -> void:
@@ -12448,14 +12641,15 @@ func _step_boss_toss(b: Dictionary, delta: float) -> bool:
 func _ranged_origin(kind: String, index: int) -> Vector3:
 	var parts: Dictionary = boss["parts"]
 	var side := index % 2
+	if kind == "burbuja" and parts.has("mouth"):
+		return (parts["mouth"] as Node3D).global_position
 	if parts.has("skel"):
-		var sk: Skeleton3D = parts["skel"]
 		var hand := Vector3(IA_HAND.x if side == 0 else -IA_HAND.x, IA_HAND.y, IA_HAND.z)
-		return sk.global_transform * (sk.get_bone_global_pose(5 + side) * hand)
+		return BossMotion.hand(parts, side, hand)
 	if kind == "burbuja" and parts.has("jaw"):
 		return (parts.jaw as Node3D).to_global(Vector3(0, 0, 0.16))
-	if parts.has("arms") and not parts.arms.is_empty():
-		return (parts.arms[side] as Node3D).to_global(Vector3(0, -0.30, 0.12))
+	if parts.has("arms") and side < parts.arms.size():
+		return BossMotion.hand(parts, side, Vector3(0, -0.30, 0.12))
 	var sp: Sprite3D = parts.sprite
 	var height := float(_set_def(parts["set"])["height"])
 	return (boss.node as Node3D).to_global(sp.position + Vector3(-height * 0.16, height * 0.46, 0.16))
@@ -12468,14 +12662,20 @@ func _step_ranged_gesture(delta: float) -> void:
 	var shots := 1
 	if kind == "tuerca":
 		shots = 5
-	elif kind == "globo":
+	elif kind == "engranaje":
+		shots = 2
+	elif kind in ["globo", "disco"]:
 		shots = 2 if _dl() < 2 else 3
 	var end := 0.48 + 0.09 * (shots - 1)
 	var load_arm := smoothstep(0.0, 0.34, elapsed) * (1.0 - smoothstep(0.36, 0.48, elapsed))
 	var push := smoothstep(0.36, 0.48, elapsed) * (1.0 - smoothstep(end, end + 0.25, elapsed))
 	_animate_bear(boss, delta, 0.0)
 	var parts: Dictionary = boss.parts
-	if parts.has("sprite"):
+	if kind == "burbuja" and parts.has("mouth"):
+		# Se hincha el pecho, abre el pico y expulsa la pompa; cierra al recuperar.
+		BossMotion.duck_release(parts, load_arm, elapsed)
+		BossMotion.ground(parts, 0.0)
+	elif parts.has("sprite"):
 		var sp: Sprite3D = parts.sprite
 		sp.scale *= Vector3(1.0 + load_arm * 0.055, 1.0 - load_arm * 0.08 + push * 0.04, 1)
 	elif parts.has("hip"):
@@ -12485,8 +12685,12 @@ func _step_ranged_gesture(delta: float) -> void:
 				_accent_joint(parts, 5, Vector3(0.9 * load_arm - 1.3 * push, 0, 0))
 			else:
 				_accent_joint(parts, 5 + i, Vector3(-0.65 * load_arm - 0.38 * push, 0, 0))
+			BossMotion.bend(parts, 0, i, -0.10 - 0.60 * load_arm + 0.05 * push)
+			BossMotion.bend(parts, 1, i, 0.06 + 0.16 * load_arm)
 		if parts.has("skel"):
 			_ground_boss_feet(parts, 0.0)
+		elif boss.get("look", "") not in FLOATING_ENEMIES:
+			BossMotion.ground(parts, 0.0)
 	if boss.has("held_prop"):
 		var origin := _ranged_origin(kind, 0)
 		if parts.has("sprite"):
@@ -12540,6 +12744,9 @@ func _charge_start(zig: bool, bite: bool = false) -> void:
 	elif zig:
 		sfx.play("laser_carga", -2.0, 0.55)
 		sfx.play("growl2", -4.0, 1.4, 0.2)
+	elif String(boss.get("look", "")) == "cascanueces_engranajes":
+		# se da cuerda: la llave gira con su carraca y luego sale disparado
+		sfx.play("engr_cuerda", 0.0, 1.0)
 	else:
 		sfx.play("cascanueces", 0.0, 0.8)
 	var sp: Vector2 = _head_screen(boss, float(boss.get("head_h", 2.6)))
@@ -12644,6 +12851,170 @@ func _lane_hit(lx: float, half: float, k: float, txt: String) -> void:
 	if sp.x >= 0.0:
 		hud.float_text("%s -%d" % [tr(txt), before - count], sp + Vector2(0, -60), Hud.C_LOSS, Hud.F_H2, 70.0)
 	sfx.voice("oh")
+
+
+# ---- mono de platillos, pato descosido y cascanueces de cuerda (9 dic)
+
+const CLAP_WIND := [1.0, 0.9, 0.8, 0.72]   # brazos abiertos antes del platillazo
+const CLAP_POWER := 0.75                    # la onda tumba las filas delanteras (el rugido = 1)
+const KEY_STUN := 2.4                       # segundos parado al quedarse sin cuerda
+const KEY_DMG := 0.16                       # parte de la vida que hay que quitarle para pararlo
+var cymbal_mesh: ArrayMesh
+var gear_mesh: ArrayMesh
+var duck_mesh: ArrayMesh
+
+
+func _clap_start() -> void:
+	boss["clap_t"] = 0.0
+	boss["clap_hit"] = false
+	sfx.play("mono_chillido", -2.0, rng.randf_range(0.95, 1.05))
+	var sp: Vector2 = _head_screen(boss, float(boss.get("head_h", 2.4)))
+	if sp.x >= 0.0:
+		hud.float_text("¡PLATILLAZO!", sp + Vector2(0, 80), Hud.C_LOSS, Hud.F_H2)
+
+
+## Abre los brazos, choca los platillos y sale una onda en anillo. true mientras dura.
+func _step_clap(delta: float) -> bool:
+	var ct: float = float(boss.get("clap_t", -1.0))
+	if ct < 0.0:
+		return false
+	ct += delta
+	boss["clap_t"] = ct
+	var wind: float = float(CLAP_WIND[_dl()]) / (1.0 + boss_rage * 0.4)
+	if ct < wind:
+		boss["clap"] = _ss01(ct / wind)
+	elif ct < wind + 0.12:
+		boss["clap"] = 1.0 - (ct - wind) / 0.12
+		if not bool(boss["clap_hit"]):
+			boss["clap_hit"] = true
+			var c: Vector3 = boss["pos"]
+			_spawn_wave(c, float(boss["r"]) * 0.6, false, CLAP_POWER)
+			sfx.play("mono_platillazo", 2.0, rng.randf_range(0.96, 1.04))
+			Fx.sparks(level_root, c + Vector3(0, float(boss.get("head_h", 2.4)) * 1.6, 1.0), Color("#FFD23F"), 40)
+			shake = maxf(shake, 0.7)
+			fov_kick = 4.0
+			_vibrate(100)
+			boss["squash"] = 0.9
+	elif ct < wind + 0.6:
+		boss["clap"] = 0.0
+	else:
+		boss["clap_t"] = -1.0
+		boss["clap"] = 0.0
+		return false
+	_animate_bear(boss, delta, 0.0)
+	return true
+
+
+## El mono va con cuerda: si le quitáis de golpe una buena parte de la vida, se le acaba y se
+## queda parado un momento, con la llave girando despacio. true mientras está parado.
+func _step_key_stun(delta: float) -> bool:
+	if String(boss.get("look", "")) != "mono_platillos":
+		return false
+	var hp: float = boss["hp"]
+	var mx: float = boss["max"]
+	if not boss.has("key_hp"):
+		boss["key_hp"] = hp
+	var st: float = float(boss.get("key_stun", 0.0))
+	if st > 0.0:
+		st -= delta
+		boss["key_stun"] = st
+		boss["eat"] = 0.0
+		boss["clap"] = 0.0
+		if st <= 0.0:
+			boss["key_hp"] = hp
+			sfx.play("mono_chillido", -3.0, 1.1)
+		_animate_bear(boss, delta, 0.0)
+		return st > 0.0
+	# ataque a medias o ya cargando: no se corta
+	if float(boss.get("clap_t", -1.0)) >= 0.0:
+		return false
+	if float(boss["key_hp"]) - hp >= mx * KEY_DMG:
+		boss["key_stun"] = KEY_STUN
+		sfx.play("engr_cuerda", -1.0, 0.6)
+		var sp: Vector2 = _head_screen(boss, float(boss.get("head_h", 2.4)))
+		if sp.x >= 0.0:
+			hud.float_text("¡SIN CUERDA!", sp + Vector2(0, 80), Hud.C_CYAN, Hud.F_H2)
+		return true
+	return false
+
+
+## Fila de patitos de goma zombis que cruza el camino como bolos, con un hueco para escapar
+func _duck_row() -> void:
+	var lanes: Array = [-3.0, -1.5, 0.0, 1.5, 3.0]
+	var gap: int = rng.randi() % lanes.size()
+	# el hueco nunca cae justo donde está el pelotón: hay que moverse
+	var mine: int = 0
+	for i in lanes.size():
+		if absf(float(lanes[i]) - squad_x) < absf(float(lanes[mine]) - squad_x):
+			mine = i
+	if gap == mine:
+		gap = (gap + 2) % lanes.size()
+	var k: int = 0
+	for i in lanes.size():
+		if i == gap:
+			continue
+		_boss_throw("patito", k)
+		var b: Dictionary = pballs.back()
+		var lx: float = float(lanes[i])
+		b["x"] = lx
+		var p: Vector3 = b["pos"]
+		p.x = lx
+		p.y = 0.7
+		b["pos"] = p
+		(b["node"] as Node3D).position = p
+		k += 1
+	boss["lunge"] = 0.5
+	sfx.play("pato_patitos", 0.0, rng.randf_range(0.95, 1.05))
+	var sp: Vector2 = _head_screen(boss, float(boss.get("head_h", 2.5)))
+	if sp.x >= 0.0:
+		hud.float_text("¡PATITOS!", sp + Vector2(0, 80), Hud.C_LOSS, Hud.F_H2)
+
+
+func _cymbal_mesh() -> ArrayMesh:
+	if cymbal_mesh == null:
+		var g := []
+		# platillo de latón con la cúpula y el borde algo más oscuro
+		g.append(MeshKit.part(MeshKit.cylinder(1.0, 0.05, 28), Vector3.ZERO, Color("#D9A93A"), Vector3.ONE, Vector3.ZERO, MeshKit.PLASTIC))
+		g.append(MeshKit.part(MeshKit.cylinder(0.98, 0.04, 28), Vector3(0, 0.035, 0), Color("#F2CF66"), Vector3(1, 1, 1), Vector3.ZERO, MeshKit.PLASTIC))
+		g.append(MeshKit.ellip(Vector3(0, 0.06, 0), Vector3(0.3, 0.14, 0.3), Color("#B8862A"), Vector3.ZERO, MeshKit.PLASTIC, 16))
+		g.append(MeshKit.part(MeshKit.cylinder(1.02, 0.03, 28), Vector3(0, -0.02, 0), Color("#8C6420"), Vector3.ONE, Vector3.ZERO, MeshKit.MATTE))
+		cymbal_mesh = MeshKit.merge([[g, MeshKit.PLASTIC, MeshKit.toy_mat()]])
+	return cymbal_mesh
+
+
+func _gear_mesh() -> ArrayMesh:
+	if gear_mesh == null:
+		var g := []
+		# rueda dentada de latón oxidado puesta de canto (gira sobre el eje X)
+		g.append(MeshKit.part(MeshKit.cylinder(0.78, 0.32, 24), Vector3.ZERO, Color("#B98A3E"), Vector3.ONE, Vector3(0, 0, 90), MeshKit.PLASTIC))
+		g.append(MeshKit.part(MeshKit.cylinder(0.26, 0.4, 14), Vector3.ZERO, Color("#5A4128"), Vector3.ONE, Vector3(0, 0, 90), MeshKit.MATTE))
+		for k in 12:
+			var a: float = float(k) * TAU / 12.0
+			g.append(MeshKit.part(MeshKit.box(Vector3(0.3, 0.28, 0.24)), Vector3(0, cos(a) * 0.86, sin(a) * 0.86), Color("#A87A34"), Vector3.ONE, Vector3(rad_to_deg(-a), 0, 0), MeshKit.PLASTIC))
+		for k in 4:
+			var a2: float = float(k) * TAU / 4.0 + 0.4
+			g.append(MeshKit.part(MeshKit.cylinder(0.12, 0.34, 10), Vector3(0, cos(a2) * 0.52, sin(a2) * 0.52), Color("#3E2E1E"), Vector3.ONE, Vector3(0, 0, 90), MeshKit.MATTE))
+		gear_mesh = MeshKit.merge([[g, MeshKit.PLASTIC, MeshKit.toy_mat()]])
+	return gear_mesh
+
+
+func _rubber_duck_mesh() -> ArrayMesh:
+	if duck_mesh == null:
+		var g := []
+		# patito de goma zombi: amarillo sucio, pico naranja abierto con dientes y un ojo rojo
+		g.append(MeshKit.ellip(Vector3(0, 0.0, 0), Vector3(0.75, 0.55, 0.9), Color("#F2C230"), Vector3.ZERO, MeshKit.PLASTIC, 20))
+		g.append(MeshKit.ellip(Vector3(0, 0.62, 0.38), Vector3(0.45, 0.45, 0.45), Color("#F5CC3A"), Vector3.ZERO, MeshKit.PLASTIC, 18))
+		g.append(MeshKit.ellip(Vector3(0, 0.55, 0.85), Vector3(0.28, 0.1, 0.22), Color("#FF7A1F"), Vector3.ZERO, MeshKit.PLASTIC, 14))
+		g.append(MeshKit.ellip(Vector3(0, 0.44, 0.83), Vector3(0.24, 0.08, 0.2), Color("#E0601A"), Vector3.ZERO, MeshKit.PLASTIC, 14))
+		for k in 4:
+			g.append(MeshKit.cone(Vector3(-0.12 + k * 0.08, 0.5, 0.95), 0.025, 0.07, Color("#F4ECD2"), Vector3(180, 0, 0), MeshKit.PLASTIC))
+		g.append(MeshKit.ellip(Vector3(-0.2, 0.75, 0.72), Vector3(0.1, 0.1, 0.05), Color("#FFFFFF"), Vector3.ZERO, MeshKit.MATTE, 10))
+		g.append(MeshKit.ellip(Vector3(-0.2, 0.75, 0.76), Vector3(0.05, 0.05, 0.03), Color("#111111"), Vector3.ZERO, MeshKit.MATTE, 8))
+		g.append(MeshKit.ellip(Vector3(0.2, 0.75, 0.72), Vector3(0.11, 0.11, 0.05), Color("#FF2A3A"), Vector3.ZERO, MeshKit.GLOW, 10))
+		g.append(MeshKit.ellip(Vector3(0, 0.15, -0.85), Vector3(0.3, 0.25, 0.2), Color("#E8B42A"), Vector3(30, 0, 0), MeshKit.PLASTIC, 12))
+		g.append(MeshKit.ellip(Vector3(0.45, 0.05, 0.1), Vector3(0.12, 0.12, 0.12), Color("#E8C95A"), Vector3.ZERO, MeshKit.COTTON, 10))
+		duck_mesh = MeshKit.merge([[g, MeshKit.PLASTIC, MeshKit.toy_mat()]])
+	return duck_mesh
 
 
 # ---- mirada del ojo amarillo (ventrílocuo)

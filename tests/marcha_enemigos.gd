@@ -60,7 +60,7 @@ func run() -> void:
 	for roster: Array in game.FINALISTAS.values():
 		for kind in roster:
 			lineup[kind] = true
-	var special := {"cascanueces":"nuez", "robot":"tuerca", "payaso":"globo", "patito":"burbuja"}
+	var special := {"cascanueces":"nuez", "robot":"tuerca", "payaso":"globo", "patito":"burbuja", "mono_platillos":"disco", "cascanueces_engranajes":"engranaje"}
 	for kind: String in lineup:
 		if kind == "oso": continue
 		game._make_partner(kind, -1, game.DIFF[game._dl()])
@@ -70,7 +70,7 @@ func run() -> void:
 		game._animate_bear(b, 0.02, 0.0)
 		b.node.position.z += 0.1
 		game._animate_bear(b, 0.02, 1.0)
-		if kind in ["muneca", "conejo", "pasta", "vater", "ventrilocuo"]:
+		if kind in ["muneca", "conejo", "pasta", "vater", "ventrilocuo", "pato"]:
 			game.bosses.erase(b)
 			b.node.free()
 			continue
@@ -91,7 +91,8 @@ func run() -> void:
 				game._step_ranged_gesture(0.02)
 		var shots := 1
 		if attack == "tuerca": shots = 5
-		if attack == "globo": shots = 2 if game._dl() < 2 else 3
+		if attack == "engranaje": shots = 2
+		if attack in ["globo", "disco"]: shots = 2 if game._dl() < 2 else 3
 		check(game.pballs.size() + game.cbombs.size() == before + shots and not b.has("release_kind"), "Descarga: " + kind)
 		if held != null:
 			var shot: Dictionary = game.pballs.back()
