@@ -17,19 +17,16 @@ const MAX_LV := 10
 const PER_LV := 0.01
 const SAVE_PATH := "user://entrenamiento.cfg"
 const DUR := 25.0
+const SAVE_KEYS := ["tiro", "punteria", "esquivar", "marcha", "obstaculos", "limpiar"]
 const GAMES := [
 	{"key": "tiro", "name": "IDENTIFICACIÓN 3D", "qual": "Tiro selectivo", "what": "de daño",
-		"how": "Apunta con el joystick o desliza para mirar.\nDispara a los peluches zombis y protege a los soldaditos.", "col": Color("#E8344E")},
-	{"key": "punteria", "name": "PUNTERÍA", "qual": "Pulso firme", "what": "de daño a jefes y gigantes",
-		"how": "Lleva la mira a la diana. Mantén el botón para\ncontener la respiración y suéltalo para disparar.", "col": Color("#FFC233")},
-	{"key": "obstaculos", "name": "PISTA DE OBSTÁCULOS", "qual": "Agilidad", "what": "de velocidad de lado",
-		"how": "Desliza el dedo y pasa por los huecos\nde los sacos, el alambre y las ruedas.", "col": Color("#F2A93B")},
-	{"key": "esquivar", "name": "ESQUIVA PELUCHES", "qual": "Reflejos", "what": "de bajas por golpes y mordiscos",
-		"how": "Mueve al soldado y esquiva los peluches\nde trapo y los sacos que caen.", "col": Color("#B04BE0")},
+		"how": "Apunta con el joystick o desliza para mirar.\nDispara a los peluches. Mantén CUBRIR al ver la alerta para esquivar su respuesta.", "col": Color("#E8344E")},
+	{"key": "punteria", "name": "PUNTERÍA · SNIPER", "qual": "Pulso firme", "what": "de daño a jefes y gigantes",
+		"how": "Alterna dianas y rescates. Sigue la flecha con el joystick. Mantén el botón para estabilizar la mira y suéltalo para disparar. Detén al peluche antes de que alcance al soldado verde.", "col": Color("#FFC233")},
+	{"key": "esquivar", "name": "BOXEO CON PELUCHES", "qual": "Reflejos", "what": "de bajas por golpes y mordiscos",
+		"how": "Cada pulgar controla su lado del ring. Toca para un directo, desliza hacia arriba para un gancho o hacia el centro para un crochet. Sigue las órdenes del entrenador.", "col": Color("#B04BE0")},
 	{"key": "marcha", "name": "MARCHA AL COMPÁS", "qual": "Ritmo", "what": "de cadencia de tiro",
 		"how": "Toca izquierda, centro o derecha cuando la nota\nllegue a la raya. A la par: los dos lados a la vez.", "col": Color("#2FA8FF")},
-	{"key": "limpiar", "name": "LIMPIEZA DEL CUARTEL", "qual": "Armas relucientes", "what": "de alcance de tiro",
-		"how": "Frota las manchas y el relleno de peluche\nhasta que el suelo brille.", "col": Color("#3FBF3F")},
 ]
 const NOTE_FALL := 1.5        # segundos que tarda una bota en bajar hasta la raya
 const WIN_PERFECT := 0.075
@@ -55,6 +52,7 @@ var score_lbl: Label
 var time_bar: ProgressBar
 var big_lbl: Label
 var how_box: PanelContainer
+var begin_btn: Button
 var how_lbl: Label
 var end_box: PanelContainer
 var end_title: Label
@@ -120,6 +118,7 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://assets/audio/entreno_marcha.ogg"):
 		_music.stream = load("res://assets/audio/entreno_marcha.ogg")
 	add_child(_music)
+	_build_bells()
 	_build_menu()
 	_build_game()
 	_tiro_3d = Entrenamiento3D.new()
@@ -164,8 +163,7 @@ func cost(k: String) -> int:
 
 
 func _load() -> void:
-	for gd in GAMES:
-		var k: String = gd["key"]
+	for k: String in SAVE_KEYS:
 		lv[k] = 0
 		xp[k] = 0
 		best[k] = 0
@@ -175,11 +173,10 @@ func _load() -> void:
 		return
 	var cf := ConfigFile.new()
 	if cf.load(SAVE_PATH) == OK:
-		for gd in GAMES:
-			var k: String = gd["key"]
+		for k: String in SAVE_KEYS:
 			lv[k] = clampi(int(cf.get_value("ent", "lv_" + k, 0)), 0, MAX_LV)
 			xp[k] = int(cf.get_value("ent", "xp_" + k, 0))
-			best[k] = int(cf.get_value("ent", "best_" + k, 0))
+			best[k] = int(cf.get_value("ent", ("best_boxeo" if k == "esquivar" else "best_" + k), 0))
 			free_day[k] = String(cf.get_value("ent", "free_" + k, ""))
 	_push()
 
@@ -189,11 +186,10 @@ func _save() -> void:
 	if skip_save:
 		return
 	var cf := ConfigFile.new()
-	for gd in GAMES:
-		var k: String = gd["key"]
+	for k: String in SAVE_KEYS:
 		cf.set_value("ent", "lv_" + k, lv[k])
 		cf.set_value("ent", "xp_" + k, xp[k])
-		cf.set_value("ent", "best_" + k, best[k])
+		cf.set_value("ent", ("best_boxeo" if k == "esquivar" else "best_" + k), best[k])
 		cf.set_value("ent", "free_" + k, free_day[k])
 	cf.save(SAVE_PATH)
 
@@ -342,7 +338,7 @@ func _card(gd: Dictionary) -> Control:
 	mid.alignment = BoxContainer.ALIGNMENT_CENTER
 	mid.add_theme_constant_override("separation", 2)
 	h.add_child(mid)
-	var t := Hud.lbl(String(gd["name"]), Hud.F_BODY - 4, Color.WHITE, 8)
+	var t := Hud.lbl(tr(String(gd["name"])), Hud.F_BODY - 4, Color.WHITE, 8)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.custom_minimum_size = Vector2(1, 0)
@@ -396,6 +392,8 @@ func _ads_ok() -> bool:
 
 
 func _ask_ad(k: String) -> void:
+	if _gdef(k).is_empty():
+		return
 	var monet: Variant = main.get("monet") if main else null
 	if monet is Object:
 		_pending_ad = k
@@ -413,6 +411,8 @@ func _on_ad_rewarded(tag: String) -> void:
 
 ## Gratis la primera vez del día; luego, con botones
 func _try_start(k: String) -> void:
+	if _gdef(k).is_empty():
+		return
 	if free_today(k):
 		free_day[k] = _today()
 		_save()
@@ -511,7 +511,16 @@ func _build_game() -> void:
 	add_child(how_box)
 	how_lbl = Hud.lbl("", Hud.F_SMALL + 2, Color.WHITE, 8)
 	how_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	how_box.add_child(how_lbl)
+	var briefing := VBoxContainer.new()
+	how_box.add_child(briefing)
+	briefing.add_child(how_lbl)
+	begin_btn = Hud.btn("COMENZAR", Hud.C_GAIN, 38)
+	briefing.add_child(begin_btn)
+	begin_btn.pressed.connect(func() -> void:
+		begin_btn.hide()
+		how_box.hide()
+		cd = 1.0
+		_pop_big("1"))
 	# resultado
 	end_box = PanelContainer.new()
 	var es := Hud.flat(Color("#24345C"), 34, Hud.NAVY, 6)
@@ -583,6 +592,8 @@ func _gdef(k: String) -> Dictionary:
 
 
 func _start(k: String) -> void:
+	if _gdef(k).is_empty():
+		return
 	_stop_game()
 	game = k
 	L = int(lv.get(k, 0))
@@ -600,13 +611,15 @@ func _start(k: String) -> void:
 	field.visible = true
 	top_box.visible = true
 	end_box.visible = false
-	big_lbl.visible = true
+	begin_btn.visible = k in ["punteria", "esquivar"]
+	big_lbl.text = ""
+	big_lbl.visible = not begin_btn.visible
 	how_box.visible = true
 	var gd: Dictionary = _gdef(k)
-	title_lbl.text = tr(String(gd["name"])) if k == "tiro" else String(gd["name"])
-	how_lbl.text = tr(String(gd["how"])) if k == "tiro" else String(gd["how"])
+	title_lbl.text = tr(String(gd["name"]))
+	how_lbl.text = tr(String(gd["how"]))
 	time_bar.value = 1.0
-	lives_box.visible = k == "esquivar"
+	lives_box.visible = false
 	if sfx:
 		sfx.call("cuartel_chants", false)
 	match k:
@@ -627,6 +640,8 @@ func _start(k: String) -> void:
 
 
 func _stop_game() -> void:
+	if _bells:
+		_bells.stop()
 	if _music and _music.playing:
 		_music.stop()
 	_touches.clear()
@@ -642,6 +657,9 @@ func _process(delta: float) -> void:
 		return
 	delta = minf(delta, 0.05)
 	if phase == 0:
+		if begin_btn.visible:
+			field.queue_redraw()
+			return
 		if game == "marcha":
 			_mar_countin()
 		else:
@@ -712,15 +730,7 @@ func _update_score() -> void:
 		"obstaculos":
 			score_lbl.text = "%d/%d" % [int(g.get("ok", 0)), int(g.get("rows", 0))]
 		"esquivar":
-			score_lbl.text = "%d" % int(g.get("dodged", 0))
-			for c in lives_box.get_children():
-				lives_box.remove_child(c)
-				c.queue_free()
-			for i in ESQ_LIVES:
-				var hm := _Helmet.new()
-				hm.on = i < int(g.get("lives", ESQ_LIVES))
-				hm.custom_minimum_size = Vector2(52, 40)
-				lives_box.add_child(hm)
+			score_lbl.text = "%d  ·  ×%d" % [g.hits, g.combo]
 		"marcha":
 			score_lbl.text = "%d %%" % int(round(_mar_acc() * 100.0))
 		"limpiar":
@@ -743,8 +753,7 @@ func _stars() -> int:
 			var r2: float = float(g["ok"]) / maxf(float(g["rows"]), 1.0)
 			return 3 if r2 >= 0.95 else (2 if r2 >= 0.8 else (1 if r2 >= 0.6 else 0))
 		"esquivar":
-			var hits: int = ESQ_LIVES - int(g["lives"])
-			return 0 if int(g["lives"]) <= 0 else clampi(4 - maxi(hits, 1), 0, 3)
+			return 3 if g.hits >= 12 else (2 if g.hits >= 8 else (1 if g.hits >= 4 else 0))
 		"marcha":
 			var a: float = _mar_acc()
 			return 3 if a >= 0.9 else (2 if a >= 0.78 else (1 if a >= 0.6 else 0))
@@ -759,11 +768,11 @@ func _result_text() -> String:
 		"tiro":
 			return tr("Aciertos: %d de %d · Certeros: %d%s") % [g["hits"], g["n"], g["bulls"], (tr("\nAmigos tocados: %d") % g["friends"]) if int(g["friends"]) > 0 else ""]
 		"punteria":
-			return tr("Puntos: %d de %d") % [g["points"], PUN_TARGETS * 10]
+			return tr("Puntos: %d de %d") % [g["points"], PUN_TARGETS * 10] + "\n" + tr("Rescates: %d/3") % g.rescued
 		"obstaculos":
 			return tr("Pasos limpios: %d de %d") % [g["ok"], g["rows"]]
 		"esquivar":
-			return tr("Golpes recibidos: %d · Esquivados: %d") % [ESQ_LIVES - int(g["lives"]), g["dodged"]]
+			return tr("%d golpes acertados · Mejor racha ×%d") % [g.hits, g.record]
 		"marcha":
 			return "\"" + tr(String(g["title"])) + "\"\n" + tr("Compás: %d %% · Perfectos: %d de %d") % [int(round(_mar_acc() * 100.0)), g["perfect"], (g["notes"] as Array).size()]
 		"limpiar":
@@ -780,7 +789,7 @@ func _score_num() -> int:
 		"obstaculos":
 			return int(g["ok"])
 		"esquivar":
-			return int(g["dodged"]) + int(g["lives"]) * 10
+			return int(g.hits)
 		"marcha":
 			return int(round(_mar_acc() * 100.0))
 		"limpiar":
@@ -871,6 +880,10 @@ func _show_end(s: int, before: int) -> void:
 # ------------------------------------------------------------ entrada
 
 func _field_input(ev: InputEvent) -> void:
+	if game == "esquivar":
+		if phase == 1:
+			_box_input(ev)
+		return
 	var pos := Vector2.ZERO
 	var pressed: int = -1   # 1 pulsa, 0 suelta, -1 arrastra
 	var rel := Vector2.ZERO
@@ -927,10 +940,6 @@ func _on_drag(p: Vector2, rel: Vector2) -> void:
 	match game:
 		"obstaculos":
 			g["tx"] = clampf(float(g["tx"]) + rel.x * 1.25, float(g["x0"]) + 40.0, float(g["x1"]) - 40.0)
-		"esquivar":
-			var tp: Vector2 = g["tp"]
-			tp += rel * 1.2
-			g["tp"] = _esq_clamp(tp)
 		"limpiar":
 			_lim_rub(p, rel)
 
@@ -1168,7 +1177,7 @@ func _fire_c() -> Vector2:
 
 
 func _input(ev: InputEvent) -> void:
-	if not visible or not field.visible or not _uses_pad() or end_box.visible:
+	if not visible or not field.visible or begin_btn.visible or not _uses_pad() or end_box.visible:
 		return
 	if game == "tiro":
 		if phase != 1:
@@ -1215,6 +1224,9 @@ func _input(ev: InputEvent) -> void:
 			if phase == 1:
 				var lane: int = clampi(int(pos.x / (field.size.x / 3.0)), 0, 2)
 				_mar_tap(lane)
+			return
+		if game == "tiro" and pos.distance_to(Vector2(field.size.x * 0.5, _pad_y())) <= 84:
+			_touches[idx] = "cover"
 			return
 		if game == "tiro" and pos.y < _pad_y() - JOY_R - 18.0:
 			if not _touches.values().has("look"):
@@ -1366,7 +1378,7 @@ func _tiro_init() -> void:
 	g = {"plan": plan, "next": 0, "target": {}, "n": plan.size() - Entrenamiento3D.SECTION_COUNT,
 		"hits": 0, "bulls": 0, "friends": 0, "mag": TIRO_MAG, "reload": 0.0,
 		"cool": 0.0, "recoil": 0.0, "mark": 0.0, "mark_friend": false,
-		"drag_pos": Vector2.ZERO}
+		"armor": 3, "cover": 0.0, "drag_pos": Vector2.ZERO}
 	_reset_pad()
 
 
@@ -1394,7 +1406,8 @@ func _tiro_step(delta: float) -> void:
 		if g["reload"] == 0.0:
 			g["mag"] = TIRO_MAG
 			_snd_play("clac", -4.0, 0.7)
-	_tiro_3d.move_camera(gt, DUR / Entrenamiento3D.SECTION_COUNT, control, delta, float(g["recoil"]))
+	g.cover = move_toward(g.cover, 1.0 if _touches.values().has("cover") else 0.0, delta * 6.0)
+	_tiro_3d.move_camera(gt, DUR / Entrenamiento3D.SECTION_COUNT, control, delta, float(g["recoil"]), g.cover)
 	if phase != 1:
 		return
 
@@ -1404,6 +1417,14 @@ func _tiro_step(delta: float) -> void:
 		var hit_at := float(target["hit_at"])
 		var closing := TIRO_RISE + float(target["hold"])
 		var fold := (gt - hit_at) / TIRO_FALL if hit_at >= 0.0 else 0.0
+		if not target.friend and hit_at < 0 and age >= closing and not target.get("fired", false):
+			target.fired = true
+			if g.cover < 0.65:
+				g.armor -= 1
+				shake = 0.5
+				if g.armor <= 0:
+					_finish()
+					return
 		if fold >= 1.0 or (hit_at < 0.0 and age >= closing + TIRO_FALL):
 			if hit_at < 0.0 and not bool(target["friend"]):
 				_float("¡SE ESCAPÓ!", field.size * Entrenamiento3D.RETICLE + Vector2(0, -45), Color("#f9d79c"), 37)
@@ -1414,7 +1435,7 @@ func _tiro_step(delta: float) -> void:
 			if hit_at >= 0.0:
 				extension = float(target["hit_extension"])
 			target["extension"] = extension
-			_tiro_3d.show_card(target["section"], target["socket"], target["art"], extension, fold)
+			_tiro_3d.show_card(target["section"], target["socket"], target["art"], extension, fold, sin(age * (2.6 + target.section)) * extension * 0.42)
 			return
 
 	var next: int = g["next"]
@@ -1429,7 +1450,7 @@ func _tiro_step(delta: float) -> void:
 
 
 func _tiro_shoot() -> void:
-	if float(g["cool"]) > 0.0 or float(g["reload"]) > 0.0:
+	if g.cover > 0.1 or float(g["cool"]) > 0.0 or float(g["reload"]) > 0.0:
 		return
 	g["cool"] = 0.17
 	g["mag"] = int(g["mag"]) - 1
@@ -1508,6 +1529,14 @@ func _tiro_draw() -> void:
 	if float(g["reload"]) > 0.0:
 		field.draw_arc(fire, FIRE_R + 14.0, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - float(g["reload"]) / 0.82), 40, Hud.C_YELLOW, 7.0, true)
 	_draw_pad(tr("FUEGO"))
+	var cover_at := Vector2(size_px.x * 0.5, _pad_y())
+	field.draw_circle(cover_at, 72, Color("#24395a"))
+	field.draw_arc(cover_at, 69, 0, TAU, 48, Hud.C_BLUE, 5, true)
+	_mar_label("CUBRIR", cover_at + Vector2(0, 9), 31, Color.WHITE)
+	_mar_label(tr("ESCUDO  %d/3") % g.armor, Vector2(size_px.x * 0.76, tag_at.y), 30, Hud.C_BLUE)
+	var contact: Dictionary = g.target
+	if not contact.is_empty() and not contact.friend and contact.hit_at < 0 and gt - contact.start > TIRO_RISE + contact.hold - 0.85:
+		_mar_label("¡A CUBIERTO!", aim - Vector2(0, 76), 39, Hud.C_YELLOW)
 
 
 ## Polígono con textura en coordenadas del mundo (las piezas casan entre sí)
@@ -1593,11 +1622,11 @@ func _pun_init() -> void:
 		var depth: float = clampf((p.y - 700.0) / 200.0, 0.0, 1.0)
 		var r: float = lerpf(15.0, 26.0, depth) * (1.0 - 0.02 * L)
 		var moving: bool = L >= 5 and rng.randf() < 0.25 + 0.08 * (L - 5)
-		targets.append({"p": p, "p0": p, "r": r, "moving": moving, "ph": rng.randf() * TAU, "holes": [], "score": -1, "dist": int(lerpf(300.0, 100.0, depth) / 10.0) * 10})
+		targets.append({"p": p, "p0": p, "r": r, "rescue": i % 2 == 1, "ally": p + Vector2(115, 0), "moving": moving, "ph": rng.randf() * TAU, "holes": [], "score": -1, "dist": int(lerpf(300.0, 100.0, depth) / 10.0) * 10})
 	var wind: float = 0.0
 	if L >= 3:
 		wind = rng.randf_range(0.6, 1.0) * (1.0 if rng.randf() < 0.5 else -1.0) * (0.6 + 0.15 * (L - 3))
-	g = {"targets": targets, "cur": 0, "aim": Vector2(PUN_WW * 0.5, 780.0), "tt": 0.0, "tlim": 7.0 - 0.22 * L,
+	g = {"targets": targets, "rescued": 0, "cur": 0, "aim": Vector2(PUN_WW * 0.5, 780.0), "tt": 0.0, "tlim": 16.0 - 0.3 * L,
 		"wait": 0.0, "points": 0, "hold": 0.0, "kick": 0.0, "bullet": {}, "wind": wind, "seed": rng.randf() * 100.0,
 		"clouds": [], "last": ""}
 	for k in 7:
@@ -1641,7 +1670,10 @@ func _pun_step(delta: float) -> void:
 	else:
 		g["hold"] = 0.0
 	for tg in g["targets"]:
-		if bool(tg["moving"]):
+		if tg.rescue:
+			if is_same(tg, g.targets[mini(g.cur, PUN_TARGETS - 1)]) and tg.score == -1:
+				tg.p = (tg.p0 as Vector2).lerp(tg.ally, 0.80 * clampf(g.tt / g.tlim, 0, 1))
+		elif bool(tg["moving"]):
 			tg["ph"] = float(tg["ph"]) + delta * (0.8 + 0.08 * L)
 			tg["p"] = (tg["p0"] as Vector2) + Vector2(sin(float(tg["ph"])) * 140.0, 0)
 	# bala en vuelo
@@ -1666,7 +1698,7 @@ func _pun_step(delta: float) -> void:
 	if float(g["tt"]) >= float(g["tlim"]) and b.is_empty():
 		var tg2: Dictionary = g["targets"][int(g["cur"])]
 		tg2["score"] = 0
-		_float("¡TIEMPO!", _pun_scope()["c"] + Vector2(0, -120), Hud.C_LOSS, 56)
+		_float("RESCATE FALLIDO" if tg2.rescue else "¡TIEMPO!", _pun_scope()["c"] + Vector2(0, -120), Hud.C_LOSS, 56)
 		_voice("oh")
 		g["wait"] = 1.0
 		_update_score()
@@ -1694,12 +1726,22 @@ func _pun_impact(b: Dictionary) -> void:
 	var at: Vector2 = b["at"]
 	var d: float = at.distance_to(tg["p"]) / float(tg["r"])
 	var pts: int = 0 if d > 1.0 else clampi(10 - int(floor(d * 10.0)), 1, 10)
+	if tg.rescue:
+		if at.distance_to(tg.ally) < float(tg.r):
+			_float("¡ES UN ALIADO!", _pun_scope()["c"], Hud.C_LOSS, 42)
+			pts = 0
+		elif d <= 1.0:
+			pts = 10
+			g.rescued += 1
+		else:
+			_float("VUELVE A INTENTARLO", _pun_scope()["c"], Hud.C_YELLOW, 36)
+			return
 	tg["holes"].append(at - (tg["p"] as Vector2))
 	tg["score"] = pts
 	g["points"] = int(g["points"]) + pts
 	var sc: Vector2 = _pun_scope()["c"]
 	if pts == 10:
-		_float("¡10! ¡EN EL CENTRO!", sc + Vector2(0, -140), Hud.C_YELLOW, 52)
+		_float("¡A SALVO!" if tg.rescue else "¡10! ¡EN EL CENTRO!", sc + Vector2(0, -140), Hud.C_YELLOW, 52)
 		_snd_play("entreno_diana", -2.0, 1.2)
 		_voice("hurra")
 	elif pts >= 7:
@@ -1753,6 +1795,7 @@ func _pun_draw() -> void:
 	# flecha hacia la diana cuando no se ve
 	if int(g["cur"]) < PUN_TARGETS:
 		var tg: Dictionary = g["targets"][int(g["cur"])]
+		_mar_label("PROTEGE AL SOLDADO" if tg.rescue else "DIANA", Vector2(c.x, c.y - R + 66), 34, Hud.C_YELLOW)
 		var rel: Vector2 = ((tg["p"] as Vector2) - view) * k
 		if rel.length() > R * 0.92:
 			var dir: Vector2 = rel.normalized()
@@ -1895,6 +1938,12 @@ func _pun_world() -> void:
 		var cur: bool = i == int(g["cur"])
 		var done: bool = int(tg["score"]) >= 0
 		if not cur and not done:
+			continue
+		if tg.rescue:
+			if cur:
+				_draw_sprite("res://assets/toon/soldado_run", 0, int(gt * 5), (tg.ally as Vector2) + Vector2(0, r * 1.4), r * 3.1)
+				if not done or tg.score == 0:
+					_draw_sprite("res://assets/ui/entreno_trapo_oso", 0, int(gt * 8), p + Vector2(0, r * 1.4), r * 3.1)
 			continue
 		# caballete de madera con tablero de respaldo y parapeto de sacos delante
 		_shadow(p + Vector2(0, r * 2.8), r * 1.6, r * 0.3, 0.25)
@@ -2176,151 +2225,116 @@ func _obs_row(r: Dictionary, y: float) -> void:
 # Peluches de trapo que cargan desde arriba, sacos que caen (con su sombra de aviso) y, desde
 # el nivel 4, conejos de trapo que cruzan rodando. Sube los reflejos (menos bajas).
 
+const BOX_PUNCHES := ["DIRECTO", "GANCHO", "CROCHET"]
+
 func _esq_init() -> void:
-	var W: float = field.size.x
-	var H: float = field.size.y
-	var p := Vector2(W * 0.5, H * 0.78)
-	g = {"p": p, "tp": p, "lives": ESQ_LIVES, "inv": 0.0, "dodged": 0, "dummies": [], "sacks": [], "rolls": [],
-		"sp_d": 0.6, "sp_s": 3.0, "sp_r": 6.0, "face": 1.0}
+	g = {"hands": {}, "deck": [], "order": 0, "deadline": 0.0, "hits": 0, "combo": 0,
+		"record": 0, "glove": -1, "swing": 0.0, "last": -1, "landed": false}
+	_box_next()
 
-
-func _esq_clamp(p: Vector2) -> Vector2:
-	var W: float = field.size.x
-	var H: float = field.size.y
-	return Vector2(clampf(p.x, 60.0, W - 60.0), clampf(p.y, H * 0.42, H - 110.0 - _safe_bottom()))
-
+func _box_next() -> void:
+	if g.deck.is_empty():
+		g.deck = [0, 1, 2, 3, 4, 5]
+		_tiro_shuffle(g.deck)
+	g.order = g.deck.pop_back()
+	g.deadline = gt + maxf(1.45, 3.2 - L * 0.07 - g.combo * 0.05)
 
 func _esq_step(delta: float) -> void:
-	var W: float = field.size.x
-	var H: float = field.size.y
-	var p: Vector2 = g["p"]
-	var np: Vector2 = p.move_toward(g["tp"], 1500.0 * delta)
-	if absf(np.x - p.x) > 1.0:
-		g["face"] = signf(np.x - p.x)
-	g["moving"] = np.distance_to(p) > 0.5
-	p = np
-	g["p"] = p
-	g["inv"] = maxf(float(g["inv"]) - delta, 0.0)
-	if phase != 1:
-		return
-	var spawning: bool = gt < DUR - 1.2
-	# peluches de trapo que cargan hacia abajo
-	g["sp_d"] = float(g["sp_d"]) - delta
-	if spawning and float(g["sp_d"]) <= 0.0:
-		g["sp_d"] = (1.4 - 0.065 * L) * rng.randf_range(0.7, 1.2)
-		var x: float = rng.randf_range(70.0, W - 70.0)
-		if rng.randf() < 0.45:
-			x = clampf(p.x + rng.randf_range(-120.0, 120.0), 70.0, W - 70.0)
-		g["dummies"].append({"p": Vector2(x, -60.0), "v": 360.0 + 24.0 * L + rng.randf_range(-40.0, 60.0),
-			"home": 0.12 + 0.05 * L, "kind": "oso" if rng.randf() < 0.65 else "conejo", "t": rng.randf() * 3.0})
-	# sacos que caen: sombra que crece y golpe
-	g["sp_s"] = float(g["sp_s"]) - delta
-	if spawning and float(g["sp_s"]) <= 0.0:
-		g["sp_s"] = (2.3 - 0.11 * L) * rng.randf_range(0.8, 1.2)
-		var at: Vector2 = _esq_clamp(p + Vector2(rng.randf_range(-160.0, 160.0), rng.randf_range(-120.0, 120.0)))
-		g["sacks"].append({"p": at, "t": 0.0, "fall": 1.05 - 0.04 * L, "r": 78.0})
-	# conejos que cruzan rodando de lado (nivel 4 en adelante)
-	if L >= 4:
-		g["sp_r"] = float(g["sp_r"]) - delta
-		if spawning and float(g["sp_r"]) <= 0.0:
-			g["sp_r"] = (4.5 - 0.2 * L) * rng.randf_range(0.8, 1.2)
-			var left: bool = rng.randf() < 0.5
-			g["rolls"].append({"p": Vector2(-80.0 if left else W + 80.0, clampf(p.y + rng.randf_range(-60.0, 60.0), H * 0.45, H - 140.0)),
-				"vx": (520.0 + 20.0 * L) * (1.0 if left else -1.0), "rot": 0.0})
-	var hit: bool = false
-	for i in range(g["dummies"].size() - 1, -1, -1):
-		var d: Dictionary = g["dummies"][i]
-		var dp: Vector2 = d["p"]
-		dp.y += float(d["v"]) * delta
-		if dp.y < p.y - 120.0:
-			dp.x = move_toward(dp.x, p.x, float(d["home"]) * 260.0 * delta)
-		d["p"] = dp
-		d["t"] = float(d["t"]) + delta
-		if dp.distance_to(p + Vector2(0, -10)) < 72.0 and not bool(d.get("hit", false)):
-			d["hit"] = true
-			hit = true
-		if dp.y > H + 120.0:
-			if not bool(d.get("hit", false)):
-				g["dodged"] = int(g["dodged"]) + 1
-				_update_score()
-			g["dummies"].remove_at(i)
-	for i in range(g["sacks"].size() - 1, -1, -1):
-		var s: Dictionary = g["sacks"][i]
-		s["t"] = float(s["t"]) + delta
-		if float(s["t"]) >= float(s["fall"]) and not bool(s.get("landed", false)):
-			s["landed"] = true
-			_snd_play("thud", -4.0, 0.9)
-			_burst(s["p"], Color(0.85, 0.75, 0.55, 0.7), 12, 300.0, 16.0, 0.0, 0.7, 4)
-			shake = maxf(shake, 0.2)
-			if (s["p"] as Vector2).distance_to(p) < float(s["r"]) + 20.0:
-				hit = true
-			else:
-				g["dodged"] = int(g["dodged"]) + 1
-				_update_score()
-		if float(s["t"]) > float(s["fall"]) + 0.8:
-			g["sacks"].remove_at(i)
-	for i in range(g["rolls"].size() - 1, -1, -1):
-		var ro: Dictionary = g["rolls"][i]
-		var rp: Vector2 = ro["p"]
-		rp.x += float(ro["vx"]) * delta
-		ro["p"] = rp
-		ro["rot"] = float(ro["rot"]) + float(ro["vx"]) * delta * 0.02
-		if rp.distance_to(p + Vector2(0, -10)) < 70.0 and not bool(ro.get("hit", false)):
-			ro["hit"] = true
-			hit = true
-		if rp.x < -160.0 or rp.x > W + 160.0:
-			if not bool(ro.get("hit", false)):
-				g["dodged"] = int(g["dodged"]) + 1
-				_update_score()
-			g["rolls"].remove_at(i)
-	if hit and float(g["inv"]) <= 0.0:
-		g["lives"] = int(g["lives"]) - 1
-		g["inv"] = 1.3
-		shake = 0.6
-		_voice("dolor" if int(g["lives"]) <= 1 else "oh")
-		_snd_play("squelch", -2.0)
-		_burst(p + Vector2(0, -60), Color("#FFE23B"), 6, 260.0, 14.0, 0.0, 0.5, 3)
-		_float("¡AY!", p + Vector2(0, -200), Hud.C_LOSS, 52)
+	g.swing = maxf(0.0, g.swing - delta * 3.6)
+	if phase == 1 and gt >= g.deadline:
+		g.combo = 0
+		_float("¡CAMBIO!", field.size * Vector2(0.5, 0.46), Hud.C_YELLOW, 40)
+		_box_next()
 		_update_score()
-		if int(g["lives"]) <= 0:
-			_finish()
 
+func _box_input(ev: InputEvent) -> void:
+	var id := -1
+	var pos: Vector2
+	var down: bool
+	if ev is InputEventScreenTouch:
+		id = ev.index
+		pos = ev.position
+		down = ev.pressed
+		if ev.canceled:
+			g.hands.erase(id)
+			return
+	elif ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.device != InputEvent.DEVICE_ID_EMULATION:
+		pos = ev.position
+		down = ev.pressed
+	else:
+		return
+	if down:
+		g.hands[id] = pos
+	elif g.hands.has(id):
+		var start: Vector2 = g.hands[id]
+		g.hands.erase(id)
+		var side := int(start.x >= field.size.x * 0.5)
+		var travel := pos - start
+		var punch := 0
+		if travel.length() > field.size.x * 0.045:
+			if -travel.y > absf(travel.x):
+				punch = 1
+			elif travel.x * (1 if side == 0 else -1) > absf(travel.y):
+				punch = 2
+			else:
+				return
+		g.glove = side
+		g.last = punch
+		g.swing = 1.0
+		g.landed = side * 3 + punch == g.order
+		if g.landed:
+			g.combo += 1
+			g.hits += 1
+			g.record = maxi(g.record, g.combo)
+			_snd_play("thud", -3.0, 0.9 + punch * 0.15)
+			_burst(field.size * Vector2(0.5, 0.52), Hud.C_YELLOW, 12, 210, 8, 0, 0.35, 3)
+			_box_next()
+		else:
+			g.combo = 0
+			_snd_play("clac", -6)
+			_float("PRUEBA OTRA VEZ", field.size * Vector2(0.5, 0.46), Hud.C_YELLOW, 32)
+		_update_score()
+	field.accept_event()
 
 func _esq_draw() -> void:
-	var W: float = field.size.x
-	var H: float = field.size.y
-	# patio de hormigón con el círculo de entrenamiento pintado
-	_draw_floor("hormigon", 260.0, 0.0, Color(0.95, 0.93, 0.88))
-	field.draw_arc(Vector2(W * 0.5, H * 0.66), W * 0.4, 0.0, TAU, 64, Color(1.0, 0.85, 0.2, 0.55), 10.0, true)
-	field.draw_line(Vector2(0, H * 0.42), Vector2(W, H * 0.42), Color(1, 1, 1, 0.5), 6.0)
-	_sandbags(Rect2(-20, H * 0.2, 150, 50), 2)
-	_sandbags(Rect2(W - 130, H * 0.26, 150, 50), 2)
-	# sombras de aviso de los sacos que caen
-	for s in g["sacks"]:
-		var k: float = clampf(float(s["t"]) / float(s["fall"]), 0.0, 1.0)
-		var sp: Vector2 = s["p"]
-		if not bool(s.get("landed", false)):
-			field.draw_arc(sp, float(s["r"]), 0.0, TAU, 40, Color(0.9, 0.1, 0.1, 0.5 + 0.4 * k), 5.0, true)
-			_shadow(sp, float(s["r"]) * (0.3 + 0.7 * k), float(s["r"]) * 0.45 * (0.3 + 0.7 * k), 0.35)
-			var y: float = lerpf(-120.0, sp.y, k * k)
-			_round_tex(Rect2(sp.x - 46, y - 70, 92, 66), _t("arpillera"), Color(0.95, 0.85, 0.65))
-		else:
-			var a: float = clampf(1.0 - (float(s["t"]) - float(s["fall"])) / 0.8, 0.0, 1.0)
-			_round_tex(Rect2(sp.x - 50, sp.y - 30, 100, 50), _t("arpillera"), Color(0.95, 0.85, 0.65, a))
-	var p: Vector2 = g["p"]
-	var blink: bool = float(g["inv"]) > 0.0 and int(gt * 14.0) % 2 == 0
-	_shadow(p + Vector2(0, 4), 54.0, 18.0)
-	if not blink:
-		_draw_sprite("res://assets/toon/soldado_run", 0, int(gt * 14.0) if bool(g.get("moving", false)) else 0, p + Vector2(0, 14), 190.0)
-	for ro in g["rolls"]:
-		var rp: Vector2 = ro["p"]
-		_shadow(rp + Vector2(0, 40), 58.0, 16.0)
-		_draw_sprite("res://assets/ui/entreno_trapo_conejo", 0, 0, rp + Vector2(0, 70), 150.0, Color.WHITE, float(ro["rot"]))
-	for d in g["dummies"]:
-		var dp: Vector2 = d["p"]
-		var h: float = 170.0 if String(d["kind"]) == "oso" else 160.0
-		_shadow(dp + Vector2(0, 6), 60.0, 18.0)
-		_draw_sprite("res://assets/ui/entreno_trapo_" + String(d["kind"]), 0, int(float(d["t"]) * 12.0), dp + Vector2(0, 20), h)
+	var sz := field.size
+	_mar_gradient(Rect2(Vector2.ZERO, sz), Color("#101934"), Color("#695079"))
+	for i in 12:
+		var x := sz.x * (i + 0.5) / 12
+		field.draw_circle(Vector2(x, sz.y * 0.31), 10, Color("#ffde94"))
+		field.draw_colored_polygon(PackedVector2Array([Vector2(x, sz.y * 0.31), Vector2(x - 70, sz.y * 0.7), Vector2(x + 70, sz.y * 0.7)]), Color(1, 0.84, 0.58, 0.045))
+	_mar_gradient(Rect2(0, sz.y * 0.56, sz.x, sz.y * 0.44), Color("#4c7f9e"), Color("#233454"))
+	for i in 3:
+		var y := sz.y * (0.44 + i * 0.055)
+		field.draw_line(Vector2(0, y), Vector2(sz.x, y), [Hud.C_RED, Color.WHITE, Hud.C_BLUE][i], 9, true)
+	var recoil := sin(float(g.swing) * PI) if g.landed else 0.0
+	var foot := sz * Vector2(0.5, 0.72) + Vector2(sin(gt * 3) * 12 + recoil * (35 if g.glove == 0 else -35), -12 * recoil)
+	_shadow(foot, sz.x * 0.19, 20)
+	_draw_sprite("res://assets/ui/entreno_trapo_oso", 0, int(gt * 7), foot, sz.y * 0.34)
+	var order: int = g.order
+	_mar_label(BOX_PUNCHES[order % 3] + (" IZQUIERDO" if order < 3 else " DERECHO"), sz * Vector2(0.5, 0.29), 58, Hud.C_YELLOW)
+	for side in 2:
+		var home := sz * Vector2(0.2 if side == 0 else 0.8, 0.83)
+		var swing := sin(g.swing * PI) if g.glove == side else 0.0
+		var fist := home.lerp(foot - Vector2(0, sz.y * 0.18), swing * 0.86)
+		if g.last == 2:
+			fist.x += (1 if side == 1 else -1) * 55 * swing
+		elif g.last == 1:
+			fist.y += 52 * swing
+		var color := Color("#de454b") if side == 0 else Color("#3888df")
+		var wrist := fist + Vector2(0, sz.x * 0.066)
+		var cuff := Rect2(wrist - Vector2(sz.x * 0.056, 6), Vector2(sz.x * 0.112, sz.x * 0.057))
+		field.draw_rect(cuff.grow(4), Hud.NAVY)
+		field.draw_rect(cuff, color.darkened(0.35))
+		field.draw_line(cuff.position + Vector2(2, 8), Vector2(cuff.end.x - 2, cuff.position.y + 8), Color("#ecdabc"), 5, true)
+		field.draw_circle(fist, sz.x * 0.083, Hud.NAVY)
+		field.draw_circle(fist - Vector2(0, 4), sz.x * 0.076, color)
+		field.draw_circle(fist + Vector2(-14, -18), 13, color.lightened(0.35))
+		var thumb := fist + Vector2((1 if side == 0 else -1) * sz.x * 0.064, sz.x * 0.028)
+		field.draw_circle(thumb, sz.x * 0.036, Hud.NAVY)
+		field.draw_circle(thumb - Vector2(0, 2), sz.x * 0.030, color.darkened(0.15))
+		_mar_label("IZQ" if side == 0 else "DER", home + Vector2(0, 106), 36, Color.WHITE)
+	_mar_label("TOCA: DIRECTO   ·   ↑ GANCHO   ·   AL CENTRO: CROCHET", sz * Vector2(0.5, 0.97), 29, Color.WHITE)
 
 
 # ============================================================ 4. MARCHA AL COMPÁS
@@ -2340,6 +2354,47 @@ const MAR_IMPACT_TIME := 0.38
 var _mar_audio: AudioStreamSynchronized
 var _last_march: String = ""
 
+
+# Contracanto de campanas. Las doce barras siguen los acordes de cada partitura.
+const MARCH_ROOTS := {
+	"a": [60, 55, 53, 60, 60, 60, 55, 60, 60, 55, 55, 60],
+	"b": [53, 53, 60, 60, 53, 53, 60, 53, 58, 53, 60, 53],
+	"c": [55, 55, 62, 62, 55, 55, 62, 55, 60, 62, 62, 55]
+}
+var _bells: AudioStreamPlayer
+
+func _build_bells() -> void:
+	var sound := AudioStreamWAV.new()
+	sound.format = AudioStreamWAV.FORMAT_16_BITS
+	sound.mix_rate = 22050
+	var pcm := PackedByteArray()
+	pcm.resize(22050)
+	for i in 11025:
+		var t := float(i) / sound.mix_rate
+		var wave := TAU * 523.25 * t
+		var sample := sin(wave) + 0.39 * sin(wave * 2.01) + 0.17 * sin(wave * 3.97)
+		var envelope := minf(1, t * 170) * exp(-9.0 * t) * minf(1, (0.5 - t) * 40)
+		pcm.encode_s16(i * 2, int(sample * envelope * 15000))
+	sound.data = pcm
+	_bells = AudioStreamPlayer.new()
+	_bells.bus = "Musica"
+	_bells.stream = sound
+	_bells.volume_db = -12
+	add_child(_bells)
+
+func _march_countermelody(st: float) -> void:
+	var eighth := floori((st / float(g.beat) - g.cin) * 2)
+	if eighth < 0 or eighth >= 96 or eighth == g.get("last_eighth", -1):
+		return
+	g.last_eighth = eighth
+	var phrase := eighth % 8
+	if phrase != 3 and phrase != 6 and not (phrase == 7 and eighth % 32 == 31):
+		return
+	var root: int = MARCH_ROOTS[_last_march][eighth / 8]
+	var interval := 7 if phrase == 3 else (4 if phrase == 6 else 12)
+	_bells.pitch_scale = pow(2.0, (root + interval + 12 - 72) / 12.0)
+	_bells.volume_db = -13.0 + linear_to_db(clampf(g.health, 0.1, 1))
+	_bells.play()
 
 func _mar_init() -> void:
 	var opts: Array = []
@@ -2438,6 +2493,7 @@ func _mar_step(delta: float) -> void:
 	if _music.playing:
 		gt = st
 	if phase == 1:
+		_march_countermelody(st)
 		time_bar.value = clampf(1.0 - st / float(g["dur"]), 0.0, 1.0)
 		for n in g["notes"]:
 			if int(n["res"]) < 0 and st > float(n["t"]) + WIN_GOOD:
@@ -2564,6 +2620,15 @@ func _mar_draw() -> void:
 			var wv: float = sin(gt * 6.0 + k + side) * 6.0
 			var flag := PackedVector2Array([Vector2(px, y2), Vector2(px + (40.0 if side == 0 else -40.0), y2 + 12.0 + wv), Vector2(px, y2 + 28.0)])
 			field.draw_colored_polygon(flag, [Hud.C_RED, Hud.C_YELLOW, Hud.C_BLUE][(k + side) % 3])
+	var pulse := exp(-4.0 * fposmod(maxf(st, 0.0) / beat, 1.0))
+	for side in 2:
+		var lamp := Vector2(W * (0.06 if side == 0 else 0.94), H * 0.17)
+		var beam := Vector2(W * (0.5 + 0.3 * sin(st * 0.8 + side * PI)), H * 0.56)
+		field.draw_colored_polygon(PackedVector2Array([lamp, beam - Vector2(80, 0), beam + Vector2(80, 0)]), Color(1, 0.87, 0.52, 0.09 + 0.08 * pulse))
+		for bulb in 6:
+			var at := Vector2(lamp.x, H * (0.19 + bulb * 0.065))
+			field.draw_circle(at, 13 + 5 * pulse, Color(1, 0.72, 0.32, 0.25))
+			field.draw_circle(at, 7, Color("#ffdf92"))
 	# el pelotón: 3 columnas de 4, cabo con tambor y sargento delante
 	var beat_ph: float = fposmod(st / beat, 2.0) if march_on else 0.0
 	var stomp: float = float(g["stomp"])
@@ -2730,6 +2795,7 @@ func _mar_pad(p: Vector2, r: float, lane: int, near: float) -> void:
 
 
 func _mar_label(label: String, p: Vector2, point_size: int, col: Color) -> void:
+	label = tr(label)
 	var width := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, point_size).x
 	point_size = mini(point_size, int(point_size * (field.size.x - 28.0) / maxf(width, 1.0)))
 	width = _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, point_size).x

@@ -10,7 +10,7 @@ var ent: Entrenamiento
 var frame: int = 0
 var out_dir: String = "res://shots_entreno"
 var shot_n: int = 0
-var order: Array = ["tiro", "punteria", "obstaculos", "esquivar", "marcha", "limpiar"]
+var order: Array = ["tiro", "punteria", "esquivar", "marcha"]
 var gi: int = -1
 var gf: int = 0
 var errors: int = 0
@@ -43,6 +43,8 @@ func _setup() -> void:
 
 
 func _snap(name: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	var img: Image = root.get_texture().get_image()
 	shot_n += 1
 	var path: String = "%s/%02d_%s.png" % [out_dir, shot_n, name]
@@ -115,6 +117,8 @@ func _next_game() -> void:
 
 ## Bot de cada minijuego (lo justo para que se vea jugar y se pueda acabar)
 func _bot(k: String) -> void:
+	if ent.begin_btn.visible and gf == 30:
+		ent.begin_btn.pressed.emit()
 	if int(ent.get("phase")) != 1:
 		return
 	var g: Dictionary = ent.g
@@ -145,38 +149,24 @@ func _bot(k: String) -> void:
 				elif ent.fire_down and gf - int(g.get("_hold_f", gf)) > 25:
 					ent.fire_down = false
 					ent.call("_fire_release")
-		"obstaculos":
-			var sy: float = ent.field.size.y * 0.74
-			for r in g["rowsl"]:
-				if not bool(r["done"]):
-					g["tx"] = float(r["gap"]) + (60.0 if gf % 400 < 15 else 0.0)
-					break
 		"esquivar":
-			var p: Vector2 = g["p"]
-			var away := Vector2.ZERO
-			for d in g["dummies"]:
-				var dp: Vector2 = d["p"]
-				if dp.y < p.y + 40 and dp.y > p.y - 450 and absf(dp.x - p.x) < 140:
-					away.x += 1.0 if p.x > dp.x else -1.0
-			for s in g["sacks"]:
-				if not bool(s.get("landed", false)) and (s["p"] as Vector2).distance_to(p) < 130:
-					away += (p - (s["p"] as Vector2)).normalized()
-			if away != Vector2.ZERO:
-				g["tp"] = ent.call("_esq_clamp", p + away.normalized() * 160.0)
+			if gf % 25 == 0:
+				var order_id: int = g.order
+				var left := order_id < 3
+				var start := ent.field.size * Vector2(0.25 if left else 0.75, 0.80)
+				var touch := InputEventScreenTouch.new()
+				touch.index = 0 if left else 1
+				touch.position = start
+				touch.pressed = true
+				ent._field_input(touch)
+				touch.pressed = false
+				if order_id % 3 == 1:
+					touch.position.y -= 90
+				elif order_id % 3 == 2:
+					touch.position.x += 90 if left else -90
+				ent._field_input(touch)
 		"marcha":
 			var st: float = ent.call("_song_time")
 			for n in g["notes"]:
 				if int(n["res"]) < 0 and absf(st - float(n["t"])) < 0.05 and randf() < 0.97:
 					ent.call("_mar_tap", int(n["lane"]))
-		"limpiar":
-			for s in g["stains"]:
-				if float(s["dirt"]) > 0.0:
-					var c2: Vector2 = s["p"]
-					var p2: Vector2 = c2 + Vector2(sin(gf * 0.7) * 60.0, cos(gf * 0.5) * 30.0)
-					ent.touching = true
-					ent.call("_on_drag", p2, Vector2(28, 0))
-					break
-			for f in g["fluff"]:
-				if float(f["dirt"]) > 0.0:
-					ent.call("_on_drag", f["p"], Vector2(20, 0))
-					break

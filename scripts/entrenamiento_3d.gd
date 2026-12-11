@@ -79,7 +79,7 @@ func reset(section_time: float) -> void:
 	move_camera(0.0, section_time, Vector2.ZERO, 0.0, 0.0)
 
 
-func move_camera(elapsed: float, section_time: float, control: Vector2, delta: float, recoil: float) -> void:
+func move_camera(elapsed: float, section_time: float, control: Vector2, delta: float, recoil: float, cover: float = 0.0) -> void:
 	var enter_second := smoothstep(section_time - 1.34, section_time + 0.30, elapsed)
 	var enter_third := smoothstep(section_time * 2.0 - 1.34, section_time * 2.0 + 0.30, elapsed)
 	var distance := (enter_second + enter_third) * SECTION_DEPTH + elapsed * 0.025
@@ -88,7 +88,7 @@ func move_camera(elapsed: float, section_time: float, control: Vector2, delta: f
 		rotate_view(control * Vector2(0.95, 0.70) * delta)
 	elif absf(walking) > 0.08:
 		look = look.move_toward(Vector2.ZERO, delta * 0.6)
-	camera.position = Vector3(-0.19 * enter_second + 0.39 * enter_third, EYE_HEIGHT + sin(elapsed * 15.0) * absf(walking) * 0.035, 0.75 - distance)
+	camera.position = Vector3(-0.19 * enter_second + 0.39 * enter_third, EYE_HEIGHT - cover * 0.70 + sin(elapsed * 15.0) * absf(walking) * 0.035, 0.75 - distance)
 	camera.rotation = Vector3(-look.y + recoil * 0.009, -look.x, walking * 0.013)
 
 
@@ -96,7 +96,7 @@ func rotate_view(amount: Vector2) -> void:
 	look = (look + amount).clamp(-AIM_LIMIT, AIM_LIMIT)
 
 
-func show_card(section: int, socket: int, art: String, extension: float, fold: float) -> void:
+func show_card(section: int, socket: int, art: String, extension: float, fold: float, slide: float = 0.0) -> void:
 	if not _cards.has(art):
 		var texture := load(CARD_DIR + art + ".webp") as Texture2D
 		var material := StandardMaterial3D.new()
@@ -117,6 +117,7 @@ func show_card(section: int, socket: int, art: String, extension: float, fold: f
 		(card.mesh as QuadMesh).size = _card_size
 		card.material_override = stencil["material"]
 	cutout.position = (spot["hidden"] as Vector3).lerp(spot["out"], extension)
+	cutout.position.x += slide
 	cutout.rotation = Vector3(-fold * 1.35, float(spot["angle"]), 0.0)
 	cutout.visible = true
 

@@ -761,3 +761,36 @@ TERMINAR MISIÓN,TERMINAR MISIÓN,END MISSION,TERMINER LA MISSION,MISSION BEENDE
 ▶ ANUNCIO · VOLVER CON %d SOLDADOS,▶ ANUNCIO · VOLVER CON %d SOLDADOS,▶ AD · RETURN WITH %d TROOPS,▶ PUB · REVENIR AVEC %d SOLDATS,▶ VIDEO · MIT %d SOLDATEN ZURÜCK,▶ VIDEO · TORNA CON %d SOLDATI,▶ ANÚNCIO · VOLTAR COM %d SOLDADOS
 ▶ ANUNCIO · REINTENTAR CON ESPECIALES ×2,▶ ANUNCIO · REINTENTAR CON ESPECIALES ×2,▶ AD · RETRY WITH DOUBLE SPECIALS,▶ PUB · RÉESSAYER AVEC SPÉCIALES ×2,▶ VIDEO · NEUSTART MIT SPEZIALWAFFEN ×2,▶ VIDEO · RIPROVA CON SPECIALI ×2,▶ ANÚNCIO · REPETIR COM ESPECIAIS ×2
 ▶ ANUNCIO · REINTENTAR CON 2 MISILES,▶ ANUNCIO · REINTENTAR CON 2 MISILES,▶ AD · RETRY WITH 2 MISSILES,▶ PUB · RÉESSAYER AVEC 2 MISSILES,▶ VIDEO · NEUSTART MIT 2 RAKETEN,▶ VIDEO · RIPROVA CON 2 MISSILI,▶ ANÚNCIO · REPETIR COM 2 MÍSSEIS
+"PUNTERÍA · SNIPER","PUNTERÍA · SNIPER","MARKSMANSHIP · SNIPER","PRÉCISION · SNIPER","ZIELTRAINING · SNIPER","PRECISIONE · CECCHINO","PONTARIA · SNIPER"
+"BOXEO CON PELUCHES","BOXEO CON PELUCHES","PLUSH BOXING","BOXE CONTRE PELUCHES","PLÜSCHBOXEN","BOXE CON I PELUCHE","BOXE COM PELÚCIAS"
+"Alterna dianas y rescates. Sigue la flecha con el joystick. Mantén el botón para estabilizar la mira y suéltalo para disparar. Detén al peluche antes de que alcance al soldado verde.","Alterna dianas y rescates. Sigue la flecha con el joystick. Mantén el botón para estabilizar la mira y suéltalo para disparar. Detén al peluche antes de que alcance al soldado verde.","Alternate targets and rescues. Follow the arrow with the stick. Hold the button to steady your aim and release to shoot. Stop the plush before it reaches the green soldier.","Alterne cibles et sauvetages. Suis la flèche au joystick. Maintiens le bouton pour stabiliser la visée et relâche pour tirer. Arrête la peluche avant le soldat vert.","Wechsle zwischen Zielscheiben und Rettungen. Folge dem Pfeil mit dem Stick. Halte die Taste zum Zielen und lasse sie zum Schießen los. Stoppe das Plüschtier vor dem grünen Soldaten.","Alterna bersagli e salvataggi. Segui la freccia con il joystick. Tieni premuto per stabilizzare la mira e rilascia per sparare. Ferma il peluche prima che raggiunga il soldato verde.","Alterne alvos e resgates. Siga a seta com o joystick. Segure o botão para firmar a mira e solte para disparar. Detenha a pelúcia antes que alcance o soldado verde."
+"Cada pulgar controla su lado del ring. Toca para un directo, desliza hacia arriba para un gancho o hacia el centro para un crochet. Sigue las órdenes del entrenador.","Cada pulgar controla su lado del ring. Toca para un directo, desliza hacia arriba para un gancho o hacia el centro para un crochet. Sigue las órdenes del entrenador.","Each thumb controls its side. Tap for a straight, swipe up for an uppercut or inward for a hook. Follow the coach.","Chaque pouce contrôle son côté. Touche pour un direct, glisse vers le haut pour un uppercut ou vers le centre pour un crochet. Suis le coach.","Jeder Daumen steuert seine Seite. Tippe für eine Gerade, wische hoch für einen Aufwärtshaken oder zur Mitte für einen Seitwärtshaken. Folge dem Trainer.","Ogni pollice controlla il suo lato. Tocca per un diretto, scorri in alto per un montante o verso il centro per un gancio. Segui il coach.","Cada polegar controla seu lado. Toque para um direto, deslize para cima para um uppercut ou para o centro para um cruzado. Siga o treinador."
+"COMENZAR","COMENZAR","START","COMMENCER","STARTEN","INIZIA","COMEÇAR"
+"PROTEGE AL SOLDADO","PROTEGE AL SOLDADO","PROTECT THE SOLDIER","PROTÈGE LE SOLDAT","SCHÜTZE DEN SOLDATEN","PROTEGGI IL SOLDATO","PROTEJA O SOLDADO"
+"DIANA","DIANA","TARGET","CIBLE","ZIELSCHEIBE","BERSAGLIO","ALVO"
+"¡A SALVO!","¡A SALVO!","RESCUED!","SAUVÉ !","GERETTET!","IN SALVO!","A SALVO!"
+"RESCATE FALLIDO","RESCATE FALLIDO","RESCUE FAILED","SAUVETAGE RATÉ","RETTUNG GESCHEITERT","SALVATAGGIO FALLITO","RESGATE FALHOU"
+"¡ES UN ALIADO!","¡ES UN ALIADO!","THAT'S AN ALLY!","C’EST UN ALLIÉ !","EIN VERBÜNDETER!","È UN ALLEATO!","É UM ALIADO!"
+"VUELVE A INTENTARLO","VUELVE A INTENTARLO","TRY AGAIN","RÉESSAIE","NOCH EINMAL","RIPROVA","TENTE DE NOVO"
+"¡CAMBIO!","¡CAMBIO!","SWITCH!","CHANGE !","WECHSEL!","CAMBIO!","TROCA!"
+"PRUEBA OTRA VEZ","PRUEBA OTRA VEZ","TRY AGAIN","RÉESSAIE","NOCH EINMAL","RIPROVA","TENTE DE NOVO"
+"CUBRIR","CUBRIR","COVER","ABRI","DECKUNG","RIPARO","ABRIGO"
+"ESCUDO  %d/3","ESCUDO  %d/3","SHIELD  %d/3","BOUCLIER  %d/3","SCHILD  %d/3","SCUDO  %d/3","ESCUDO  %d/3"
+"¡A CUBIERTO!","¡A CUBIERTO!","TAKE COVER!","À COUVERT !","IN DECKUNG!","AL RIPARO!","PROTEJA-SE!"
+"DIRECTO IZQUIERDO","DIRECTO IZQUIERDO","LEFT STRAIGHT","DIRECT GAUCHE","GERADE LINKS","DIRETTO SINISTRO","DIRETO ESQUERDO"
+"DIRECTO DERECHO","DIRECTO DERECHO","RIGHT STRAIGHT","DIRECT DROIT","GERADE RECHTS","DIRETTO DESTRO","DIRETO DIREITO"
+"GANCHO IZQUIERDO","GANCHO IZQUIERDO","LEFT UPPERCUT","UPPERCUT GAUCHE","AUFWÄRTS LINKS","MONTANTE SINISTRO","UPPERCUT ESQUERDO"
+"GANCHO DERECHO","GANCHO DERECHO","RIGHT UPPERCUT","UPPERCUT DROIT","AUFWÄRTS RECHTS","MONTANTE DESTRO","UPPERCUT DIREITO"
+"CROCHET IZQUIERDO","CROCHET IZQUIERDO","LEFT HOOK","CROCHET GAUCHE","HAKEN LINKS","GANCIO SINISTRO","CRUZADO ESQUERDO"
+"CROCHET DERECHO","CROCHET DERECHO","RIGHT HOOK","CROCHET DROIT","HAKEN RECHTS","GANCIO DESTRO","CRUZADO DIREITO"
+"TOCA: DIRECTO   ·   ↑ GANCHO   ·   AL CENTRO: CROCHET","TOCA: DIRECTO   ·   ↑ GANCHO   ·   AL CENTRO: CROCHET","TAP: STRAIGHT   ·   ↑ UPPERCUT   ·   INWARD: HOOK","TOUCHE : DIRECT   ·   ↑ UPPERCUT   ·   CENTRE : CROCHET","TIPPEN: GERADE   ·   ↑ AUFWÄRTS   ·   ZUR MITTE: HAKEN","TOCCA: DIRETTO   ·   ↑ MONTANTE   ·   AL CENTRO: GANCIO","TOQUE: DIRETO   ·   ↑ UPPERCUT   ·   AO CENTRO: CRUZADO"
+"Rescates: %d/3","Rescates: %d/3","Rescues: %d/3","Sauvetages : %d/3","Rettungen: %d/3","Salvataggi: %d/3","Resgates: %d/3"
+"%d golpes acertados · Mejor racha ×%d","%d golpes acertados · Mejor racha ×%d","%d punches landed · Best streak ×%d","%d coups réussis · Série ×%d","%d Treffer · Beste Serie ×%d","%d colpi a segno · Serie ×%d","%d acertos · Melhor série ×%d"
+"Apunta con el joystick o desliza para mirar.
+Dispara a los peluches. Mantén CUBRIR al ver la alerta para esquivar su respuesta.","Apunta con el joystick o desliza para mirar.
+Dispara a los peluches. Mantén CUBRIR al ver la alerta para esquivar su respuesta.","Aim with the stick or drag to look.
+Shoot the plush toys. Hold COVER when warned.","Vise au joystick ou glisse pour regarder.
+Tire sur les peluches. Maintiens ABRI à l’alerte.","Ziele mit dem Stick oder wische zum Umsehen.
+Triff die Plüschtiere. Halte bei Alarm DECKUNG.","Mira con il joystick o trascina per guardare.
+Colpisci i peluche. Tieni premuto RIPARO quando appare l’allarme.","Mire com o joystick ou arraste para olhar.
+Acerte as pelúcias. Segure ABRIGO ao ver o alerta."

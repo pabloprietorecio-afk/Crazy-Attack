@@ -1576,6 +1576,12 @@ func _build_shop() -> void:
 		_click()
 		training_pressed.emit())
 	cq_view.add_child(tr)
+	tr.pivot_offset = tr.custom_minimum_size * 0.5
+	var nudge := tr.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	nudge.tween_interval(3.0)
+	nudge.tween_property(tr, "rotation_degrees", -2.0, 0.16)
+	nudge.tween_property(tr, "rotation_degrees", 2.0, 0.28)
+	nudge.tween_property(tr, "rotation_degrees", 0.0, 0.16)
 	shop_box = VBoxContainer.new()
 	var v := shop_box
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
