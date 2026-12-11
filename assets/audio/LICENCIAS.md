@@ -111,3 +111,10 @@ de **kevp888 (Kevin Luce)**, [Freesound 654077](https://freesound.org/s/654077/)
 [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
 El audio de A Tank Story se recortó a 1,5 s, se aplicó compresión ligera y se redujo el pico inicial en 4 dB.
 Toy Soldier Z reutiliza ese archivo sin editarlo.
+
+## Boxeo del cuartel
+
+Las seis órdenes en castellano usan la voz sintética de tripulación `em_alex` de
+Kokoro, también utilizada en A Tank Story. Son grabaciones nuevas para este
+entrenamiento. Los tres impactos combinan percusión grave, un chasquido de cuero
+y una cola corta de tela, sintetizados para Toy Soldier Z.

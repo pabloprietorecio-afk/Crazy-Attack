@@ -24,7 +24,6 @@ func run() -> void:
 			e.g.plan[0].hit_at = 1.0
 			e.g.hits = 1
 			e.g.next = 2
-			e.g.armor = 0
 		elif key == "punteria":
 			for target in e.g.targets:
 				target.score = 0
@@ -48,7 +47,7 @@ func run() -> void:
 		e._on_ad_rewarded(tag)
 		check(e.phase == 1 and e._continued, key + " resume")
 		match key:
-			"tiro": check(e.g.hits == 1 and e.g.armor == 3, "gallery score")
+			"tiro": check(e.g.hits == 1 and e.g.plan.size() < Entrenamiento3D.SECTION_COUNT * 3, "gallery score")
 			"punteria": check(e.g.cur == 1 and e.g.points == 10, "sniper score")
 			"marcha": check(e.g.notes[0].res == 2 and e.g.notes[1].res == -1, "march notes")
 			"esquivar": check(e.g.hits == 2 and e._dur() > e.gt, "boxing overtime")

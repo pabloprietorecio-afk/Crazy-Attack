@@ -82,8 +82,13 @@ func _process(_delta: float) -> bool:
 			_snap(k + "_jugando")
 		if k == "marcha" and (gf == 560 or gf == 800):
 			_snap(k + "_jugando_%d" % gf)
-		if k == "tiro" and gf in [374, 624]:
-			_snap(k + "_tramo_%d" % (2 if gf == 374 else 3))
+		if k == "tiro" and gf in [374, 624, 873, 1122, 1371]:
+			_snap(k + "_tramo_%d" % (1 + floori((gf - 100) / 249.0)))
+		if k == "punteria" and ent.g.cur < 6 and not ent.g.get("_shot_fall", false):
+			var active: Dictionary = ent.g.targets[ent.g.cur]
+			if active.has("fall_at") and ent.gt - active.fall_at > 0.45:
+				ent.g._shot_fall = true
+				_snap("rescate_caida")
 		if k == "punteria" and gf > 100 and float(ent.g.get("hold", 0.0)) > 0.5 and not bool(ent.g.get("_shot_mira", false)):
 			ent.g["_shot_mira"] = true
 			_snap(k + "_mira")

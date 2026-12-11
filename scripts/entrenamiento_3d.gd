@@ -2,17 +2,18 @@ class_name Entrenamiento3D
 extends Node
 ## Decorado a escala de los soldaditos. La cámara y las siluetas comparten el mismo mundo.
 
-const SECTION_DEPTH := 10.6
-const SECTION_COUNT := 3
+const SECTION_DEPTH := 17.0
+const SECTION_COUNT := 6
+const RANGE := [5.4, 8.2, 6.8, 10.0, 7.6, 12.2]
 const SOCKET_COUNT := 3
 const CARD_HEIGHT := 1.8
 const EYE_HEIGHT := 1.57
 const RETICLE := Vector2(0.5, 0.465)
 const AIM_LIMIT := Vector2(0.24, 0.16)
 const CARD_DIR := "res://assets/ui/identificacion/"
-const SET_WALLS := ["fabrica_ladrillo", "madera_refugio", "fabrica_chapa"]
-const SET_COLORS := [Color("#dc9a7a"), Color("#d0ad7b"), Color("#91adb6")]
-const SET_MARKS := [Color("#f28a58"), Color("#e8c379"), Color("#67bbc0")]
+const SET_WALLS := ["fabrica_ladrillo", "madera_refugio", "fabrica_chapa", "castillo_muro", "barco_casco", "feria_madera"]
+const SET_COLORS := [Color("#dc9a7a"), Color("#d0ad7b"), Color("#91adb6"), Color("#acb5c8"), Color("#bd9782"), Color("#c88671")]
+const SET_MARKS := [Color("#f28a58"), Color("#e8c379"), Color("#67bbc0"), Color("#a49deb"), Color("#488fb5"), Color("#ed8466")]
 
 var viewport: SubViewport
 var camera: Camera3D
@@ -79,16 +80,17 @@ func reset(section_time: float) -> void:
 	move_camera(0.0, section_time, Vector2.ZERO, 0.0, 0.0)
 
 
-func move_camera(elapsed: float, section_time: float, control: Vector2, delta: float, recoil: float, cover: float = 0.0) -> void:
-	var enter_second := smoothstep(section_time - 1.34, section_time + 0.30, elapsed)
-	var enter_third := smoothstep(section_time * 2.0 - 1.34, section_time * 2.0 + 0.30, elapsed)
-	var distance := (enter_second + enter_third) * SECTION_DEPTH + elapsed * 0.025
-	var walking := sin(PI * (enter_second + enter_third))
+func move_camera(elapsed: float, section_time: float, control: Vector2, delta: float, recoil: float) -> void:
+	var travel := 0.0
+	for section in range(1, SECTION_COUNT):
+		travel += smoothstep(section * section_time - 1.25, section * section_time + 0.15, elapsed)
+	var distance := travel * SECTION_DEPTH
+	var walking := absf(sin(PI * travel))
 	if control.length_squared() > 0.001:
 		rotate_view(control * Vector2(0.95, 0.70) * delta)
 	elif absf(walking) > 0.08:
 		look = look.move_toward(Vector2.ZERO, delta * 0.6)
-	camera.position = Vector3(-0.19 * enter_second + 0.39 * enter_third, EYE_HEIGHT - cover * 0.70 + sin(elapsed * 15.0) * absf(walking) * 0.035, 0.75 - distance)
+	camera.position = Vector3(0.12 * sin(travel * 1.3), EYE_HEIGHT + sin(elapsed * 15.0) * absf(walking) * 0.035, 0.75 - distance)
 	camera.rotation = Vector3(-look.y + recoil * 0.009, -look.x, walking * 0.013)
 
 
@@ -166,7 +168,12 @@ func _build_world() -> void:
 
 	var env := WorldEnvironment.new()
 	var surroundings := Environment.new()
-	surroundings.background_mode = Environment.BG_COLOR
+	var sky_material := PanoramaSkyMaterial.new()
+	sky_material.panorama = preload("res://assets/entreno/taller.webp")
+	surroundings.sky = Sky.new()
+	surroundings.sky.sky_material = sky_material
+	surroundings.background_mode = Environment.BG_SKY
+	surroundings.fog_sky_affect = 0.06
 	surroundings.background_color = Color("#8ea6b1")
 	surroundings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	surroundings.ambient_light_color = Color("#edf1ee")
@@ -194,21 +201,21 @@ func _build_world() -> void:
 
 	var ground := MeshInstance3D.new()
 	var surface := PlaneMesh.new()
-	surface.size = Vector2(12.0, 39.0)
+	surface.size = Vector2(12.0, SECTION_DEPTH * SECTION_COUNT + 6.0)
 	var asphalt := _material(Color("#9c9b8f"), "asfalto").duplicate() as StandardMaterial3D
-	asphalt.uv1_scale = Vector3(5.0, 16.0, 1.0)
+	asphalt.uv1_scale = Vector3(5.0, 44.0, 1.0)
 	ground.mesh = surface
 	ground.material_override = asphalt
-	ground.position.z = -15.0
+	ground.position.z = 3.0 - surface.size.y * 0.5
 	world.add_child(ground)
-	_covers.append(AABB(Vector3(-6.0, -0.2, -34.5), Vector3(12.0, 0.2, 39.0)))
+	_covers.append(AABB(Vector3(-6.0, -0.2, 3.0 - surface.size.y), Vector3(12.0, 0.2, surface.size.y)))
 	for section in SECTION_COUNT:
 		_build_section(section)
-	_box(Vector3(7.5, 4.5, 0.45), Vector3(0, 2.25, -33.3), _material(Color("#4a626b"), "fabrica_chapa"), true)
+	_box(Vector3(7.5, 4.5, 0.45), Vector3(0, 2.25, -SECTION_DEPTH * SECTION_COUNT), _material(Color("#4a626b"), "fabrica_chapa"), true)
 	var shutter := _material(Color("#455967"))
-	_box(Vector3(3.43, 2.77, 0.15), Vector3(0, 1.38, -33.04), shutter)
+	_box(Vector3(3.43, 2.77, 0.15), Vector3(0, 1.38, -SECTION_DEPTH * SECTION_COUNT + 0.26), shutter)
 	for slat in 8:
-		_box(Vector3(3.35, 0.08, 0.065), Vector3(0, 0.22 + slat * 0.32, -32.93), _material(Color("#6d828b")))
+		_box(Vector3(3.35, 0.08, 0.065), Vector3(0, 0.22 + slat * 0.32, -SECTION_DEPTH * SECTION_COUNT + 0.37), _material(Color("#6d828b")))
 
 	cutout = Node3D.new()
 	cutout.name = "CardboardCutout"
@@ -242,8 +249,8 @@ func _build_section(section: int) -> void:
 			bag.rotation.y = PI * 0.5 + 0.05 * sin(section + col)
 	_covers.append(AABB(Vector3(2.19, 0, z - 4.52), Vector3(0.46, 0.36, 2.1)))
 	for side in [-1.0, 1.0]:
-		_box(Vector3(0.28, 3.8, SECTION_DEPTH), Vector3(side * 3.05, 1.9, z - 5.2), wall, true)
-		_box(Vector3(0.35, 0.24, SECTION_DEPTH), Vector3(side * 2.98, 0.12, z - 5.2), dark)
+		_box(Vector3(0.28, 3.8, SECTION_DEPTH), Vector3(side * 3.05, 1.9, z - SECTION_DEPTH * 0.5), wall, true)
+		_box(Vector3(0.35, 0.24, SECTION_DEPTH), Vector3(side * 2.98, 0.12, z - SECTION_DEPTH * 0.5), dark)
 		_box(Vector3(0.24, 3.25, 0.31), Vector3(side * 1.7, 1.625, z - 1.25), frame, true)
 		_box(Vector3(0.26, 0.28, 0.34), Vector3(side * 1.7, 0.24, z - 1.25), accent)
 		var trim_z: float = z - (4.25 if side < 0.0 else 5.35)
@@ -265,9 +272,24 @@ func _build_section(section: int) -> void:
 	sign.position = Vector3(0, 2.93, z - 1.035)
 	world.add_child(sign)
 
+	# Escenografía fuera de la línea de tiro: cartelería, luminarias y atrezzo por sala.
+	var motifs := ["fabrica_carteles", "estante_libros", "fabrica_rayas", "castillo_estandartes", "barco_mapa", "feria_carteles"]
+	var poster := _material(Color.WHITE, motifs[section])
+	for side in [-1, 1]:
+		var place := Vector3(side * 2.65, 1.96, z - RANGE[section] + 0.45)
+		_box(Vector3(0.9, 1.13, 0.08), place, frame)
+		_box(Vector3(0.84, 1.06, 0.035), place + Vector3(0, 0, 0.061), poster)
+		for tier in 2:
+			var crate := Vector3(side * (2.43 + tier * 0.08), 0.28 + 0.52 * tier, z - RANGE[section] + 1.1)
+			_box(Vector3(0.78 - tier * 0.12, 0.53, 0.64), crate, wood)
+			_box(Vector3(0.09, 0.55, 0.67), crate + Vector3(0.23,0,0), frame)
+		var lamp := _material(Color("#ffecba"))
+		lamp.emission_enabled = true
+		lamp.emission = Color("#ffc474")
+		_box(Vector3(0.42, 0.10, 0.24), Vector3(side * 1.28, 3.01, z - 1.19), lamp)
 	# Dos paneles desfasados forman esquinas. La base del recorte permanece en el suelo.
 	for side in [-1.0, 1.0]:
-		var corner_z: float = z - (6.2 if side == -1.0 else 7.65)
+		var corner_z: float = z - float(RANGE[section]) - (0.0 if side < 0 else 1.15)
 		_box(Vector3(1.34, 3.18, 0.25), Vector3(side * 2.39, 1.59, corner_z), wall, true)
 		_box(Vector3(0.14, 3.24, 0.33), Vector3(side * 1.75, 1.62, corner_z), frame, true)
 		_box(Vector3(1.38, 0.13, 0.28), Vector3(side * 2.39, 2.24, corner_z + 0.014), accent)
@@ -278,15 +300,15 @@ func _build_section(section: int) -> void:
 		})
 
 	# El tercer recorte sube detrás de un parapeto bajo.
-	var box_center := Vector3(0.12, 0.366, z - 9.02)
+	var box_center := Vector3(0.12, 0.366, z - float(RANGE[section]) - 2.45)
 	_box(Vector3(1.48, 0.73, 0.75), box_center, wood, true)
 	_box(Vector3(1.53, 0.10, 0.80), box_center + Vector3(0, 0.35, 0), frame, true)
 	for side in [-1.0, 1.0]:
 		_box(Vector3(0.11, 0.61, 0.055), box_center + Vector3(side * 0.60, 0, 0.39), frame)
 	_box(Vector3(0.40, 0.14, 0.045), box_center + Vector3(0, 0.04, 0.39), accent)
 	_spots.append({
-		"hidden": Vector3(0.12, -1.56, z - 9.61),
-		"out": Vector3(0.12, 0.15, z - 9.61), "angle": 0.02,
+		"hidden": Vector3(0.12, -1.56, box_center.z - 0.59),
+		"out": Vector3(0.12, 0.15, box_center.z - 0.59), "angle": 0.02,
 	})
 
 
@@ -298,6 +320,11 @@ func _material(color: Color, texture_name: String = "") -> StandardMaterial3D:
 		material.roughness = 0.93
 		if not texture_name.is_empty():
 			material.albedo_texture = load("res://assets/tex/%s.png" % texture_name) as Texture2D
+			var normal := "res://assets/tex/%s_n.png" % texture_name
+			if ResourceLoader.exists(normal):
+				material.normal_enabled = true
+				material.normal_texture = load(normal)
+				material.normal_scale = 0.65
 		_materials[key] = material
 	return _materials[key]
 

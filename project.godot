@@ -11,6 +11,8 @@ boot_splash/bg_color=Color(0.98, 0.976, 0.969, 1)
 boot_splash/show_image=false
 
 [display]
+
+window/tts/enable=true
 window/size/viewport_width=720
 window/size/viewport_height=1280
 window/size/window_width_override=405

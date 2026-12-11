@@ -20,7 +20,7 @@ const DUR := 25.0
 const SAVE_KEYS := ["tiro", "punteria", "esquivar", "marcha", "obstaculos", "limpiar"]
 const GAMES := [
 	{"key": "tiro", "name": "IDENTIFICACIÓN 3D", "qual": "Tiro selectivo", "what": "de daño",
-		"how": "Apunta con el joystick o desliza para mirar.\nDispara a los peluches. Mantén CUBRIR al ver la alerta para esquivar su respuesta.", "col": Color("#E8344E")},
+		"how": "Apunta con el joystick o desliza para mirar.\nDispara solo a los peluches y deja pasar a los aliados.", "col": Color("#E8344E")},
 	{"key": "punteria", "name": "PUNTERÍA · SNIPER", "qual": "Pulso firme", "what": "de daño a jefes y gigantes",
 		"how": "Alterna dianas y rescates. Sigue la flecha con el joystick. Mantén el botón para estabilizar la mira y suéltalo para disparar. Detén al peluche antes de que alcance al soldado verde.", "col": Color("#FFC233")},
 	{"key": "esquivar", "name": "BOXEO CON PELUCHES", "qual": "Reflejos", "what": "de bajas por golpes y mordiscos",
@@ -79,6 +79,8 @@ var touch_pos: Vector2 = Vector2.ZERO
 var _tex: Dictionary = {}
 var _sheets: Dictionary = {}
 var _font: Font
+var _coach := AudioStreamPlayer.new()
+var _coach_tts := false
 var _music: AudioStreamPlayer
 var _snd: Dictionary = {}
 var _players: Array = []
@@ -117,6 +119,10 @@ func _ready() -> void:
 		pl.bus = "Efectos"
 		add_child(pl)
 		_players.append(pl)
+	_coach.bus = "Efectos"
+	add_child(_coach)
+	for punch in ["directo", "gancho", "crochet"]:
+		_snd["impacto_" + punch] = load("res://assets/entreno/impacto-" + punch + ".wav")
 	_music = AudioStreamPlayer.new()
 	_music.bus = "Musica"
 	if ResourceLoader.exists("res://assets/audio/entreno_marcha.ogg"):
@@ -441,17 +447,15 @@ func _resume_training() -> void:
 				if passed_ally or stopped_enemy:
 					continue
 				contact.hit_at = -1.0
-				contact.erase("fired")
 				remaining.append(contact)
 			g.plan = remaining
 			g.next = 0
 			g.target = {}
-			g.armor = 3
 			g.friends = 0
 			g.mag = TIRO_MAG
 			g.reload = 0.0
-			gt = maxf(0, float(remaining[0].start) - 1.0) if not remaining.is_empty() else DUR - 1
-			_tiro_3d.reset(DUR / Entrenamiento3D.SECTION_COUNT)
+			gt = maxf(0, float(remaining[0].start) - 1.0) if not remaining.is_empty() else _dur() - 1
+			_tiro_3d.reset(TIRO_SECTION_TIME)
 		"punteria":
 			g.cur = 0
 			g.wait = 0.0
@@ -749,6 +753,7 @@ func _start(k: String) -> void:
 
 
 func _stop_game() -> void:
+	_quiet_coach()
 	_pending_ad = ""
 	if _bells:
 		_bells.stop()
@@ -811,6 +816,8 @@ func _process(delta: float) -> void:
 
 
 func _dur() -> float:
+	if game == "tiro":
+		return TIRO_SECTION_TIME * Entrenamiento3D.SECTION_COUNT
 	if game == "punteria":
 		return 9999.0
 	if game == "marcha":
@@ -848,8 +855,6 @@ func _update_score() -> void:
 
 
 func _stars() -> int:
-	if game == "tiro" and g.armor <= 0:
-		return 0
 	match game:
 		"tiro":
 			# cada amigo tocado resta dos aciertos; los certeros suman un cuarto
@@ -913,6 +918,7 @@ func _finish() -> void:
 	if phase == 2:
 		return
 	phase = 2
+	_quiet_coach()
 	if _music.playing and game != "marcha":
 		_music.stop()
 	_touches.clear()
@@ -1344,9 +1350,6 @@ func _input(ev: InputEvent) -> void:
 				var lane: int = clampi(int(pos.x / (field.size.x / 3.0)), 0, 2)
 				_mar_tap(lane)
 			return
-		if game == "tiro" and pos.distance_to(Vector2(field.size.x * 0.5, _pad_y())) <= 84:
-			_touches[idx] = "cover"
-			return
 		if game == "tiro" and pos.y < _pad_y() - JOY_R - 18.0:
 			if not _touches.values().has("look"):
 				_touches[idx] = "look"
@@ -1459,6 +1462,7 @@ func _draw_pad(fire_label: String, hold_k: float = -1.0) -> void:
 # ============================================================ 1. IDENTIFICACIÓN 3D
 
 const TIRO_MAG := 8
+const TIRO_SECTION_TIME := 8.3
 const TIRO_INTRO := 0.67
 const TIRO_BEAT := 2.15
 const TIRO_RISE := 0.27
@@ -1468,7 +1472,7 @@ const TIRO_FRIENDS := ["soldado", "sargento", "capitan"]
 
 
 func _tiro_init() -> void:
-	var section_time := DUR / Entrenamiento3D.SECTION_COUNT
+	var section_time := TIRO_SECTION_TIME
 	_tiro_3d.set_active(true)
 	_tiro_3d.set_quality(bool(main.get("gfx_high")) if main else false)
 	_tiro_3d.resize_for(field.size)
@@ -1490,6 +1494,9 @@ func _tiro_init() -> void:
 			if not friend and enemies.is_empty():
 				enemies = TIRO_ENEMIES.duplicate()
 				_tiro_shuffle(enemies)
+			if friend and allies.is_empty():
+				allies = TIRO_FRIENDS.duplicate()
+				_tiro_shuffle(allies)
 			var art: String = allies.pop_back() if friend else enemies.pop_back()
 			plan.append({"start": section * section_time + TIRO_INTRO + beat * TIRO_BEAT,
 				"section": section, "socket": sockets[beat], "friend": friend, "art": art,
@@ -1497,7 +1504,7 @@ func _tiro_init() -> void:
 	g = {"plan": plan, "next": 0, "target": {}, "n": plan.size() - Entrenamiento3D.SECTION_COUNT,
 		"hits": 0, "bulls": 0, "friends": 0, "mag": TIRO_MAG, "reload": 0.0,
 		"cool": 0.0, "recoil": 0.0, "mark": 0.0, "mark_friend": false,
-		"armor": 3, "cover": 0.0, "drag_pos": Vector2.ZERO}
+		"drag_pos": Vector2.ZERO}
 	_reset_pad()
 
 
@@ -1525,8 +1532,7 @@ func _tiro_step(delta: float) -> void:
 		if g["reload"] == 0.0:
 			g["mag"] = TIRO_MAG
 			_snd_play("clac", -4.0, 0.7)
-	g.cover = move_toward(g.cover, 1.0 if _touches.values().has("cover") else 0.0, delta * 6.0)
-	_tiro_3d.move_camera(gt, DUR / Entrenamiento3D.SECTION_COUNT, control, delta, float(g["recoil"]), g.cover)
+	_tiro_3d.move_camera(gt, TIRO_SECTION_TIME, control, delta, float(g["recoil"]))
 	if phase != 1:
 		return
 
@@ -1536,14 +1542,6 @@ func _tiro_step(delta: float) -> void:
 		var hit_at := float(target["hit_at"])
 		var closing := TIRO_RISE + float(target["hold"])
 		var fold := (gt - hit_at) / TIRO_FALL if hit_at >= 0.0 else 0.0
-		if not target.friend and hit_at < 0 and age >= closing and not target.get("fired", false):
-			target.fired = true
-			if g.cover < 0.65:
-				g.armor -= 1
-				shake = 0.5
-				if g.armor <= 0:
-					_finish()
-					return
 		if fold >= 1.0 or (hit_at < 0.0 and age >= closing + TIRO_FALL):
 			if hit_at < 0.0 and not bool(target["friend"]):
 				_float("¡SE ESCAPÓ!", field.size * Entrenamiento3D.RETICLE + Vector2(0, -45), Color("#f9d79c"), 37)
@@ -1569,7 +1567,7 @@ func _tiro_step(delta: float) -> void:
 
 
 func _tiro_shoot() -> void:
-	if g.cover > 0.1 or float(g["cool"]) > 0.0 or float(g["reload"]) > 0.0:
+	if float(g["cool"]) > 0.0 or float(g["reload"]) > 0.0:
 		return
 	g["cool"] = 0.17
 	g["mag"] = int(g["mag"]) - 1
@@ -1616,11 +1614,12 @@ func _tiro_draw() -> void:
 
 	var aim := size_px * Entrenamiento3D.RETICLE
 	var recoil := float(g["recoil"])
-	var root := Vector2(size_px.x * 0.64, size_px.y + 48.0 + recoil * 24.0)
-	var barrel := Vector2(-0.2, -0.98)
-	_rifle(root, barrel)
+	var blaster := preload("res://assets/entreno/lanzador.webp")
+	var muzzle := Vector2(size_px.x * 0.49, size_px.y * 0.70 + recoil * 20.0)
+	var gun_size := Vector2(size_px.x * 0.53, size_px.x * 0.53 * blaster.get_height() / blaster.get_width())
+	field.draw_texture_rect(blaster, Rect2(muzzle, gun_size), false)
 	if recoil > 0.66:
-		_star_shape(root + barrel * 490.0, (recoil - 0.66) * 114.0, Color("#ffe38b"))
+		_star_shape(muzzle + Vector2(gun_size.x * 0.12, gun_size.y * 0.05), (recoil - 0.66) * 100.0, Color("#ffe38b"))
 
 	var marker := float(g["mark"])
 	var marker_color := Color.WHITE
@@ -1632,9 +1631,12 @@ func _tiro_draw() -> void:
 		field.draw_line(aim + dir * 12.0, aim + dir * 27.0, marker_color, 3.5, true)
 	field.draw_circle(aim, 2.75, marker_color, true, -1.0, true)
 
-	var section_time := DUR / Entrenamiento3D.SECTION_COUNT
+	var section_time := TIRO_SECTION_TIME
 	var section := mini(int(gt / section_time), Entrenamiento3D.SECTION_COUNT - 1)
 	var tag := tr("TRAMO %d/%d") % [section + 1, Entrenamiento3D.SECTION_COUNT]
+	var active: Dictionary = g.target
+	if not active.is_empty() and _tiro_3d.cutout.visible:
+		tag += "  ·  %.1f m" % _tiro_3d.camera.global_position.distance_to(_tiro_3d.cutout.global_position)
 	var tag_at := Vector2(Hud.S3 + 14.0, 211.0 + _safe_top())
 	var tag_w := _font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 	field.draw_rect(Rect2(tag_at - Vector2(11.0, 29.0), Vector2(tag_w + 22.0, 37.0)), Color(0.08, 0.10, 0.14, 0.82))
@@ -1648,14 +1650,6 @@ func _tiro_draw() -> void:
 	if float(g["reload"]) > 0.0:
 		field.draw_arc(fire, FIRE_R + 14.0, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - float(g["reload"]) / 0.82), 40, Hud.C_YELLOW, 7.0, true)
 	_draw_pad(tr("FUEGO"))
-	var cover_at := Vector2(size_px.x * 0.5, _pad_y())
-	field.draw_circle(cover_at, 72, Color("#24395a"))
-	field.draw_arc(cover_at, 69, 0, TAU, 48, Hud.C_BLUE, 5, true)
-	_mar_label("CUBRIR", cover_at + Vector2(0, 9), 31, Color.WHITE)
-	_mar_label(tr("ESCUDO  %d/3") % g.armor, Vector2(size_px.x * 0.76, tag_at.y), 30, Hud.C_BLUE)
-	var contact: Dictionary = g.target
-	if not contact.is_empty() and not contact.friend and contact.hit_at < 0 and gt - contact.start > TIRO_RISE + contact.hold - 0.85:
-		_mar_label("¡A CUBIERTO!", aim - Vector2(0, 76), 39, Hud.C_YELLOW)
 
 
 ## Polígono con textura en coordenadas del mundo (las piezas casan entre sí)
@@ -1853,6 +1847,7 @@ func _pun_impact(b: Dictionary) -> void:
 			pts = 0
 		elif d <= 1.0:
 			pts = 10
+			tg.fall_at = gt
 			g.rescued += 1
 		else:
 			_float("VUELVE A INTENTARLO", _pun_scope()["c"], Hud.C_YELLOW, 36)
@@ -1894,7 +1889,23 @@ func _pun_draw() -> void:
 	_xf = Transform2D.IDENTITY
 	_xf_reset()
 	# máscara negra fuera de la lente y el tubo de la mira
-	field.draw_arc(c, R + 1200.0, 0.0, TAU, 96, Color("#07090E"), 2400.0, false)
+	# Vista periférica sin aumento, alrededor del cristal. El centro conserva el zoom óptico.
+	var scene := preload("res://assets/entreno/valle.webp")
+	for quadrant in 4:
+		var outline := PackedVector2Array()
+		var uv := PackedVector2Array()
+		var start := quadrant * PI * 0.5
+		for i in 17:
+			outline.append(c + Vector2.from_angle(start + i * PI / 32.0) * (R + 1))
+		for i in range(2, -1, -1):
+			outline.append(c + Vector2.from_angle(start + i * PI / 4.0) * field.size.length() * 2)
+		for point in outline:
+			uv.append(Vector2(0.5 + (view.x / PUN_WW - 0.5) * 0.48 + (point.x / W - 0.5) * 0.42, 0.5 + (point.y / H - 0.5) * 0.9))
+		field.draw_polygon(outline, PackedColorArray([Color(0.48, 0.54, 0.52)]), uv, scene)
+	field.draw_arc(c, R + 17, 0, TAU, 80, Color("#161c1d"), 34, true)
+	for notch in 48:
+		var dir := Vector2.from_angle(notch * TAU / 48)
+		field.draw_line(c + dir * (R + 18), c + dir * (R + 29), Color("#66716c"), 2, true)
 	for i in 6:
 		field.draw_arc(c, R - i * 5.0, 0.0, TAU, 96, Color(0, 0, 0, 0.22 - i * 0.03), 6.0, true)
 	field.draw_arc(c, R + 10.0, 0.0, TAU, 96, Color("#2B2F38"), 22.0, true)
@@ -1978,65 +1989,7 @@ func _pun_draw() -> void:
 
 ## Campo de tiro lejano (coordenadas del mundo; se dibuja ampliado por la mira)
 func _pun_world() -> void:
-	# cielo con degradado, sol y nubes
-	var sky := PackedVector2Array([Vector2(-400, -200), Vector2(PUN_WW + 400, -200), Vector2(PUN_WW + 400, 640), Vector2(-400, 640)])
-	field.draw_polygon(sky, PackedColorArray([Color("#4DA6E8"), Color("#4DA6E8"), Color("#BFE6FA"), Color("#BFE6FA")]))
-	field.draw_circle(Vector2(1900, 180), 60.0, Color(1.0, 0.97, 0.8))
-	field.draw_circle(Vector2(1900, 180), 110.0, Color(1.0, 0.95, 0.7, 0.18))
-	for cl in g["clouds"]:
-		var cv: Vector3 = cl
-		var x: float = fposmod(cv.x + gt * 12.0 * cv.z, PUN_WW + 400.0) - 200.0
-		for j in 4:
-			field.draw_circle(Vector2(x + j * 40.0 * cv.z, cv.y + sin(j * 1.7) * 10.0), 34.0 * cv.z, Color(1, 1, 1, 0.85))
-	# montañas lejanas y colinas
-	var mt := PackedVector2Array([Vector2(-400, 640)])
-	for i in 13:
-		mt.append(Vector2(-400 + i * 260.0, 430.0 + sin(i * 1.9) * 70.0 + (60.0 if i % 2 == 0 else 0.0)))
-	mt.append(Vector2(PUN_WW + 400, 640))
-	field.draw_colored_polygon(mt, Color("#7C93B8"))
-	var hl := PackedVector2Array([Vector2(-400, 700)])
-	for i in 30:
-		hl.append(Vector2(-400 + i * 110.0, 590.0 + sin(i * 0.8) * 26.0))
-	hl.append(Vector2(PUN_WW + 400, 700))
-	field.draw_colored_polygon(hl, Color("#5E8F4E"))
-	# arboleda
-	for i in 60:
-		var tx: float = -380.0 + i * 54.0
-		var ty: float = 650.0 + sin(i * 2.3) * 8.0
-		field.draw_circle(Vector2(tx, ty), 30.0 + sin(i * 1.3) * 6.0, Color("#2F5E33"))
-		field.draw_circle(Vector2(tx - 8.0, ty - 8.0), 16.0, Color("#3F7A3F"))
-	# campo de hierba (más claro al fondo por la bruma)
-	_tex_poly(Rect2(-400, 660, PUN_WW + 800, PUN_WH), "cesped", 140.0, Color(0.85, 0.95, 0.8))
-	# franjas de césped segado, más estrechas al fondo
-	var yy: float = 664.0
-	var band: int = 0
-	while yy < 1200.0:
-		var hgt: float = 10.0 + (yy - 660.0) * 0.09
-		if band % 2 == 0:
-			field.draw_rect(Rect2(-400, yy, PUN_WW + 800, hgt), Color(1.0, 1.0, 0.85, 0.07))
-		yy += hgt
-		band += 1
-	# bruma del horizonte en degradado
-	field.draw_polygon(PackedVector2Array([Vector2(-400, 655), Vector2(PUN_WW + 400, 655), Vector2(PUN_WW + 400, 700), Vector2(-400, 700)]),
-		PackedColorArray([Color(0.85, 0.92, 0.98, 0.45), Color(0.85, 0.92, 0.98, 0.45), Color(0.85, 0.92, 0.98, 0.0), Color(0.85, 0.92, 0.98, 0.0)]))
-	# matas de hierba, flores y piedras sembradas siempre igual
-	for i in 420:
-		var hx2: float = fposmod(i * 137.508 * 3.1, PUN_WW + 600.0) - 300.0
-		var hy2: float = 672.0 + fposmod(i * 61.803 * 1.7, 420.0)
-		var sz: float = 0.5 + (hy2 - 660.0) / 420.0
-		var kind: int = i % 9
-		if kind == 0:
-			field.draw_circle(Vector2(hx2, hy2), 2.2 * sz, Color("#FFF4C9"))
-			field.draw_circle(Vector2(hx2, hy2), 1.0 * sz, Color("#FFB81F"))
-		elif kind == 1:
-			field.draw_circle(Vector2(hx2, hy2), 2.0 * sz, Color("#FF6FA0"))
-		elif kind == 2:
-			field.draw_circle(Vector2(hx2, hy2 + 1.0 * sz), 4.0 * sz, Color("#8C8A80"))
-			field.draw_circle(Vector2(hx2 - 1.0 * sz, hy2), 3.0 * sz, Color("#B5B2A6"))
-		else:
-			var gc := Color("#3E7A2E") if kind % 2 == 0 else Color("#6FAE45")
-			for j in 3:
-				field.draw_line(Vector2(hx2 + (j - 1) * 2.0 * sz, hy2), Vector2(hx2 + (j - 1) * 4.0 * sz, hy2 - 7.0 * sz), gc, 1.2 * sz, true)
+	field.draw_texture_rect(preload("res://assets/entreno/valle.webp"), Rect2(-400, -160, PUN_WW + 800, 1450), false)
 	# hitos de distancia
 	for i in 8:
 		var hx: float = 150.0 + i * 320.0
@@ -2064,8 +2017,11 @@ func _pun_world() -> void:
 		if tg.rescue:
 			if cur:
 				_draw_sprite("res://assets/toon/soldado_run", 0, int(gt * 5), (tg.ally as Vector2) + Vector2(0, r * 1.4), r * 3.1)
-				if not done or tg.score == 0:
-					_draw_sprite("res://assets/ui/entreno_trapo_oso", 0, int(gt * 8), p + Vector2(0, r * 1.4), r * 3.1)
+			if cur or tg.has("fall_at"):
+				var falling := clampf((gt - float(tg.fall_at)) / 0.65, 0, 1) if tg.has("fall_at") else 0.0
+				var foot := p + Vector2(-falling * r * 0.45, r * 1.4)
+				_shadow(foot, r * (0.9 + falling), r * 0.25)
+				_draw_sprite("res://assets/ui/entreno_trapo_oso", 0, 4 if falling > 0 else int(gt * 8), foot, r * 3.1, Color.WHITE, -1.52 * smoothstep(0, 1, falling))
 			continue
 		# caballete de madera con tablero de respaldo y parapeto de sacos delante
 		_shadow(p + Vector2(0, r * 2.8), r * 1.6, r * 0.3, 0.25)
@@ -2359,15 +2315,44 @@ func _box_next() -> void:
 		g.deck = [0, 1, 2, 3, 4, 5]
 		_tiro_shuffle(g.deck)
 	g.order = g.deck.pop_back()
+	g.announce = true
 	g.deadline = gt + maxf(1.45, 3.2 - L * 0.07 - g.combo * 0.05)
 
 func _esq_step(delta: float) -> void:
+	if phase == 1 and g.announce:
+		g.announce = false
+		_speak_punch(g.order)
 	g.swing = maxf(0.0, g.swing - delta * 3.6)
 	if phase == 1 and gt >= g.deadline:
 		g.combo = 0
 		_float("¡CAMBIO!", field.size * Vector2(0.5, 0.46), Hud.C_YELLOW, 40)
 		_box_next()
 		_update_score()
+
+func _speak_punch(order: int) -> void:
+	if main and not main.sound_on:
+		return
+	var locale := TranslationServer.get_locale().get_slice("_", 0)
+	var label: String = BOX_PUNCHES[order % 3] + (" IZQUIERDO" if order < 3 else " DERECHO")
+	if locale != "es" and DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
+		var voices := DisplayServer.tts_get_voices_for_language(locale)
+		if not voices.is_empty():
+			_coach_tts = true
+			DisplayServer.tts_speak(tr(label), voices[0], clampi(roundi(main.vol_fx * 100), 0, 100), 1.0, 1.12, 0, true)
+			return
+	var path := "res://assets/entreno/" + label.to_lower().replace(" ", "-") + ".ogg"
+	if not _snd.has(path):
+		_snd[path] = load(path)
+	_coach.stream = _snd[path]
+	_coach.play()
+
+
+func _quiet_coach() -> void:
+	_coach.stop()
+	if _coach_tts:
+		DisplayServer.tts_stop()
+		_coach_tts = false
+
 
 func _box_input(ev: InputEvent) -> void:
 	var id := -1
@@ -2408,7 +2393,7 @@ func _box_input(ev: InputEvent) -> void:
 			g.combo += 1
 			g.hits += 1
 			g.record = maxi(g.record, g.combo)
-			_snd_play("thud", -3.0, 0.9 + punch * 0.15)
+			_snd_play("impacto_" + BOX_PUNCHES[punch].to_lower(), -1.5, rng.randf_range(0.94, 1.06))
 			_burst(field.size * Vector2(0.5, 0.52), Hud.C_YELLOW, 12, 210, 8, 0, 0.35, 3)
 			_box_next()
 		else:
@@ -2418,22 +2403,41 @@ func _box_input(ev: InputEvent) -> void:
 		_update_score()
 	field.accept_event()
 
+func _draw_box_cue(order: int, center: Vector2) -> void:
+	var hand := 1.0 if order < 3 else -1.0
+	var color := Color("#f16862") if order < 3 else Color("#65b8ff")
+	field.draw_circle(center, 55, Color("#142031"))
+	field.draw_arc(center, 52, 0, TAU, 48, color, 5, true)
+	if order % 3 == 0:
+		field.draw_circle(center, 13, color)
+		field.draw_arc(center, 24 + 3 * sin(gt * 5), 0, TAU, 32, color, 4, true)
+		return
+	var points := PackedVector2Array()
+	for i in 12:
+		var t := i / 11.0
+		var point := Vector2(0, 28 - 55 * t) if order % 3 == 1 else Vector2(hand * (-26 + 51 * t), 18 - 24 * sin(t * PI * 0.70))
+		points.append(center + point)
+	field.draw_polyline(points, color, 8, true)
+	var tip := points[-1]
+	var dir := (tip - points[-2]).normalized()
+	field.draw_colored_polygon(PackedVector2Array([tip + dir * 9, tip - dir * 9 + dir.orthogonal() * 12, tip - dir * 9 - dir.orthogonal() * 12]), color)
+
+
 func _esq_draw() -> void:
 	var sz := field.size
-	_mar_gradient(Rect2(Vector2.ZERO, sz), Color("#101934"), Color("#695079"))
-	for i in 12:
-		var x := sz.x * (i + 0.5) / 12
-		field.draw_circle(Vector2(x, sz.y * 0.31), 10, Color("#ffde94"))
-		field.draw_colored_polygon(PackedVector2Array([Vector2(x, sz.y * 0.31), Vector2(x - 70, sz.y * 0.7), Vector2(x + 70, sz.y * 0.7)]), Color(1, 0.84, 0.58, 0.045))
-	_mar_gradient(Rect2(0, sz.y * 0.56, sz.x, sz.y * 0.44), Color("#4c7f9e"), Color("#233454"))
-	for i in 3:
-		var y := sz.y * (0.44 + i * 0.055)
-		field.draw_line(Vector2(0, y), Vector2(sz.x, y), [Hud.C_RED, Color.WHITE, Hud.C_BLUE][i], 9, true)
+	field.draw_texture_rect(preload("res://assets/entreno/ring.webp"), Rect2(Vector2.ZERO, sz), false)
+	var stance := sin(gt * 5.2)
 	var recoil := sin(float(g.swing) * PI) if g.landed else 0.0
 	var foot := sz * Vector2(0.5, 0.72) + Vector2(sin(gt * 3) * 12 + recoil * (35 if g.glove == 0 else -35), -12 * recoil)
 	_shadow(foot, sz.x * 0.19, 20)
-	_draw_sprite("res://assets/ui/entreno_trapo_oso", 0, int(gt * 7), foot, sz.y * 0.34)
+	var champ := preload("res://assets/entreno/campeon.webp")
+	var height := sz.y * (0.37 + 0.004 * stance - 0.018 * recoil)
+	var width := height * champ.get_width() / champ.get_height()
+	_xf_local(foot, 0.018 * stance + recoil * (0.16 if g.glove == 0 else -0.16), Vector2.ONE)
+	field.draw_texture_rect(champ, Rect2(-width * 0.5, -height, width, height), false)
+	_xf_reset()
 	var order: int = g.order
+	_draw_box_cue(order, sz * Vector2(0.5, 0.18))
 	_mar_label(BOX_PUNCHES[order % 3] + (" IZQUIERDO" if order < 3 else " DERECHO"), sz * Vector2(0.5, 0.29), 58, Hud.C_YELLOW)
 	for side in 2:
 		var home := sz * Vector2(0.2 if side == 0 else 0.8, 0.83)
@@ -2443,18 +2447,11 @@ func _esq_draw() -> void:
 			fist.x += (1 if side == 1 else -1) * 55 * swing
 		elif g.last == 1:
 			fist.y += 52 * swing
-		var color := Color("#de454b") if side == 0 else Color("#3888df")
-		var wrist := fist + Vector2(0, sz.x * 0.066)
-		var cuff := Rect2(wrist - Vector2(sz.x * 0.056, 6), Vector2(sz.x * 0.112, sz.x * 0.057))
-		field.draw_rect(cuff.grow(4), Hud.NAVY)
-		field.draw_rect(cuff, color.darkened(0.35))
-		field.draw_line(cuff.position + Vector2(2, 8), Vector2(cuff.end.x - 2, cuff.position.y + 8), Color("#ecdabc"), 5, true)
-		field.draw_circle(fist, sz.x * 0.083, Hud.NAVY)
-		field.draw_circle(fist - Vector2(0, 4), sz.x * 0.076, color)
-		field.draw_circle(fist + Vector2(-14, -18), 13, color.lightened(0.35))
-		var thumb := fist + Vector2((1 if side == 0 else -1) * sz.x * 0.064, sz.x * 0.028)
-		field.draw_circle(thumb, sz.x * 0.036, Hud.NAVY)
-		field.draw_circle(thumb - Vector2(0, 2), sz.x * 0.030, color.darkened(0.15))
+		var glove := preload("res://assets/entreno/guante.webp") if side == 0 else preload("res://assets/entreno/guante_azul.webp")
+		var glove_size := Vector2(sz.x * 0.21, sz.x * 0.31) * (1.0 - 0.18 * swing)
+		_xf_local(fist, (-0.13 if side == 0 else 0.13) + swing * (0.25 if side == 0 else -0.25), Vector2.ONE)
+		field.draw_texture_rect(glove, Rect2(-glove_size * 0.5, glove_size), false)
+		_xf_reset()
 		_mar_label("IZQ" if side == 0 else "DER", home + Vector2(0, 106), 36, Color.WHITE)
 	_mar_label("TOCA: DIRECTO   ·   ↑ GANCHO   ·   AL CENTRO: CROCHET", sz * Vector2(0.5, 0.97), 29, Color.WHITE)
 
@@ -2725,32 +2722,8 @@ func _mar_draw() -> void:
 	var cin: int = g["cin"]
 	var st: float = _song_time() if bool(g.get("started", false)) else -1.0
 	var march_on: bool = st >= cin * beat and st < float(g["dur"]) - 1.6
-	# plaza de armas: asfalto que avanza al paso (90 px por tiempo), bordillos y gradas con banderines
-	var walk: float = maxf(st - cin * beat, 0.0) / beat * 90.0 if march_on else 0.0
-	_draw_floor("asfalto", 320.0, walk, Color(0.8, 0.82, 0.88))
-	for k in int(H / 240.0) + 2:
-		var y: float = fposmod(walk, 240.0) - 240.0 + k * 240.0
-		field.draw_rect(Rect2(W * 0.5 - 5, y, 10, 110), Color(1, 1, 1, 0.45))
-	for side in 2:
-		var x0: float = 0.0 if side == 0 else W - 64.0
-		_tex_poly(Rect2(x0, 0, 64.0, H), "hormigon", 120.0, Color(0.9, 0.88, 0.84))
-		field.draw_rect(Rect2(x0 + (60.0 if side == 0 else 0.0), 0, 6.0, H), Color(0, 0, 0, 0.25))
-		for k in int(H / 260.0) + 2:
-			var y2: float = fposmod(walk, 260.0) - 260.0 + k * 260.0
-			var px: float = 32.0 if side == 0 else W - 32.0
-			field.draw_rect(Rect2(px - 4.0, y2, 8.0, 120.0), Color("#8A8F96"))
-			var wv: float = sin(gt * 6.0 + k + side) * 6.0
-			var flag := PackedVector2Array([Vector2(px, y2), Vector2(px + (40.0 if side == 0 else -40.0), y2 + 12.0 + wv), Vector2(px, y2 + 28.0)])
-			field.draw_colored_polygon(flag, [Hud.C_RED, Hud.C_YELLOW, Hud.C_BLUE][(k + side) % 3])
-	var pulse := exp(-4.0 * fposmod(maxf(st, 0.0) / beat, 1.0))
-	for side in 2:
-		var lamp := Vector2(W * (0.06 if side == 0 else 0.94), H * 0.17)
-		var beam := Vector2(W * (0.5 + 0.3 * sin(st * 0.8 + side * PI)), H * 0.56)
-		field.draw_colored_polygon(PackedVector2Array([lamp, beam - Vector2(80, 0), beam + Vector2(80, 0)]), Color(1, 0.87, 0.52, 0.09 + 0.08 * pulse))
-		for bulb in 6:
-			var at := Vector2(lamp.x, H * (0.19 + bulb * 0.065))
-			field.draw_circle(at, 13 + 5 * pulse, Color(1, 0.72, 0.32, 0.25))
-			field.draw_circle(at, 7, Color("#ffdf92"))
+	var drift := sin(maxf(st, 0) * 0.32) * 8.0
+	field.draw_texture_rect(preload("res://assets/entreno/desfile.webp"), Rect2(-10, -12 + drift, W + 20, H + 24), false)
 	# el pelotón: 3 columnas de 4, cabo con tambor y sargento delante
 	var beat_ph: float = fposmod(st / beat, 2.0) if march_on else 0.0
 	var stomp: float = float(g["stomp"])
@@ -2766,7 +2739,8 @@ func _mar_draw() -> void:
 		var bob: float = (absf(sin(beat_ph * PI)) * 8.0 if march_on else 0.0) + stomp * 26.0
 		var rot: float = (sin(stum * 40.0) * 0.3 if stum > 0.0 else 0.0) + (0.32 * minf(vista * 3.0, 1.0) if vista > 0.0 else 0.0)
 		_shadow(Vector2(x, y + 2), 40.0, 12.0)
-		_draw_sprite("res://assets/toon/soldado_run", 0, f, Vector2(x, y + 8 - bob), 140.0, Color(1, 0.75, 0.75) if stum > 0.0 else Color.WHITE, rot)
+		var uniform := "elite_blackwatch_run" if col == 1 else "elite_bersaglieri_run"
+		_draw_sprite("res://assets/toon/" + uniform, 0, f, Vector2(x, y + 8 - bob), 128.0 + row * 5.0, Color(1, 0.75, 0.75) if stum > 0.0 else Color.WHITE, rot)
 		if salute > 0.0:
 			# brazo derecho a la visera del casco
 			var k2: float = minf(salute * 4.0, 1.0)
