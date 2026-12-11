@@ -4,5 +4,5 @@ shader_type canvas_item;
 
 void fragment() {
 	// COLOR ya trae el color de la textura por el modulate
-	COLOR.rgb = rc_apply(COLOR.rgb);
+	COLOR.rgb = rc_apply(COLOR.rgb, UV);
 }

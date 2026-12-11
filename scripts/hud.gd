@@ -1811,6 +1811,7 @@ func _shop_row(it: Dictionary) -> Control:
 		m.shader = _recolor_shader
 		m.set_shader_parameter("recolor", it["hsv"] != Vector3(0, 1, 1))
 		m.set_shader_parameter("tint_hsv", it["hsv"])
+		m.set_shader_parameter("fabric", it.get("pattern", 0))
 		ic.material = m
 	if lock > 0:
 		# cerrado: el dibujo en sombra con un candado encima

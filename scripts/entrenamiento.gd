@@ -84,6 +84,10 @@ var _snd: Dictionary = {}
 var _players: Array = []
 var _last_snd: Dictionary = {}
 var _stars_won: int = 0
+var _attempt_id := 0
+var _continued := false
+var menu_rewards: VBoxContainer
+var end_rewards: VBoxContainer
 var _pending_ad: String = ""
 var _tiro_3d: Entrenamiento3D
 
@@ -242,6 +246,8 @@ func _build_menu() -> void:
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub.custom_minimum_size = Vector2(1, 0)
 	v.add_child(sub)
+	menu_rewards = VBoxContainer.new()
+	v.add_child(menu_rewards)
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -305,6 +311,7 @@ func _coins() -> int:
 
 
 func _refresh_menu() -> void:
+	_refresh_reward_choices(menu_rewards)
 	coins_lbl.text = str(_coins())
 	for c in menu_list.get_children():
 		menu_list.remove_child(c)
@@ -356,7 +363,7 @@ func _card(gd: Dictionary) -> Control:
 	bar.custom_minimum_size = Vector2(0, 26)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mid.add_child(bar)
-	var info := tr("NIVEL MÁXIMO") if l >= MAX_LV else tr("NIVEL %d · ★ %d/%d para el %d") % [l, int(xp[k]), need(l), l + 1]
+	var info := tr("MÁXIMO · Gana equipo con ★") if l >= MAX_LV else tr("NIVEL %d · ★ %d/%d para el %d") % [l, int(xp[k]), need(l), l + 1]
 	var bd := Hud.lbl(info, Hud.F_SMALL - 2, Hud.C_YELLOW, 7)
 	bd.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	mid.add_child(bd)
@@ -386,6 +393,94 @@ func _card(gd: Dictionary) -> Control:
 	return row
 
 
+func _refresh_reward_choices(box: VBoxContainer) -> void:
+	for child in box.get_children():
+		box.remove_child(child)
+		child.queue_free()
+	box.visible = main != null and int(main.training_rewards) > 0
+	if not box.visible:
+		return
+	box.add_child(Hud.lbl(tr("ELIGE TU PREMIO · %d") % main.training_rewards, Hud.F_SMALL, Hud.C_YELLOW))
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	for choice in main.training_choices():
+		var key: String = choice.key
+		var item := tr("ARMA · %s") if main.arms.has(key) else tr("UNIFORME · %s")
+		var button := Hud.btn(item % tr(String(choice.name)), Hud.C_BLUE, Hud.F_SMALL - 3)
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		button.custom_minimum_size = Vector2(0, 80)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(button)
+		button.pressed.connect(func() -> void:
+			if main.claim_training_reward(key):
+				_click()
+				_toast(tr("Equipo guardado en el cuartel"))
+				_refresh_reward_choices(box)
+				changed.emit())
+
+
+func _can_continue() -> bool:
+	return visible and field.visible and end_box.visible and phase == 2 and _stars_won == 0 and not _continued
+
+
+func _resume_training() -> void:
+	_continued = true
+	phase = 1
+	end_box.hide()
+	big_lbl.hide()
+	parts.clear()
+	floats.clear()
+	_reset_pad()
+	match game:
+		"tiro":
+			var remaining: Array[Dictionary] = []
+			for i in g.plan.size():
+				var contact: Dictionary = g.plan[i]
+				var passed_ally: bool = contact.friend and contact.hit_at < 0 and i < g.next
+				var stopped_enemy: bool = not contact.friend and contact.hit_at >= 0
+				if passed_ally or stopped_enemy:
+					continue
+				contact.hit_at = -1.0
+				contact.erase("fired")
+				remaining.append(contact)
+			g.plan = remaining
+			g.next = 0
+			g.target = {}
+			g.armor = 3
+			g.friends = 0
+			g.mag = TIRO_MAG
+			g.reload = 0.0
+			gt = maxf(0, float(remaining[0].start) - 1.0) if not remaining.is_empty() else DUR - 1
+			_tiro_3d.reset(DUR / Entrenamiento3D.SECTION_COUNT)
+		"punteria":
+			g.cur = 0
+			g.wait = 0.0
+			g.tt = 0.0
+			g.bullet = {}
+			g.armed = false
+			for target in g.targets:
+				target.previous = target.score
+				if target.score < 10:
+					target.score = -1
+			while g.cur < PUN_TARGETS and g.targets[g.cur].score == 10:
+				g.cur += 1
+		"esquivar":
+			_box_next()
+		"marcha":
+			var first := float(g.dur)
+			for note in g.notes:
+				if note.res <= 0:
+					note.res = -1
+					first = minf(first, note.t)
+			g.miss = 0
+			g.health = 1.0
+			gt = maxf(0.0, first - NOTE_FALL)
+			_music.play(gt)
+	time_bar.value = 1.0
+	_update_score()
+	field.queue_redraw()
+
+
 func _ads_ok() -> bool:
 	var monet: Variant = main.get("monet") if main else null
 	return monet is Object and (monet as Object).has_method("ads_available") and bool((monet as Object).call("ads_available"))
@@ -401,6 +496,11 @@ func _ask_ad(k: String) -> void:
 
 
 func _on_ad_rewarded(tag: String) -> void:
+	if tag.begins_with("continuar_entreno:"):
+		if tag == _pending_ad and tag == "continuar_entreno:%d" % _attempt_id and _can_continue():
+			_pending_ad = ""
+			_resume_training()
+		return
 	if not tag.begins_with("entreno:"):
 		return
 	var k: String = tag.substr(8)
@@ -558,6 +658,8 @@ func _build_game() -> void:
 	end_lv = Hud.lbl("", Hud.F_BODY - 2, Hud.C_GAIN, 8)
 	end_lv.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ev.add_child(end_lv)
+	end_rewards = VBoxContainer.new()
+	ev.add_child(end_rewards)
 	var bh := HBoxContainer.new()
 	bh.add_theme_constant_override("separation", Hud.S2)
 	ev.add_child(bh)
@@ -580,7 +682,12 @@ func _build_game() -> void:
 	end_ad.custom_minimum_size = Vector2(0, 80)
 	end_ad.pressed.connect(func() -> void:
 		_click()
-		_ask_ad(game))
+		if _can_continue():
+			var tag := "continuar_entreno:%d" % _attempt_id
+			_pending_ad = tag
+			main.monet.show_ad(tag)
+		else:
+			_ask_ad(game))
 	ev.add_child(end_ad)
 
 
@@ -595,6 +702,8 @@ func _start(k: String) -> void:
 	if _gdef(k).is_empty():
 		return
 	_stop_game()
+	_attempt_id += 1
+	_continued = false
 	game = k
 	L = int(lv.get(k, 0))
 	rng.seed = Time.get_ticks_usec()
@@ -640,6 +749,7 @@ func _start(k: String) -> void:
 
 
 func _stop_game() -> void:
+	_pending_ad = ""
 	if _bells:
 		_bells.stop()
 	if _music and _music.playing:
@@ -705,7 +815,7 @@ func _dur() -> float:
 		return 9999.0
 	if game == "marcha":
 		return float(g.get("dur", DUR))
-	return DUR
+	return DUR + 15.0 if game == "esquivar" and _continued else DUR
 
 
 func _pop_big(text: String) -> void:
@@ -738,6 +848,8 @@ func _update_score() -> void:
 
 
 func _stars() -> int:
+	if game == "tiro" and g.armor <= 0:
+		return 0
 	match game:
 		"tiro":
 			# cada amigo tocado resta dos aciertos; los certeros suman un cuarto
@@ -816,13 +928,18 @@ func _finish() -> void:
 			lv[k] = int(lv[k]) + 1
 		if int(lv[k]) >= MAX_LV:
 			xp[k] = 0
+	if int(lv[k]) == MAX_LV and s > 0:
+		main.training_rewards += 1
 	best[k] = maxi(int(best[k]), _score_num())
 	_save()
 	if main and main.has_method("_save"):
 		main.call("_save")
 	changed.emit()
 	_snd_play("entreno_silbato", -6.0)
-	get_tree().create_timer(0.8, true, false, true).timeout.connect(func() -> void: _show_end(s, before))
+	var attempt := _attempt_id
+	get_tree().create_timer(0.8, true, false, true).timeout.connect(func() -> void:
+		if visible and phase == 2 and _attempt_id == attempt:
+			_show_end(s, before))
 
 
 func _show_end(s: int, before: int) -> void:
@@ -850,7 +967,9 @@ func _show_end(s: int, before: int) -> void:
 	var free: bool = free_today(k)
 	end_again.text = tr("OTRA VEZ\nGRATIS") if free else tr("OTRA VEZ\n%d") % cost(k)
 	end_again.modulate = Color.WHITE if (free or _coins() >= cost(k)) else Color(1, 1, 1, 0.5)
-	end_ad.visible = not free and _ads_ok()
+	end_ad.visible = (_can_continue() or not free) and _ads_ok()
+	end_ad.text = tr("▶ CONTINUAR CON UN ANUNCIO") if _can_continue() else tr("▶ OTRA VEZ CON UN ANUNCIO")
+	_refresh_reward_choices(end_rewards)
 	for i in 3:
 		var st: _Star = end_stars[i]
 		st.on = false
@@ -1689,6 +1808,8 @@ func _pun_step(delta: float) -> void:
 		g["wait"] = float(g["wait"]) - delta
 		if float(g["wait"]) <= 0.0:
 			g["cur"] = int(g["cur"]) + 1
+			while _continued and g.cur < PUN_TARGETS and g.targets[g.cur].score == 10:
+				g.cur += 1
 			g["tt"] = 0.0
 			if int(g["cur"]) >= PUN_TARGETS:
 				_finish()
@@ -1697,7 +1818,7 @@ func _pun_step(delta: float) -> void:
 	time_bar.value = clampf(1.0 - float(g["tt"]) / float(g["tlim"]), 0.0, 1.0)
 	if float(g["tt"]) >= float(g["tlim"]) and b.is_empty():
 		var tg2: Dictionary = g["targets"][int(g["cur"])]
-		tg2["score"] = 0
+		tg2["score"] = int(tg2.get("previous", 0))
 		_float("RESCATE FALLIDO" if tg2.rescue else "¡TIEMPO!", _pun_scope()["c"] + Vector2(0, -120), Hud.C_LOSS, 56)
 		_voice("oh")
 		g["wait"] = 1.0
@@ -1737,8 +1858,9 @@ func _pun_impact(b: Dictionary) -> void:
 			_float("VUELVE A INTENTARLO", _pun_scope()["c"], Hud.C_YELLOW, 36)
 			return
 	tg["holes"].append(at - (tg["p"] as Vector2))
-	tg["score"] = pts
-	g["points"] = int(g["points"]) + pts
+	var previous := maxi(0, int(tg.get("previous", 0)))
+	tg["score"] = maxi(previous, pts)
+	g["points"] += maxi(0, pts - previous)
 	var sc: Vector2 = _pun_scope()["c"]
 	if pts == 10:
 		_float("¡A SALVO!" if tg.rescue else "¡10! ¡EN EL CENTRO!", sc + Vector2(0, -140), Hud.C_YELLOW, 52)

@@ -1,0 +1,76 @@
+extends SceneTree
+
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool, label_text: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(label_text)
+
+func run() -> void:
+	var m = load("res://scenes/main.tscn").instantiate()
+	m.skip_save = true
+	root.add_child(m)
+	var e: Entrenamiento = m.entreno
+	e.open()
+	for key in ["tiro", "punteria", "marcha", "esquivar"]:
+		e._start(key)
+		e.phase = 1
+		e.begin_btn.hide()
+		if key == "tiro":
+			e.g.plan[0].hit_at = 1.0
+			e.g.hits = 1
+			e.g.next = 2
+			e.g.armor = 0
+		elif key == "punteria":
+			for target in e.g.targets:
+				target.score = 0
+			e.g.targets[0].score = 10
+			e.g.points = 10
+			e.g.cur = 6
+		elif key == "marcha":
+			for note in e.g.notes:
+				note.res = 0
+			e.g.notes[0].res = 2
+			e.g.perfect = 1
+		else:
+			e.g.hits = 2
+			e.gt = 25.0
+		e._finish()
+		e._show_end(0, 0)
+		var tag := "continuar_entreno:%d" % e._attempt_id
+		e._pending_ad = tag
+		e._on_ad_rewarded(tag + "0")
+		check(e.phase == 2, key + " invalid reward")
+		e._on_ad_rewarded(tag)
+		check(e.phase == 1 and e._continued, key + " resume")
+		match key:
+			"tiro": check(e.g.hits == 1 and e.g.armor == 3, "gallery score")
+			"punteria": check(e.g.cur == 1 and e.g.points == 10, "sniper score")
+			"marcha": check(e.g.notes[0].res == 2 and e.g.notes[1].res == -1, "march notes")
+			"esquivar": check(e.g.hits == 2 and e._dur() > e.gt, "boxing overtime")
+		e._finish()
+		e._show_end(0, 0)
+		check(not e._can_continue(), key + " double continuation")
+	e.lv.esquivar = 9
+	e.xp.esquivar = e.need(9) - 1
+	e._start("esquivar")
+	e.phase = 1
+	e.g.hits = 4
+	e._finish()
+	check(e.lv.esquivar == 10 and m.training_rewards == 1, "first mastery reward")
+	check(m.claim_training_reward("camuflaje") and m.uniforms_owned.has("camuflaje"), "uniform grant")
+	check(not m.claim_training_reward("camuflaje"), "repeat claim")
+	e._start("esquivar")
+	e.phase = 1
+	e.g.hits = 12
+	e._finish()
+	check(e.lv.esquivar == 10 and e.xp.esquivar == 0 and m.training_rewards == 1, "capped mastery reward")
+	var key: String = m.training_choices().back().key
+	var previous: int = m.arms[key]
+	check(m.claim_training_reward(key) and m.arms[key] == previous + 1, "weapon inventory")
+	print("Training continuation and rewards: ", failures, " failures")
+	quit(1 if failures else 0)

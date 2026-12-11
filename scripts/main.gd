@@ -155,6 +155,11 @@ const UNIFORMS := [
 	{"key": "rojo", "name": "ROJO", "price": 600, "hsv": Vector3(0.70, 1.05, 1.05)},
 	{"key": "morado", "name": "MORADO", "price": 800, "hsv": Vector3(0.48, 0.9, 1.0)},
 	{"key": "noche", "name": "NOCHE", "price": 1000, "hsv": Vector3(0.32, 0.35, 0.45)},
+	{"key":"camuflaje", "name":"CAMUFLAJE", "pattern":1, "hsv":Vector3(0.94, 0.75, 0.88)},
+	{"key":"verano", "name":"VERANO", "pattern":2, "hsv":Vector3(0.80, 0.62, 1.24)},
+	{"key":"noel", "name":"PAPÁ NOEL", "pattern":3, "hsv":Vector3(0.70, 1.10, 1.18)},
+	{"key":"banador", "name":"BAÑADOR", "pattern":4, "hsv":Vector3(0.23, 1.03, 1.24)},
+	{"key":"marinero", "name":"MARINERO", "pattern":5, "hsv":Vector3(0.31, 0.85, 0.88)},
 ]
 ## Cuerpos de élite (4 dic, 15:03; Pablo eligió «pelotón entero»): se compra uno una vez y se
 ## lleva puesto como un uniforme; todo el pelotón cambia de gorro y equipo (MeshKit._corps_gear,
@@ -232,6 +237,8 @@ var _inferno_wave_started := false
 var _inferno_deployed: Dictionary = {}
 var _inferno_unlocked := false
 var _special_weapon_used := false
+var training_rewards: int = 0
+var training_claims: int = 0
 var uniforms_owned: Array = ["verde"]
 var uniform: String = "verde"
 var missiles: Array = []           # misiles cayendo
@@ -756,6 +763,8 @@ func _load() -> void:
 		arm_pick = String(cf.get_value("p", "arm_pick", ""))
 		if int(arms.get(arm_pick, 0)) <= 0:
 			arm_pick = ""
+		training_rewards = maxi(0, int(cf.get_value("p", "training_rewards", 0)))
+		training_claims = maxi(0, int(cf.get_value("p", "training_claims", 0)))
 		var uo = cf.get_value("p", "uniforms", ["verde"])
 		if uo is Array:
 			uniforms_owned = ["verde"]
@@ -806,6 +815,8 @@ func _save() -> void:
 	cf.set_value("p", "specials", specials)
 	cf.set_value("p", "arms", arms)
 	cf.set_value("p", "arm_pick", arm_pick)
+	cf.set_value("p", "training_rewards", training_rewards)
+	cf.set_value("p", "training_claims", training_claims)
 	cf.set_value("p", "uniforms", uniforms_owned)
 	cf.set_value("p", "uniform", uniform)
 	cf.set_value("p", "corps_owned", corps_owned)
@@ -990,6 +1001,7 @@ func _apply_soldier_look() -> void:
 	var uh: Vector3 = _uniform_hsv("verde" if elite else uniform)
 	soldier_mat.set_shader_parameter("recolor", uniform != "verde" and not elite)
 	soldier_mat.set_shader_parameter("tint_hsv", uh)
+	soldier_mat.set_shader_parameter("fabric", 0 if elite else _uniform_pattern(uniform))
 	soldier_rows = int(m["rows"])
 	soldier_frames = int(m["cols"]) if soldier_rows > 1 else int(m["frames"])
 	soldier_fps = float(m["fps"])
@@ -8013,6 +8025,41 @@ func _dodge(pos: Vector3, rabid: bool) -> float:
 
 # ------------------------------------------------------------ tienda y especiales
 
+func _uniform_pattern(key: String) -> int:
+	for u in UNIFORMS:
+		if u.key == key:
+			return int(u.get("pattern", 0))
+	return 0
+
+
+func training_choices() -> Array:
+	var choices: Array = []
+	for u in UNIFORMS:
+		if u.has("pattern") and not uniforms_owned.has(u.key):
+			choices.append({"key": u.key, "name": u.name})
+			break
+	var arm: Dictionary = START_ARMS[training_claims % START_ARMS.size()]
+	choices.append({"key": arm.key, "name": WEAPONS[arm.key].name})
+	return choices
+
+
+func claim_training_reward(key: String) -> bool:
+	if training_rewards <= 0:
+		return false
+	for choice in training_choices():
+		if choice.key != key:
+			continue
+		if arms.has(key):
+			arms[key] += 1
+		else:
+			uniforms_owned.append(key)
+		training_rewards -= 1
+		training_claims += 1
+		_save()
+		return true
+	return false
+
+
 func _uniform_hsv(key: String) -> Vector3:
 	for u in UNIFORMS:
 		if String(u["key"]) == key:
@@ -8171,12 +8218,13 @@ func _refresh_shop() -> void:
 		var key: String = u["key"]
 		var owned: bool = uniforms_owned.has(key)
 		var on: bool = uniform == key
-		var price2: int = u["price"]
-		uni.append({"key": "un_" + key, "title": u["name"], "icon": _icon("soldado"), "hsv": u["hsv"],
+		var price2: int = u.get("price", 0)
+		var exclusive: bool = u.has("pattern") and not owned
+		uni.append({"key": "un_" + key, "title": u["name"], "icon": _icon("soldado"), "hsv": u["hsv"], "pattern": u.get("pattern", 0),
 			"badge": "Puesto" if on else ("Ya es tuyo" if owned else ""),
-			"btn": "PUESTO" if on else ("PONER" if owned else tr("COMPRAR") + "\n%d" % price2),
+			"btn": "ENTRENAMIENTO" if exclusive else "PUESTO" if on else ("PONER" if owned else tr("COMPRAR") + "\n%d" % price2),
 			"color": Hud.C_OFF if on else (Hud.C_BLUE if owned else Hud.C_GREEN),
-			"enabled": not on and (owned or coins >= price2), "selected": on})
+			"enabled": not exclusive and not on and (owned or coins >= price2), "selected": on})
 	# mejoras para siempre (antes, los dos botones naranjas del menú)
 	var mej: Array = []
 	var mdef: Array = [["cuartel", "BARRACONES", "Empiezas cada misión con 2 soldados más.", "soldado"],
@@ -8463,7 +8511,7 @@ func _on_shop_buy(key: String) -> void:
 				ok = true
 			else:
 				for u in UNIFORMS:
-					if String(u["key"]) == k and coins >= int(u["price"]):
+					if String(u["key"]) == k and u.has("price") and coins >= int(u["price"]):
 						coins -= int(u["price"])
 						uniforms_owned.append(k)
 						uniform = k

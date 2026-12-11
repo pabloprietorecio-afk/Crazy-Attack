@@ -22,7 +22,7 @@ void vertex() {
 
 void fragment() {
 	vec4 c = texture(atlas, UV, sprite_lod_bias);
-	ALBEDO = rc_apply(c.rgb);
+	ALBEDO = rc_apply(c.rgb, fract(UV * grid));
 	ALPHA = c.a;
 	// 0,3 y no 0,5: con mipmaps el contorno negro se comía de lejos (ronda 11)
 	ALPHA_SCISSOR_THRESHOLD = 0.3;
