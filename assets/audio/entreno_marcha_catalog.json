@@ -1,0 +1,18 @@
+{
+  "charts": {
+    "a": {"song": "a", "gestures": "TUTRDTLT"},
+    "b": {"song": "b", "gestures": "TLRTUTDT"},
+    "c": {"song": "c", "gestures": "TDTULRTT"},
+    "a2": {"song": "a", "gestures": "ULTRDDTL"},
+    "b2": {"song": "b", "gestures": "DTULTTRU"},
+    "stars": {"song": "stars", "gestures": "UTRUTLDL"},
+    "post": {"song": "post", "gestures": "TRTULDTL"}
+  },
+  "songs": {
+    "a": {"chord_beats": 4, "roots": [60,55,53,60,60,60,55,60,60,55,55,60]},
+    "b": {"chord_beats": 4, "roots": [53,53,60,60,53,53,60,53,58,53,60,53]},
+    "c": {"chord_beats": 4, "roots": [55,55,62,62,55,55,62,55,60,62,62,55]},
+    "stars": {"chord_beats": 2, "roots": [56,56,56,56,56,56,63,63,63,63,63,63,56,61,63,63,56,56,56,56,60,60,53,53,61,59,56,56,56,56,63,56]},
+    "post": {"chord_beats": 2, "roots": [62,62,55,55,62,62,55,55,57,57,55,55,62,57,62,62]}
+  }
+}

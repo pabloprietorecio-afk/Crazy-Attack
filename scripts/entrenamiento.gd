@@ -2516,13 +2516,8 @@ func _esq_draw() -> void:
 # derecha; a la par = izquierda y derecha a la vez; redoble = toques seguidos; centro = saludo o
 # vista a la derecha. Sube el ritmo (cadencia).
 
-const MARCHAS := ["a", "b", "c"]
-# Frases de ocho pulsos. Los redobles y los golpes a dos manos conservan el toque corto.
-const MAR_PHRASES := {
-	"a": [Vector2.ZERO, Vector2.UP, Vector2.ZERO, Vector2.RIGHT, Vector2.DOWN, Vector2.ZERO, Vector2.LEFT, Vector2.ZERO],
-	"b": [Vector2.ZERO, Vector2.LEFT, Vector2.RIGHT, Vector2.ZERO, Vector2.UP, Vector2.ZERO, Vector2.DOWN, Vector2.ZERO],
-	"c": [Vector2.ZERO, Vector2.DOWN, Vector2.ZERO, Vector2.UP, Vector2.LEFT, Vector2.RIGHT, Vector2.ZERO, Vector2.ZERO],
-}
+const MARCH_CATALOG = preload("res://assets/audio/entreno_marcha_catalog.json")
+const MAR_DIRECTIONS := {"T": Vector2.ZERO, "U": Vector2.UP, "D": Vector2.DOWN, "L": Vector2.LEFT, "R": Vector2.RIGHT}
 const MAR_GOLD := Color("#ffd079")
 const MAR_VIOLET := Color("#e0a6ff")
 const MAR_LANE_COLORS := [Color("#ffb965"), Color("#69e6bc"), Color("#73c9ff")]
@@ -2531,12 +2526,7 @@ var _mar_audio: AudioStreamSynchronized
 var _last_march: String = ""
 
 
-# Contracanto de campanas. Las doce barras siguen los acordes de cada partitura.
-const MARCH_ROOTS := {
-	"a": [60, 55, 53, 60, 60, 60, 55, 60, 60, 55, 55, 60],
-	"b": [53, 53, 60, 60, 53, 53, 60, 53, 58, 53, 60, 53],
-	"c": [55, 55, 62, 62, 55, 55, 62, 55, 60, 62, 62, 55]
-}
+var _march_bag: Array = []
 var _bells: AudioStreamPlayer
 
 func _build_bells() -> void:
@@ -2560,25 +2550,31 @@ func _build_bells() -> void:
 
 func _march_countermelody(st: float) -> void:
 	var eighth := floori((st / float(g.beat) - g.cin) * 2)
-	if eighth < 0 or eighth >= 96 or eighth == g.get("last_eighth", -1):
+	if eighth < 0 or eighth >= int(g.beats) * 2 or eighth == g.get("last_eighth", -1):
 		return
 	g.last_eighth = eighth
 	var phrase := eighth % 8
 	if phrase != 3 and phrase != 6 and not (phrase == 7 and eighth % 32 == 31):
 		return
-	var root: int = MARCH_ROOTS[_last_march][eighth / 8]
+	var root: int = int(g.roots[eighth / (2 * int(g.chord_beats))])
 	var interval := 7 if phrase == 3 else (4 if phrase == 6 else 12)
 	_bells.pitch_scale = pow(2.0, (root + interval + 12 - 72) / 12.0)
 	_bells.volume_db = -13.0 + linear_to_db(clampf(g.health, 0.1, 1))
 	_bells.play()
 
 func _mar_init() -> void:
-	var opts: Array = []
-	for m in MARCHAS:
-		if m != _last_march:
-			opts.append(m)
-	var key: String = opts[rng.randi() % opts.size()]
+	var catalog: Dictionary = MARCH_CATALOG.data
+	if _march_bag.is_empty():
+		_march_bag = catalog.charts.keys()
+	var options := _march_bag.filter(func(id): return catalog.charts[id].song != _last_march)
+	if options.is_empty():
+		options = _march_bag
+	var chart_id: String = options[rng.randi_range(0, options.size() - 1)]
+	_march_bag.erase(chart_id)
+	var chart: Dictionary = catalog.charts[chart_id]
+	var key: String = chart.song
 	_last_march = key
+	var song: Dictionary = catalog.songs[key]
 	var meta: Dictionary = {}
 	var jp: String = "res://assets/audio/entreno_marcha_%s.json" % key
 	if FileAccess.file_exists(jp):
@@ -2589,7 +2585,10 @@ func _mar_init() -> void:
 	var beat: float = 60.0 / bpm
 	var cin: int = int(meta.get("count_in", 4))
 	var notes: Array = []
-	for e in meta.get("notes", []):
+	var chart_notes: Array = meta.notes
+	if chart_id != key:
+		chart_notes = JSON.parse_string(FileAccess.get_file_as_string("res://assets/audio/entreno_marcha_%s.json" % chart_id))
+	for e in chart_notes:
 		var lvl: int = int(e.get("lvl", 0))
 		var mx: int = int(e.get("max", 99))
 		if lvl > L or mx < L:
@@ -2599,8 +2598,8 @@ func _mar_init() -> void:
 		match String(e["kind"]):
 			"paso":
 				# Desplazar el motivo por compás alterna las direcciones entre manos.
-				var phrase: Array = MAR_PHRASES[key]
-				gesture = phrase[(beat_index + floori(beat_index / 8.0)) % phrase.size()]
+				var phrase: String = chart.gestures
+				gesture = MAR_DIRECTIONS[phrase[(beat_index + floori(beat_index / 8.0)) % phrase.length()]]
 			"saludo": gesture = Vector2.UP
 			"vista": gesture = Vector2.RIGHT
 		notes.append({"gesture": gesture, "t": (cin + float(e["b"])) * beat, "lane": int(e["lane"]), "kind": String(e["kind"]), "res": -1})
@@ -2615,10 +2614,11 @@ func _mar_init() -> void:
 		if _mar_audio.stream_count == 2:
 			_mar_audio.set_sync_stream(1, load(melody))
 		_music.stream = _mar_audio
-	g = {"notes": notes, "beat": beat, "cin": cin, "title": String(meta.get("title", "")), "perfect": 0, "good": 0, "miss": 0,
-		"count": 0, "impacts": [], "stumble": {}, "started": false, "dur": (cin + int(meta.get("beats", 48))) * beat + 1.6,
+	g = {"chart_id": chart_id, "beats": meta.beats, "roots": song.roots, "chord_beats": song.chord_beats,
+		"notes": notes, "beat": beat, "cin": cin, "title": String(meta.get("title", "")), "perfect": 0, "good": 0, "miss": 0,
+		"count": 0, "impacts": [], "stumble": {}, "started": false, "dur": (cin + int(meta.beats)) * beat + 1.6,
 		"judge": "", "judge_t": 0.0, "combo": 0, "health": 1.0, "salute": 0.0, "vista": 0.0, "stomp": 0.0, "roll": 0.0}
-	title_lbl.text = tr("MARCHA: %s") % tr(String(g["title"])).to_upper()
+	title_lbl.text = (tr("MARCHA: %s") % tr(String(g["title"])).to_upper()) + (" II" if chart_id != key else "")
 	how_lbl.text = tr(String(_gdef("marcha")["how"]))
 	cd = 1.6   # un momento para leer, luego entra la baqueta
 	_reset_pad()

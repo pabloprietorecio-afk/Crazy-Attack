@@ -118,3 +118,12 @@ Las seis órdenes en castellano usan la voz sintética de tripulación `em_alex`
 Kokoro, también utilizada en A Tank Story. Son grabaciones nuevas para este
 entrenamiento. Los tres impactos combinan percusión grave, un chasquido de cuero
 y una cola corta de tela, sintetizados para Toy Soldier Z.
+
+## Marchas de John Philip Sousa
+
+Los dos fragmentos tienen arreglos y grabaciones sintetizadas para Toy Soldier Z.
+El trío de *The Stars and Stripes Forever* sigue la edición de John Church (1897)
+en la transcripción de dominio público de Benjamin Bloomfield. [Partitura de Mutopia](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=626)
+
+La primera sección de *The Washington Post* sigue la partitura de Harry Coleman
+(1889). [Edición histórica](https://www.loc.gov/item/2018563911/)
