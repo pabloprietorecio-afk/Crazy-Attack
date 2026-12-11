@@ -2303,11 +2303,13 @@ func _obs_row(r: Dictionary, y: float) -> void:
 # Peluches de trapo que cargan desde arriba, sacos que caen (con su sombra de aviso) y, desde
 # el nivel 4, conejos de trapo que cruzan rodando. Sube los reflejos (menos bajas).
 
+const BOX_CONTACT := [0.14, 0.26, 0.24]
+const BOX_RECOVERY := [0.21, 0.26, 0.27]
 const BOX_PUNCHES := ["DIRECTO", "GANCHO", "CROCHET"]
 
 func _esq_init() -> void:
 	g = {"hands": {}, "deck": [], "order": 0, "deadline": 0.0, "hits": 0, "combo": 0,
-		"record": 0, "glove": -1, "swing": 0.0, "last": -1, "landed": false}
+		"record": 0, "gloves": [{}, {}], "recoil": 0.0, "impact_side": 0, "impact_kind": 0}
 	_box_next()
 
 func _box_next() -> void:
@@ -2322,7 +2324,25 @@ func _esq_step(delta: float) -> void:
 	if phase == 1 and g.announce:
 		g.announce = false
 		_speak_punch(g.order)
-	g.swing = maxf(0.0, g.swing - delta * 3.6)
+	g.recoil = maxf(0.0, g.recoil - delta * 4.8)
+	for side in 2:
+		var action: Dictionary = g.gloves[side]
+		if action.is_empty():
+			continue
+		var punch: int = action.kind
+		var before: float = action.time
+		action.time += delta
+		if before < BOX_CONTACT[punch] and action.time >= BOX_CONTACT[punch]:
+			if action.landed:
+				g.recoil = 1.0
+				g.impact_side = side
+				g.impact_kind = punch
+				_snd_play("impacto_" + BOX_PUNCHES[punch].to_lower(), -1.5, rng.randf_range(0.94, 1.06))
+				_burst(_box_pose(side, punch, BOX_CONTACT[punch]).origin, Hud.C_YELLOW, 12, 210, 8, 0, 0.35, 3)
+			else:
+				_snd_play("clac", -6)
+		if action.time >= BOX_CONTACT[punch] + BOX_RECOVERY[punch]:
+			action.clear()
 	if phase == 1 and gt >= g.deadline:
 		g.combo = 0
 		_float("¡CAMBIO!", field.size * Vector2(0.5, 0.46), Hud.C_YELLOW, 40)
@@ -2385,20 +2405,18 @@ func _box_input(ev: InputEvent) -> void:
 				punch = 2
 			else:
 				return
-		g.glove = side
-		g.last = punch
-		g.swing = 1.0
-		g.landed = side * 3 + punch == g.order
-		if g.landed:
+		var action: Dictionary = g.gloves[side]
+		if not action.is_empty() and action.time < BOX_CONTACT[int(action.kind)]:
+			return
+		var landed: bool = side * 3 + punch == g.order
+		g.gloves[side] = {"kind": punch, "time": 0.0, "landed": landed}
+		if landed:
 			g.combo += 1
 			g.hits += 1
 			g.record = maxi(g.record, g.combo)
-			_snd_play("impacto_" + BOX_PUNCHES[punch].to_lower(), -1.5, rng.randf_range(0.94, 1.06))
-			_burst(field.size * Vector2(0.5, 0.52), Hud.C_YELLOW, 12, 210, 8, 0, 0.35, 3)
 			_box_next()
 		else:
 			g.combo = 0
-			_snd_play("clac", -6)
 			_float("PRUEBA OTRA VEZ", field.size * Vector2(0.5, 0.46), Hud.C_YELLOW, 32)
 		_update_score()
 	field.accept_event()
@@ -2423,17 +2441,52 @@ func _draw_box_cue(order: int, center: Vector2) -> void:
 	field.draw_colored_polygon(PackedVector2Array([tip + dir * 9, tip - dir * 9 + dir.orthogonal() * 12, tip - dir * 9 - dir.orthogonal() * 12]), color)
 
 
+# Coordenadas de pantalla normalizadas para que el arco conserve su silueta en móvil.
+func _box_pose(side: int, punch: int, elapsed: float) -> Transform2D:
+	var home := Vector2(0.20, 0.83)
+	var point := home
+	var angle := -0.13
+	var scale_k := 1.0
+	var t := clampf(elapsed / BOX_CONTACT[punch], 0.0, 1.0)
+	var extend := smoothstep(0.0, 1.0, t)
+	match punch:
+		0: # Directo: un solo eje desde la guardia hasta el centro.
+			point = home.lerp(Vector2(0.49, 0.51), extend)
+			angle += 0.23 * extend
+			scale_k -= 0.35 * extend
+		1: # Gancho: carga baja y subida casi vertical bajo la barbilla.
+			var low := Vector2(0.43, 0.87)
+			var lift := smoothstep(0.38, 1.0, t)
+			point = home.lerp(low, smoothstep(0.0, 0.38, t)).lerp(Vector2(0.48, 0.46), lift)
+			angle += 0.62 * sin(PI * extend) - 0.14 * lift
+			scale_k += 0.09 * sin(PI * extend) - 0.24 * lift
+		2: # Crochet: abre hacia la cuerda y barre de lado con el guante girado.
+			point = home.bezier_interpolate(Vector2(0.055, 0.63), Vector2(0.09, 0.46), Vector2(0.49, 0.49), extend)
+			angle += 1.35 * extend
+			scale_k -= 0.18 * extend
+	var back := smoothstep(0.0, BOX_RECOVERY[punch], elapsed - BOX_CONTACT[punch])
+	point = point.lerp(home, back)
+	angle = lerpf(angle, -0.13, back)
+	scale_k = lerpf(scale_k, 1.0, back)
+	if side == 1:
+		point.x = 1.0 - point.x
+		angle = -angle
+	return Transform2D(angle, Vector2.ONE * scale_k, 0.0, point * field.size)
+
+
 func _esq_draw() -> void:
 	var sz := field.size
 	field.draw_texture_rect(preload("res://assets/entreno/ring.webp"), Rect2(Vector2.ZERO, sz), false)
 	var stance := sin(gt * 5.2)
-	var recoil := sin(float(g.swing) * PI) if g.landed else 0.0
-	var foot := sz * Vector2(0.5, 0.72) + Vector2(sin(gt * 3) * 12 + recoil * (35 if g.glove == 0 else -35), -12 * recoil)
+	var recoil := sin(float(g.recoil) * PI * 0.5)
+	var lift := 38.0 if g.impact_kind == 1 else 9.0
+	var sideways := 42.0 if g.impact_kind == 2 else 13.0
+	var foot := sz * Vector2(0.5, 0.72) + Vector2(sin(gt * 3) * 12 + recoil * sideways * (1 if g.impact_side == 0 else -1), -lift * recoil)
 	_shadow(foot, sz.x * 0.19, 20)
 	var champ := preload("res://assets/entreno/campeon.webp")
 	var height := sz.y * (0.37 + 0.004 * stance - 0.018 * recoil)
 	var width := height * champ.get_width() / champ.get_height()
-	_xf_local(foot, 0.018 * stance + recoil * (0.16 if g.glove == 0 else -0.16), Vector2.ONE)
+	_xf_local(foot, 0.018 * stance + recoil * (0.16 if g.impact_side == 0 else -0.16), Vector2.ONE)
 	field.draw_texture_rect(champ, Rect2(-width * 0.5, -height, width, height), false)
 	_xf_reset()
 	var order: int = g.order
@@ -2441,15 +2494,11 @@ func _esq_draw() -> void:
 	_mar_label(BOX_PUNCHES[order % 3] + (" IZQUIERDO" if order < 3 else " DERECHO"), sz * Vector2(0.5, 0.29), 58, Hud.C_YELLOW)
 	for side in 2:
 		var home := sz * Vector2(0.2 if side == 0 else 0.8, 0.83)
-		var swing := sin(g.swing * PI) if g.glove == side else 0.0
-		var fist := home.lerp(foot - Vector2(0, sz.y * 0.18), swing * 0.86)
-		if g.last == 2:
-			fist.x += (1 if side == 1 else -1) * 55 * swing
-		elif g.last == 1:
-			fist.y += 52 * swing
+		var action: Dictionary = g.gloves[side]
+		var pose := _box_pose(side, int(action.get("kind", 0)), float(action.get("time", 0)))
 		var glove := preload("res://assets/entreno/guante.webp") if side == 0 else preload("res://assets/entreno/guante_azul.webp")
-		var glove_size := Vector2(sz.x * 0.21, sz.x * 0.31) * (1.0 - 0.18 * swing)
-		_xf_local(fist, (-0.13 if side == 0 else 0.13) + swing * (0.25 if side == 0 else -0.25), Vector2.ONE)
+		var glove_size := Vector2(sz.x * 0.21, sz.x * 0.31)
+		field.draw_set_transform_matrix(_xf * pose)
 		field.draw_texture_rect(glove, Rect2(-glove_size * 0.5, glove_size), false)
 		_xf_reset()
 		_mar_label("IZQ" if side == 0 else "DER", home + Vector2(0, 106), 36, Color.WHITE)
