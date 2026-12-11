@@ -155,7 +155,16 @@ func _bot(k: String) -> void:
 					ent.fire_down = false
 					ent.call("_fire_release")
 		"esquivar":
-			if gf % 25 == 0:
+			if g.state == Entrenamiento.BoxPhase.WARNING and not g.dodged and ent.gt - g.since > 0.45:
+				var x := 0.75 if g.attacker == 0 else 0.25
+				var dodge := InputEventScreenTouch.new()
+				dodge.position = ent.field.size * Vector2(x, 0.82)
+				dodge.pressed = true
+				ent._field_input(dodge)
+				dodge.position.x = ent.field.size.x * (2 * x - 0.5)
+				dodge.pressed = false
+				ent._field_input(dodge)
+			elif gf % 25 == 0:
 				var order_id: int = g.order
 				var left := order_id < 3
 				var start := ent.field.size * Vector2(0.25 if left else 0.75, 0.80)

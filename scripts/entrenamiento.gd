@@ -24,7 +24,7 @@ const GAMES := [
 	{"key": "punteria", "name": "PUNTERÍA · SNIPER", "qual": "Pulso firme", "what": "de daño a jefes y gigantes",
 		"how": "Alterna dianas y rescates. Sigue la flecha con el joystick. Mantén el botón para estabilizar la mira y suéltalo para disparar. Detén al peluche antes de que alcance al soldado verde.", "col": Color("#FFC233")},
 	{"key": "esquivar", "name": "BOXEO CON PELUCHES", "qual": "Reflejos", "what": "de bajas por golpes y mordiscos",
-		"how": "Cada pulgar controla su lado del ring. Toca para un directo, desliza hacia arriba para un gancho o hacia el centro para un crochet. Sigue las órdenes del entrenador.", "col": Color("#B04BE0")},
+		"how": "Un intento por orden. Toca para un directo, desliza hacia arriba para un gancho o al centro para un crochet. Si parpadea un guante, desliza hacia fuera por el lado amarillo.", "col": Color("#B04BE0")},
 	{"key": "marcha", "name": "MARCHA AL COMPÁS", "qual": "Ritmo", "what": "de cadencia de tiro",
 		"how": "En el carril de la nota, toca el círculo o desliza en la dirección de la flecha al llegar al aro. Las notas unidas se tocan a la vez.", "col": Color("#2FA8FF")},
 ]
@@ -870,7 +870,9 @@ func _stars() -> int:
 			var r2: float = float(g["ok"]) / maxf(float(g["rows"]), 1.0)
 			return 3 if r2 >= 0.95 else (2 if r2 >= 0.8 else (1 if r2 >= 0.6 else 0))
 		"esquivar":
-			return 3 if g.hits >= 12 else (2 if g.hits >= 8 else (1 if g.hits >= 4 else 0))
+			if g.hits >= 12 and g.dodges * 2 >= g.counters:
+				return 3
+			return 2 if g.hits >= 8 else (1 if g.hits >= 4 else 0)
 		"marcha":
 			var a: float = _mar_acc()
 			return 3 if a >= 0.9 else (2 if a >= 0.78 else (1 if a >= 0.6 else 0))
@@ -889,7 +891,7 @@ func _result_text() -> String:
 		"obstaculos":
 			return tr("Pasos limpios: %d de %d") % [g["ok"], g["rows"]]
 		"esquivar":
-			return tr("%d golpes acertados · Mejor racha ×%d") % [g.hits, g.record]
+			return tr("%d golpes acertados · Mejor racha ×%d") % [g.hits, g.record] + "\n" + tr("Esquivas: %d/%d") % [g.dodges, g.counters]
 		"marcha":
 			return "\"" + tr(String(g["title"])) + "\"\n" + tr("Compás: %d %% · Perfectos: %d de %d") % [int(round(_mar_acc() * 100.0)), g["perfect"], (g["notes"] as Array).size()]
 		"limpiar":
@@ -2301,32 +2303,75 @@ func _obs_row(r: Dictionary, y: float) -> void:
 					field.draw_arc(Vector2(a + 45 + k * 90, y - 11), 10.0, 0.0, TAU, 12, Color(0.35, 0.22, 0.12, 0.6), 3.0, true)
 
 
-# ============================================================ 3. ESQUIVA PELUCHES
-# Peluches de trapo que cargan desde arriba, sacos que caen (con su sombra de aviso) y, desde
-# el nivel 4, conejos de trapo que cruzan rodando. Sube los reflejos (menos bajas).
+# ============================================================ 3. BOXEO CON PELUCHES
+# Una orden por intento. Los contragolpes interrumpen la serie entre dos órdenes.
 
 const BOX_CONTACT := [0.14, 0.26, 0.24]
 const BOX_RECOVERY := [0.21, 0.26, 0.27]
 const BOX_PUNCHES := ["DIRECTO", "GANCHO", "CROCHET"]
 
+enum BoxPhase { ORDER, CONTACT, SLIP, WARNING, STRIKE, RESET }
+const BOX_STRIKE := 0.18
+const BOX_RESET := 0.38
+
 func _esq_init() -> void:
-	g = {"hands": {}, "deck": [], "order": 0, "deadline": 0.0, "hits": 0, "combo": 0,
-		"record": 0, "gloves": [{}, {}], "recoil": 0.0, "impact_side": 0, "impact_kind": 0}
+	g = {"hands": {}, "deck": [], "order": -1, "hits": 0, "combo": 0, "record": 0,
+		"gloves": [{}, {}], "recoil": 0.0, "impact_side": 0, "impact_kind": 0,
+		"marks": [0, 0, 0], "until_counter": 3, "attacker": 0,
+		"dodged": false, "dodges": 0, "counters": 0, "hurt": 0.0, "failed": false}
 	_box_next()
+
+func _box_phase(state: int, duration: float) -> void:
+	g.state = state
+	g.since = gt
+	g.window = duration
+	g.deadline = gt + duration
+	g.hands.clear()
+
+func _box_difficulty() -> float:
+	return clampf(0.75 * gt / DUR + 0.25 * L / MAX_LV, 0.0, 1.0)
 
 func _box_next() -> void:
 	if g.deck.is_empty():
 		g.deck = [0, 1, 2, 3, 4, 5]
 		_tiro_shuffle(g.deck)
+		if g.deck.back() == g.order:
+			g.deck.push_front(g.deck.pop_back())
 	g.order = g.deck.pop_back()
 	g.announce = true
-	g.deadline = gt + maxf(1.45, 3.2 - L * 0.07 - g.combo * 0.05)
+	g.failed = false
+	g.dodged = false
+	_box_phase(BoxPhase.ORDER, lerpf(2.45, 0.86, _box_difficulty()))
+
+func _box_resolved() -> void:
+	g.until_counter -= 1
+	if g.until_counter > 0 or _dur() - gt < 1.6:
+		_box_next()
+		return
+	g.until_counter = 2 if _box_difficulty() > 0.48 else 3
+	g.attacker = rng.randi_range(0, 1)
+	g.failed = false
+	g.dodged = false
+	_quiet_coach()
+	_box_phase(BoxPhase.WARNING, lerpf(1.16, 0.67, _box_difficulty()))
+
+func _box_miss(side: int) -> void:
+	g.combo = 0
+	g.failed = true
+	g.slip = 1.0 if side == 0 else -1.0
+	_quiet_coach()
+	_snd_play("entreno_pifia", -5)
+	_box_phase(BoxPhase.SLIP, 0.54)
+	_update_score()
 
 func _esq_step(delta: float) -> void:
-	if phase == 1 and g.announce:
+	if phase != 1:
+		return
+	if g.announce:
 		g.announce = false
 		_speak_punch(g.order)
-	g.recoil = maxf(0.0, g.recoil - delta * 4.8)
+	g.recoil = maxf(0.0, g.recoil - delta * 3.2)
+	g.hurt = maxf(0.0, g.hurt - delta * 3.0)
 	for side in 2:
 		var action: Dictionary = g.gloves[side]
 		if action.is_empty():
@@ -2334,22 +2379,39 @@ func _esq_step(delta: float) -> void:
 		var punch: int = action.kind
 		var before: float = action.time
 		action.time += delta
-		if before < BOX_CONTACT[punch] and action.time >= BOX_CONTACT[punch]:
-			if action.landed:
-				g.recoil = 1.0
-				g.impact_side = side
-				g.impact_kind = punch
-				_snd_play("impacto_" + BOX_PUNCHES[punch].to_lower(), -1.5, rng.randf_range(0.94, 1.06))
-				_burst(_box_pose(side, punch, BOX_CONTACT[punch]).origin, Hud.C_YELLOW, 12, 210, 8, 0, 0.35, 3)
-			else:
-				_snd_play("clac", -6)
+		if before < BOX_CONTACT[punch] and action.time >= BOX_CONTACT[punch] and action.landed:
+			g.recoil = 1.0
+			g.impact_side = side
+			g.impact_kind = punch
+			g.marks[2 if punch == 1 else side] += 1
+			_snd_play("impacto_" + BOX_PUNCHES[punch].to_lower(), -1.5, rng.randf_range(0.94, 1.06))
+			_burst(_box_pose(side, punch, BOX_CONTACT[punch]).origin, Hud.C_YELLOW, 12, 210, 8, 0, 0.35, 3)
 		if action.time >= BOX_CONTACT[punch] + BOX_RECOVERY[punch]:
 			action.clear()
-	if phase == 1 and gt >= g.deadline:
-		g.combo = 0
-		_float("¡CAMBIO!", field.size * Vector2(0.5, 0.46), Hud.C_YELLOW, 40)
-		_box_next()
-		_update_score()
+	if gt < g.deadline:
+		return
+	match g.state:
+		BoxPhase.ORDER:
+			_box_miss(int(g.order >= 3))
+		BoxPhase.CONTACT, BoxPhase.SLIP:
+			_box_resolved()
+		BoxPhase.WARNING:
+			_box_phase(BoxPhase.STRIKE, BOX_STRIKE)
+		BoxPhase.STRIKE:
+			g.counters += 1
+			if g.dodged:
+				g.dodges += 1
+				_snd_play("click", -4)
+			else:
+				g.combo = 0
+				g.hurt = 1.0
+				shake = 0.65
+				_snd_play("impacto_directo", -1, 0.81)
+				_update_score()
+			_box_phase(BoxPhase.RESET, BOX_RESET)
+		BoxPhase.RESET:
+			_box_next()
+
 
 func _speak_punch(order: int) -> void:
 	if main and not main.sound_on:
@@ -2377,9 +2439,12 @@ func _quiet_coach() -> void:
 
 
 func _box_input(ev: InputEvent) -> void:
+	if g.state != BoxPhase.ORDER and g.state != BoxPhase.WARNING:
+		return
 	var id := -1
 	var pos: Vector2
-	var down: bool
+	var down := false
+	var drag := false
 	if ev is InputEventScreenTouch:
 		id = ev.index
 		pos = ev.position
@@ -2387,45 +2452,62 @@ func _box_input(ev: InputEvent) -> void:
 		if ev.canceled:
 			g.hands.erase(id)
 			return
+	elif ev is InputEventScreenDrag:
+		id = ev.index
+		pos = ev.position
+		drag = true
 	elif ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.device != InputEvent.DEVICE_ID_EMULATION:
 		pos = ev.position
 		down = ev.pressed
+	elif ev is InputEventMouseMotion and ev.device != InputEvent.DEVICE_ID_EMULATION:
+		pos = ev.position
+		drag = true
 	else:
 		return
 	if down:
 		g.hands[id] = pos
-	elif g.hands.has(id):
-		var start: Vector2 = g.hands[id]
+		return
+	if not g.hands.has(id):
+		return
+	var start: Vector2 = g.hands[id]
+	var side := int(start.x >= field.size.x * 0.5)
+	var travel := pos - start
+	var inward := travel.x * (1.0 if side == 0 else -1.0)
+	var threshold := field.size.x * 0.045
+	if not drag:
 		g.hands.erase(id)
-		var side := int(start.x >= field.size.x * 0.5)
-		var travel := pos - start
-		var punch := 0
-		if travel.length() > field.size.x * 0.045:
-			if -travel.y > absf(travel.x):
-				punch = 1
-			elif travel.x * (1 if side == 0 else -1) > absf(travel.y):
-				punch = 2
-			else:
-				return
-		var action: Dictionary = g.gloves[side]
-		if not action.is_empty() and action.time < BOX_CONTACT[int(action.kind)]:
-			return
-		var landed: bool = side * 3 + punch == g.order
-		g.gloves[side] = {"kind": punch, "time": 0.0, "landed": landed}
-		if landed:
-			g.combo += 1
-			g.hits += 1
-			g.record = maxi(g.record, g.combo)
-			_box_next()
+	if g.state == BoxPhase.WARNING:
+		if not g.dodged and side != g.attacker and -inward >= maxf(threshold, absf(travel.y)):
+			g.dodged = true
+			g.dodge_time = gt
+			g.hands.clear()
+		return
+	if drag:
+		return
+	var punch := 0
+	if travel.length() > threshold:
+		if -travel.y > absf(travel.x):
+			punch = 1
+		elif inward > absf(travel.y):
+			punch = 2
 		else:
-			g.combo = 0
-			_float("PRUEBA OTRA VEZ", field.size * Vector2(0.5, 0.46), Hud.C_YELLOW, 32)
+			_box_miss(side)
+			return
+	var landed: bool = side * 3 + punch == g.order
+	g.gloves[side] = {"kind": punch, "time": 0.0, "landed": landed}
+	if landed:
+		g.combo += 1
+		g.hits += 1
+		g.record = maxi(g.record, g.combo)
+		_box_phase(BoxPhase.CONTACT, BOX_CONTACT[punch] + 0.15)
 		_update_score()
-	field.accept_event()
+	else:
+		_box_miss(side)
+
 
 func _draw_box_cue(order: int, center: Vector2) -> void:
 	var hand := 1.0 if order < 3 else -1.0
-	var color := Color("#f16862") if order < 3 else Color("#65b8ff")
+	var color := Color("#ff5244") if order < 3 else Color("#49beff")
 	field.draw_circle(center, 55, Color("#142031"))
 	field.draw_arc(center, 52, 0, TAU, 48, color, 5, true)
 	if order % 3 == 0:
@@ -2437,7 +2519,7 @@ func _draw_box_cue(order: int, center: Vector2) -> void:
 		var t := i / 11.0
 		var point := Vector2(0, 28 - 55 * t) if order % 3 == 1 else Vector2(hand * (-26 + 51 * t), 18 - 24 * sin(t * PI * 0.70))
 		points.append(center + point)
-	field.draw_polyline(points, color, 8, true)
+	field.draw_polyline(points, color, 11, true)
 	var tip := points[-1]
 	var dir := (tip - points[-2]).normalized()
 	field.draw_colored_polygon(PackedVector2Array([tip + dir * 9, tip - dir * 9 + dir.orthogonal() * 12, tip - dir * 9 - dir.orthogonal() * 12]), color)
@@ -2449,21 +2531,25 @@ func _box_pose(side: int, punch: int, elapsed: float) -> Transform2D:
 	var point := home
 	var angle := -0.13
 	var scale_k := 1.0
+	# Apuntar a la cara también en pantallas alargadas donde limita el ancho del ring.
+	var unit := _box_scale()
+	var cheek := Vector2(0.5 - 47 * unit / field.size.x, 0.723 - 387 * unit / field.size.y)
+	var chin := Vector2(0.5, 0.723 - 354 * unit / field.size.y)
 	var t := clampf(elapsed / BOX_CONTACT[punch], 0.0, 1.0)
 	var extend := smoothstep(0.0, 1.0, t)
 	match punch:
 		0: # Directo: un solo eje desde la guardia hasta el centro.
-			point = home.lerp(Vector2(0.49, 0.51), extend)
+			point = home.lerp(cheek, extend)
 			angle += 0.23 * extend
 			scale_k -= 0.35 * extend
 		1: # Gancho: carga baja y subida casi vertical bajo la barbilla.
 			var low := Vector2(0.43, 0.87)
 			var lift := smoothstep(0.38, 1.0, t)
-			point = home.lerp(low, smoothstep(0.0, 0.38, t)).lerp(Vector2(0.48, 0.46), lift)
+			point = home.lerp(low, smoothstep(0.0, 0.38, t)).lerp(chin, lift)
 			angle += 0.62 * sin(PI * extend) - 0.14 * lift
 			scale_k += 0.09 * sin(PI * extend) - 0.24 * lift
 		2: # Crochet: abre hacia la cuerda y barre de lado con el guante girado.
-			point = home.bezier_interpolate(Vector2(0.055, 0.63), Vector2(0.09, 0.46), Vector2(0.49, 0.49), extend)
+			point = home.bezier_interpolate(Vector2(0.055, 0.63), Vector2(0.09, cheek.y), cheek, extend)
 			angle += 1.35 * extend
 			scale_k -= 0.18 * extend
 	var back := smoothstep(0.0, BOX_RECOVERY[punch], elapsed - BOX_CONTACT[punch])
@@ -2476,36 +2562,202 @@ func _box_pose(side: int, punch: int, elapsed: float) -> Transform2D:
 	return Transform2D(angle, Vector2.ONE * scale_k, 0.0, point * field.size)
 
 
+# Piezas del campeón en los píxeles de la ilustración original (480 × 529).
+# Los apoyos se quedan en la lona. Cadera, cintura y cabeza siguen arcos distintos.
+const BOX_CHAMP := preload("res://assets/entreno/campeon.webp")
+const BOX_HEAD := [Vector2(70, 0), Vector2(400, 0), Vector2(400, 116), Vector2(340, 168),
+	Vector2(304, 169), Vector2(273, 193), Vector2(213, 194), Vector2(194, 161), Vector2(157, 150), Vector2(125, 155), Vector2(70, 106)]
+const BOX_ARMS := [
+	[Vector2(59, 201), Vector2(109, 192), Vector2(115, 177), Vector2(133, 157), Vector2(154, 149),
+	Vector2(175, 150), Vector2(194, 158), Vector2(209, 175), Vector2(215, 195), Vector2(213, 216),
+	Vector2(203, 230), Vector2(186, 236), Vector2(171, 235), Vector2(158, 249), Vector2(146, 276), Vector2(120, 303), Vector2(56, 303)],
+	[Vector2(310, 279), Vector2(302, 256), Vector2(285, 254), Vector2(272, 239), Vector2(269, 220),
+	Vector2(274, 198), Vector2(287, 181), Vector2(304, 171), Vector2(325, 167), Vector2(344, 172),
+	Vector2(361, 185), Vector2(373, 212), Vector2(415, 222), Vector2(415, 311), Vector2(345, 307)]
+]
+
+func _box_scale() -> float:
+	return minf(field.size.y * 0.395 / 529.0, field.size.x / 524.0)
+
+
+func _box_piece(points: PackedVector2Array, tint := Color.WHITE, dest := PackedVector2Array()) -> void:
+	var uv := PackedVector2Array()
+	for p in points:
+		uv.append(p / Vector2(480, 529))
+	field.draw_polygon(points if dest.is_empty() else dest, PackedColorArray([tint]), uv, BOX_CHAMP)
+
+func _box_band(y: float, bottom: float, top_shift: Vector2, low_shift: Vector2) -> void:
+	var corners := PackedVector2Array([Vector2(0, y), Vector2(480, y), Vector2(480, bottom), Vector2(0, bottom)])
+	_box_piece(corners, Color.WHITE, PackedVector2Array([corners[0]+top_shift, corners[1]+top_shift,
+		corners[2]+low_shift, corners[3]+low_shift]))
+
+func _box_bruise(face: Transform2D, p: Vector2, count: int, slope: float) -> void:
+	if count == 0:
+		return
+	var depth := minf(1.0, count * 0.21)
+	var radius := 13.0 + 14.0 * depth
+	for i in 3:
+		var offset := Vector2(i * 6 - 6, sin(i * 3.8) * 4)
+		field.draw_set_transform_matrix(face * Transform2D(slope + i * 0.23, Vector2(1, 0.54), 0, p + offset))
+		for j in 5:
+			field.draw_circle(Vector2.ZERO, radius * (1.0 - j * 0.15), Color(0.23, 0.045, 0.21, 0.035 + depth * 0.064))
+	field.draw_set_transform_matrix(face)
+	for i in mini(3, count):
+		var a := p + Vector2(5 * i - 6, 3)
+		field.draw_line(a, a + Vector2(5, -9), Color("#441527"), 3, true)
+		field.draw_line(a + Vector2.RIGHT, a + Vector2(6, -9), Color("#ffcf99b0"), 1, true)
+
+
+func _box_champion(base: Transform2D, warning: float, reach: float, slip: float) -> void:
+	var beat := gt * 5.2
+	var hit := sin(float(g.recoil) * PI * 0.5)
+	var sign_x := 1.0 if g.attacker == 0 else -1.0
+	var punch_x: float = hit * (1 if g.impact_side == 0 else -1) * (44 if g.impact_kind == 2 else 16)
+	var dip: float = absf(slip) * 43 + warning * 12 - hit * (34 if g.impact_kind == 1 else 8)
+	var sway := sin(beat * 0.63) * 12 + slip * 94 + sign_x * (reach * 34 - warning * 17) + punch_x
+	var hip := Vector2(sway * 0.29, cos(beat * 2) * 3 + dip * 0.32)
+	var belt := Vector2(sway * 0.38, hip.y)
+	field.draw_set_transform_matrix(base)
+	_box_band(435, 529, Vector2.ZERO, Vector2.ZERO)
+	_box_band(358, 435, hip, Vector2.ZERO)
+	_box_band(306, 358, belt, hip)
+	var neck := Vector2(sway * 0.79, dip * 0.83 + cos(beat * 2 - 0.4) * 5)
+	# El pecho continúa detrás de los guantes incluso al levantar la guardia.
+	_box_piece(PackedVector2Array([Vector2(145, 264), Vector2(313, 264), Vector2(313, 307), Vector2(145, 307)]),
+		Color.WHITE, PackedVector2Array([Vector2(145, 264)+belt, Vector2(313, 264)+belt, Vector2(313, 307)+belt, Vector2(145, 307)+belt]))
+	# Mantener el ancho de la costura central al girar los hombros.
+	var chest_top := [217, 229, 254, 268]
+	var chest_low := [158, 229, 254, 301]
+	var shoulder := [149, 229, 254, 330]
+	var waist := [150, 229, 254, 312]
+	for i in 3:
+		_box_piece(PackedVector2Array([Vector2(chest_top[i], 197), Vector2(chest_top[i+1], 197),
+			Vector2(chest_low[i+1], 265), Vector2(chest_low[i], 265)]), Color.WHITE,
+			PackedVector2Array([Vector2(shoulder[i], 151)+neck, Vector2(shoulder[i+1], 151)+neck,
+			Vector2(waist[i+1], 265)+belt, Vector2(waist[i], 265)+belt]))
+	var chin := Vector2(240, 175)
+	var head := Vector2(sway * 0.94, dip * 0.90 + cos(beat * 2 - 0.7) * 5)
+	var tilt := slip * 0.21 + punch_x * 0.004 + sin(beat) * 0.035
+	var face := base * Transform2D(tilt, chin + head).translated_local(-chin)
+	field.draw_set_transform_matrix(face)
+	_box_piece(PackedVector2Array(BOX_HEAD))
+	_box_bruise(face, Vector2(193, 140), g.marks[0], 0.1)
+	_box_bruise(face, Vector2(290, 144), g.marks[1], -0.4)
+	_box_bruise(face, Vector2(246, 175), g.marks[2], 0.0)
+	for i in 2:
+		var side: int = g.attacker if i == 1 else 1 - g.attacker
+		var active := i == 1
+		var ext := reach if active else 0.0
+		var load_up := warning if active else 0.0
+		var pivot := Vector2(163, 198) if side == 0 else Vector2(322, 218)
+		var guard := neck * 0.9 + Vector2(4 * sin(beat + side * PI), 6 * cos(beat + side * PI) - 5)
+		guard += Vector2(-sign_x * 15 * load_up, 10 * load_up - (0 if active else 18 * (warning + reach)))
+		var target := Vector2(240 + sign_x * 16, 194 - 32 * sin(PI * ext))
+		var pos := (pivot + guard).lerp(target, ext)
+		var scale_arm := 1.10 + 1.52 * ext + 0.055 * sin(ext * PI)
+		var rot := 0.054 * sin(beat + side) + sign_x * (ext * 0.52 - load_up * 0.16)
+		var arm := base * Transform2D(rot, Vector2.ONE * scale_arm, 0, pos).translated_local(-pivot)
+		field.draw_set_transform_matrix(arm)
+		var flash := 0.0
+		if active and g.state == BoxPhase.WARNING:
+			flash = 0.5 + 0.5 * cos((gt - g.since) * TAU * 3.0 / g.window)
+			field.draw_circle(pivot, 68, Color(1, 0.52, 0.04, flash * 0.4))
+			field.draw_arc(pivot, 57 + 10 * flash, 0, TAU, 48, Color(1, 0.92, 0.4, 0.35 + flash * 0.65), 5, true)
+		_box_piece(PackedVector2Array(BOX_ARMS[side]), Color(1.0 + flash * 1.8, 1.0 + flash * 1.8, 1.0 + flash * 1.8, 1))
+	_xf_reset()
+
+func _box_cross(center: Vector2, t: float) -> void:
+	var scale_x := 0.84 + 0.36 * sin(PI * minf(1, t * 3))
+	_xf_local(center, -0.15, Vector2.ONE * scale_x)
+	var star := PackedVector2Array()
+	for i in 24:
+		star.append(Vector2.from_angle(PI * i / 12) * (108 if i % 2 == 0 else 68))
+	field.draw_colored_polygon(star, Hud.C_YELLOW)
+	star.append(star[0])
+	field.draw_polyline(star, Hud.NAVY, 7, true)
+	for i in 3:
+		for d in [-1, 1]:
+			var end := Vector2(43, 43*d)
+			field.draw_line(-end, end, [Hud.NAVY, Color.WHITE, Color("#ef313e")][i], [46, 33, 23][i], true)
+	_xf_reset()
+
+func _box_defense(sz: Vector2) -> void:
+	for i in 2:
+		var dir := -1 if i == 0 else 1
+		var active: bool = i != g.attacker
+		var col := Hud.C_YELLOW if active else Color("#abb9cd93")
+		if active and g.dodged:
+			col = Color("#58ffb4")
+		var p := sz * Vector2(0.19 if i == 0 else 0.81, 0.82)
+		_xf_local(p, 0, Vector2.ONE * sz.x / 720.0)
+		field.draw_line(Vector2(-74, 0), Vector2(74, 0), Hud.NAVY, 114)
+		field.draw_rect(Rect2(-112, -57, 224, 114), Color("#101e35ea"))
+		field.draw_rect(Rect2(-112, -57, 224, 114), col, false, 5, true)
+		for j in 3:
+			var x: float = dir * ((j-1) * 47 + (9 * sin(gt * 16) if active else 0))
+			field.draw_polyline(PackedVector2Array([Vector2(x-12*dir, -28), Vector2(x+16*dir, 0), Vector2(x-12*dir, 28)]), col, 14, true)
+		_xf_reset()
+
 func _esq_draw() -> void:
 	var sz := field.size
-	field.draw_texture_rect(preload("res://assets/entreno/ring.webp"), Rect2(Vector2.ZERO, sz), false)
-	var stance := sin(gt * 5.2)
-	var recoil := sin(float(g.recoil) * PI * 0.5)
-	var lift := 38.0 if g.impact_kind == 1 else 9.0
-	var sideways := 42.0 if g.impact_kind == 2 else 13.0
-	var foot := sz * Vector2(0.5, 0.72) + Vector2(sin(gt * 3) * 12 + recoil * sideways * (1 if g.impact_side == 0 else -1), -lift * recoil)
-	_shadow(foot, sz.x * 0.19, 20)
-	var champ := preload("res://assets/entreno/campeon.webp")
-	var height := sz.y * (0.37 + 0.004 * stance - 0.018 * recoil)
-	var width := height * champ.get_width() / champ.get_height()
-	_xf_local(foot, 0.018 * stance + recoil * (0.16 if g.impact_side == 0 else -0.16), Vector2.ONE)
-	field.draw_texture_rect(champ, Rect2(-width * 0.5, -height, width, height), false)
-	_xf_reset()
-	var order: int = g.order
-	_draw_box_cue(order, sz * Vector2(0.5, 0.18))
-	_mar_label(BOX_PUNCHES[order % 3] + (" IZQUIERDO" if order < 3 else " DERECHO"), sz * Vector2(0.5, 0.29), 58, Hud.C_YELLOW)
+	var t := clampf((gt - g.since) / g.window, 0, 1)
+	var defense: bool = g.state in [BoxPhase.WARNING, BoxPhase.STRIKE, BoxPhase.RESET]
+	var reset := smoothstep(0, 1, t) if g.state == BoxPhase.RESET else 0.0
+	var warning := smoothstep(0, 1, t) if g.state == BoxPhase.WARNING else 0.0
+	var reach := 0.0
+	if g.state == BoxPhase.STRIKE:
+		reach = smoothstep(0, 1, t)
+		warning = 1.0 - reach
+	elif g.state == BoxPhase.RESET:
+		reach = 1.0 - reset
+	var slip := 0.0
+	if g.state == BoxPhase.SLIP:
+		slip = g.slip * smoothstep(0, 0.37, t) * (1.0 - smoothstep(0.44, 1, t))
+	var lean := 0.0
+	if defense and g.dodged:
+		lean = (1 if g.attacker == 0 else -1) * smoothstep(0, 0.16, gt-g.dodge_time) * (1.0-reset)
+	var camera := Vector2(-lean * sz.x * 0.26, -absf(lean) * sz.y * 0.045)
+	field.draw_texture_rect(preload("res://assets/entreno/ring.webp"), Rect2(camera * 0.16 - sz * 0.05, sz * 1.1), false)
+	var foot := sz * Vector2(0.5, 0.723) + camera
+	var k := _box_scale()
+	_shadow(foot, k * 173, k * 20)
+	var base := _xf * Transform2D(0, Vector2.ONE * k, 0, foot).translated_local(Vector2(-240, -529))
+	_box_champion(base, warning, reach, slip)
 	for side in 2:
-		var home := sz * Vector2(0.2 if side == 0 else 0.8, 0.83)
 		var action: Dictionary = g.gloves[side]
 		var pose := _box_pose(side, int(action.get("kind", 0)), float(action.get("time", 0)))
+		pose.origin += Vector2(lean * sz.x * 0.06, 5 * sin(gt * 5 + side * PI) + g.hurt * 52)
 		var glove := preload("res://assets/entreno/guante.webp") if side == 0 else preload("res://assets/entreno/guante_azul.webp")
 		var glove_size := Vector2(sz.x * 0.21, sz.x * 0.31)
 		field.draw_set_transform_matrix(_xf * pose)
 		field.draw_texture_rect(glove, Rect2(-glove_size * 0.5, glove_size), false)
 		_xf_reset()
-		_mar_label("IZQ" if side == 0 else "DER", home + Vector2(0, 106), 36, Color.WHITE)
-	_mar_label("TOCA: DIRECTO   ·   ↑ GANCHO   ·   AL CENTRO: CROCHET", sz * Vector2(0.5, 0.97), 29, Color.WHITE)
-
+	if g.hurt > 0:
+		field.draw_rect(Rect2(Vector2.ZERO, sz), Color(1, 0.06, 0.02, 0.26*g.hurt))
+	var center := sz * Vector2(0.5, 0.185)
+	if defense:
+		if g.state == BoxPhase.WARNING:
+			_box_defense(sz)
+		var msg := "¡BIEN!" if g.dodged else ("¡GOLPE!" if g.state == BoxPhase.RESET else "¡ESQUIVA!")
+		_mar_label(msg, center + Vector2(0, 20), 68, Hud.C_YELLOW)
+		if g.state == BoxPhase.WARNING and not g.dodged:
+			_mar_label("DESLIZA HACIA FUERA", sz * Vector2(0.5, 0.966), 36, Color.WHITE)
+		return
+	if g.failed:
+		_box_cross(center, t)
+	else:
+		var order: int = g.order
+		var scale_cue := minf(sz.y / 1280, sz.x / 720) * 1.47
+		_xf_local(center, 0, Vector2.ONE * scale_cue)
+		field.draw_circle(Vector2.ZERO, 61, Color.WHITE)
+		_draw_box_cue(order, Vector2.ZERO)
+		if g.state == BoxPhase.ORDER:
+			field.draw_arc(Vector2.ZERO, 62, -PI/2, TAU*(1-t)-PI/2, 64, Hud.C_YELLOW if t < 0.72 else Color("#ff453b"), 7, true)
+		_xf_reset()
+		_mar_label(BOX_PUNCHES[order % 3] + (" IZQUIERDO" if order < 3 else " DERECHO"), sz * Vector2(0.5, 0.30), 58, Hud.C_YELLOW)
+	for side in 2:
+		_mar_label("IZQ" if side == 0 else "DER", sz * Vector2(0.2 if side == 0 else 0.8, 0.928), 36, Color.WHITE)
+	_mar_label("TOCA: DIRECTO   ·   ↑ GANCHO   ·   AL CENTRO: CROCHET", sz * Vector2(0.5, 0.975), 29, Color.WHITE)
 
 # ============================================================ 4. MARCHA AL COMPÁS
 # 7 dic (Pablo): «distintas marchas militares que suenan bien si se marcha correctamente. Hay que
