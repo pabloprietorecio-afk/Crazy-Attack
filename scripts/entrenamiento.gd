@@ -26,7 +26,7 @@ const GAMES := [
 	{"key": "esquivar", "name": "BOXEO CON PELUCHES", "qual": "Reflejos", "what": "de bajas por golpes y mordiscos",
 		"how": "Cada pulgar controla su lado del ring. Toca para un directo, desliza hacia arriba para un gancho o hacia el centro para un crochet. Sigue las órdenes del entrenador.", "col": Color("#B04BE0")},
 	{"key": "marcha", "name": "MARCHA AL COMPÁS", "qual": "Ritmo", "what": "de cadencia de tiro",
-		"how": "Toca izquierda, centro o derecha cuando la nota\nllegue a la raya. A la par: los dos lados a la vez.", "col": Color("#2FA8FF")},
+		"how": "En el carril de la nota, toca el círculo o desliza en la dirección de la flecha al llegar al aro. Las notas unidas se tocan a la vez.", "col": Color("#2FA8FF")},
 ]
 const NOTE_FALL := 1.5        # segundos que tarda una bota en bajar hasta la raya
 const WIN_PERFECT := 0.075
@@ -1319,6 +1319,10 @@ func _input(ev: InputEvent) -> void:
 	if ev is InputEventScreenTouch:
 		var st: InputEventScreenTouch = ev
 		idx = st.index
+		if game == "marcha" and st.canceled:
+			_touches.erase(idx)
+			get_viewport().set_input_as_handled()
+			return
 		pos = st.position
 		kind = 1 if st.pressed else 2
 	elif ev is InputEventScreenDrag:
@@ -1343,13 +1347,11 @@ func _input(ev: InputEvent) -> void:
 		return
 	pos = field.get_global_transform_with_canvas().affine_inverse() * pos
 	get_viewport().set_input_as_handled()
+	if game == "marcha":
+		if phase == 1:
+			_mar_pointer(idx, kind, pos)
+		return
 	if kind == 1:
-		if game == "marcha":
-			_touches[idx] = "pad"
-			if phase == 1:
-				var lane: int = clampi(int(pos.x / (field.size.x / 3.0)), 0, 2)
-				_mar_tap(lane)
-			return
 		if game == "tiro" and pos.y < _pad_y() - JOY_R - 18.0:
 			if not _touches.values().has("look"):
 				_touches[idx] = "look"
@@ -2515,6 +2517,12 @@ func _esq_draw() -> void:
 # vista a la derecha. Sube el ritmo (cadencia).
 
 const MARCHAS := ["a", "b", "c"]
+# Frases de ocho pulsos. Los redobles y los golpes a dos manos conservan el toque corto.
+const MAR_PHRASES := {
+	"a": [Vector2.ZERO, Vector2.UP, Vector2.ZERO, Vector2.RIGHT, Vector2.DOWN, Vector2.ZERO, Vector2.LEFT, Vector2.ZERO],
+	"b": [Vector2.ZERO, Vector2.LEFT, Vector2.RIGHT, Vector2.ZERO, Vector2.UP, Vector2.ZERO, Vector2.DOWN, Vector2.ZERO],
+	"c": [Vector2.ZERO, Vector2.DOWN, Vector2.ZERO, Vector2.UP, Vector2.LEFT, Vector2.RIGHT, Vector2.ZERO, Vector2.ZERO],
+}
 const MAR_GOLD := Color("#ffd079")
 const MAR_VIOLET := Color("#e0a6ff")
 const MAR_LANE_COLORS := [Color("#ffb965"), Color("#69e6bc"), Color("#73c9ff")]
@@ -2586,7 +2594,16 @@ func _mar_init() -> void:
 		var mx: int = int(e.get("max", 99))
 		if lvl > L or mx < L:
 			continue
-		notes.append({"t": (cin + float(e["b"])) * beat, "lane": int(e["lane"]), "kind": String(e["kind"]), "res": -1})
+		var beat_index := floori(float(e["b"]))
+		var gesture := Vector2.ZERO
+		match String(e["kind"]):
+			"paso":
+				# Desplazar el motivo por compás alterna las direcciones entre manos.
+				var phrase: Array = MAR_PHRASES[key]
+				gesture = phrase[(beat_index + floori(beat_index / 8.0)) % phrase.size()]
+			"saludo": gesture = Vector2.UP
+			"vista": gesture = Vector2.RIGHT
+		notes.append({"gesture": gesture, "t": (cin + float(e["b"])) * beat, "lane": int(e["lane"]), "kind": String(e["kind"]), "res": -1})
 	var base := "res://assets/audio/entreno_marcha_%s_base.ogg" % key
 	var melody := "res://assets/audio/entreno_marcha_%s_mel.ogg" % key
 	_mar_audio = null
@@ -2689,7 +2706,26 @@ func _mar_miss(lane: int) -> void:
 	_update_score()
 
 
-func _mar_tap(lane: int) -> void:
+func _mar_pointer(index: int, kind: int, pos: Vector2) -> void:
+	if kind == 1:
+		_touches[index] = {"start": pos, "time": _song_time(), "lane": clampi(floori(pos.x * 3 / field.size.x), 0, 2)}
+		return
+	if not _touches.has(index):
+		return
+	var touch: Dictionary = _touches[index]
+	var travel := pos - Vector2(touch.start)
+	var threshold := clampf(field.size.x * 0.035, 18.0, 36.0)
+	var gesture := Vector2.ZERO
+	if maxf(absf(travel.x), absf(travel.y)) >= threshold:
+		gesture = Vector2(signf(travel.x), 0) if absf(travel.x) > absf(travel.y) else Vector2(0, signf(travel.y))
+	elif kind != 2:
+		return
+	_touches.erase(index)
+	if gesture != Vector2.ZERO or _song_time() - float(touch.time) <= 0.30:
+		_mar_gesture(int(touch.lane), gesture)
+
+
+func _mar_gesture(lane: int, gesture: Vector2) -> void:
 	var st: float = _song_time()
 	var best_n: Dictionary = {}
 	var best_d: float = INF
@@ -2706,6 +2742,11 @@ func _mar_tap(lane: int) -> void:
 		_mar_impact(lane, -1)
 		_snd_play("entreno_pisada", -14.0, 0.8)
 		g["health"] = maxf(float(g["health"]) - 0.08, 0.0)
+		return
+	if gesture != Vector2(best_n.gesture):
+		best_n.res = 0
+		_mar_miss(lane)
+		_mar_judge("GESTO INCORRECTO", Hud.C_LOSS)
 		return
 	var kind: String = best_n["kind"]
 	g["combo"] = int(g["combo"]) + 1
@@ -2901,7 +2942,7 @@ func _mar_tracks(st: float) -> void:
 		var col: Color = MAR_GOLD if kind == "par" else MAR_VIOLET if kind == "redoble" else MAR_LANE_COLORS[lane]
 		var nearness := clampf(1.0 - float(v["dt"]) / NOTE_FALL, 0.0, 1.0)
 		var radius := pad_radius * (0.50 if kind == "redoble" else 0.68) * lerpf(0.82, 1.0, nearness)
-		_mar_note(v["p"], radius, col, kind, lane, 0.22 if n["res"] == 0 else minf(nearness * 5.0 + 0.28, 1.0))
+		_mar_note(v["p"], radius, col, kind, n.gesture, 0.22 if n["res"] == 0 else minf(nearness * 5.0 + 0.28, 1.0))
 
 	_mar_impacts(line_y, pad_radius)
 	if float(g["judge_t"]) > 0.0:
@@ -2915,7 +2956,7 @@ func _mar_tracks(st: float) -> void:
 	var hv: float = clampf(float(g["health"]), 0.0, 1.0)
 	field.draw_rect(hb.grow(4.0), Color("#0a1424ef"))
 	field.draw_rect(Rect2(hb.position.x, hb.end.y - hb.size.y * hv, hb.size.x, hb.size.y * hv), MAR_LANE_COLORS[1].lerp(MAR_GOLD, 1.0 - hv))
-	_mar_glyph(Vector2(hb.get_center().x, hb.position.y - 22.0), 13.0, "musica", 1, MAR_GOLD)
+	_mar_music_glyph(Vector2(hb.get_center().x, hb.position.y - 22.0), 13.0, MAR_GOLD)
 
 
 func _mar_gradient(rect: Rect2, top: Color, bottom: Color) -> void:
@@ -2935,7 +2976,6 @@ func _mar_pad(p: Vector2, r: float, lane: int, near: float) -> void:
 		var start := quarter * PI * 0.5 + 0.15
 		field.draw_arc(p, r + 9.0, start, start + 0.42, 8, Color(col, 0.5 + near * 0.5), 4.0, true)
 	var label: String = tr(["IZQ", "CENTRO", "DER"][lane])
-	_mar_glyph(p, r * 0.47, "pad", lane, Color(col, 0.72))
 	_mar_label(label, p + Vector2(0, r + 49.0), 31, col)
 
 
@@ -2955,7 +2995,7 @@ func _mar_link(from: Vector2, to: Vector2, col: Color) -> void:
 	field.draw_circle(from.lerp(to, 0.5), 8.0, col.lightened(0.60), true, -1.0, true)
 
 
-func _mar_note(p: Vector2, r: float, col: Color, kind: String, lane: int, alpha: float) -> void:
+func _mar_note(p: Vector2, r: float, col: Color, kind: String, gesture: Vector2, alpha: float) -> void:
 	var edge := PackedVector2Array([Vector2(-1, -0.48), Vector2(-0.49, -1), Vector2(0.49, -1),
 		Vector2(1, -0.48), Vector2(1, 0.48), Vector2(0.49, 1), Vector2(-0.49, 1), Vector2(-1, 0.48)])
 	_xf_local(p, 0.0, Vector2.ONE * r)
@@ -2970,52 +3010,23 @@ func _mar_note(p: Vector2, r: float, col: Color, kind: String, lane: int, alpha:
 	field.draw_circle(Vector2.ZERO, 0.80, Color("#142136", alpha), true, -1.0, true)
 	field.draw_arc(Vector2.ZERO, 0.80, 0.0, TAU, 32, Color(col, alpha * 0.60), 0.035, true)
 	_xf_reset()
-	_mar_glyph(p, r * 0.60, kind, lane, Color(col.lightened(0.78), alpha))
+	var ink := Color(col.lightened(0.78), alpha)
+	if gesture == Vector2.ZERO:
+		field.draw_arc(p, r * 0.41, 0, TAU, 32, ink, r * 0.10, true)
+		field.draw_circle(p, r * 0.14, ink, true, -1, true)
+	else:
+		_xf_local(p, gesture.angle(), Vector2.ONE * r)
+		field.draw_colored_polygon(PackedVector2Array([Vector2(-0.57, -0.13), Vector2(0.05, -0.13),
+			Vector2(0.05, -0.44), Vector2(0.61, 0), Vector2(0.05, 0.44), Vector2(0.05, 0.13), Vector2(-0.57, 0.13)]), ink)
+		_xf_reset()
 	if kind == "saludo" or kind == "vista":
 		_mar_label(tr("SALUDO" if kind == "saludo" else "VISTA"), p + Vector2(0, -r - 12.0), 26, Color(col.lightened(0.38), alpha))
 
 
-func _mar_glyph(p: Vector2, r: float, kind: String, lane: int, col: Color) -> void:
+func _mar_music_glyph(p: Vector2, r: float, col: Color) -> void:
 	_xf_local(p, 0.0, Vector2.ONE * r)
-	match kind:
-		"saludo":
-			# Puño abierto en diagonal y bocamanga de uniforme.
-			field.draw_colored_polygon(PackedVector2Array([Vector2(-0.91, 0.52), Vector2(-0.45, -0.16),
-				Vector2(0.47, -0.79), Vector2(0.85, -0.51), Vector2(0.54, -0.13), Vector2(0.13, 0.08),
-				Vector2(0.40, 0.26), Vector2(0.23, 0.48), Vector2(-0.12, 0.35), Vector2(-0.45, 0.83)]), col)
-			field.draw_line(Vector2(-0.77, 0.35), Vector2(-0.42, 0.60), Color("#142136", col.a), 0.12, true)
-		"vista":
-			field.draw_arc(Vector2(0, 0.46), 0.86, 3.69, 5.73, 18, col, 0.14, true)
-			field.draw_arc(Vector2(0, -0.46), 0.86, 0.55, 2.59, 18, col, 0.14, true)
-			field.draw_circle(Vector2(0.23, 0), 0.28, col, true, -1.0, true)
-			field.draw_polyline(PackedVector2Array([Vector2(0.26, 0.84), Vector2(0.89, 0.84),
-				Vector2(0.67, 0.60), Vector2(0.89, 0.84), Vector2(0.67, 1.02)]), col, 0.12, true)
-		"redoble":
-			for side in [-1.0, 1.0]:
-				var head := Vector2(side * 0.65, -0.72)
-				field.draw_line(Vector2(-side * 0.60, 0.79), head, col, 0.20, true)
-				field.draw_circle(head, 0.23, col, true, -1.0, true)
-		"musica":
-			field.draw_circle(Vector2(-0.32, 0.51), 0.31, col, true, -1.0, true)
-			field.draw_polyline(PackedVector2Array([Vector2(-0.07, 0.54), Vector2(-0.07, -0.78), Vector2(0.67, -0.43)]), col, 0.18, true)
-		"pad":
-			if lane == 1:
-				field.draw_arc(Vector2.ZERO, 0.57, 0.0, TAU, 28, col, 0.12, true)
-				field.draw_circle(Vector2.ZERO, 0.18, col, true, -1.0, true)
-			else:
-				var dir := -1.0 if lane == 0 else 1.0
-				field.draw_polyline(PackedVector2Array([Vector2(-dir * 0.26, -0.68), Vector2(dir * 0.47, 0),
-					Vector2(-dir * 0.26, 0.68)]), col, 0.17, true)
-		_:
-			# Bota con puntera, cordones y suela. Se orienta hacia el carril.
-			if lane == 0:
-				_xf_local(p, 0.0, Vector2(-r, r))
-			field.draw_colored_polygon(PackedVector2Array([Vector2(-0.68, -0.83), Vector2(0.12, -0.83), Vector2(0.23, -0.10),
-				Vector2(0.77, 0.09), Vector2(0.94, 0.34), Vector2(0.94, 0.57), Vector2(-0.68, 0.57)]), col)
-			field.draw_rect(Rect2(-0.74, 0.64, 1.72, 0.17), col)
-			for i in 3:
-				var y := -0.59 + i * 0.21
-				field.draw_line(Vector2(-0.43, y), Vector2(0.07, y - 0.07), Color("#142136", col.a), 0.105, true)
+	field.draw_circle(Vector2(-0.32, 0.51), 0.31, col, true, -1.0, true)
+	field.draw_polyline(PackedVector2Array([Vector2(-0.07, 0.54), Vector2(-0.07, -0.78), Vector2(0.67, -0.43)]), col, 0.18, true)
 	_xf_reset()
 
 

@@ -174,4 +174,17 @@ func _bot(k: String) -> void:
 			var st: float = ent.call("_song_time")
 			for n in g["notes"]:
 				if int(n["res"]) < 0 and absf(st - float(n["t"])) < 0.05 and randf() < 0.97:
-					ent.call("_mar_tap", int(n["lane"]))
+					var start := Vector2(ent._mar_lane_x(n.lane), ent._mar_line())
+					var touch := InputEventScreenTouch.new()
+					touch.index = n.lane
+					touch.position = ent.field.get_global_transform_with_canvas() * start
+					touch.pressed = true
+					ent._input(touch)
+					if n.gesture != Vector2.ZERO:
+						var drag := InputEventScreenDrag.new()
+						drag.index = n.lane
+						drag.position = ent.field.get_global_transform_with_canvas() * (start + Vector2(n.gesture) * 55)
+						ent._input(drag)
+						touch.position = drag.position
+					touch.pressed = false
+					ent._input(touch)
