@@ -3,16 +3,8 @@ extends Node
 ## Anuncios con recompensa y compra de botones (6 dic, Pablo: «metemos ya publicidad para
 ## desbloquear armas, soldados y posibilidad de comprar monedas»).
 ##
-## Anuncios: plugin propio CrazyAnuncios (android_plugins/anuncios, AdMob + consentimiento UMP).
-## Compras: plugin oficial GodotGooglePlayBilling 3.3.0 (addons/GodotGooglePlayBilling).
-## Los dos solo existen en el APK/AAB compilado con Gradle. Sin ellos (ordenador, pruebas o un APK
-## sin plugins) y con monetizacion/simular = true, se simulan: un «anuncio de prueba» de 3 s y una
-## «compra de prueba» que no cobra nada, para poder probar el flujo entero.
-##
-## Ajustes del proyecto (project.godot, sección [monetizacion]):
-##   admob_app_id       ID de la app en AdMob (ca-app-pub-XXXX~YYYY). Vacío = el de prueba de Google
-##   admob_rewarded_id  bloque de anuncios con recompensa (ca-app-pub-XXXX/ZZZZ). Vacío = el de prueba
-##   simular            true mientras no estén los plugins de verdad (poner false al publicar)
+## Anuncios con Poing Studios y UMP. La simulación se limita al ordenador.
+## Compras con GodotGooglePlayBilling 3.3.0.
 ## Los paquetes de botones se dan de alta en Play Console con los mismos ID que PACKS.
 
 signal coins_granted(amount: int, why: String)   # why: "compra" o "anuncio:<etiqueta>"
@@ -20,8 +12,6 @@ signal ad_rewarded(tag: String)                    # el anuncio se vio entero: d
 signal notice(text: String)                        # aviso corto para el jugador
 signal changed                                     # precios o disponibilidad nuevos: repintar
 
-const TEST_REWARDED_ID := "ca-app-pub-3940256099942544/5224354917"   # anuncio con recompensa de prueba de Google
-const TEST_INTER_ID := "ca-app-pub-3940256099942544/1033173712"      # intersticial de prueba de Google
 ## Anuncios normales (6 dic, Pablo: «también hay que meter publicidad»): uno a pantalla completa cada
 ## INTER_EVERY misiones terminadas, solo al salir de la pantalla de resultado (nunca en partida), no en
 ## las primeras INTER_FROM misiones, no si se acaba de ver uno con premio y nunca tras cualquier compra.
@@ -42,7 +32,7 @@ const STATE_PATH := "user://monetizacion.cfg"
 
 var simulate: bool = true
 var skip_save: bool = false
-var _ads = null        # singleton CrazyAnuncios (JNISingleton) o null
+var _ads = null        # Ads o null
 var _billing = null    # BillingClient o null
 var _billing_ok: bool = false
 var _prices: Dictionary = {}       # id -> precio de Play ya formateado («0,99 €»)
@@ -57,24 +47,20 @@ var no_ads: bool = false          # cualquier compra quita los anuncios normales
 var _missions: int = 0            # misiones terminadas (para los intersticiales)
 var _last_ad_ms: int = -INTER_GAP_MS
 var _inter_done: Callable
+var blocked: Callable
+var _previous_pause := false
+var _previous_mute := false
+var _suspended := false
+var _next_prepare := 0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	simulate = bool(ProjectSettings.get_setting("monetizacion/simular", true))
+	simulate = not OS.has_feature("android") and bool(ProjectSettings.get_setting("monetizacion/simular", true))
 	_load_state()
-	if Engine.has_singleton("CrazyAnuncios"):
-		_ads = Engine.get_singleton("CrazyAnuncios")
-		_ads.connect("listo", func() -> void: _emit_changed.call_deferred())
-		_ads.connect("fallo_carga", func(msg: String) -> void: print("Anuncios: no carga (", msg, ")"))
-		_ads.connect("recompensa", func(_t: String, _n: int) -> void: _ad_earned = true)
-		_ads.connect("cerrado", func() -> void: _ad_closed.call_deferred())
-		_ads.connect("fallo_mostrar", func(msg: String) -> void: _ad_failed.call_deferred(msg))
-		_ads.connect("inter_cerrado", func() -> void: _inter_closed.call_deferred())
-		var unit: String = str(ProjectSettings.get_setting("monetizacion/admob_rewarded_id", ""))
-		_ads.iniciar(unit if unit != "" else TEST_REWARDED_ID, unit == "")
-		var iu: String = str(ProjectSettings.get_setting("monetizacion/admob_interstitial_id", ""))
-		_ads.iniciar_intersticial(iu if iu != "" else TEST_INTER_ID)
+	if Ads.available():
+		_ads = Ads.new()
+		_ads.start()
 	if Engine.has_singleton("GodotGooglePlayBilling"):
 		var bc_script = load("res://addons/GodotGooglePlayBilling/BillingClient.gd")
 		if bc_script:
@@ -92,11 +78,41 @@ func _ready() -> void:
 			_billing.start_connection()
 
 
-func _emit_changed() -> void:
-	changed.emit()
+func _process(_delta: float) -> void:
+	if _ads == null or _ad_busy or Time.get_ticks_msec() < _next_prepare:
+		return
+	_next_prepare = Time.get_ticks_msec() + 1000
+	_ads.prepare(not no_ads and _missions >= INTER_FROM - 1)
 
 
-# ------------------------------------------------------------ anuncios
+func _blocked() -> bool:
+	return blocked.is_valid() and blocked.call()
+
+
+func _suspend() -> void:
+	_previous_pause = get_tree().paused
+	_previous_mute = AudioServer.is_bus_mute(0)
+	_suspended = true
+	get_tree().paused = true
+	AudioServer.set_bus_mute(0, true)
+
+
+func _restore() -> void:
+	if not _suspended:
+		return
+	_suspended = false
+	AudioServer.set_bus_mute(0, _previous_mute)
+	get_tree().paused = _previous_pause
+
+
+func privacy_required() -> bool:
+	return _ads != null and _ads.privacy_required()
+
+
+func open_privacy() -> void:
+	if not _ad_busy and not _blocked() and privacy_required():
+		_ads.show_privacy()
+
 
 ## Quedan anuncios con premio hoy
 func ads_left() -> int:
@@ -114,7 +130,7 @@ func ads_available(tag: String = "") -> bool:
 
 ## Enseña un anuncio con recompensa; si se ve entero, emite ad_rewarded(tag)
 func show_ad(tag: String) -> void:
-	if _ad_busy:
+	if _ad_busy or _blocked():
 		return
 	if not _training_ad(tag) and ads_left() <= 0:
 		notice.emit("Ya has visto todos los anuncios de hoy. ¡Mañana más!")
@@ -122,14 +138,12 @@ func show_ad(tag: String) -> void:
 	_ad_tag = tag
 	_ad_earned = false
 	if _ads != null:
-		if not bool(_ads.esta_listo()):
-			_ads.cargar()
-			notice.emit("El anuncio aún se está cargando. Prueba en unos segundos.")
-			return
 		_ad_busy = true
-		if not bool(_ads.mostrar()):
+		_suspend()
+		if not _ads.show_reward(tag, "", func() -> void: _ad_earned = true, _ad_closed):
+			_restore()
 			_ad_busy = false
-			notice.emit("El anuncio aún se está cargando. Prueba en unos segundos.")
+			notice.emit("Anuncio no disponible. Prueba en unos segundos.")
 	elif simulate:
 		_ad_busy = true
 		_show_fake_ad()
@@ -141,6 +155,7 @@ func _ad_closed() -> void:
 	if not _ad_busy:
 		return
 	_ad_busy = false
+	_restore()
 	if not _ad_earned:
 		notice.emit("Hay que ver el anuncio entero para llevarse el premio.")
 		return
@@ -153,12 +168,6 @@ func _ad_closed() -> void:
 	changed.emit()
 
 
-func _ad_failed(msg: String) -> void:
-	_ad_busy = false
-	print("Anuncios: no se pudo enseñar (", msg, ")")
-	notice.emit("No se ha podido cargar el anuncio. Prueba en un rato.")
-
-
 ## Se ha terminado una misión: cuenta para el próximo anuncio normal
 func mission_done() -> void:
 	_missions += 1
@@ -167,7 +176,7 @@ func mission_done() -> void:
 
 ## Toca anuncio normal al salir de esta pantalla de resultado
 func interstitial_due() -> bool:
-	if no_ads or _ad_busy or (_ads == null and not simulate):
+	if _blocked() or no_ads or _ad_busy or (_ads == null and not simulate):
 		return false
 	if _missions < INTER_FROM or _missions % INTER_EVERY != 0:
 		return false
@@ -181,8 +190,9 @@ func interstitial_then(done: Callable) -> void:
 		return
 	_inter_done = done
 	if _ads != null:
-		if bool(_ads.intersticial_listo()) and bool(_ads.mostrar_intersticial()):
-			_ad_busy = true
+		_ad_busy = true
+		_suspend()
+		if _ads.show(_inter_closed):
 			return
 		_inter_closed()
 	else:
@@ -191,6 +201,7 @@ func interstitial_then(done: Callable) -> void:
 
 
 func _inter_closed() -> void:
+	_restore()
 	_ad_busy = false
 	_last_ad_ms = Time.get_ticks_msec()
 	var d: Callable = _inter_done
@@ -229,16 +240,6 @@ func _show_fake_ad(rewarded: bool = true) -> void:
 			return
 		_ad_earned = true
 		_ad_closed())
-
-
-## Opciones de privacidad de los anuncios (la UE obliga a ofrecerlas si el formulario lo pide)
-func privacy_required() -> bool:
-	return _ads != null and bool(_ads.pide_privacidad())
-
-
-func open_privacy() -> void:
-	if _ads != null:
-		_ads.privacidad()
 
 
 func _roll_day() -> void:

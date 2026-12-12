@@ -550,6 +550,7 @@ func _ready() -> void:
 	hud.lang_pressed.connect(func() -> void: open_lang_selector(false))
 	monet = Monetizacion.new()
 	monet.skip_save = skip_save   # las pruebas no gastan el cupo de anuncios del día
+	monet.blocked = func() -> bool: return state == State.RUN or state == State.BOSS
 	add_child(monet)
 	monet.coins_granted.connect(_on_coins_granted)
 	monet.ad_rewarded.connect(_on_ad_rewarded)
