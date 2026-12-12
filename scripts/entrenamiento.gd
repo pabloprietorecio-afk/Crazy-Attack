@@ -24,7 +24,7 @@ const GAMES := [
 	{"key": "punteria", "name": "PUNTERÍA · SNIPER", "qual": "Pulso firme", "what": "de daño a jefes y gigantes",
 		"how": "Alterna dianas y rescates. Sigue la flecha con el joystick. Mantén el botón para estabilizar la mira y suéltalo para disparar. Detén al peluche antes de que alcance al soldado verde.", "col": Color("#FFC233")},
 	{"key": "esquivar", "name": "BOXEO CON PELUCHES", "qual": "Reflejos", "what": "de bajas por golpes y mordiscos",
-		"how": "Un intento por orden. Toca para un directo, desliza hacia arriba para un gancho o al centro para un crochet. Si parpadea un guante, desliza hacia fuera por el lado amarillo.", "col": Color("#B04BE0")},
+		"how": "Gana quien llegue a 10 golpes o vaya por delante al acabar los 2 minutos. Toca para un directo, desliza arriba para un gancho o al centro para un crochet. Si parpadea el guante, desliza desde ese lado hacia el centro.", "col": Color("#B04BE0")},
 	{"key": "marcha", "name": "MARCHA AL COMPÁS", "qual": "Ritmo", "what": "de cadencia de tiro",
 		"how": "En el carril de la nota, toca el círculo o desliza en la dirección de la flecha al llegar al aro. Las notas unidas se tocan a la vez.", "col": Color("#2FA8FF")},
 ]
@@ -426,7 +426,7 @@ func _refresh_reward_choices(box: VBoxContainer) -> void:
 
 
 func _can_continue() -> bool:
-	return visible and field.visible and end_box.visible and phase == 2 and _stars_won == 0 and not _continued
+	return game != "esquivar" and visible and field.visible and end_box.visible and phase == 2 and _stars_won == 0 and not _continued
 
 
 func _resume_training() -> void:
@@ -468,8 +468,6 @@ func _resume_training() -> void:
 					target.score = -1
 			while g.cur < PUN_TARGETS and g.targets[g.cur].score == 10:
 				g.cur += 1
-		"esquivar":
-			_box_next()
 		"marcha":
 			var first := float(g.dur)
 			for note in g.notes:
@@ -808,7 +806,7 @@ func _process(delta: float) -> void:
 			_mar_step(delta)
 		"limpiar":
 			_lim_step(delta)
-	if phase == 1 and gt >= _dur():
+	if phase == 1 and (gt >= _dur() or (game == "esquivar" and maxi(g.hits, g.bear_hits) >= BOX_GOAL)):
 		_finish()
 	_step_parts(delta)
 	shake = maxf(shake - delta * 2.5, 0.0)
@@ -822,7 +820,7 @@ func _dur() -> float:
 		return 9999.0
 	if game == "marcha":
 		return float(g.get("dur", DUR))
-	return DUR + 15.0 if game == "esquivar" and _continued else DUR
+	return BOX_LIMIT if game == "esquivar" else DUR
 
 
 func _pop_big(text: String) -> void:
@@ -847,7 +845,8 @@ func _update_score() -> void:
 		"obstaculos":
 			score_lbl.text = "%d/%d" % [int(g.get("ok", 0)), int(g.get("rows", 0))]
 		"esquivar":
-			score_lbl.text = "%d  ·  ×%d" % [g.hits, g.combo]
+			title_lbl.text = _box_score()
+			_box_clock()
 		"marcha":
 			score_lbl.text = "%d %%" % int(round(_mar_acc() * 100.0))
 		"limpiar":
@@ -870,9 +869,11 @@ func _stars() -> int:
 			var r2: float = float(g["ok"]) / maxf(float(g["rows"]), 1.0)
 			return 3 if r2 >= 0.95 else (2 if r2 >= 0.8 else (1 if r2 >= 0.6 else 0))
 		"esquivar":
-			if g.hits >= 12 and g.dodges * 2 >= g.counters:
+			if g.hits <= g.bear_hits:
+				return 0
+			if g.hits == BOX_GOAL and g.dodges * 2 >= g.counters:
 				return 3
-			return 2 if g.hits >= 8 else (1 if g.hits >= 4 else 0)
+			return 2 if g.hits == BOX_GOAL else 1
 		"marcha":
 			var a: float = _mar_acc()
 			return 3 if a >= 0.9 else (2 if a >= 0.78 else (1 if a >= 0.6 else 0))
@@ -891,7 +892,7 @@ func _result_text() -> String:
 		"obstaculos":
 			return tr("Pasos limpios: %d de %d") % [g["ok"], g["rows"]]
 		"esquivar":
-			return tr("%d golpes acertados · Mejor racha ×%d") % [g.hits, g.record] + "\n" + tr("Esquivas: %d/%d") % [g.dodges, g.counters]
+			return _box_score() + "\n" + tr("Esquivas: %d/%d") % [g.dodges, g.counters]
 		"marcha":
 			return "\"" + tr(String(g["title"])) + "\"\n" + tr("Compás: %d %% · Perfectos: %d de %d") % [int(round(_mar_acc() * 100.0)), g["perfect"], (g["notes"] as Array).size()]
 		"limpiar":
@@ -959,6 +960,8 @@ func _show_end(s: int, before: int) -> void:
 	how_box.visible = false
 	big_lbl.visible = false
 	end_title.text = ["¡OTRA VEZ, RECLUTA!", "¡NO ESTÁ MAL!", "¡BIEN HECHO!", "¡DE MATRÍCULA!"][s]
+	if k == "esquivar":
+		end_title.text = _box_result()
 	end_title.add_theme_color_override("font_color", Hud.C_LOSS if s == 0 else Hud.C_YELLOW)
 	end_info.text = _result_text()
 	var now: int = int(lv[k])
@@ -2311,13 +2314,30 @@ const BOX_RECOVERY := [0.21, 0.26, 0.27]
 const BOX_PUNCHES := ["DIRECTO", "GANCHO", "CROCHET"]
 
 enum BoxPhase { ORDER, CONTACT, SLIP, WARNING, STRIKE, RESET }
+const BOX_LIMIT := 120.0
+const BOX_GOAL := 10
 const BOX_STRIKE := 0.18
 const BOX_RESET := 0.38
+
+func _box_score() -> String:
+	return tr("TÚ %d  ·  OSO %d") % [g.hits, g.bear_hits]
+
+func _box_result() -> String:
+	if g.hits == g.bear_hits:
+		return tr("¡EMPATE!")
+	return tr("¡VICTORIA!") if g.hits > g.bear_hits else tr("¡GANA EL OSO!")
+
+func _box_clock() -> void:
+	var seconds := ceili(maxf(0, BOX_LIMIT - gt))
+	if seconds != g.seconds:
+		g.seconds = seconds
+		score_lbl.text = "%d:%02d" % [floori(seconds / 60.0), seconds % 60]
 
 func _esq_init() -> void:
 	g = {"hands": {}, "deck": [], "order": -1, "hits": 0, "combo": 0, "record": 0,
 		"gloves": [{}, {}], "recoil": 0.0, "impact_side": 0, "impact_kind": 0,
-		"marks": [0, 0, 0], "until_counter": 3, "attacker": 0,
+		"marks": [0, 0, 0], "bear_hits": 0, "attacker": 0, "seconds": -1,
+		"exchanges": 0, "follow_up": false,
 		"dodged": false, "dodges": 0, "counters": 0, "hurt": 0.0, "failed": false}
 	_box_next()
 
@@ -2329,7 +2349,7 @@ func _box_phase(state: int, duration: float) -> void:
 	g.hands.clear()
 
 func _box_difficulty() -> float:
-	return clampf(0.75 * gt / DUR + 0.25 * L / MAX_LV, 0.0, 1.0)
+	return clampf(0.75 * maxf(gt / BOX_LIMIT, maxi(g.hits, g.bear_hits) / float(BOX_GOAL)) + 0.25 * L / MAX_LV, 0.0, 1.0)
 
 func _box_next() -> void:
 	if g.deck.is_empty():
@@ -2343,13 +2363,15 @@ func _box_next() -> void:
 	g.dodged = false
 	_box_phase(BoxPhase.ORDER, lerpf(2.45, 0.86, _box_difficulty()))
 
-func _box_resolved() -> void:
-	g.until_counter -= 1
-	if g.until_counter > 0 or _dur() - gt < 1.6:
-		_box_next()
-		return
-	g.until_counter = 2 if _box_difficulty() > 0.48 else 3
-	g.attacker = rng.randi_range(0, 1)
+func _box_counter(second: bool) -> void:
+	# Tras cada orden responde el oso. Cada tercer intercambio encadena ambas manos.
+	if second:
+		g.attacker = 1 - g.attacker
+		g.follow_up = false
+	else:
+		g.exchanges += 1
+		g.follow_up = g.exchanges % 3 == 0
+		g.attacker = rng.randi_range(0, 1)
 	g.failed = false
 	g.dodged = false
 	_quiet_coach()
@@ -2367,6 +2389,11 @@ func _box_miss(side: int) -> void:
 func _esq_step(delta: float) -> void:
 	if phase != 1:
 		return
+	_box_clock()
+	# Solo cuentan los contactos anteriores o simultáneos a la campana.
+	if gt >= BOX_LIMIT:
+		delta = maxf(0, delta - (gt - BOX_LIMIT))
+		gt = BOX_LIMIT
 	if g.announce:
 		g.announce = false
 		_speak_punch(g.order)
@@ -2380,6 +2407,10 @@ func _esq_step(delta: float) -> void:
 		var before: float = action.time
 		action.time += delta
 		if before < BOX_CONTACT[punch] and action.time >= BOX_CONTACT[punch] and action.landed:
+			g.hits += 1
+			g.combo += 1
+			g.record = maxi(g.record, g.combo)
+			_update_score()
 			g.recoil = 1.0
 			g.impact_side = side
 			g.impact_kind = punch
@@ -2388,13 +2419,13 @@ func _esq_step(delta: float) -> void:
 			_burst(_box_pose(side, punch, BOX_CONTACT[punch]).origin, Hud.C_YELLOW, 12, 210, 8, 0, 0.35, 3)
 		if action.time >= BOX_CONTACT[punch] + BOX_RECOVERY[punch]:
 			action.clear()
-	if gt < g.deadline:
+	if gt < g.deadline or (gt >= BOX_LIMIT and g.state != BoxPhase.STRIKE):
 		return
 	match g.state:
 		BoxPhase.ORDER:
 			_box_miss(int(g.order >= 3))
 		BoxPhase.CONTACT, BoxPhase.SLIP:
-			_box_resolved()
+			_box_counter(false)
 		BoxPhase.WARNING:
 			_box_phase(BoxPhase.STRIKE, BOX_STRIKE)
 		BoxPhase.STRIKE:
@@ -2403,6 +2434,7 @@ func _esq_step(delta: float) -> void:
 				g.dodges += 1
 				_snd_play("click", -4)
 			else:
+				g.bear_hits += 1
 				g.combo = 0
 				g.hurt = 1.0
 				shake = 0.65
@@ -2410,7 +2442,10 @@ func _esq_step(delta: float) -> void:
 				_update_score()
 			_box_phase(BoxPhase.RESET, BOX_RESET)
 		BoxPhase.RESET:
-			_box_next()
+			if g.follow_up:
+				_box_counter(true)
+			else:
+				_box_next()
 
 
 func _speak_punch(order: int) -> void:
@@ -2477,7 +2512,7 @@ func _box_input(ev: InputEvent) -> void:
 	if not drag:
 		g.hands.erase(id)
 	if g.state == BoxPhase.WARNING:
-		if not g.dodged and side != g.attacker and -inward >= maxf(threshold, absf(travel.y)):
+		if not g.dodged and side == g.attacker and inward >= maxf(threshold, absf(travel.y)):
 			g.dodged = true
 			g.dodge_time = gt
 			g.hands.clear()
@@ -2496,11 +2531,7 @@ func _box_input(ev: InputEvent) -> void:
 	var landed: bool = side * 3 + punch == g.order
 	g.gloves[side] = {"kind": punch, "time": 0.0, "landed": landed}
 	if landed:
-		g.combo += 1
-		g.hits += 1
-		g.record = maxi(g.record, g.combo)
 		_box_phase(BoxPhase.CONTACT, BOX_CONTACT[punch] + 0.15)
-		_update_score()
 	else:
 		_box_miss(side)
 
@@ -2681,22 +2712,57 @@ func _box_cross(center: Vector2, t: float) -> void:
 			field.draw_line(-end, end, [Hud.NAVY, Color.WHITE, Color("#ef313e")][i], [46, 33, 23][i], true)
 	_xf_reset()
 
+# La punta del índice se desliza sobre la flecha. Se refleja todo el gesto
+# para la izquierda, sin dibujar ningún control en el lado contrario.
+const BOX_FINGER := [
+	Vector2(-10, 48), Vector2(-10, 9), Vector2(-8, 3), Vector2(-3, 0),
+	Vector2(3, 0), Vector2(8, 3), Vector2(10, 9), Vector2(10, 34),
+	Vector2(16, 31), Vector2(23, 32), Vector2(28, 37), Vector2(35, 36),
+	Vector2(42, 39), Vector2(45, 44), Vector2(52, 44), Vector2(59, 49),
+	Vector2(61, 58), Vector2(59, 76), Vector2(52, 91), Vector2(51, 101),
+	Vector2(3, 101), Vector2(1, 92), Vector2(-11, 80), Vector2(-35, 55),
+	Vector2(-37, 49), Vector2(-34, 43), Vector2(-28, 41), Vector2(-21, 42),
+	Vector2(-10, 51), Vector2(-10, 48)
+]
+
 func _box_defense(sz: Vector2) -> void:
+	if g.dodged:
+		return
+	var dir := 1.0 if g.attacker == 0 else -1.0
+	var unit := minf(sz.x / 720.0, sz.y / 1280.0)
+	var origin := Vector2(sz.x * 0.5 - dir * 290 * unit, sz.y * 0.785)
+	var scale_xy := Vector2(dir, 1) * unit
+	_xf_local(origin, 0, scale_xy)
+	# Dejar la punta visible durante todo el recorrido, incluso en el aviso más corto.
+	var arrow := PackedVector2Array([Vector2(-12, -6), Vector2(196, -12),
+		Vector2(188, -39), Vector2(268, 0), Vector2(188, 39),
+		Vector2(196, 12), Vector2(-12, 6), Vector2(-12, -6)])
+	field.draw_polyline(arrow, Hud.NAVY, 12, true)
+	field.draw_colored_polygon(arrow, Hud.C_YELLOW)
+	field.draw_line(Vector2(8, -4), Vector2(194, -7), Color.WHITE, 4, true)
+	var elapsed: float = gt - g.since
+	var cycle := fposmod(elapsed / (g.window * 0.5), 1.0)
+	var slide := smoothstep(0.0, 0.85, cycle)
+	var opacity := 1.0 - smoothstep(0.83, 1.0, cycle)
+	if elapsed >= g.window * 0.5:
+		opacity *= smoothstep(0, 0.09, cycle)
+	var tip := Vector2(157 * slide, -3)
+	_xf_local(origin + tip * scale_xy, -dir * 0.10 * sin(PI * slide), scale_xy)
+	var ink := Color(Hud.NAVY, opacity)
+	var white := Color(Color.WHITE, opacity)
 	for i in 2:
-		var dir := -1 if i == 0 else 1
-		var active: bool = i != g.attacker
-		var col := Hud.C_YELLOW if active else Color("#abb9cd93")
-		if active and g.dodged:
-			col = Color("#58ffb4")
-		var p := sz * Vector2(0.19 if i == 0 else 0.81, 0.82)
-		_xf_local(p, 0, Vector2.ONE * sz.x / 720.0)
-		field.draw_line(Vector2(-74, 0), Vector2(74, 0), Hud.NAVY, 114)
-		field.draw_rect(Rect2(-112, -57, 224, 114), Color("#101e35ea"))
-		field.draw_rect(Rect2(-112, -57, 224, 114), col, false, 5, true)
-		for j in 3:
-			var x: float = dir * ((j-1) * 47 + (9 * sin(gt * 16) if active else 0))
-			field.draw_polyline(PackedVector2Array([Vector2(x-12*dir, -28), Vector2(x+16*dir, 0), Vector2(x-12*dir, 28)]), col, 14, true)
-		_xf_reset()
+		var y := 27 + 40 * i
+		var start := Vector2(-34, y)
+		var end := start - Vector2((44 + 21 * i) * slide, 0)
+		field.draw_line(start, end, ink, 10, true)
+		field.draw_line(start, end, white, 4, true)
+	var hand := PackedVector2Array(BOX_FINGER)
+	field.draw_colored_polygon(hand, white)
+	field.draw_polyline(hand, ink, 6, true)
+	for joint in [Vector2(10, 34), Vector2(28, 37), Vector2(45, 44)]:
+		field.draw_line(joint, joint + Vector2(0, 13), ink, 5, true)
+	field.draw_line(Vector2(5, 92), Vector2(50, 92), Color(Hud.C_YELLOW, opacity), 9, true)
+	_xf_reset()
 
 func _esq_draw() -> void:
 	var sz := field.size
@@ -2732,6 +2798,9 @@ func _esq_draw() -> void:
 		field.draw_set_transform_matrix(_xf * pose)
 		field.draw_texture_rect(glove, Rect2(-glove_size * 0.5, glove_size), false)
 		_xf_reset()
+	if phase == 2:
+		_mar_label(_box_result(), sz * Vector2(0.5, 0.22), 66, Hud.C_YELLOW)
+		return
 	if g.hurt > 0:
 		field.draw_rect(Rect2(Vector2.ZERO, sz), Color(1, 0.06, 0.02, 0.26*g.hurt))
 	var center := sz * Vector2(0.5, 0.185)
@@ -2741,7 +2810,7 @@ func _esq_draw() -> void:
 		var msg := "¡BIEN!" if g.dodged else ("¡GOLPE!" if g.state == BoxPhase.RESET else "¡ESQUIVA!")
 		_mar_label(msg, center + Vector2(0, 20), 68, Hud.C_YELLOW)
 		if g.state == BoxPhase.WARNING and not g.dodged:
-			_mar_label("DESLIZA HACIA FUERA", sz * Vector2(0.5, 0.966), 36, Color.WHITE)
+			_mar_label("DESLIZA AL CENTRO", sz * Vector2(0.5, 0.966), 40, Color.WHITE)
 		return
 	if g.failed:
 		_box_cross(center, t)

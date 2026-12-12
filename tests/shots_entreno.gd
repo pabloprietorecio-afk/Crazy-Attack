@@ -100,7 +100,7 @@ func _process(_delta: float) -> bool:
 				_snap(k + "_resultado")
 				print("RESULT ", k, " estrellas=", ent.get("_stars_won"), " nivel=", ent.lv[k], " xp=", ent.xp[k], " ", ent.call("_result_text"))
 				_next_game()
-		if gf > 2400:
+		if gf > (3900 if k == "esquivar" else 2400):
 			print("ERROR: ", k, " no acaba")
 			errors += 1
 			_next_game()
@@ -156,12 +156,12 @@ func _bot(k: String) -> void:
 					ent.call("_fire_release")
 		"esquivar":
 			if g.state == Entrenamiento.BoxPhase.WARNING and not g.dodged and ent.gt - g.since > 0.45:
-				var x := 0.75 if g.attacker == 0 else 0.25
+				var x := 0.25 if g.attacker == 0 else 0.75
 				var dodge := InputEventScreenTouch.new()
 				dodge.position = ent.field.size * Vector2(x, 0.82)
 				dodge.pressed = true
 				ent._field_input(dodge)
-				dodge.position.x = ent.field.size.x * (2 * x - 0.5)
+				dodge.position.x = ent.field.size.x * 0.5
 				dodge.pressed = false
 				ent._field_input(dodge)
 			elif gf % 25 == 0:
