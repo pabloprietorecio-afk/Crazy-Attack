@@ -49,12 +49,8 @@ locale/fallback="es"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/GodotGooglePlayBilling/plugin.cfg", "res://addons/crazy_anuncios/plugin.cfg")
+enabled=PackedStringArray("res://addons/GodotGooglePlayBilling/plugin.cfg")
 
 [monetizacion]
 
-; 6 dic: anuncios con recompensa y compra de botones (scripts/monetizacion.gd). Vacíos = IDs de PRUEBA de Google.
-admob_app_id=""
-admob_rewarded_id=""
-admob_interstitial_id=""
 simular=true

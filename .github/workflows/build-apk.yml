@@ -2,7 +2,7 @@ name: Build Android APK (Godot 4)
 
 on:
   push:
-    branches: [main, claude/project-thread-3kbb51]
+    branches: [main, codex/toy-mediacion-481, claude/project-thread-3kbb51]
     paths-ignore: ["tools/ia3d/**", ".github/workflows/ia3d.yml", "modelos_ia/**"]
   workflow_dispatch:
 
@@ -11,6 +11,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # AdMob de Poing Studios (MIT): etiqueta v5.1.0 fijada por su commit; las librerías de Android, por su suma.
+  ADMOB_COMMIT: "615974e9f66921a54e3c71c33db0856bdbf19d13"
+  ADMOB_TEMPLATE_SHA256: "f7fdf644d50c0e231d8f02ae044057e489d0bcafcf50e908a4858477e7ee05ee"
   GODOT_VERSION: "4.7.2"
 
 jobs:
@@ -78,7 +81,16 @@ jobs:
           grep "BAL resumen" /tmp/balance.log
           if grep -E "SCRIPT ERROR|Parse Error|Invalid call|Invalid access|Invalid get|Invalid set" /tmp/balance.log; then exit 1; fi
 
+      - name: Publicidad, rescate y reanudación
+        run: |
+          set -euo pipefail
+          for script in tests/test_ads.gd tests/anuncios_mision.gd; do
+            timeout 90 $GODOT --headless --path . -s "$script" 2>&1 | tee /tmp/test.log
+            ! grep -E "SCRIPT ERROR|Parse Error" /tmp/test.log || exit 1
+          done
+
       - name: Capturas de pantalla (xvfb + Vulkan por software)
+        if: github.ref != 'refs/heads/codex/toy-mediacion-481'
         continue-on-error: true
         # el timeout va dentro de xvfb-run para que mate a Godot (fuera solo mataba a
         # xvfb-run y el paso se quedaba colgado); y un tope para el paso entero
@@ -99,9 +111,6 @@ jobs:
             && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Capturas ${{ github.sha }}" \
             && git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" capturas
 
-      # 6 dic: anuncios con recompensa (AdMob) y compra de botones (Google Play Billing). Sus plugins de Android
-      # solo entran en una exportación con Gradle. Si algo de esto falla, el APK sale igual que antes (sin Gradle)
-      # y el juego simula los anuncios y las compras (monetizacion/simular en project.godot).
       - name: Caché de Gradle
         uses: actions/cache@v4
         with:
@@ -113,20 +122,18 @@ jobs:
 
       - name: Plugins de Android (anuncios y compras) y plantilla de Gradle
         id: gradle_prep
-        continue-on-error: true
         timeout-minutes: 25
         run: |
           set -euo pipefail
           SDKM=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
           yes | $SDKM --licenses > /dev/null 2>&1 || true
           $SDKM "platform-tools" "platforms;android-35" "platforms;android-36" "build-tools;35.0.1" "build-tools;36.0.0" 2>&1 | tail -3 || true
-          # los dos AAR: anuncios (propio) y compras (copia del plugin oficial 3.3.0)
+          # Google Play Billing 3.3.0
           cd android_plugins
           chmod +x gradlew
-          ./gradlew --no-daemon -q :anuncios:assembleRelease :cobros:assembleRelease :cobros:assembleDebug
+          ./gradlew --no-daemon -q :cobros:assembleRelease :cobros:assembleDebug
           cd ..
-          mkdir -p addons/crazy_anuncios/bin addons/GodotGooglePlayBilling/bin/release addons/GodotGooglePlayBilling/bin/debug
-          cp android_plugins/anuncios/build/outputs/aar/anuncios-release.aar addons/crazy_anuncios/bin/CrazyAnuncios-release.aar
+          mkdir -p addons/GodotGooglePlayBilling/bin/release addons/GodotGooglePlayBilling/bin/debug
           cp android_plugins/cobros/build/outputs/aar/cobros-release.aar addons/GodotGooglePlayBilling/bin/release/GodotGooglePlayBilling-release.aar
           cp android_plugins/cobros/build/outputs/aar/cobros-debug.aar addons/GodotGooglePlayBilling/bin/debug/GodotGooglePlayBilling-debug.aar
           ls -la addons/*/bin addons/GodotGooglePlayBilling/bin/*
@@ -139,10 +146,37 @@ jobs:
           sed -i "s/^gradle_build\/use_gradle_build=.*/gradle_build\/use_gradle_build=true/" export_presets.cfg
           grep "^gradle_build" export_presets.cfg
 
+      - name: Plugin de anuncios (AdMob, Poing Studios; versión fija)
+        run: |
+          set -euo pipefail
+          git clone -q https://github.com/poingstudios/godot-admob-plugin /tmp/admob-src
+          git -C /tmp/admob-src checkout -q $ADMOB_COMMIT
+          grep -q 'version="5.1.0"' /tmp/admob-src/platforms/godot_editor/addons/admob/plugin.cfg
+          cp -r /tmp/admob-src/platforms/godot_editor/addons/admob addons/admob
+          wget -nv --tries=6 --waitretry=15 --retry-connrefused "https://github.com/poingstudios/godot-admob-plugin/releases/download/v5.1.0/android-template-v${GODOT_VERSION}.zip" -O /tmp/admob-android.zip
+          echo "${ADMOB_TEMPLATE_SHA256}  /tmp/admob-android.zip" | sha256sum -c -
+          mkdir -p addons/admob/android/bin
+          unzip -q -o /tmp/admob-android.zip -d addons/admob/android/bin
+          cat addons/admob/android/bin/package.gd
+          cp core/ads_admob.gdtxt core/ads_admob.gd
+          APP_ID=$(python3 -c "import json;print(json.load(open('data/ads.json'))['app_id'])")
+          grep -q 'res://addons/GodotGooglePlayBilling/plugin.cfg")' project.godot
+          sed -i 's|"res://addons/GodotGooglePlayBilling/plugin.cfg")|"res://addons/GodotGooglePlayBilling/plugin.cfg", "res://addons/admob/plugin.cfg")|' project.godot
+          printf '\n[admob]\n\ngeneral/android/app_id="%s"\nmediation/unity_ads=true\nmediation/meta=true\nmediation/applovin=true\nmediation/mintegral=true\nmediation/vungle=true\nmediation/pangle=true\n' "$APP_ID" >> project.godot
+          tail -8 project.godot
+          APP=$(find android/build -name GodotApp.java | head -1)
+          [ -n "$APP" ]
+          ROOT=${APP%/com/godot/game/GodotApp.java}
+          mkdir -p "$ROOT/com/pabloprieto/ads"
+          cp android_ads/AdPrivacy.java "$ROOT/com/pabloprieto/ads/"
+
+          $GODOT --headless --path . --import > /tmp/poing.log 2>&1 || { tail -80 /tmp/poing.log; exit 1; }
+          timeout 45 $GODOT --headless --path . -s tools/test_ads_bridge.gd 2>&1 | tee /tmp/bridge.log
+          grep -q 'DEBUG IDs + consent OK' /tmp/bridge.log
+
       - name: Exportar APK con Gradle (con anuncios y compras)
         id: gradle_export
         if: steps.gradle_prep.outcome == 'success'
-        continue-on-error: true
         timeout-minutes: 30
         env:
           GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/android_firma/debug.keystore
@@ -155,34 +189,16 @@ jobs:
           $GODOT --headless --path . --export-release "Android Debug" build/android/CrazyAttack-debug.apk 2>&1 | tail -80
           test -s build/android/CrazyAttack-debug.apk
           ls -lh build/android/CrazyAttack-debug.apk
-          # comprobación: el manifiesto lleva los dos plugins y el ID de AdMob (si no, al respaldo)
+          # comprobación: el manifiesto lleva los dos plugins y el ID de AdMob
           AAPT=$(ls $ANDROID_HOME/build-tools/*/aapt2 | tail -1)
           $AAPT dump xmltree --file AndroidManifest.xml build/android/CrazyAttack-debug.apk > /tmp/manifest.txt
           grep -E "plugin.v2|APPLICATION_ID|BILLING|ca-app-pub" /tmp/manifest.txt | sed 's/^ *//' | sort -u
-          grep -q "org.godotengine.plugin.v2.CrazyAnuncios" /tmp/manifest.txt
+          grep -q "org.godotengine.plugin.v2.PoingGodotAdMob" /tmp/manifest.txt
           grep -q "org.godotengine.plugin.v2.GodotGooglePlayBilling" /tmp/manifest.txt
           grep -q "com.google.android.gms.ads.APPLICATION_ID" /tmp/manifest.txt
 
-      - name: Sin Gradle (respaldo, anuncios y compras simulados)
-        if: steps.gradle_export.outcome != 'success'
-        run: |
-          echo "::warning::El APK sale SIN los plugins de anuncios y compras (exportación de siempre, sin Gradle)"
-          rm -rf build/android/CrazyAttack-debug.apk android
-          sed -i "s/^gradle_build\/use_gradle_build=.*/gradle_build\/use_gradle_build=false/" export_presets.cfg
-          rm -rf addons/crazy_anuncios/bin addons/GodotGooglePlayBilling/bin
-
-      - name: Exportar APK (plantilla release firmada con la clave de pruebas)
-        if: steps.gradle_export.outcome != 'success'
-        # Se usa la plantilla release porque Godot publica sus símbolos nativos: así un cierre
-        # del móvil se puede traducir a funciones del motor (ver simbolizar.yml).
-        env:
-          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/android_firma/debug.keystore
-          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
-          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
-        run: |
-          mkdir -p build/android
-          $GODOT --headless --path . --export-release "Android Debug" build/android/CrazyAttack-debug.apk
-          ls -lh build/android/CrazyAttack-debug.apk
+          grep -Fq "$(python3 -c 'import json;print(json.load(open("data/ads.json"))["app_id"])')" /tmp/manifest.txt
+          python3 tools/check_mediation.py build/android/CrazyAttack-debug.apk
 
       - uses: actions/upload-artifact@v4
         with:
@@ -296,6 +312,7 @@ jobs:
           mkdir -p build/play
           final="build/play/Toy-Soldier-Z-${GITHUB_RUN_NUMBER}.aab"
           mv "$signed" "$final"
+          python3 tools/check_mediation.py "$final"
           sha256sum "$final"
 
       - uses: actions/upload-artifact@v4
