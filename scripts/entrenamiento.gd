@@ -26,7 +26,7 @@ const GAMES := [
 	{"key": "esquivar", "name": "BOXEO CON PELUCHES", "qual": "Reflejos", "what": "de bajas por golpes y mordiscos",
 		"how": "Gana quien llegue a 10 golpes o vaya por delante al acabar los 2 minutos. Toca para un directo, desliza arriba para un gancho o al centro para un crochet. Si parpadea el guante, desliza desde ese lado hacia el centro.", "col": Color("#B04BE0")},
 	{"key": "marcha", "name": "MARCHA AL COMPÁS", "qual": "Ritmo", "what": "de cadencia de tiro",
-		"how": "En el carril de la nota, toca el círculo o desliza en la dirección de la flecha al llegar al aro. Las notas unidas se tocan a la vez.", "col": Color("#2FA8FF")},
+		"how": "Toca los círculos en su carril. Para las flechas, desliza en la dirección indicada desde cualquier punto de la botonera inferior. Sigue el ritmo y toca las notas unidas a la vez.", "col": Color("#2FA8FF")},
 ]
 const NOTE_FALL := 1.5        # segundos que tarda una bota en bajar hasta la raya
 const WIN_PERFECT := 0.075
@@ -426,7 +426,7 @@ func _refresh_reward_choices(box: VBoxContainer) -> void:
 
 
 func _can_continue() -> bool:
-	return game != "esquivar" and visible and field.visible and end_box.visible and phase == 2 and _stars_won == 0 and not _continued
+	return game not in ["esquivar", "marcha"] and visible and field.visible and end_box.visible and phase == 2 and _stars_won == 0 and not _continued
 
 
 func _resume_training() -> void:
@@ -468,16 +468,6 @@ func _resume_training() -> void:
 					target.score = -1
 			while g.cur < PUN_TARGETS and g.targets[g.cur].score == 10:
 				g.cur += 1
-		"marcha":
-			var first := float(g.dur)
-			for note in g.notes:
-				if note.res <= 0:
-					note.res = -1
-					first = minf(first, note.t)
-			g.miss = 0
-			g.health = 1.0
-			gt = maxf(0.0, first - NOTE_FALL)
-			_music.play(gt)
 	time_bar.value = 1.0
 	_update_score()
 	field.queue_redraw()
@@ -508,7 +498,9 @@ func _on_ad_rewarded(tag: String) -> void:
 	var k: String = tag.substr(8)
 	if _pending_ad == k and visible:
 		_pending_ad = ""
-		_start(k)
+		# Repetir desde el resultado conserva la partitura sin consumir otra del repertorio.
+		var replay := String(g.chart_id) if k == "marcha" and game == k and end_box.visible else ""
+		_start(k, replay)
 
 
 ## Gratis la primera vez del día; luego, con botones
@@ -700,7 +692,7 @@ func _gdef(k: String) -> Dictionary:
 	return {}
 
 
-func _start(k: String) -> void:
+func _start(k: String, replay_chart := "") -> void:
 	if _gdef(k).is_empty():
 		return
 	_stop_game()
@@ -743,7 +735,7 @@ func _start(k: String) -> void:
 		"esquivar":
 			_esq_init()
 		"marcha":
-			_mar_init()
+			_mar_init(replay_chart)
 		"limpiar":
 			_lim_init()
 	_update_score()
@@ -2857,6 +2849,7 @@ const MAR_GOLD := Color("#ffd079")
 const MAR_VIOLET := Color("#e0a6ff")
 const MAR_LANE_COLORS := [Color("#ffb965"), Color("#69e6bc"), Color("#73c9ff")]
 const MAR_IMPACT_TIME := 0.38
+const MAR_PAD_TOP := 115.0
 var _mar_audio: AudioStreamSynchronized
 var _last_march: String = ""
 
@@ -2897,15 +2890,16 @@ func _march_countermelody(st: float) -> void:
 	_bells.volume_db = -13.0 + linear_to_db(clampf(g.health, 0.1, 1))
 	_bells.play()
 
-func _mar_init() -> void:
+func _mar_init(chart_id := "") -> void:
 	var catalog: Dictionary = MARCH_CATALOG.data
-	if _march_bag.is_empty():
-		_march_bag = catalog.charts.keys()
-	var options := _march_bag.filter(func(id): return catalog.charts[id].song != _last_march)
-	if options.is_empty():
-		options = _march_bag
-	var chart_id: String = options[rng.randi_range(0, options.size() - 1)]
-	_march_bag.erase(chart_id)
+	if chart_id.is_empty():
+		if _march_bag.is_empty():
+			_march_bag = catalog.charts.keys()
+		var options := _march_bag.filter(func(id): return catalog.charts[id].song != _last_march)
+		if options.is_empty():
+			options = _march_bag
+		chart_id = options[rng.randi_range(0, options.size() - 1)]
+		_march_bag.erase(chart_id)
 	var chart: Dictionary = catalog.charts[chart_id]
 	var key: String = chart.song
 	_last_march = key
@@ -3057,18 +3051,30 @@ func _mar_pointer(index: int, kind: int, pos: Vector2) -> void:
 		return
 	_touches.erase(index)
 	if gesture != Vector2.ZERO or _song_time() - float(touch.time) <= 0.30:
-		_mar_gesture(int(touch.lane), gesture)
+		var across_pads: bool = gesture != Vector2.ZERO and touch.start.y >= _mar_line() - MAR_PAD_TOP
+		_mar_gesture(int(touch.lane), gesture, across_pads)
 
 
-func _mar_gesture(lane: int, gesture: Vector2) -> void:
+func _mar_gesture(lane: int, gesture: Vector2, across_pads := false) -> void:
 	var st: float = _song_time()
 	var best_n: Dictionary = {}
 	var best_d: float = INF
-	for n in g["notes"]:
-		if int(n["res"]) >= 0 or int(n["lane"]) != lane:
+	var priority := -1
+	for n in g.notes:
+		if n.res >= 0:
 			continue
-		var d: float = absf(st - float(n["t"]))
-		if d < best_d:
+		var d := absf(st - float(n.t))
+		if d > WIN_GOOD:
+			continue
+		# En la botonera manda la dirección de la flecha y luego la proximidad al pulso.
+		# Los toques conservan su carril, incluso en parejas y redobles.
+		var rank := 0
+		if across_pads and n.gesture != Vector2.ZERO:
+			rank = 2 if n.gesture == gesture else 1
+		elif n.lane != lane:
+			continue
+		if rank > priority or (rank == priority and d < best_d):
+			priority = rank
 			best_d = d
 			best_n = n
 	var win: float = WIN_GOOD * (0.75 if not best_n.is_empty() and String(best_n["kind"]) == "redoble" else 1.0)
@@ -3078,6 +3084,7 @@ func _mar_gesture(lane: int, gesture: Vector2) -> void:
 		_snd_play("entreno_pisada", -14.0, 0.8)
 		g["health"] = maxf(float(g["health"]) - 0.08, 0.0)
 		return
+	lane = int(best_n.lane)
 	if gesture != Vector2(best_n.gesture):
 		best_n.res = 0
 		_mar_miss(lane)
@@ -3221,7 +3228,7 @@ func _mar_tracks(st: float) -> void:
 	var line_y := _mar_line()
 	var top_y := 214.0 + _safe_top()
 	var lanes_height := line_y - top_y
-	var hit_row := Rect2(0, line_y - 115.0, field.size.x, field.size.y - line_y + 115.0)
+	var hit_row := Rect2(0, line_y - MAR_PAD_TOP, field.size.x, field.size.y - line_y + MAR_PAD_TOP)
 	_mar_gradient(hit_row, Color("#111e32c0"), Color("#0a1424f5"))
 
 	var pad_radius := minf(79.0, field.size.x * 0.108)

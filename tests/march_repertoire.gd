@@ -39,12 +39,40 @@ func run() -> void:
 				check(n.t >= prev and n.t < length, id + " event outside score")
 				prev = n.t
 			check(song.notes.size() > 25, id + " missing notes")
+			for n in song.notes:
+				song.song_end = n.t
+				# Deslizar desde otro carril y soltar sin puntuar dos veces.
+				var lane: int = n.lane if n.gesture == Vector2.ZERO else (int(n.lane) + 1) % 3
+				var pos := Vector2(training._mar_lane_x(lane), training._mar_line())
+				training._mar_pointer(0, 1, pos)
+				if n.gesture != Vector2.ZERO:
+					pos += Vector2(n.gesture) * 55
+					training._mar_pointer(0, 3, pos)
+				training._mar_pointer(0, 2, pos)
+				check(n.res == 2 and training.g.impacts.back().lane == n.lane, id + " impact lane")
+				training._march_countermelody(n.t)
+			check(song.perfect == song.notes.size(), id + " unreachable gesture")
 			if level == 10:
-				for n in song.notes:
-					song.song_end = n.t
-					training._mar_gesture(n.lane, n.gesture)
-					training._march_countermelody(n.t)
-				check(song.perfect == song.notes.size(), id + " unreachable gesture")
 				await process_frame
+	# Los espacios entre botones pertenecen a la franja. Un toque o un gesto
+	# fuera de tiempo no puede activar una flecha de otro carril.
+	var origin := Vector2(training.field.size.x * 0.34, training._mar_line() + 85)
+	var arrow := {"gesture": Vector2.UP, "lane": 2, "kind": "paso", "res": -1, "t": 2.0}
+	training.g.notes = [arrow]
+	training.g.song_end = 1.5
+	training._mar_pointer(0, 1, origin)
+	training._mar_pointer(0, 2, origin + Vector2.UP * 65)
+	check(arrow.res == -1, "early swipe")
+	training.g.song_end = 2.0
+	training._mar_pointer(0, 1, origin)
+	training._mar_pointer(0, 2, origin)
+	check(arrow.res == -1, "tap in another lane")
+	training._mar_pointer(0, 1, origin)
+	training._mar_pointer(0, 2, origin + Vector2.DOWN * 65)
+	check(arrow.res == 0, "wrong direction")
+	arrow.res = -1
+	training._mar_pointer(0, 1, origin)
+	training._mar_pointer(0, 2, origin + Vector2.UP * 65)
+	check(arrow.res == 2, "swipe between buttons")
 	print("March repertoire: 7 charts x 11 levels, failures=", failures)
 	quit(1 if failures else 0)

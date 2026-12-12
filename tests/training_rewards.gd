@@ -37,6 +37,7 @@ func run() -> void:
 			e.g.perfect = 1
 		else:
 			e.g.hits = 2
+			e.g.bear_hits = 10
 			e.gt = 25.0
 		e._finish()
 		e._show_end(0, 0)
@@ -45,12 +46,23 @@ func run() -> void:
 		e._on_ad_rewarded(tag + "0")
 		check(e.phase == 2, key + " invalid reward")
 		e._on_ad_rewarded(tag)
+		if key in ["marcha", "esquivar"]:
+			check(e.phase == 2 and not e._can_continue(), key + " no continuation")
+			var chart := String(e.g.get("chart_id", ""))
+			var bag := e._march_bag.duplicate()
+			e._pending_ad = key
+			e._on_ad_rewarded("entreno:" + key)
+			check(e.phase == 0 and not e._continued and e.gt == 0, key + " full restart")
+			if key == "marcha":
+				check(e.g.chart_id == chart and e._march_bag == bag, "same chart")
+				check(e.g.perfect == 0 and e.g.miss == 0 and e.g.notes.all(func(n): return n.res == -1), "reset all notes")
+			else:
+				check(e.g.hits == 0 and e.g.bear_hits == 0, "reset boxing scores")
+			continue
 		check(e.phase == 1 and e._continued, key + " resume")
 		match key:
 			"tiro": check(e.g.hits == 1 and e.g.plan.size() < Entrenamiento3D.SECTION_COUNT * 3, "gallery score")
 			"punteria": check(e.g.cur == 1 and e.g.points == 10, "sniper score")
-			"marcha": check(e.g.notes[0].res == 2 and e.g.notes[1].res == -1, "march notes")
-			"esquivar": check(e.g.hits == 2 and e._dur() > e.gt, "boxing overtime")
 		e._finish()
 		e._show_end(0, 0)
 		check(not e._can_continue(), key + " double continuation")
@@ -65,7 +77,7 @@ func run() -> void:
 	check(not m.claim_training_reward("camuflaje"), "repeat claim")
 	e._start("esquivar")
 	e.phase = 1
-	e.g.hits = 12
+	e.g.hits = 10
 	e._finish()
 	check(e.lv.esquivar == 10 and e.xp.esquivar == 0 and m.training_rewards == 1, "capped mastery reward")
 	var key: String = m.training_choices().back().key
