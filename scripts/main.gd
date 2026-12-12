@@ -122,7 +122,7 @@ var fail_n: int = 0
 const FAILS_TIP := 3
 var upgrades: Dictionary = {"cuartel": 0, "taller": 0, "sarg": 0, "cap": 0}
 # 6 dic: niveles de los minijuegos de entrenamiento del cuartel (scripts/entrenamiento.gd, que los
-# guarda aparte); cada nivel es +1 % de su cualidad: tiro = daño, marcha = cadencia, obstaculos =
+# guarda aparte); bonificación por tramos: tiro = daño, marcha = cadencia, obstaculos =
 # velocidad de lado, esquivar = menos bajas por golpes y mordiscos, limpiar = alcance, punteria =
 # daño a jefes y gigantes (7 dic)
 var train_lv: Dictionary = {}
@@ -3592,9 +3592,9 @@ func dps() -> float:
 		* (1.0 + train_k("tiro")) * (1.0 + train_k("marcha"))
 
 
-## Bonificación del entrenamiento del cuartel (0..0,10)
+## Bonificación del entrenamiento del cuartel (0..0,20)
 func train_k(key: String) -> float:
-	return 0.01 * float(clampi(int(train_lv.get(key, 0)), 0, 10))
+	return Entrenamiento.level_bonus(int(train_lv.get(key, 0)))
 
 
 ## Alcance de tiro (limpiar el cuartel: armas relucientes)

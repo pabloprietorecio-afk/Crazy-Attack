@@ -1,11 +1,7 @@
 class_name Entrenamiento
 extends Control
-## Minijuegos de entrenamiento del cuartel (6 dic). Pablo: «minijuegos de entrenamiento en el
-## cuartel. Cuestan botones. Suben la potencia de los soldados (un poco, sin sacrificar la
-## dificultad)». Aprobado así: cinco minijuegos de unos 25 s; cada uno sube una sola cualidad
-## según las estrellas (+1 % por nivel, 10 niveles como mucho); el primer intento del día de
-## cada uno es gratis y los siguientes cuestan botones o un anuncio con premio.
-##
+## Cada prueba mejora una cualidad hasta el nivel 50. Primer intento diario gratis,
+## luego botones o anuncio con premio. Desde el nivel 10 también se gana equipo.
 ## Todo se dibuja aquí (texturas del juego, hojas de sprites del pelotón y peluches de trapo de
 ## tools/gen_trapo.py); los sonidos nuevos son de tools/gen_audio_entreno.py. Lo que gana el
 ## jugador lo lee main con train_k(): daño (tiro), velocidad de lado (obstáculos), bajas
@@ -13,8 +9,9 @@ extends Control
 
 signal changed   # niveles o botones nuevos: el cuartel repinta
 
-const MAX_LV := 10
-const PER_LV := 0.01
+const MAX_LV := 50
+const GEAR_LEVEL := 10
+const MAX_DIFFICULTY := 10
 const SAVE_PATH := "user://entrenamiento.cfg"
 const DUR := 25.0
 const SAVE_KEYS := ["tiro", "punteria", "esquivar", "marcha", "obstaculos", "limpiar"]
@@ -145,14 +142,21 @@ func _hook_ads() -> void:
 
 # ------------------------------------------------------------ niveles y guardado
 
-## Bonificación de una cualidad (0..0,10)
+## Unidades de 0,125 puntos porcentuales para conservar los decimales.
+static func level_bonus(l: int) -> float:
+	var units := 8 * clampi(l, 0, 10) + 4 * clampi(l - 10, 0, 10) + 2 * clampi(l - 20, 0, 10) + clampi(l - 30, 0, 20)
+	return units / 800.0
+
+
 func bonus(k: String) -> float:
-	return PER_LV * float(lv.get(k, 0))
+	return level_bonus(int(lv.get(k, 0)))
 
 
-## «+3 % de daño», «-3 % de bajas por golpes y mordiscos»
 func bonus_text(k: String, l: int) -> String:
-	return "%s%d %% %s" % ["" if l == 0 else ("-" if k == "esquivar" else "+"), l, tr(String(_gdef(k).get("what", "")))]
+	var pct := String.num(level_bonus(l) * 100.0, 3)
+	if TranslationServer.get_locale().get_slice("_", 0) in ["es", "de", "fr", "it", "pt"]:
+		pct = pct.replace(".", ",")
+	return "%s%s %% %s" % ["" if l == 0 else ("-" if k == "esquivar" else "+"), pct, tr(String(_gdef(k).get("what", "")))]
 
 
 ## Estrellas que hacen falta para pasar del nivel l al siguiente (35 en total hasta el 10)
@@ -248,7 +252,7 @@ func _build_menu() -> void:
 		head.add_child(hud.call("_coin_icon", 48))
 	coins_lbl = Hud.lbl("0", Hud.F_H2 + 6, Hud.C_YELLOW)
 	head.add_child(coins_lbl)
-	var sub := Hud.lbl("Cada minijuego sube una cualidad de todo el pelotón: +1 % por nivel, hasta +10 %. Cuantas más estrellas, antes se sube. El primer intento del día de cada uno es gratis.", Hud.F_SMALL - 2, Color("#C9D6F2"), 6)
+	var sub := Hud.lbl("Mejora cada habilidad hasta un 20 % en el nivel 50. Desde el nivel 10 también ganas equipo con ★. Primer intento diario gratis por prueba. Después usa botones o mira un anuncio.", Hud.F_SMALL - 2, Color("#C9D6F2"), 6)
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub.custom_minimum_size = Vector2(1, 0)
 	v.add_child(sub)
@@ -361,10 +365,10 @@ func _card(gd: Dictionary) -> Control:
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d.custom_minimum_size = Vector2(1, 0)
 	mid.add_child(d)
-	# barra de nivel: 10 rayas y las estrellas que faltan para el siguiente
+	# barra de nivel: 10 segmentos de cinco niveles
 	var bar := _LvBar.new()
-	bar.level = l
-	bar.frac = 1.0 if l >= MAX_LV else float(xp[k]) / float(need(l))
+	bar.level = l / 5
+	bar.frac = (l % 5 + float(xp[k]) / float(need(l))) / 5.0
 	bar.col = gd["col"]
 	bar.custom_minimum_size = Vector2(0, 26)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -388,7 +392,7 @@ func _card(gd: Dictionary) -> Control:
 		_click()
 		_try_start(k))
 	bv.add_child(b)
-	if not free and _ads_ok():
+	if not free:
 		var ab := Hud.btn("▶ ANUNCIO", Color("#B04BE0"), 22)
 		ab.custom_minimum_size = Vector2(170, 60)
 		ab.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -475,16 +479,17 @@ func _resume_training() -> void:
 
 func _ads_ok() -> bool:
 	var monet: Variant = main.get("monet") if main else null
-	return monet is Object and (monet as Object).has_method("ads_available") and bool((monet as Object).call("ads_available"))
+	return monet is Object and (monet as Object).has_method("ads_available") and bool((monet as Object).call("ads_available", "entreno:"))
 
 
 func _ask_ad(k: String) -> void:
 	if _gdef(k).is_empty():
 		return
-	var monet: Variant = main.get("monet") if main else null
-	if monet is Object:
-		_pending_ad = k
-		(monet as Object).call("show_ad", "entreno:" + k)
+	if not _ads_ok():
+		_toast(tr("Los anuncios no están disponibles."))
+		return
+	_pending_ad = k
+	main.monet.show_ad("entreno:" + k)
 
 
 func _on_ad_rewarded(tag: String) -> void:
@@ -676,7 +681,9 @@ func _build_game() -> void:
 	end_ad.custom_minimum_size = Vector2(0, 80)
 	end_ad.pressed.connect(func() -> void:
 		_click()
-		if _can_continue():
+		if not _ads_ok():
+			_toast(tr("Los anuncios no están disponibles."))
+		elif _can_continue():
 			var tag := "continuar_entreno:%d" % _attempt_id
 			_pending_ad = tag
 			main.monet.show_ad(tag)
@@ -699,7 +706,7 @@ func _start(k: String, replay_chart := "") -> void:
 	_attempt_id += 1
 	_continued = false
 	game = k
-	L = int(lv.get(k, 0))
+	L = mini(int(lv.get(k, 0)), MAX_DIFFICULTY)
 	rng.seed = Time.get_ticks_usec()
 	g = {}
 	parts.clear()
@@ -929,7 +936,7 @@ func _finish() -> void:
 			lv[k] = int(lv[k]) + 1
 		if int(lv[k]) >= MAX_LV:
 			xp[k] = 0
-	if int(lv[k]) == MAX_LV and s > 0:
+	if int(lv[k]) >= GEAR_LEVEL and s > 0:
 		main.training_rewards += 1
 	best[k] = maxi(int(best[k]), _score_num())
 	_save()
@@ -970,7 +977,7 @@ func _show_end(s: int, before: int) -> void:
 	var free: bool = free_today(k)
 	end_again.text = tr("OTRA VEZ\nGRATIS") if free else tr("OTRA VEZ\n%d") % cost(k)
 	end_again.modulate = Color.WHITE if (free or _coins() >= cost(k)) else Color(1, 1, 1, 0.5)
-	end_ad.visible = (_can_continue() or not free) and _ads_ok()
+	end_ad.visible = _can_continue() or not free
 	end_ad.text = tr("▶ CONTINUAR CON UN ANUNCIO") if _can_continue() else tr("▶ OTRA VEZ CON UN ANUNCIO")
 	_refresh_reward_choices(end_rewards)
 	for i in 3:
@@ -2341,7 +2348,7 @@ func _box_phase(state: int, duration: float) -> void:
 	g.hands.clear()
 
 func _box_difficulty() -> float:
-	return clampf(0.75 * maxf(gt / BOX_LIMIT, maxi(g.hits, g.bear_hits) / float(BOX_GOAL)) + 0.25 * L / MAX_LV, 0.0, 1.0)
+	return clampf(0.75 * maxf(gt / BOX_LIMIT, maxi(g.hits, g.bear_hits) / float(BOX_GOAL)) + 0.25 * L / MAX_DIFFICULTY, 0.0, 1.0)
 
 func _box_next() -> void:
 	if g.deck.is_empty():

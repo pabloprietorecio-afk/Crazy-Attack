@@ -79,9 +79,36 @@ func run() -> void:
 	e.phase = 1
 	e.g.hits = 10
 	e._finish()
-	check(e.lv.esquivar == 10 and e.xp.esquivar == 0 and m.training_rewards == 1, "capped mastery reward")
+	check(e.lv.esquivar == 10 and e.xp.esquivar == 3 and m.training_rewards == 1, "progress with mastery reward")
 	var key: String = m.training_choices().back().key
 	var previous: int = m.arms[key]
 	check(m.claim_training_reward(key) and m.arms[key] == previous + 1, "weapon inventory")
+	for pair in [[0, 0.0], [10, 0.1], [11, 0.105], [20, 0.15], [21, 0.1525], [30, 0.175], [31, 0.17625], [50, 0.2]]:
+		e.lv.esquivar = pair[0]
+		e._push()
+		check(is_equal_approx(m.train_k("esquivar"), pair[1]) and e.bonus("esquivar") == m.train_k("esquivar"), str(pair))
+	e.lv.esquivar = 49
+	e.xp.esquivar = e.need(49) - 1
+	for i in 2:
+		e._start("esquivar")
+		check(e.L == 10, "playable difficulty")
+		e.phase = 1
+		e.g.hits = 10
+		e._finish()
+		check(e.lv.esquivar == 50 and e.xp.esquivar == 0 and m.training_rewards == i + 1, "level cap and gear")
+	m.coins = 0
+	var ads: Monetizacion = m.monet
+	ads.simulate = true
+	ads._roll_day()
+	ads._ad_count = Monetizacion.ADS_PER_DAY
+	e.free_day.marcha = e._today()
+	e.open()
+	check(not ads.ads_available() and e._ads_ok() and ads.ads_available("continuar_entreno:1"), "independent ad quota")
+	var attempt := e._attempt_id
+	e._ask_ad("marcha")
+	check(ads._ad_busy and attempt == e._attempt_id, "wait for reward")
+	await create_timer(3.5).timeout
+	check(e.game == "marcha" and e._attempt_id == attempt + 1 and m.coins == 0, "free ad entry")
+	check(ads._ad_count == Monetizacion.ADS_PER_DAY, "quota unchanged")
 	print("Training continuation and rewards: ", failures, " failures")
 	quit(1 if failures else 0)

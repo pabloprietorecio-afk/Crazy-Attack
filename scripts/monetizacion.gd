@@ -28,7 +28,7 @@ const TEST_INTER_ID := "ca-app-pub-3940256099942544/1033173712"      # interstic
 const INTER_EVERY := 3
 const INTER_FROM := 3
 const INTER_GAP_MS := 120000
-const ADS_PER_DAY := 12        # tope de anuncios con premio al día (todas las recompensas juntas)
+const ADS_PER_DAY := 12        # tope de anuncios con premio al día (excepto entrenamientos)
 const AD_COINS := 150          # «botones gratis» de la pestaña BOTONES
 const AD_SOLDIERS := 10        # reintentar con más soldados
 ## Paquetes de botones (consumibles de Play). price: el que se enseña hasta que Play diga el suyo.
@@ -104,16 +104,19 @@ func ads_left() -> int:
 	return maxi(ADS_PER_DAY - _ad_count, 0)
 
 
-## Se puede ofrecer un anuncio (hay plugin o simulación y queda cupo)
-func ads_available() -> bool:
-	return (_ads != null or simulate) and ads_left() > 0
+func _training_ad(tag: String) -> bool:
+	return tag.begins_with("entreno:") or tag.begins_with("continuar_entreno:")
+
+
+func ads_available(tag: String = "") -> bool:
+	return (_ads != null or simulate) and (_training_ad(tag) or ads_left() > 0)
 
 
 ## Enseña un anuncio con recompensa; si se ve entero, emite ad_rewarded(tag)
 func show_ad(tag: String) -> void:
 	if _ad_busy:
 		return
-	if ads_left() <= 0:
+	if not _training_ad(tag) and ads_left() <= 0:
 		notice.emit("Ya has visto todos los anuncios de hoy. ¡Mañana más!")
 		return
 	_ad_tag = tag
@@ -141,7 +144,9 @@ func _ad_closed() -> void:
 	if not _ad_earned:
 		notice.emit("Hay que ver el anuncio entero para llevarse el premio.")
 		return
-	_ad_count += 1
+	if not _training_ad(_ad_tag):
+		_roll_day()
+		_ad_count += 1
 	_last_ad_ms = Time.get_ticks_msec()
 	_save_state()
 	ad_rewarded.emit(_ad_tag)
