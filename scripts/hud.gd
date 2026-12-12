@@ -1482,6 +1482,53 @@ func set_weapons(text: String) -> void:
 # (Cuartel, un SubViewport con su propio mundo), debajo la tarjeta de MEJORAR CUARTEL, las
 # cuatro pestañas de la tienda y ¡A LA CARGA! para ir a la siguiente misión.
 
+# La leyenda sigue siendo el texto nativo del botón para conservar sus traducciones.
+# El icono ocupa el margen superior y no intercepta los toques.
+enum ShopAction { MENU, TRAIN, CHARGE }
+
+func _shop_action(label: String, color: Color, action: ShopAction, weight: float) -> Button:
+	var b := btn(label, color, F_BODY)
+	b.custom_minimum_size = Vector2(0, 124)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_stretch_ratio = weight
+	for state in ["normal", "pressed"]:
+		var style := b.get_theme_stylebox(state) as StyleBoxFlat
+		style.content_margin_top = 62 if state == "normal" else 67
+		style.content_margin_bottom = 16 if state == "normal" else 11
+		style.content_margin_left = 10
+		style.content_margin_right = 10
+	b.draw.connect(_draw_shop_icon.bind(b, action))
+	return b
+
+
+func _draw_shop_icon(b: Button, action: ShopAction) -> void:
+	var center := Vector2(b.size.x * 0.5, 40 if b.is_pressed() else 35)
+	b.draw_set_transform(center, -0.23 if action == ShopAction.TRAIN else 0.0)
+	for outline in [true, false]:
+		var ink := NAVY if outline else Color.WHITE
+		var extra := 9 if outline else 0
+		match action:
+			ShopAction.MENU:
+				for y in [-15, 0, 15]:
+					b.draw_line(Vector2(-24, y), Vector2(24, y), ink, 8 + extra, true)
+					for x in [-24, 24]:
+						b.draw_circle(Vector2(x, y), (8 + extra) * 0.5, ink, true, -1, true)
+			ShopAction.TRAIN:
+				b.draw_line(Vector2(-38, 0), Vector2(38, 0), ink, 8 + extra, true)
+				for side in [-1, 1]:
+					for i in 2:
+						var x: int = side * (18 + 12 * i)
+						var h := 18 - 6 * i
+						b.draw_line(Vector2(x, -h), Vector2(x, h), ink, 9 + extra, true)
+						for y in [-h, h]:
+							b.draw_circle(Vector2(x, y), (9 + extra) * 0.5, ink, true, -1, true)
+			ShopAction.CHARGE:
+				for x in [-22, 6]:
+					var points := PackedVector2Array([Vector2(x, -17), Vector2(x + 21, 0), Vector2(x, 17)])
+					b.draw_polyline(points, ink, 11 + extra, true)
+	b.draw_set_transform(Vector2.ZERO)
+
+
 func _build_shop() -> void:
 	shop = Control.new()
 	shop.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1561,27 +1608,6 @@ func _build_shop() -> void:
 	lp.offset_bottom = -S2
 	lp.offset_top = -S2
 	cq_view.add_child(lp)
-	# 6 dic: minijuegos de entrenamiento (scripts/entrenamiento.gd), abajo a la derecha del fuerte
-	var tr := btn("ENTRENAR", C_PINK, F_SMALL + 4)
-	tr.custom_minimum_size = Vector2(196, 76)
-	tr.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	tr.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	tr.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	tr.offset_right = -S3
-	tr.offset_left = -S3 - 196
-	tr.offset_bottom = -S2
-	tr.offset_top = -S2 - 76
-	tr.mouse_filter = Control.MOUSE_FILTER_STOP
-	tr.pressed.connect(func() -> void:
-		_click()
-		training_pressed.emit())
-	cq_view.add_child(tr)
-	tr.pivot_offset = tr.custom_minimum_size * 0.5
-	var nudge := tr.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	nudge.tween_interval(3.0)
-	nudge.tween_property(tr, "rotation_degrees", -2.0, 0.16)
-	nudge.tween_property(tr, "rotation_degrees", 2.0, 0.28)
-	nudge.tween_property(tr, "rotation_degrees", 0.0, 0.16)
 	shop_box = VBoxContainer.new()
 	var v := shop_box
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1656,17 +1682,17 @@ func _build_shop() -> void:
 	var bh := HBoxContainer.new()
 	bh.add_theme_constant_override("separation", S2)
 	v.add_child(bh)
-	var back := btn("MENÚ", C_ORANGE, F_BODY)
-	back.custom_minimum_size = Vector2(0, 116)
-	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var back := _shop_action("MENÚ", C_ORANGE, ShopAction.MENU, 0.72)
 	back.pressed.connect(func() -> void:
 		_click()
 		shop.visible = false)
 	bh.add_child(back)
-	var go := btn("¡A LA CARGA!", C_GREEN, F_H2)
-	go.custom_minimum_size = Vector2(0, 116)
-	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	go.size_flags_stretch_ratio = 2.2
+	var train := _shop_action("ENTRENAR", C_PINK, ShopAction.TRAIN, 1.08)
+	train.pressed.connect(func() -> void:
+		_click()
+		training_pressed.emit())
+	bh.add_child(train)
+	var go := _shop_action("¡A LA CARGA!", C_GREEN, ShopAction.CHARGE, 1.30)
 	go.pressed.connect(func() -> void:
 		shop.visible = false
 		play_pressed.emit())

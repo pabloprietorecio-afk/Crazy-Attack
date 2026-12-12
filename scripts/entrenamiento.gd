@@ -2622,21 +2622,35 @@ func _box_band(y: float, bottom: float, top_shift: Vector2, low_shift: Vector2) 
 	_box_piece(corners, Color.WHITE, PackedVector2Array([corners[0]+top_shift, corners[1]+top_shift,
 		corners[2]+low_shift, corners[3]+low_shift]))
 
-func _box_bruise(face: Transform2D, p: Vector2, count: int, slope: float) -> void:
+# Halo rojizo, hematoma violeta y costuras raspadas. La forma irregular
+# se mantiene en coordenadas de la cara para que no se deslice al esquivar.
+func _box_bruise(face: Transform2D, p: Vector2, count: int, slope: float, chin := false) -> void:
 	if count == 0:
 		return
-	var depth := minf(1.0, count * 0.21)
-	var radius := 13.0 + 14.0 * depth
-	for i in 3:
-		var offset := Vector2(i * 6 - 6, sin(i * 3.8) * 4)
-		field.draw_set_transform_matrix(face * Transform2D(slope + i * 0.23, Vector2(1, 0.54), 0, p + offset))
-		for j in 5:
-			field.draw_circle(Vector2.ZERO, radius * (1.0 - j * 0.15), Color(0.23, 0.045, 0.21, 0.035 + depth * 0.064))
+	var depth := clampf((count - 1) / 3.0, 0.0, 1.0)
+	var radius := lerpf(24.0, 35.0, depth) if not chin else lerpf(18.0, 27.0, depth)
+	var local := face * Transform2D(slope, Vector2(1, 0.57 if chin else 0.64), 0, p)
+	field.draw_set_transform_matrix(local)
+	for i in 9:
+		var t := i / 8.0
+		var tint := Color("#ce435a").lerp(Color("#48185e"), smoothstep(0, 0.62, t))
+		tint.a = (0.13 + 0.18 * t) * (1.0 + 0.46 * depth)
+		var offset := Vector2(-4 * t, 3 * t)
+		field.draw_circle(offset, radius * (1.12 - 0.095 * i), tint, true, -1, true)
+	# Pequeñas zonas de inflamación rompen el borde circular y dejan ver el tejido.
+	for i in 5:
+		var point := Vector2.from_angle(2.4 * i + slope) * radius * 0.69
+		field.draw_circle(point, radius * (0.29 + i * 0.026), Color(0.39, 0.07, 0.38, 0.22 + depth * 0.16), true, -1, true)
+	field.draw_arc(Vector2(0, 1), radius * 0.81, 0.78, 2.45, 16, Color("#ffab98a8"), 2.8, true)
+	# Arañazos de largo desigual en los pómulos. Dejar libre la costura del hocico.
+	if not chin:
+		var direction := 1 if slope > 0 else -1
+		for i in mini(3, count + 1):
+			var start := Vector2(direction * (7 * i - 10), 6 - 2 * i)
+			var end := start + Vector2(direction * (7 - i), -14 + 3 * i)
+			field.draw_line(start, end, Color("#2a113b"), 5, true)
+			field.draw_line(start + Vector2(1, 1), end + Vector2(1, 1), Color("#ffceac"), 1.6, true)
 	field.draw_set_transform_matrix(face)
-	for i in mini(3, count):
-		var a := p + Vector2(5 * i - 6, 3)
-		field.draw_line(a, a + Vector2(5, -9), Color("#441527"), 3, true)
-		field.draw_line(a + Vector2.RIGHT, a + Vector2(6, -9), Color("#ffcf99b0"), 1, true)
 
 
 func _box_champion(base: Transform2D, warning: float, reach: float, slip: float) -> void:
@@ -2672,9 +2686,9 @@ func _box_champion(base: Transform2D, warning: float, reach: float, slip: float)
 	var face := base * Transform2D(tilt, chin + head).translated_local(-chin)
 	field.draw_set_transform_matrix(face)
 	_box_piece(PackedVector2Array(BOX_HEAD))
-	_box_bruise(face, Vector2(193, 140), g.marks[0], 0.1)
-	_box_bruise(face, Vector2(290, 144), g.marks[1], -0.4)
-	_box_bruise(face, Vector2(246, 175), g.marks[2], 0.0)
+	_box_bruise(face, Vector2(181, 136), g.marks[0], 0.19)
+	_box_bruise(face, Vector2(304, 139), g.marks[1], -0.19)
+	_box_bruise(face, Vector2(246, 178), g.marks[2], 0.0, true)
 	for i in 2:
 		var side: int = g.attacker if i == 1 else 1 - g.attacker
 		var active := i == 1
