@@ -46,6 +46,10 @@ var field: Control
 var top_box: Control
 var title_lbl: Label
 var score_lbl: Label
+var _box_panels: Array[PanelContainer] = []
+var _box_points: Array[Label] = []
+var _box_flying: Label
+var _box_flight: Tween
 var time_bar: ProgressBar
 var big_lbl: Label
 var how_box: PanelContainer
@@ -567,8 +571,14 @@ func _build_game() -> void:
 	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	th.add_child(title_lbl)
+	_box_panel(th, "TÚ", Color("#65E7FF"))
 	score_lbl = Hud.lbl("", Hud.F_H2, Hud.C_YELLOW, 10)
 	th.add_child(score_lbl)
+	_box_panel(th, "OSO", Color("#FF956C"))
+	_box_flying = Hud.lbl("", 156, Color.WHITE, 20)
+	_box_flying.z_index = 5
+	_box_flying.hide()
+	add_child(_box_flying)
 	time_bar = ProgressBar.new()
 	time_bar.custom_minimum_size = Vector2(0, 22)
 	time_bar.show_percentage = false
@@ -727,6 +737,10 @@ func _start(k: String, replay_chart := "") -> void:
 	how_box.visible = true
 	var gd: Dictionary = _gdef(k)
 	title_lbl.text = tr(String(gd["name"]))
+	title_lbl.visible = k != "esquivar"
+	score_lbl.custom_minimum_size.x = 170 if k == "esquivar" else 0
+	for panel in _box_panels:
+		panel.visible = k == "esquivar"
 	how_lbl.text = tr(String(gd["how"]))
 	time_bar.value = 1.0
 	lives_box.visible = false
@@ -750,6 +764,7 @@ func _start(k: String, replay_chart := "") -> void:
 
 
 func _stop_game() -> void:
+	_box_clear_point()
 	_quiet_coach()
 	_pending_ad = ""
 	if _bells:
@@ -844,7 +859,9 @@ func _update_score() -> void:
 		"obstaculos":
 			score_lbl.text = "%d/%d" % [int(g.get("ok", 0)), int(g.get("rows", 0))]
 		"esquivar":
-			title_lbl.text = _box_score()
+			if not _box_flying.visible:
+				_box_points[0].text = str(g.hits)
+				_box_points[1].text = str(g.bear_hits)
 			_box_clock()
 		"marcha":
 			score_lbl.text = "%d %%" % int(round(_mar_acc() * 100.0))
@@ -2318,6 +2335,66 @@ const BOX_GOAL := 10
 const BOX_STRIKE := 0.18
 const BOX_RESET := 0.38
 
+func _box_panel(row: HBoxContainer, caption: String, tint: Color) -> void:
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := Hud.flat(Color("#101D39"), 22, tint, 4)
+	style.set_content_margin_all(5)
+	panel.add_theme_stylebox_override("panel", style)
+	var line := HBoxContainer.new()
+	line.alignment = BoxContainer.ALIGNMENT_CENTER
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_theme_constant_override("separation", 14)
+	var points := Hud.lbl("0", 66, tint, 6)
+	points.custom_minimum_size.x = 88
+	line.add_child(Hud.lbl(caption, 36, Color.WHITE, 5))
+	line.add_child(points)
+	panel.add_child(line)
+	panel.hide()
+	row.add_child(panel)
+	_box_panels.append(panel)
+	_box_points.append(points)
+
+
+func _box_clear_point() -> void:
+	if _box_flight:
+		_box_flight.kill()
+		_box_flight = null
+	if _box_flying:
+		_box_flying.hide()
+	for points in _box_points:
+		points.scale = Vector2.ONE
+
+
+## El resultado se contabiliza al contacto. Solo se retrasa el cambio visual.
+func _box_point(index: int, total: int, contact: Vector2) -> void:
+	_box_clear_point()
+	var target := _box_points[index]
+	_box_flying.text = str(total)
+	_box_flying.label_settings.font_color = target.label_settings.font_color
+	_box_flying.reset_size()
+	_box_flying.pivot_offset = _box_flying.size * 0.5
+	_box_flying.position = contact - _box_flying.pivot_offset
+	_box_flying.scale = Vector2.ONE * 0.65
+	_box_flying.show()
+	_box_flight = create_tween()
+	_box_flight.tween_property(_box_flying, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_box_flight.tween_interval(0.06)
+	_box_flight.tween_method(func(t: float) -> void:
+		var end := target.global_position - global_position + target.size * 0.5
+		var bend := Vector2(-1 if index == 0 else 1, 0) * field.size.x * 0.14
+		_box_flying.position = contact.lerp(end, t) + bend * sin(PI * t) - _box_flying.pivot_offset
+		_box_flying.scale = Vector2.ONE * lerpf(1.0, 66.0 / 156.0, t)
+	, 0.0, 1.0, 0.31).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_box_flight.tween_callback(func() -> void:
+		_box_flying.hide()
+		target.text = str(total)
+		target.pivot_offset = target.size * 0.5
+		target.scale = Vector2.ONE * 1.22)
+	_box_flight.tween_property(target, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
 func _box_score() -> String:
 	return tr("TÚ %d  ·  OSO %d") % [g.hits, g.bear_hits]
 
@@ -2409,13 +2486,14 @@ func _esq_step(delta: float) -> void:
 			g.hits += 1
 			g.combo += 1
 			g.record = maxi(g.record, g.combo)
-			_update_score()
+			var contact := _box_pose(side, punch, BOX_CONTACT[punch]).origin
+			_box_point(0, g.hits, contact)
 			g.recoil = 1.0
 			g.impact_side = side
 			g.impact_kind = punch
 			g.marks[2 if punch == 1 else side] += 1
 			_snd_play("impacto_" + BOX_PUNCHES[punch].to_lower(), -1.5, rng.randf_range(0.94, 1.06))
-			_burst(_box_pose(side, punch, BOX_CONTACT[punch]).origin, Hud.C_YELLOW, 12, 210, 8, 0, 0.35, 3)
+			_burst(contact, Hud.C_YELLOW, 12, 210, 8, 0, 0.35, 3)
 		if action.time >= BOX_CONTACT[punch] + BOX_RECOVERY[punch]:
 			action.clear()
 	if gt < g.deadline or (gt >= BOX_LIMIT and g.state != BoxPhase.STRIKE):
@@ -2438,7 +2516,8 @@ func _esq_step(delta: float) -> void:
 				g.hurt = 1.0
 				shake = 0.65
 				_snd_play("impacto_directo", -1, 0.81)
-				_update_score()
+				var contact := field.size * Vector2(0.5, 0.723) + Vector2(16 if g.attacker == 0 else -16, -335) * _box_scale()
+				_box_point(1, g.bear_hits, contact)
 			_box_phase(BoxPhase.RESET, BOX_RESET)
 		BoxPhase.RESET:
 			if g.follow_up:
@@ -2812,7 +2891,6 @@ func _esq_draw() -> void:
 		field.draw_texture_rect(glove, Rect2(-glove_size * 0.5, glove_size), false)
 		_xf_reset()
 	if phase == 2:
-		_mar_label(_box_result(), sz * Vector2(0.5, 0.22), 66, Hud.C_YELLOW)
 		return
 	if g.hurt > 0:
 		field.draw_rect(Rect2(Vector2.ZERO, sz), Color(1, 0.06, 0.02, 0.26*g.hurt))

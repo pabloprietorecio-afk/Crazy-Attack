@@ -48,6 +48,7 @@ func run() -> void:
 	gym.skip_save = true
 	var g := start_round()
 	check(gym.score_lbl.text == "2:00", "Reloj inicial")
+	check(gym._box_points[0].text == "0" and gym._box_points[1].text == "0", "Contadores iniciales")
 	var first: int = g.order
 	var initial: float = g.window
 	touch(0.25, 0.8, true, 1)
@@ -79,12 +80,16 @@ func run() -> void:
 	touch(0.25, 0.8, false, 1)
 	check(g.order != first and g.state == gym.BoxPhase.ORDER, "Orden nueva tras fallo")
 	check(g.dodges == 1 and g.bear_hits == 0, "Defensa correcta")
+	check(not gym._box_flying.visible, "Fallo y esquiva sin animación de punto")
 	advance()
 	check(g.state == gym.BoxPhase.SLIP, "Esquiva al agotar tiempo")
 	advance()
 	advance()
 	advance()
 	check(g.bear_hits == 1 and g.hurt > 0, "Punto del oso al contacto")
+	check(gym._box_flying.visible and gym._box_flying.text == "1" and gym._box_points[1].text == "0", "Sale el primer punto del oso")
+	await create_timer(0.65).timeout
+	check(not gym._box_flying.visible and gym._box_points[1].text == "1" and gym._box_points[0].text == "0", "Llega al contador del oso")
 	advance()
 	check(g.window < initial, "Dificultad progresiva")
 	for order in 6:
@@ -93,6 +98,7 @@ func run() -> void:
 		check(g.state == gym.BoxPhase.CONTACT and g.hits == order, "Gesto %d" % order)
 		advance()
 		check(g.hits == order + 1 and g.marks.max() > 0, "Punto al contacto")
+		check(gym._box_flying.visible and gym._box_flying.text == str(order + 1), "Total acumulado del jugador")
 		while g.state != gym.BoxPhase.ORDER and gym.phase == 1:
 			advance()
 	# Rondas completas con distintos ritmos de pantalla y niveles.
@@ -113,6 +119,9 @@ func run() -> void:
 				touch(0.5, 0.8, false)
 			gym._process(1.0 / fps)
 		check(gym.phase == 2 and g.hits == 10 and g.bear_hits == 0 and gym.gt < 120, "Victoria")
+		check(gym._box_flying.visible and gym._box_flying.text == "10", "Último punto visible")
+		await create_timer(0.68).timeout
+		check(gym._box_points[0].text == "10" and gym._box_points[1].text == "0" and not gym.end_box.visible, "Diez antes del resultado")
 		check(gym._stars() == 3 and g.dodges == 12, "Defensa de combinaciones")
 		print(fps, " FPS · ", gym.gt, " s · ", gym._result_text())
 	g = start_round()
@@ -138,6 +147,8 @@ func run() -> void:
 		check(gym.phase == 2 and gym.score_lbl.text == "0:00", "Fin por tiempo")
 		check(g.hits == score[0] and gym._stars() == int(g.hits > g.bear_hits), "Sin impactos tardíos")
 		print(gym._box_result(), " · ", gym._box_score())
+	gym._start("marcha")
+	check(gym.title_lbl.visible and not gym._box_panels[0].visible and not gym._box_flying.visible, "Restaurar cabecera")
 	gym._stop_game()
 	gym.queue_free()
 	await create_timer(0.35).timeout
