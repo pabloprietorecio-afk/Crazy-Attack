@@ -1,0 +1,29 @@
+name: Vista de boxeo libre
+on:
+  push:
+    branches: ['codex/vista-libre-*']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb mesa-vulkan-drivers
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o /tmp/g.zip
+          unzip -q /tmp/g.zip -d /tmp/g
+          G=/tmp/g/Godot_v4.7.2-stable_linux.x86_64
+          "$G" --headless --import > /tmp/imp.log 2>&1
+          mkdir /tmp/ring
+          xvfb-run -a -s "-screen 0 720x1480x24" timeout 220 "$G" --resolution 720x1480 --fixed-fps 30 --audio-driver Dummy --rendering-method mobile -s tests/vista_libre.gd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ring
+          path: /tmp/ring
+          if-no-files-found: error
+          retention-days: 3
