@@ -91,9 +91,18 @@ func run() -> void:
 	await create_timer(0.65).timeout
 	check(not gym._box_flying.visible and gym._box_points[1].text == "1" and gym._box_points[0].text == "0", "Llega al contador del oso")
 	advance()
-	check(g.window < initial, "Dificultad progresiva")
+	check(is_equal_approx(g.window, initial), "Tiempo estable para principiantes")
+	var last := initial
+	for skill in range(1, 51):
+		g.skill = skill
+		check(gym._box_window() <= last, "Progresión de nivel " + str(skill))
+		last = gym._box_window()
+	check(is_equal_approx(last, 0.85), "Ventana del nivel 50")
+	g = start_round()
 	for order in 6:
 		g.order = order
+		g.series = [order]
+		g.step = 0
 		punch(order)
 		check(g.state == gym.BoxPhase.CONTACT and g.hits == order, "Gesto %d" % order)
 		advance()
@@ -101,10 +110,48 @@ func run() -> void:
 		check(gym._box_flying.visible and gym._box_flying.text == str(order + 1), "Total acumulado del jugador")
 		while g.state != gym.BoxPhase.ORDER and gym.phase == 1:
 			advance()
+	# Combinación de cierre, sin puntos ni moratones por los dos primeros gestos.
+	for kind in 3:
+		g = start_round()
+		g.hits = 9
+		gym._box_next()
+		check(g.series.size() == 3, "Triple obligatorio")
+		g.order = kind
+		g.series[0] = kind
+		punch(kind)
+		gym._process(0.05)
+		check(gym._box_evade(0) > 0, "Inicia la esquiva antes del contacto")
+		advance()
+		check(g.hits == 9 and g.step == 1 and g.marks.max() == 0 and not gym._box_flying.visible, "Finta sin daño")
+		if kind == 0:
+			punch((g.order + 1) % 6)
+			check(g.state == gym.BoxPhase.SLIP, "Error rompe la serie")
+		elif kind == 1:
+			advance()
+			check(g.state == gym.BoxPhase.SLIP, "Tiempo agotado a mitad de serie")
+		else:
+			punch(g.order)
+			advance()
+			check(g.hits == 9 and g.step == 2 and g.marks.max() == 0, "Segunda esquiva")
+			punch(g.order)
+			advance()
+			check(g.hits == 10 and g.marks.max() == 1 and gym.phase == 2, "Un solo impacto final")
+			continue
+		advance()
+		check(g.hits == 9 and g.state == gym.BoxPhase.WARNING, "Contraataque sin punto parcial")
+	g = start_round()
+	g.hits = 5
+	gym._box_next()
+	punch(g.order)
+	punch(g.series[1])
+	for i in 30:
+		gym._process(0.04)
+	check(g.hits == 6 and g.marks.max() == 1, "Gesto anticipado sin doble puntuación")
 	# Rondas completas con distintos ritmos de pantalla y niveles.
 	for fps in [30, 60, 120]:
 		g = start_round()
-		gym.L = 10 if fps == 120 else 0
+		g.skill = {30: 0, 60: 20, 120: 50}[fps]
+		gym._box_next()
 		var seen := {}
 		while gym.phase == 1 and gym.gt < 121:
 			if not seen.has(g.state):
@@ -113,6 +160,7 @@ func run() -> void:
 				await process_frame
 				await process_frame
 			if g.state == gym.BoxPhase.ORDER and gym.gt - g.since >= 0.62:
+				check(g.series.size() in [[1],[1],[1],[1,2],[1,2],[2],[2],[2,3],[2,3],[3]][g.hits], "Longitud según puntos")
 				punch(g.order)
 			elif g.state == gym.BoxPhase.WARNING and not g.dodged and gym.gt - g.since > 0.44:
 				touch(0.25 if g.attacker == 0 else 0.75, 0.8, true)
@@ -122,7 +170,7 @@ func run() -> void:
 		check(gym._box_flying.visible and gym._box_flying.text == "10", "Último punto visible")
 		await create_timer(0.68).timeout
 		check(gym._box_points[0].text == "10" and gym._box_points[1].text == "0" and not gym.end_box.visible, "Diez antes del resultado")
-		check(gym._stars() == 3 and g.dodges == 12, "Defensa de combinaciones")
+		check(gym._stars() == 3 and g.dodges == {30: 9, 60: 12, 120: 18}[fps], "Defensa de combinaciones")
 		print(fps, " FPS · ", gym.gt, " s · ", gym._result_text())
 	g = start_round()
 	while gym.phase == 1 and gym.gt < 121:
