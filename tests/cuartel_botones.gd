@@ -18,6 +18,22 @@ func run() -> void:
 	hud.show_shop()
 	var row: HBoxContainer = hud.shop_box.get_child(-1)
 	var errors := 0
+	# Medir los píxeles visibles sin contar el margen de cada celda del atlas.
+	var atlas := Hud.SHOP_ACTIONS.get_image()
+	var cell := atlas.get_height()
+	if atlas.get_width() != cell * 3 or not atlas.has_mipmaps():
+		push_error("Atlas del cuartel sin tres celdas o sin mipmaps")
+		errors += 1
+	for i in 3:
+		var action: Hud.ShopAction = i as Hud.ShopAction
+		var button: Button = row.get_child(i)
+		var dest := hud._shop_icon_rect(button, action)
+		var visible := atlas.get_region(Rect2i(i * cell, 0, cell, cell)).get_used_rect()
+		var height_px := visible.size.y * dest.size.y / cell
+		print(button.text, " · alto visible: ", height_px)
+		if height_px < 34 or height_px > 46 or button.custom_minimum_size.y < 124:
+			push_error("Escala incorrecta de " + button.text)
+			errors += 1
 	for height in [1280, 1520, 1600]:
 		root.size = Vector2i(720, height)
 		for lang in ["es", "en", "de", "fr", "it", "pt"]:
@@ -29,6 +45,10 @@ func run() -> void:
 				var rect := button.get_global_rect()
 				if not root.get_visible_rect().encloses(rect) or rect.position.x < right or rect.size.x < button.get_combined_minimum_size().x:
 					push_error("%s · %s · %s" % [lang, button.text, rect])
+					errors += 1
+				var icon := hud._shop_icon_rect(button, button.get_index() as Hud.ShopAction)
+				if icon.position.x < 0 or icon.end.x > rect.size.x or absf(icon.get_center().x - rect.size.x * 0.5) > 0.5:
+					push_error("Icono fuera de centro: " + button.text)
 					errors += 1
 				right = rect.end.x
 	if row.get_child_count() != 3 or row.get_child(1).text != "ENTRENAR" or row.get_child(2).text != "¡A LA CARGA!":

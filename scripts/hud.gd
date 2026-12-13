@@ -1485,48 +1485,47 @@ func set_weapons(text: String) -> void:
 # La leyenda sigue siendo el texto nativo del botón para conservar sus traducciones.
 # El icono ocupa el margen superior y no intercepta los toques.
 enum ShopAction { MENU, TRAIN, CHARGE }
+const SHOP_ACTIONS := preload("res://assets/ui/cuartel_acciones.webp")
+# Tres celdas cuadradas con margen transparente. Compensar la silueta horizontal del casco.
+const SHOP_ICON_SIZES := [44.0, 50.0, 60.0]
+
 
 func _shop_action(label: String, color: Color, action: ShopAction, weight: float) -> Button:
-	var b := btn(label, color, F_BODY)
+	var b := btn(label, color, F_BODY - 3)
 	b.custom_minimum_size = Vector2(0, 124)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.size_flags_stretch_ratio = weight
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	b.add_theme_constant_override("outline_size", 8)
 	for state in ["normal", "pressed"]:
 		var style := b.get_theme_stylebox(state) as StyleBoxFlat
-		style.content_margin_top = 62 if state == "normal" else 67
-		style.content_margin_bottom = 16 if state == "normal" else 11
+		var offset := 5 if state == "pressed" else 0
+		style.content_margin_top = 60 + offset
+		style.content_margin_bottom = 18 - offset
 		style.content_margin_left = 10
 		style.content_margin_right = 10
 	b.draw.connect(_draw_shop_icon.bind(b, action))
 	return b
 
 
+func _shop_icon_rect(b: Button, action: ShopAction) -> Rect2:
+	var side: float = SHOP_ICON_SIZES[action]
+	var center := Vector2(roundf(b.size.x * 0.5), 41 if b.is_pressed() else 36)
+	return Rect2(center - Vector2.ONE * side * 0.5, Vector2.ONE * side)
+
+
 func _draw_shop_icon(b: Button, action: ShopAction) -> void:
-	var center := Vector2(b.size.x * 0.5, 40 if b.is_pressed() else 35)
-	b.draw_set_transform(center, -0.23 if action == ShopAction.TRAIN else 0.0)
-	for outline in [true, false]:
-		var ink := NAVY if outline else Color.WHITE
-		var extra := 9 if outline else 0
-		match action:
-			ShopAction.MENU:
-				for y in [-15, 0, 15]:
-					b.draw_line(Vector2(-24, y), Vector2(24, y), ink, 8 + extra, true)
-					for x in [-24, 24]:
-						b.draw_circle(Vector2(x, y), (8 + extra) * 0.5, ink, true, -1, true)
-			ShopAction.TRAIN:
-				b.draw_line(Vector2(-38, 0), Vector2(38, 0), ink, 8 + extra, true)
-				for side in [-1, 1]:
-					for i in 2:
-						var x: int = side * (18 + 12 * i)
-						var h := 18 - 6 * i
-						b.draw_line(Vector2(x, -h), Vector2(x, h), ink, 9 + extra, true)
-						for y in [-h, h]:
-							b.draw_circle(Vector2(x, y), (9 + extra) * 0.5, ink, true, -1, true)
-			ShopAction.CHARGE:
-				for x in [-22, 6]:
-					var points := PackedVector2Array([Vector2(x, -17), Vector2(x + 21, 0), Vector2(x, 17)])
-					b.draw_polyline(points, ink, 11 + extra, true)
-	b.draw_set_transform(Vector2.ZERO)
+	var cell := SHOP_ACTIONS.get_height()
+	var source := Rect2(action * cell, 0, cell, cell)
+	var dest := _shop_icon_rect(b, action)
+	var pressed := b.is_pressed()
+	# Reflejo del borde de plástico y sombra de contacto más corta al presionar.
+	var y := 16.0 if pressed else 10.0
+	b.draw_line(Vector2(29, y), Vector2(b.size.x - 29, y), Color(1, 1, 1, 0.24), 2.0, true)
+	var shadow := dest
+	shadow.position.y += 1 if pressed else 3
+	b.draw_texture_rect_region(SHOP_ACTIONS, shadow, source, Color(0.06, 0.09, 0.19, 0.33))
+	b.draw_texture_rect_region(SHOP_ACTIONS, dest, source)
 
 
 func _build_shop() -> void:
