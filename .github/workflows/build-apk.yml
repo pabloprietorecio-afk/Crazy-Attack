@@ -201,47 +201,6 @@ jobs:
           grep -Fq "$(python3 -c 'import json;print(json.load(open("data/ads.json"))["app_id"])')" /tmp/manifest.txt
           python3 tools/check_mediation.py build/android/CrazyAttack-debug.apk
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: CrazyAttack-debug-apk
-          path: build/android/CrazyAttack-debug.apk
-          retention-days: 14
-
-      - name: Comprobar la revisión vigente de main
-        if: github.ref == 'refs/heads/main'
-        id: revision
-        run: |
-          head=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
-          if [[ "$head" == "$GITHUB_SHA" ]]; then echo "vigente=true" >> "$GITHUB_OUTPUT"; fi
-
-      - name: APK en la versión preliminar (enlace fijo)
-        if: steps.revision.outputs.vigente == 'true'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ultimo-apk
-          name: "Crazy Attack · último APK de prueba"
-          prerelease: true
-          make_latest: false
-          body: |
-            APK de depuración (versión 0.1.${{ github.run_number }}, commit ${{ github.sha }}).
-            [Créditos de audio](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/assets/audio/LICENCIAS.md)
-          files: build/android/CrazyAttack-debug.apk
-          overwrite_files: true
-
-      - name: APK de prueba del conejo por IA (rama del experimento)
-        if: github.ref == 'refs/heads/claude/project-thread-3kbb51'
-        uses: softprops/action-gh-release@v2
-        with:
-          # una versión nueva por compilación: Actions no puede retocar la de antes
-          tag_name: prueba-conejo-ia-${{ github.run_number }}
-          target_commitish: ${{ github.ref_name }}
-          name: "Crazy Attack · PRUEBA conejo jefe con IA (${{ github.run_number }})"
-          prerelease: true
-          make_latest: false
-          body: "APK de prueba (experimento, no es la versión normal). Commit ${{ github.sha }}."
-          files: build/android/CrazyAttack-debug.apk
-          overwrite_files: true
-
       # La firma de Play se limita a main en este repositorio. La exportación y Gradle
       # nunca reciben la clave de subida, y solo se publica el archivo ya validado.
       - name: Exportar paquete de prueba interna
@@ -324,3 +283,45 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+      # El APK de depuración se distribuye después de conservar el AAB firmado.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CrazyAttack-debug-apk
+          path: build/android/CrazyAttack-debug.apk
+          retention-days: 14
+
+      - name: Comprobar la revisión vigente de main
+        if: github.ref == 'refs/heads/main'
+        id: revision
+        run: |
+          head=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          if [[ "$head" == "$GITHUB_SHA" ]]; then echo "vigente=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: APK en la versión preliminar (enlace fijo)
+        if: steps.revision.outputs.vigente == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ultimo-apk
+          name: "Crazy Attack · último APK de prueba"
+          prerelease: true
+          make_latest: false
+          body: |
+            APK de depuración (versión 0.1.${{ github.run_number }}, commit ${{ github.sha }}).
+            [Créditos de audio](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/assets/audio/LICENCIAS.md)
+          files: build/android/CrazyAttack-debug.apk
+          overwrite_files: true
+
+      - name: APK de prueba del conejo por IA (rama del experimento)
+        if: github.ref == 'refs/heads/claude/project-thread-3kbb51'
+        uses: softprops/action-gh-release@v2
+        with:
+          # una versión nueva por compilación: Actions no puede retocar la de antes
+          tag_name: prueba-conejo-ia-${{ github.run_number }}
+          target_commitish: ${{ github.ref_name }}
+          name: "Crazy Attack · PRUEBA conejo jefe con IA (${{ github.run_number }})"
+          prerelease: true
+          make_latest: false
+          body: "APK de prueba (experimento, no es la versión normal). Commit ${{ github.sha }}."
+          files: build/android/CrazyAttack-debug.apk
+          overwrite_files: true
