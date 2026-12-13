@@ -2313,8 +2313,8 @@ static func squashed_soldier(c: Color) -> ArrayMesh:
 ## huesos puestos por código: el peso de cada vértice sale de zonas con transiciones suaves, así
 ## la piel se dobla sin costuras (cada modelo es una sola pieza). Coordenadas del .glb: mira a +Z,
 ## de -0,5 a 0,5 de alto. Huesos: cuerpo, cabeza, boca, orejas (o coletas), brazos y piernas.
-const IA_BONES := ["cuerpo", "cabeza", "boca", "oreja_i", "oreja_d", "brazo_i", "brazo_d", "pierna_i", "pierna_d", "codo_i", "codo_d", "rodilla_i", "rodilla_d"]
-const IA_PARENT := [-1, 0, 1, 1, 1, 0, 0, 0, 0, 5, 6, 7, 8]
+const IA_BONES := ["cuerpo", "cabeza", "boca", "oreja_i", "oreja_d", "brazo_i", "brazo_d", "pierna_i", "pierna_d", "codo_i", "codo_d", "rodilla_i", "rodilla_d", "pecho", "muneca_i", "muneca_d", "tobillo_i", "tobillo_d", "parpado"]
+const IA_PARENT := [-1, 13, 1, 1, 1, 13, 13, 0, 0, 5, 6, 7, 8, 0, 9, 10, 11, 12, 1]
 ## Por personaje: alto en el juego (unidades del muñeco, luego se escala como el jefe), pivotes
 ## y zonas. cuello [y0, y1]; boca [z0, z1, y0, y1, ancho]; orejas [y0, y1, x0, x1] o vacío;
 ## brazos [x0, y0, y1, z0]; piernas: y de la cadera; ojos: de donde sale el láser.
@@ -2330,7 +2330,7 @@ const IA_SPECS := {
 	"oso": {"glb": "res://modelos_ia/oso_jefe.glb", "alto": 1.1,
 		"cadera": Vector3(0, -0.28, 0), "cuello_p": Vector3(0, 0.07, 0.02), "cuello": [0.03, 0.11],
 		"boca_p": Vector3(0, 0.17, 0.1), "boca": [0.12, 0.19, 0.08, 0.15, 0.13],
-		"orejas_p": [], "orejas": [],
+		"oso": true, "orejas_p": [Vector3(-0.25, 0.29, -0.02), Vector3(0.20, 0.38, 0)], "orejas": [0.20, 0.32, 0.23, 0.31],
 		"brazos_p": [Vector3(-0.2, 0.05, 0.0), Vector3(0.2, 0.05, 0.0)], "brazos": [0.2, -0.22, 0.14, -1.0],
 		"piernas_p": [Vector3(-0.15, -0.28, 0.0), Vector3(0.15, -0.28, 0.0)], "piernas": -0.28,
 		"ojos": [Vector3(-0.1, 0.29, 0.2), Vector3(0.11, 0.29, 0.19)], "sat": 1.15, "brillo": 1.2, "propia": 0.32,
@@ -2440,6 +2440,14 @@ static func _ia_pivots(sp: Dictionary) -> Array:
 	for i in 2:
 		var leg: Vector3 = piv[7 + i]
 		piv.append(Vector3(leg.x, lerpf(leg.y, -0.47, 0.50), leg.z + 0.012))
+	# El oso tiene los brazos abiertos, no verticales. Medidas del GLB en reposo.
+	if sp.has("oso"):
+		piv[9] = Vector3(-0.282, 0.003, -0.018)
+		piv[10] = Vector3(0.275, -0.015, 0.025)
+	piv.append((sp.cadera as Vector3).lerp(sp.cuello_p, 0.40))
+	for i in 4:
+		piv.append((piv[5+i] as Vector3).lerp(piv[9+i], 1.56))
+	piv.append(Vector3(0.102, 0.261, 0.19))
 	return piv
 
 static func _ia_skin(mesh: Mesh, sp: Dictionary, textile: bool) -> ArrayMesh:
@@ -2467,6 +2475,19 @@ static func _ia_skin(mesh: Mesh, sp: Dictionary, textile: bool) -> ArrayMesh:
 				front[i] = Color(smoothstep(-0.02, 0.035, v.z), 1.0, 1.0)
 			arr[Mesh.ARRAY_COLOR] = front
 			arr[Mesh.ARRAY_TEX_UV2] = cloth
+		# Los GLB de origen sólo traen posición y UV. Calcular una vez por malla.
+		if arr[Mesh.ARRAY_NORMAL] == null and arr[Mesh.ARRAY_INDEX] != null:
+			var normals := PackedVector3Array()
+			normals.resize(vs.size())
+			var triangles: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+			for j in range(0, triangles.size(), 3):
+				var v0 := vs[triangles[j]]
+				var n := (vs[triangles[j+2]]-v0).cross(vs[triangles[j+1]]-v0)
+				for k in 3:
+					normals[triangles[j+k]] += n
+			for j in normals.size():
+				normals[j] = normals[j].normalized()
+			arr[Mesh.ARRAY_NORMAL] = normals
 		var bones := PackedInt32Array()
 		var wts := PackedFloat32Array()
 		bones.resize(vs.size() * 4)
@@ -2477,9 +2498,15 @@ static func _ia_skin(mesh: Mesh, sp: Dictionary, textile: bool) -> ArrayMesh:
 			var e: float = 0.0
 			if not ore.is_empty():
 				e = _ss(ore[0], ore[1], v.y) * _ss(ore[2], ore[3], ax)
+			if sp.has("oso") and v.x > 0.0:
+				e = _ss(0.34, 0.42, v.y) * _ss(0.13, 0.21, ax)
 			var j: float = _ss(bo[0], bo[1], v.z) * _ss(bo[2] - 0.02, bo[2] + 0.02, v.y) * (1.0 - _ss(bo[3] - 0.02, bo[3] + 0.02, v.y)) * (1.0 - _ss(bo[4] - 0.04, bo[4] + 0.04, ax))
 			var h: float = _ss(cn[0], cn[1], v.y)
 			var a: float = _ss(br[0], br[0] + 0.06, ax) * _ss(br[1] - 0.03, br[1] + 0.03, v.y) * (1.0 - _ss(br[2] - 0.03, br[2] + 0.03, v.y))
+			if sp.has("oso"):
+				# No estirar la punta inferior de la zarpa derecha hacia el abdomen.
+				a = _ss(.196,.265,ax)*_ss(-.29,-.25,v.y)*(1.0-_ss(.045,.126,v.y))
+				h *= 1.0-_ss(.218,.288,ax)*(1.0-_ss(.045,.115,v.y))
 			if br[3] > -0.5:
 				a *= _ss(br[3] - 0.04, br[3] + 0.04, v.z)
 			var l: float = (1.0 - _ss(ly - 0.06, ly + 0.03, v.y)) * _ss(0.0, 0.05, ax)
@@ -2501,7 +2528,12 @@ static func _ia_skin(mesh: Mesh, sp: Dictionary, textile: bool) -> ArrayMesh:
 			rem -= rem * a
 			w[7 if v.x < 0.0 else 8] = rem * l
 			rem -= rem * l
-			w[0] = rem
+			w[13] = rem * smoothstep(ly, float(cn[0]), v.y)
+			w[0] = rem - float(w[13])
+			if sp.has("oso"):
+				var eye := Vector2((v.x-0.102)/0.055, (v.y-0.261)/0.06)
+				w[18] = float(w[1]) * (1.0-smoothstep(0.55,1.20,eye.length())) * smoothstep(0.10,0.17,v.z)
+				w[1] -= w[18]
 			# Transiciones de piel en codo y rodilla sin tocar la cabeza o el torso.
 			var side := int(v.x >= 0.0)
 			for group in 2:
@@ -2511,16 +2543,30 @@ static func _ia_skin(mesh: Mesh, sp: Dictionary, textile: bool) -> ArrayMesh:
 				var axis: Vector3 = (piv[lower] as Vector3) - start
 				var along := (v - start).dot(axis) / maxf(axis.length_squared(), 0.0001)
 				var blend := smoothstep(0.68, 1.35, along)
-				w[lower] = float(w[upper]) * blend
+				var tip := smoothstep(1.33, 1.84, along)
+				w[14 + group * 2 + side] = float(w[upper]) * blend * tip
+				w[lower] = float(w[upper]) * blend * (1.0-tip)
 				w[upper] = float(w[upper]) * (1.0 - blend)
-			var idx := range(IA_BONES.size())
-			idx.sort_custom(func(p, q): return w[p] > w[q])
+			# Cuatro influencias sin ordenar los 19 huesos por vértice.
+			var idx := [0,0,0,0]
+			var top := [-1.0,-1.0,-1.0,-1.0]
+			for bone in IA_BONES.size():
+				var weight: float = w[bone]
+				if weight <= 0.0 or weight <= top[3]:
+					continue
+				var slot := 3
+				while slot > 0 and weight > top[slot-1]:
+					idx[slot] = idx[slot-1]
+					top[slot] = top[slot-1]
+					slot -= 1
+				top[slot] = weight
+				idx[slot] = bone
 			var tot: float = 0.0
 			for k in 4:
-				tot += w[idx[k]]
+				tot += maxf(top[k],0.0)
 			for k in 4:
 				bones[i * 4 + k] = idx[k]
-				wts[i * 4 + k] = w[idx[k]] / max(tot, 0.0001)
+				wts[i * 4 + k] = maxf(top[k],0.0) / maxf(tot, 0.0001)
 		arr[Mesh.ARRAY_BONES] = bones
 		arr[Mesh.ARRAY_WEIGHTS] = wts
 		# triángulos sueltos que sobran (restos del fondo de la referencia)
@@ -2573,7 +2619,7 @@ static func ia_rig(key: String) -> Dictionary:
 		mesh = mesh.duplicate()
 		for si in mesh.get_surface_count():
 			mesh.surface_set_material(si, mat)
-		mesh = _ia_skin(mesh, sp, key in ["oso", "pato"])
+		mesh = _ia_skin(mesh, sp, true)
 		_toon_bear_cache[ck] = {"mesh": mesh, "k": k, "off": off}
 		_toon_bear_cache[ck]["soles"] = _sole_supports(mesh)
 		sc.free()
@@ -2646,6 +2692,23 @@ static func _sole_supports(mesh: Mesh) -> Array:
 			for x: float in [box.position.x, box.end.x]:
 				for z: float in [box.position.z, box.end.z]:
 					soles[i].append(Vector3(x, box.position.y, z))
+	# Conservar extremos de apoyo para 25 inclinaciones en vez de recorrer
+	# cientos de esquinas por pie y fotograma. Siempre en espacio de reposo.
+	for i in 2:
+		var support := PackedVector3Array()
+		for x in [-1.0,-.35,0.0,.35,1.0]:
+			for z in [-1.0,-.35,0.0,.35,1.0]:
+				var normal := Vector3(x,1.0,z)
+				var best := INF
+				var sample := Vector3.ZERO
+				for point: Vector3 in soles[i]:
+					var height := normal.dot(point)
+					if height < best:
+						best = height
+						sample = point
+				if best < INF and not support.has(sample):
+					support.append(sample)
+		soles[i] = support
 	return soles
 
 
@@ -3323,9 +3386,9 @@ static func equip_bear(rig: Dictionary, helmet: bool) -> void:
 		else:
 			var anchor := BoneAttachment3D.new()
 			(rig["skel"] as Skeleton3D).add_child(anchor)
-			anchor.bone_idx = 0
+			anchor.bone_idx = 13
 			socket = anchor
-			gear.position = Vector3(0, 0.145, 0.20)
+			gear.position = Vector3(0, 0.005, 0.20)
 		gear.scale = Vector3.ONE * (0.72 if helmet else 0.62)
 		socket.add_child(gear)
 	else:

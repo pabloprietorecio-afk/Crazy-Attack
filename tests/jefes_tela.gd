@@ -60,6 +60,46 @@ func run() -> void:
 			assert(not is_instance_valid(first.node))
 			assert(game.boss.active)
 			game.set_process(true)
+		# Recorrer ataques completos con el paso real de la prueba, antes del KO.
+		game.set_process(false)
+		var dt := 1.0/30.0
+		if OS.get_cmdline_user_args().size()>0:
+			dt = 1.0/float(OS.get_cmdline_user_args()[0])
+		if level == 1:
+			game._start_bear_delivery()
+			var ball: MeshInstance3D = game.boss.held_ball
+			while game.boss.has("ball_time"):
+				game.t += dt
+				game._step_bear_delivery(dt)
+				if game.boss.has("held_ball"):
+					assert(game.boss.ball_time < 1.04 and ball.get_parent()==game.boss.node)
+			assert(game.pballs.back().node == ball and ball.get_parent()==game.level_root)
+			game._damage(game.boss,1.0,game.boss.node.position+Vector3(1,7,0))
+			game._animate_bear(game.boss,dt,0)
+			assert(game.boss.parts.high_hit and game.boss.parts.kick_side>0.0)
+		if level == 7:
+			game._duck_row()
+			assert(game.pballs.size()==4)
+			for duck in game.pballs:
+				assert(duck.node.position.distance_to(duck.beak)<.001)
+			for i in ceili(.35/dt):
+				game._step_pballs(dt)
+			for duck in game.pballs:
+				assert(absf(duck.node.position.x-duck.x)<.001)
+		if titan:
+			titan._start_step()
+			for i in ceili(1.6/dt):
+				titan._step_walk(dt)
+			assert(titan.step_t<0.0)
+			if level == 5:
+				titan._start_throw()
+			else:
+				titan._start_rain()
+			for i in ceili(2.4/dt):
+				if not titan.att.is_empty():
+					titan._step_attack(dt)
+			assert(titan.att.is_empty() and titan.drops.size()==(1 if level==5 else 3))
+		game.set_process(true)
 		# Forzar el último tramo de la pelea dentro del límite de daño por ráfaga.
 		game.boss.hp = game.boss.max * 0.09
 		game._damage(game.boss, game.boss.max)

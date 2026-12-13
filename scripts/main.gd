@@ -2552,6 +2552,9 @@ func _boss_fibers() -> void:
 		if b.get("dead", false):
 			continue
 		var rig: Dictionary = b["parts"]
+		if not rig.has("couture"):
+			for piece: MeshInstance3D in rig.get("meshes",[]):
+				piece.set_instance_shader_parameter("fine_detail",_adaptive_scale >= .75)
 		if rig.has("couture"):
 			var body: MeshInstance3D = rig["meshes"][0]
 			body.set_instance_shader_parameter("fine_detail", _adaptive_scale >= 0.75)
@@ -3318,7 +3321,7 @@ func _step_bear_delivery(delta: float) -> void:
 	_animate_bear(boss, delta, 0.0)
 	if boss.has("held_ball"):
 		var ball: MeshInstance3D = boss["held_ball"]
-		var palm := _eye_hand(boss) + Vector3(-0.3, 0.0, 0.55)
+		var palm := _eye_hand(boss) + (boss.node as Node3D).global_basis.orthonormalized()*Vector3(-0.3, 0.0, 0.55)
 		var start: Vector3 = boss["ball_start"]
 		var roll := smoothstep(0.0, 0.42, elapsed)
 		ball.global_position = start.lerp(Vector3(palm.x, 1.15, palm.z), roll).lerp(palm, smoothstep(0.42, 0.66, elapsed))
@@ -3474,6 +3477,11 @@ func _step_pballs(delta: float) -> void:
 			node.rotate_y(delta * 22.0)
 		elif kind == "patito":
 			node.position = p + Vector3(0, absf(sin(p.z * 0.9 + float(b["id"]))) * 0.5, 0)
+			if b.has("beak"):
+				b.flight += delta
+				var flight := smoothstep(0,.31,float(b.flight))
+				node.position = (b.beak as Vector3).lerp(node.position,flight) + Vector3.UP*sin(flight*PI)*.5
+				node.scale = Vector3.ONE*float(b.r)*lerpf(.26,1.0,flight)
 			node.rotation = Vector3(0, PI, sin(t * 9.0 + float(b["id"])) * 0.25)
 		elif kind == "engranaje":
 			p.y = move_toward(p.y, float(b["r"]), delta * 6.0)
@@ -3763,7 +3771,7 @@ func _step_bullets(delta: float) -> void:
 					fx.emit(contact, Fx.K_PUFF, [Color("#F2EEE8"), struck.get("color", Color.WHITE)], 2, 0.5, 2.0, 0.35, -3.0, 0.4, 0.6, 2.0)
 					fx.emit(contact, Fx.K_SPARK, [Color(4.0, 3.2, 1.4), Color(3.5, 3.5, 4.0)], 2, 0.5, 3.0, 0.14, 0.0, 0.0, 2.0, 1.0)
 				_sp_hit = bool(b_sp[i])
-				_damage(struck, float(b_dmg[i]))
+				_damage(struck, float(b_dmg[i]), contact)
 				_sp_hit = false
 				sfx.play("fump", -12.0, rng.randf_range(0.9, 1.1), 0.05)
 		i -= 1
@@ -3840,6 +3848,32 @@ func _group_dec(gi: int) -> void:
 			Fx.sparks(level_root, disk.global_position + Vector3(0, 0.4, 0), Color("#FFE23B"), 30)
 
 
+func _fall_effects(fighter: Dictionary, final_hit: bool) -> void:
+	var model: Node3D = fighter.node
+	var kind: String = fighter.look
+	for key in ["held_prop","held_ball"]:
+		if is_instance_valid(fighter.get(key)):
+			fighter[key].queue_free()
+			fighter.erase(key)
+	var debris := BossMotion.debris(kind)
+	var stage_root := level_root
+	var size := model.scale.x
+	var at := model.global_position
+	var count_fx := 12 if _adaptive_scale < .75 else 26
+	Fx.confetti(stage_root, at+Vector3.UP*size*.48, debris, count_fx, 1.25)
+	BossMotion.knockout(fighter.parts,final_hit,func() -> void:
+		if not is_instance_valid(stage_root) or stage_root != level_root:
+			return
+		var floor_hit := at + Vector3(0,.35,-size*.52)
+		sfx.play("fump",1.0,.65)
+		shake = maxf(shake,.34 if final_hit else .16)
+		Fx.confetti(stage_root,floor_hit,debris,count_fx,1.1)
+		if BossMotion.material_for(kind)==2:
+			Fx.sparks(stage_root,floor_hit,Color("#FFB35B"),count_fx)
+		else:
+			Flames.smoke(floor_hit,count_fx/2,1.35,Color("#D4BBA2")))
+
+
 func _kill_boss() -> void:
 	if boss["dead"]:
 		return
@@ -3852,24 +3886,13 @@ func _kill_boss() -> void:
 		return
 	boss["dead"] = true
 	kills += 1
-	var node: Node3D = boss["node"]
-	var p: Vector3 = node.global_position + Vector3(0, 2.5, 0)
 	hud.hide_boss()
 	_boss_cry(boss)
 	sfx.play("boom", 2.0)
 	shake = 1.0
 	_vibrate(300)
 	Engine.time_scale = 0.3
-	if boss["parts"].has("couture"):
-		BossMotion.knockout(boss["parts"], true)
-		Fx.confetti(level_root, p, MeshKit.STUFFING, 46, 1.45)
-	else:
-		for k in 4:
-			Fx.confetti(level_root, p + Vector3(rng.randf_range(-1.5, 1.5), rng.randf_range(-1, 1), 0), MeshKit.STUFFING, 70, 1.8)
-		Fx.sparks(level_root, p, Color("#B6FF3B"), 60)
-		_scatter_parts(boss, 2.0)
-		Flames.burn(node.global_position, 0.28 * node.scale.x, 3.5)
-		node.queue_free()
+	_fall_effects(boss, true)
 	var tr := get_tree().create_timer(1.0, true, false, true)
 	var defeated := boss
 	tr.timeout.connect(func() -> void:
@@ -4221,10 +4244,12 @@ func _update_camera(delta: float) -> void:
 		look = tcam[1]
 		fov = tcam[2]
 		boss_dolly = 0.0
+	elif state == State.END and result_won and is_instance_valid(boss.get("node")):
+		pass # Mantener el encuadre durante la caída.
 	elif state == State.BOSS and not boss.is_empty() and not boss["dead"]:
 		var bn: Node3D = boss["node"]
 		var framing_height: float = boss.get("framing_height", 1.3 if boss["parts"].has("toon") else 0.95)
-		var top := Vector3(bn.position.x, bn.scale.y * framing_height, bn.position.z)
+		var top := Vector3(bn.position.x, bn.position.y + bn.scale.y * framing_height, bn.position.z)
 		var f: Vector3 = (look - desired).normalized()
 		var upc: Vector3 = f.cross(Vector3.UP).cross(f).normalized() * -1.0
 		if upc.y < 0.0:
@@ -4232,7 +4257,7 @@ func _update_camera(delta: float) -> void:
 		var rel: Vector3 = top - desired
 		var u: float = rel.dot(upc)
 		var w: float = rel.dot(f)
-		var tmax: float = tan(deg_to_rad(fov * 0.5) * 0.84)
+		var tmax: float = tan(deg_to_rad(fov * 0.5) * 0.76)
 		var back: float = clampf(u / tmax - w, 0.0, 22.0)
 		boss_dolly = lerpf(boss_dolly, back, minf(delta * 1.2, 1.0))
 	else:
@@ -4541,6 +4566,9 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 		var blend := move_toward(float(zb.get("motion_stride", 0.0)), clampf(move, 0.0, 1.0), delta * 4.5)
 		zb["motion_stride"] = blend
 		move = blend
+	if zb.parts.has("rest_accent"):
+		zb.parts.hip.rotation = zb.parts.rest_accent[0]
+		zb.parts.neck.rotation = zb.parts.rest_accent[1]
 	_animate_bear_base(zb, delta, move)
 	var parts: Dictionary = zb["parts"]
 	if not zb.has("scream_time") and (parts.has("ia") or parts.has("sprite") or zb.has("pose_kind")) and float(zb.get("roar", 0.0)) > 0.0:
@@ -4550,6 +4578,8 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 		return
 	zb["lunge"] = maxf(float(zb["lunge"]) - delta, 0.0)
 	if not parts.has("hip"):
+		if parts.has("character"):
+			BossMotion.expression(parts,zb,0,move,t,delta)
 		return
 	var hip: Node3D = parts["hip"]
 	var phase := float(zb["walk"]) * (TAU if parts.has("ia") else 1.0)
@@ -4565,11 +4595,11 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 		var wind := smoothstep(0.42, 0.85, beat) * (1.0 - smoothstep(0.88, 1.05, beat))
 		var cast := smoothstep(0.88, 1.04, beat) * (1.0 - smoothstep(1.09, 1.42, beat))
 		hip.position.y -= 0.12 * reach
-		hip.rotation.x += 0.31 * reach - 0.16 * wind + 0.22 * cast
-		hip.rotation.z += 0.24 * reach
-		hip.rotation.y += 0.32 * wind - 0.27 * cast
-		_accent_joint(parts, 5, Vector3(-0.15 * reach - 1.95 * wind - 1.15 * cast, 0.3 * wind, -0.22 * wind))
-		_accent_joint(parts, 6, Vector3(-0.38 * reach + 0.28 * wind, 0, 0.28 * wind))
+		hip.rotation.x += 0.22 * reach - 0.12 * wind + 0.18 * cast
+		hip.rotation.z += 0.15 * reach
+		hip.rotation.y += 0.12 * wind - 0.09 * cast
+		_accent_joint(parts, 5, Vector3(-0.15 * reach - 1.48 * wind - 0.98 * cast, -0.19 * wind + 0.53 * cast, -0.72 * wind))
+		_accent_joint(parts, 6, Vector3(-0.38 * reach + 0.12 * wind + 0.22 * cast, 0, 0.18 * wind))
 	elif zb.has("scream_time"):
 		var beat := float(zb["scream_time"])
 		var inhale := smoothstep(0.0, SCREAM_WARN - 0.15, beat) * (1.0 - smoothstep(SCREAM_WARN - 0.08, SCREAM_WARN + 0.12, beat))
@@ -4584,6 +4614,8 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 			if parts.has("skel"):
 				_accent_joint(parts, 3 + i, Vector3(-0.16 * shout, 0, side * 0.17 * shout))
 	BossMotion.animate(parts, zb, phase * (TAU if zb.has("pose_kind") and not parts.has("ia") else 1.0), stride, t)
+	if parts.has("character"):
+		BossMotion.expression(parts,zb,phase,stride,t,delta)
 	if parts.has("ia") and not zb.has("release_kind"):
 		_ground_boss_feet(parts, stride)
 	elif not parts.has("ia") and look not in FLOATING_ENEMIES and not zb.has("leap") and zb.get("tstate", "") != "enter":
@@ -4593,13 +4625,13 @@ func _animate_bear(zb: Dictionary, delta: float, move: float) -> void:
 func _ground_boss_feet(parts: Dictionary, stride: float) -> void:
 	var sk: Skeleton3D = parts["skel"]
 	var body: Node3D = parts["root"]
-	var surface_y := body.global_position.y + 0.10
+	var surface_y := body.global_position.y + minf(.025,body.scale.y*.002)
 	var world_to_rig := sk.global_basis.inverse()
 	for i in 2:
 		var leg := 7 + i
 		var rest := sk.get_bone_rest(leg)
 		sk.set_bone_pose_position(leg, rest.origin)
-		var foot := 11 + i if sk.get_bone_count() >= 13 else leg
+		var foot := 16 + i
 		var skin := sk.global_transform * sk.get_bone_global_pose(foot) * sk.get_bone_global_rest(foot).affine_inverse()
 		var lowest := INF
 		for point: Vector3 in parts["soles"][i]:
@@ -4610,7 +4642,15 @@ func _ground_boss_feet(parts: Dictionary, stride: float) -> void:
 		# En marcha solo se corrige la penetración. En reposo apoyan las dos plantas.
 		if shift < 0:
 			shift *= 1.0 - stride
-		sk.set_bone_pose_position(leg, rest.origin + world_to_rig * Vector3.UP * shift)
+		# Con el pie de apoyo, compensar el desplazamiento del torso respecto
+		# a la posición neutra del tobillo. La pierna libre conserva su arco.
+		var ankle := sk.get_bone_global_rest(foot).origin
+		var neutral: Vector3 = parts.torso.transform * ankle + Vector3.UP*MeshKit.IA_HIP_Y
+		var slip := body.to_global(neutral) - skin*ankle
+		slip.y = 0.0
+		var lock := 1.0-stride
+		var correction := (world_to_rig*slip).limit_length(.076)*lock
+		sk.set_bone_pose_position(leg,rest.origin+world_to_rig*Vector3.UP*shift+correction)
 
 
 func _accent_joint(parts: Dictionary, index: int, rotation_offset: Vector3) -> void:
@@ -4647,7 +4687,7 @@ func _animate_bear_base(zb: Dictionary, delta: float, move: float) -> void:
 	var toon: bool = p.has("toon")
 	var walk: float = fmod(float(zb["walk"]) + TAU * float(zb["gait_cycles"]), TAU)
 	zb["walk"] = walk
-	var sq: float = zb["squash"]
+	var sq: float = float(zb["squash"]) * (.16 if zb.has("tstate") else 1.0)
 	var amp: float = clamp(move, 0.0, 1.5)
 	var la: Node3D = legs[0]
 	var lb: Node3D = legs[1]
@@ -5206,7 +5246,7 @@ func _animate_brute(zb: Dictionary, delta: float, move: float) -> void:
 			(mi as MeshInstance3D).set_instance_shader_parameter("flash", fl * 0.08)
 	zb["flash"] = fl
 	var base: float = float(zb.get("base_scale", _brute_info(kind)["scale"]))
-	var sq: float = zb["squash"]
+	var sq: float = float(zb["squash"]) * (.16 if zb.has("tstate") else 1.0)
 	(zb["node"] as Node3D).scale = Vector3(base * (1.0 + sq * 0.05), base * (1.0 - sq * 0.07), base * (1.0 + sq * 0.05))
 	zb["squash"] = max(sq - delta * 6.0, 0.0)
 
@@ -5222,11 +5262,6 @@ func _animate_ia(zb: Dictionary, delta: float, move: float) -> void:
 	var u := fmod(float(zb["walk"]) + (delta * 0.9 if eat > 0.0 else float(zb["gait_cycles"])), 1.0)
 	zb["walk"] = u
 	_pose_ia(zb, p, u, eat, clamp(move, 0.0, 1.5))
-	if p.has("couture"):
-		var kick := BossMotion.recoil(p, zb, delta)
-		var sk: Skeleton3D = p["skel"]
-		sk.set_bone_pose_rotation(1, sk.get_bone_pose_rotation(1) * Quaternion.from_euler(kick))
-		sk.set_bone_pose_rotation(2, sk.get_bone_pose_rotation(2) * Quaternion(Vector3.RIGHT, absf(kick.x) * 0.55))
 	var fl: float = max(float(zb["flash"]) - delta * 8.0, 0.0)
 	if fl != float(zb["flash"]) or fl > 0.0:
 		for mi in p["meshes"]:
@@ -5236,7 +5271,7 @@ func _animate_ia(zb: Dictionary, delta: float, move: float) -> void:
 	if not zb.has("ia_base"):
 		zb["ia_base"] = float(zb.get("base_scale", node.scale.x))
 	var base: float = zb["ia_base"]
-	var sq: float = zb["squash"]
+	var sq: float = float(zb["squash"]) * (.16 if zb.has("tstate") else 1.0)
 	node.scale = Vector3(base * (1.0 + sq * 0.05), base * (1.0 - sq * 0.07), base * (1.0 + sq * 0.05))
 	zb["squash"] = max(sq - delta * 6.0, 0.0)
 
@@ -7394,6 +7429,7 @@ func _make_partner(look: String, slot: int, d: Dictionary) -> void:
 			_finalista_mat.shader = preload("res://shaders/finalista.gdshader")
 		for mesh: MeshInstance3D in parts["meshes"]:
 			mesh.material_override = _finalista_mat
+			mesh.set_instance_shader_parameter("variation",float(look.hash()%23)*.008-.088)
 	level_root.add_child(node)
 	# cada compañero espera en su esquina del cuadrilátero
 	var bench := Vector3(0 if opening else (6.2 if slot == 0 else -6.2), 0.0, z_stop - 29.0)
@@ -7999,21 +8035,11 @@ func _boss_ko() -> void:
 	b["dead"] = true
 	b["active"] = false
 	kills += 1
-	var node: Node3D = b["node"]
-	var p: Vector3 = node.global_position + Vector3(0, 2.5, 0)
 	_boss_cry(b)
 	sfx.play("boom", 2.0)
 	shake = 0.9
 	_vibrate(200)
-	if b["parts"].has("couture"):
-		BossMotion.knockout(b["parts"], false)
-		Fx.confetti(level_root, p, MeshKit.STUFFING, 46, 1.45)
-	else:
-		for k in 3:
-			Fx.confetti(level_root, p + Vector3(rng.randf_range(-1.5, 1.5), rng.randf_range(-1, 1), 0), MeshKit.STUFFING, 60, 1.6)
-		_scatter_parts(b, 2.0)
-		Flames.burn(node.global_position, 0.28 * node.scale.x, 3.0)
-		node.queue_free()
+	_fall_effects(b, false)
 	if b.has("leap"):
 		(b["leap"]["ring"] as Node3D).queue_free()
 		b.erase("leap")
@@ -11144,7 +11170,7 @@ func _boss_burst_damage(target: Dictionary, damage: float) -> float:
 	return applied
 
 
-func _damage(tg: Dictionary, dmg: float) -> void:
+func _damage(tg: Dictionary, dmg: float, contact: Vector3 = Vector3.INF) -> void:
 	if tg["dead"]:
 		return
 	if tg.has("melt") and not (tg.node as Node3D).visible:
@@ -11179,7 +11205,18 @@ func _damage(tg: Dictionary, dmg: float) -> void:
 	if is_same(tg, boss):
 		if difficulty == PESADILLA and not _special_weapon_used and _bosses_left() == 1:
 			boss["hp"] = maxf(float(boss["hp"]), float(boss["max"]) * 0.15)
-		if boss["parts"].has("couture"):
+		if boss.parts.has("character"):
+			var rig: Dictionary = boss.parts
+			var power := clampf(.54 + dmg*30.0/maxf(1.0,boss.max),.54,1.36)
+			if power >= float(rig.get("impact",0.0)):
+				rig.impact = power
+				if contact.is_finite():
+					var local: Vector3 = (boss.node as Node3D).transform.affine_inverse() * contact
+					rig.impact_side = signf(local.x) if absf(local.x)>.02 else -float(rig.kick_side)
+					rig.impact_high = local.y > .57
+				else:
+					rig.erase("impact_side")
+					rig.erase("impact_high")
 			BossMotion.wear(boss["parts"], float(boss["hp"]) / maxf(float(boss["max"]), 1.0))
 		if float(boss["hp"]) <= 0.0:
 			_kill_boss()
@@ -11572,7 +11609,7 @@ func _animate_bear_sprite(zb: Dictionary, delta: float, move: float) -> void:
 	# del fotograma. Conejos, resortes y voladores conservan su altura de salto.
 	if m.has("contacts") and p["plant"]:
 		sp.offset.y = float(m["h"]) * 0.5 - float(m["contacts"][sp.frame])
-	var sq: float = zb["squash"]
+	var sq: float = float(zb["squash"]) * (.16 if zb.has("tstate") else 1.0)
 	sp.scale = Vector3(1.0 + sq * 0.15, 1.0 - sq * 0.15, 1.0)
 	var fl: float = max(float(zb["flash"]) - delta * 8.0, 0.0)
 	zb["flash"] = fl
@@ -13140,13 +13177,17 @@ func _duck_row() -> void:
 			continue
 		_boss_throw("patito", k)
 		var b: Dictionary = pballs.back()
+		if boss.parts.has("skel"):
+			var sk: Skeleton3D = boss.parts.skel
+			b.beak = level_root.to_local(sk.to_global(sk.get_bone_global_pose(1)*Vector3(0,.094,.305)))
+			b.flight = 0.0
 		var lx: float = float(lanes[i])
 		b["x"] = lx
 		var p: Vector3 = b["pos"]
 		p.x = lx
 		p.y = 0.7
 		b["pos"] = p
-		(b["node"] as Node3D).position = p
+		(b["node"] as Node3D).position = b.get("beak",p)
 		k += 1
 	boss["lunge"] = 0.5
 	sfx.play("pato_patitos", 0.0, rng.randf_range(0.95, 1.05))

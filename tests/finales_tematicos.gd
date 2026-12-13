@@ -130,7 +130,7 @@ func run() -> void:
 	var bear_parts: Dictionary = game.boss.parts
 	if bear_parts.has("skel"):
 		var sk: Skeleton3D = bear_parts["skel"]
-		check(sk.get_bone_count() == 13 and sk.get_bone_parent(9) == 5 and sk.get_bone_parent(11) == 7, "oso con codo y rodilla hijos de hombro y cadera")
+		check(sk.get_bone_count() == 19 and sk.get_bone_parent(9) == 5 and sk.get_bone_parent(11) == 7, "oso con codo y rodilla hijos de hombro y cadera")
 	else:
 		check(bear_parts.has("boss_joints"), "oso de piezas con articulaciones")
 	# Inventario real de finalistas: instanciar una vez cada tipo para detectar
@@ -142,23 +142,36 @@ func run() -> void:
 			if seen.has(look):
 				continue
 			seen[look] = true
-			if game.TOY_NAMES.has(look) and not Locales.has(look):
-				atlas_only.append(look)
-				continue
 			game._make_partner(look, -1, game.DIFF[game._dl()])
 			var fighter: Dictionary = game.bosses.pop_back()
 			var parts: Dictionary = fighter.parts
 			if parts.has("sprite"):
 				atlas_only.append(look)
 			elif parts.has("skel"):
-				check((parts.skel as Skeleton3D).get_bone_count() == 13, look + " con esqueleto ampliado")
+				check((parts.skel as Skeleton3D).get_bone_count() == 19, look + " con esqueleto ampliado")
 			else:
 				check(parts.has("boss_joints"), look + " con articulaciones de piezas")
 			game._animate_bear(fighter, 0.1, 0.0)
 			(fighter.node as Node3D).position.z += 0.6
 			fighter.pos = (fighter.node as Node3D).position
 			game._animate_bear(fighter, 0.1, 1.0)
-			(fighter.node as Node3D).free()
+			check(parts.character == look and game.BossMotion.CHARACTER.has(look), look+" con perfil propio")
+			for stage in 4:
+				game.BossMotion.wear(parts,1.0-.25*stage)
+				check(parts.stage == stage,look+" desgaste "+str(stage))
+			fighter.hp = fighter.max*.2
+			fighter.flash = 1.0
+			for i in 12:
+				game.t += .05
+				game._animate_bear(fighter,.05,.0)
+			check(fighter.node.transform.is_finite(),look+" pose finita")
+			game.BossMotion.knockout(parts,false)
+			var fall: Tween = get_processed_tweens().back()
+			fall.pause()
+			for i in 14:
+				fall.custom_step(.05)
+			check(fighter.node.is_queued_for_deletion(),look+" termina el KO")
+			await process_frame
 	print("FINALISTAS de atlas sin malla original: ", atlas_only)
 	print("FINALES: 37 ternas, baño 2/39/76 y rescate, errores=", errors)
 	game.queue_free()

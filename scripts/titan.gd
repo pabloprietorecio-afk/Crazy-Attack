@@ -331,7 +331,7 @@ func step(delta: float) -> void:
 			_step_dead(delta)
 	_step_drops(delta)
 	_step_falling(delta)
-	_apply_flash()
+	_apply_flash(delta)
 	_step_atmosphere(delta)
 
 
@@ -400,7 +400,8 @@ func _footfall(leg: int) -> void:
 	var fp := node.position + Basis(Vector3.UP, node.rotation.y) * Vector3(sx, 0.3, float(feet[leg]) - root_z + 0.05 * S)
 	var dist: float = absf(m.squad_z - fp.z)
 	var near := 1.0 - smoothstep(35.0, 235.0, dist)
-	var k := lerpf(0.12, 1.2, near)
+	var k := lerpf(0.10, 0.78, near)
+	var budget := clampf((float(m._adaptive_scale)-.50)*2.0,.38,1.0)
 	m.shake = max(m.shake, k)
 	m.fov_kick = max(m.fov_kick, 2.5 * k)
 	# Pablo: la pisada empieza baja a lo lejos y sube según se acerca; cuando ya suena fuerte,
@@ -411,9 +412,9 @@ func _footfall(leg: int) -> void:
 		m._vibrate(int(90 + 260 * vk), lerpf(0.45, 1.0, vk))
 	# nube de polvo en el suelo del rincón y cascotes
 	var sz: float = clampf(S / 23.0, 1.25, 2.4)
-	Flames.smoke(fp, 18, 3.1 * sz, Color("#CDB894"))
-	m.fx.emit(fp, Fx.K_PUFF, [Color("#E8D2AA"), Color("#BFA27C")], 26, 4.0, 11.0 * sz, 1.5, -1.0, 0.3, 5.0 * sz, 1.6)
-	m.fx.emit(fp + Vector3(0, 1.0, 0), Fx.K_CONFETTI, [Color("#7A5A3A"), Color("#C9B18A")], 14, 5.0, 14.0, 1.6, -22.0, 0.8, 3.0, 0.4)
+	Flames.smoke(fp, roundi(18*budget), 3.1 * sz, Color("#CDB894"))
+	m.fx.emit(fp, Fx.K_PUFF, [Color("#E8D2AA"), Color("#BFA27C")], roundi(26*budget), 4.0, 11.0 * sz, 1.5, -1.0, 0.3, 5.0 * sz, 1.6)
+	m.fx.emit(fp + Vector3(0, 1.0, 0), Fx.K_CONFETTI, [Color("#7A5A3A"), Color("#C9B18A")], roundi(14*budget), 5.0, 14.0, 1.6, -22.0, 0.8, 3.0, 0.4)
 	# en la regla, junto al pelotón, salta el polvo
 	if dist < 90.0:
 		for i in 3:
@@ -542,6 +543,7 @@ func _start_rain() -> void:
 func _step_attack(delta: float) -> void:
 	att["t"] = float(att["t"]) + delta
 	var tt: float = att["t"]
+	_pose(delta) # Mano y objeto en el mismo fotograma de liberación.
 	match String(att["type"]):
 		"crack":
 			var wind: float = att["wind"]
@@ -589,7 +591,7 @@ func _step_attack(delta: float) -> void:
 			if tt >= 1.05 and not att["thrown"]:
 				att["thrown"] = true
 				var to := Vector3(clamp(m.squad_x + randf_range(-0.6, 0.6), -3.2, 3.2), 0.0, m.squad_z + randf_range(-0.5, 0.5))
-				var from: Vector3 = _hand_pos(0)
+				var from: Vector3 = _hand_pos(0)+Vector3.UP*.03*S
 				if blk != null and is_instance_valid(blk):
 					(blk as Node).queue_free()
 				att["block"] = null
@@ -611,7 +613,6 @@ func _step_attack(delta: float) -> void:
 					_launch_block(to2 + Vector3(randf_range(-3, 3), 34.0, -6.0), to2, 1.35 + i * 0.3, RAIN_R, 1.6)
 			if tt > 2.2:
 				att = {}
-	_pose(delta)
 
 
 ## La grieta llega al pelotón: caen los soldados que están en esa mitad de la regla
@@ -754,11 +755,10 @@ func die() -> void:
 	m._vibrate(300)
 	Engine.time_scale = 0.45
 	m.hud.shout_text("¡DERRIBADO!", Color("#FFE23B"), 80)
-	if rig.has("couture"):
-		BossMotion.wear(rig, 0.0)
+	BossMotion.wear(rig, 0.0)
 	for k in 4:
 		var p: Vector3 = _chest_pos() + Vector3(randf_range(-4, 4), randf_range(-3, 3), 0)
-		Fx.confetti(m.level_root, p, MeshKit.STUFFING, 32, 3.0)
+		Fx.confetti(m.level_root, p, BossMotion.debris(kind), 32 if m._adaptive_scale >= .75 else 14, 3.0)
 
 
 func _step_dead(delta: float) -> void:
@@ -768,7 +768,9 @@ func _step_dead(delta: float) -> void:
 	var fall: float = u * u * u
 	if not land_done:
 		Engine.time_scale = lerpf(0.45, 1.0, smoothstep(0.45, 1.95, dead_t))
-	node.rotation.x = -1.45 * fall
+	node.rotation.x = (-1.45 if kind=="oso" else -1.21) * fall + .065*sin(PI*smoothstep(2.2,2.52,dead_t))
+	if kind=="rex":
+		node.rotation.z = .68*fall
 	if rig.has("couture"):
 		node.rotation.z = 0.10 * sin(PI * u)
 	roar_t = -1.0
@@ -785,7 +787,7 @@ func _step_dead(delta: float) -> void:
 		_sound("titan_caida", 4.0, 1.0)
 		m.shake = 1.4
 		m._vibrate(500)
-		for k in 7:
+		for k in (7 if m._adaptive_scale>=.75 else 3):
 			var q: Vector3 = land + Vector3(randf_range(-12, 12), 0, randf_range(-14, 14))
 			Flames.smoke(q, 10, 3.2, Color("#CDB894"))
 			m.fx.emit(q, Fx.K_PUFF, [Color("#E8D2AA"), Color("#BFA27C")], 20, 5.0, 16.0, 1.8, -1.0, 0.3, 6.5, 1.4)
@@ -936,7 +938,20 @@ func _pose(delta: float) -> void:
 			arm_z[i] = (-1.0 if i == 0 else 1.0) * 0.7
 		jaw_open = 0.22 if ia else 0.9
 		hip.x = -0.2
-	var k10: float = min(delta * 6.0, 1.0) if delta > 0.0 else 1.0
+	var k10: float = 1.0-exp(-6.4*delta) if delta > 0.0 else 1.0
+	var fatigue := 1.0-smoothstep(.04,.31,float(b.hp)/maxf(1.0,b.max))
+	var kick := BossMotion.recoil(rig,b,delta)
+	var landing := sin(PI*smoothstep(.76,1.0,su)) if swinging else 0.0
+	hip.x += fatigue*.065 + kick.x*.24 + landing*.035
+	hip_y_off -= landing*.042
+	neck_x += fatigue*.091 - landing*.095
+	if kind == "rex":
+		neck_x += kick.x
+		neck_y += kick.y + .067*sin(t*1.48-.65)
+		hip.z += kick.z*.54
+		rig.torso.set_instance_shader_parameter("sweep", .73*sin(t*1.5-.85)+2.4*sway)
+		for i in 2:
+			arm_x[i] += sin(t*1.6+i*PI)*.096 + sway*1.34
 	var hn: Node3D = rig["hip"]
 	hn.rotation = hn.rotation.lerp(hip, k10)
 	if ia:
@@ -950,7 +965,12 @@ func _pose(delta: float) -> void:
 			var cur: Quaternion = sk.get_bone_pose_rotation(5 + i)
 			var want := Quaternion.from_euler(Vector3(float(arm_x[i]), 0.0, float(arm_z[i])))
 			sk.set_bone_pose_rotation(5 + i, cur.slerp(want, k10))
-		var kick := BossMotion.recoil(rig, b, delta)
+		sk.set_bone_pose_rotation(13, Quaternion.from_euler(Vector3(.033*breathe+kick.x*.42,-1.45*sway+kick.y,.52*sway)))
+		for i in 2:
+			var lag := sin(t*1.6-.9+i*.65)
+			sk.set_bone_pose_rotation(3+i,Quaternion.from_euler(Vector3(.095*lag+.18*landing,0,(1-2*i)*.22*fatigue)))
+			sk.set_bone_pose_rotation(14+i,Quaternion(Vector3.RIGHT,.105*lag))
+			sk.set_bone_pose_rotation(16+i,Quaternion(Vector3.RIGHT,-.72*float(legs_x[i])-.25*float(legs_lift[i])))
 		if phase == "dead" and rig.has("couture"):
 			neck_x += -0.36 * sin(PI * clampf(dead_t / 1.3, 0.0, 1.0)) + 0.22 * smoothstep(1.6, 2.2, dead_t)
 		var hc: Quaternion = sk.get_bone_pose_rotation(1)
@@ -996,10 +1016,11 @@ func _hand_pos(arm: int) -> Vector3:
 	return (rig["hands"][arm] as Node3D).global_position
 
 
-func _apply_flash() -> void:
+func _apply_flash(delta: float) -> void:
 	var fl: float = float(b.get("flash", 0.0))
-	if fl > 0.0:
-		b["flash"] = max(fl - 0.12, 0.0)
+	if fl <= 0.0:
+		return
+	b["flash"] = maxf(fl - delta * 7.2, 0.0)
 	for mi in rig["meshes"]:
 		(mi as MeshInstance3D).set_instance_shader_parameter("flash", float(b.get("flash", 0.0)) * 0.05)
 

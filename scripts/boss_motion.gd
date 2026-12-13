@@ -3,7 +3,11 @@ extends RefCounted
 static var _limbs: Dictionary = {}
 
 static func prepare(parts: Dictionary, kind: String) -> void:
-	if parts.has("ia") and kind in ["oso", "pato"] and not parts.has("couture"):
+	parts.character = kind
+	parts.stage = 0
+	parts.kick_age = 1.0
+	parts.kick_side = 1.0
+	if parts.has("ia") and not parts.has("couture"):
 		_fabric(parts, kind)
 	if parts.has("ia") or parts.has("sprite") or parts.has("boss_joints"):
 		return
@@ -116,7 +120,7 @@ static func hand(parts: Dictionary, side: int, offset: Vector3) -> Vector3:
 	if parts.has("skel"):
 		var sk: Skeleton3D = parts["skel"]
 		var upper := 5 + side
-		var lower := 9 + side
+		var lower := 14 + side
 		if lower < sk.get_bone_count():
 			var rest := sk.get_bone_global_rest(upper) * offset
 			var local := sk.get_bone_global_rest(lower).affine_inverse() * rest
@@ -236,6 +240,9 @@ static func _fabric(parts: Dictionary, kind: String) -> void:
 		mat.set_shader_parameter(param, base.get_shader_parameter(param))
 	mat.set_shader_parameter("tears", preload("res://assets/tex/descosidos.webp"))
 	mat.set_shader_parameter("fibers", preload("res://assets/tex/arpillera.png") if kind == "pato" else preload("res://assets/tex/pelo.png"))
+	var finish := material_for(kind)
+	mat.set_shader_parameter("finish", finish)
+	mat.set_shader_parameter("scar_offset", scar_offset(kind))
 	mat.set_shader_parameter("duck", kind == "pato")
 	mat.set_shader_parameter("colossal", parts.has("ia_titan"))
 	body.material_override = mat
@@ -245,6 +252,13 @@ static func _fabric(parts: Dictionary, kind: String) -> void:
 
 static func wear(parts: Dictionary, ratio: float) -> void:
 	var stage := int(ratio <= 0.75) + int(ratio <= 0.50) + int(ratio <= 0.25)
+	if stage <= int(parts.stage):
+		return
+	parts.stage = stage
+	if not parts.has("couture"):
+		for mi: MeshInstance3D in parts.get("meshes", []):
+			mi.set_instance_shader_parameter("damage",float(stage))
+		return
 	if stage > parts["couture"]: # El descanso recupera vida, pero no cose la tela.
 		parts["couture"] = stage
 		var body: MeshInstance3D = parts["meshes"][0]
@@ -254,46 +268,215 @@ static func wear(parts: Dictionary, ratio: float) -> void:
 
 ## El retroceso no se reinicia con cada bala de una ráfaga.
 static func recoil(parts: Dictionary, b: Dictionary, delta: float) -> Vector3:
-	if not parts.has("couture"):
+	if not parts.has("kick_age"):
 		return Vector3.ZERO
 	var big := parts.has("ia_titan")
 	var age := float(parts["kick_age"]) + delta / (0.63 if big else 0.38)
-	if age >= 1.0 and b["flash"] >= 0.95 and not b["dead"]:
+	if age >= 1.0 and (b["flash"] >= 0.95 or parts.has("impact")) and not b["dead"]:
 		age = 0.0
-		parts["kick_side"] *= -1.0
+		parts.kick_side = parts.get("impact_side",-float(parts.kick_side))
+		parts.power = parts.get("impact",1.0)
+		parts.high_hit = parts.get("impact_high",true)
+	parts.erase("impact")
+	parts.erase("impact_side")
+	parts.erase("impact_high")
 	parts["kick_age"] = age
 	if age >= 1.0:
 		return Vector3.ZERO
 	var pulse := sin(age * TAU) * (1.0 - age) * (0.78 if big else 1.0)
 	var side: float = parts["kick_side"]
-	return Vector3(-0.23, side * 0.19, side * 0.13) * pulse
+	return Vector3(-0.23, side * 0.19, side * 0.13) * pulse * float(parts.get("power",1.0))
 
 ## El relevo sigue jugando a velocidad normal. El último KO se alarga hasta
 ## justo antes del panel de victoria. Tween ligado al nodo de esta partida.
-static func knockout(parts: Dictionary, final_hit: bool) -> void:
+static func knockout(parts: Dictionary, final_hit: bool, on_land := Callable()) -> void:
 	var node: Node3D = parts["root"]
-	var sk: Skeleton3D = parts["skel"]
-	var duck: bool = parts["ia"] == "pato"
+	var kind: String = parts.character
+	var sk: Skeleton3D = parts.get("skel")
+	var style: Vector3 = CHARACTER.get(kind,Vector3(2,.05,.08))
+	var rigid := material_for(kind) in [1,2]
+	var duck := kind in ["pato","patito"]
 	wear(parts, 0.0)
 	var start := node.rotation
 	var pose: Array[Quaternion] = []
-	for i in [1, 2, 5, 6]:
-		pose.append(sk.get_bone_pose_rotation(i))
+	if sk:
+		for i in [1,2,5,6,13,11,12,3,4]:
+			pose.append(sk.get_bone_pose_rotation(i))
+	var duration := 1.32 if final_hit else .62
 	var tween := node.create_tween().set_ignore_time_scale(true)
+	var direction := 1.0 if duck or kind in ["conejo","marioneta","robot","payaso","duende","loro","pirata"] else -1.0
+	var roll := direction * (.96 if duck else .16+style.y*3.0)
 	var fall := func(u: float) -> void:
-		var snap := smoothstep(0.0, 0.24, u)
-		var drop := smoothstep(0.26, 0.91, u)
-		var swing := sin(PI * drop)
-		var bounce := sin(PI * smoothstep(0.91, 1.0, u))
-		var roll := (0.92 if duck else -0.22) * drop
-		node.rotation = start + Vector3(-0.15*snap - (0.69 if duck else 1.04)*drop + 0.09*bounce, 0.17*swing, roll)
-		var neck := Vector3(-0.42*snap + 0.74*drop, 0.26*swing, -0.18*snap)
-		sk.set_bone_pose_rotation(1, pose[0] * Quaternion.from_euler(neck))
-		sk.set_bone_pose_rotation(2, pose[1].slerp(Quaternion(Vector3.RIGHT, 0.22), snap))
+		var snap := smoothstep(.0,.21,u)
+		var drop := clampf((u-.22)/.63,0,1)
+		drop = drop*drop
+		var swing := sin(PI*drop)
+		var bounce := sin(PI*smoothstep(.85,1.0,u))
+		var pitch := -.14*snap - ( .65 if duck else 1.13 )*drop + (.045 if rigid else .12)*bounce
+		node.rotation = start + Vector3(pitch, style.z*2.7*swing,roll*(drop-.12*bounce))
+		if parts.has("sprite"):
+			# Los atlas miran a cámara incluso tumbados. Abatir el plano en su eje.
+			if drop > 0.0:
+				parts.sprite.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+			parts.sprite.rotation.z = direction*.45*drop
+			parts.sprite.scale.y = 1.0-.33*drop+.07*bounce
+			return
+		var neck := Vector3(-.38*snap+.68*drop-.17*bounce,direction*.26*swing,-.18*snap)
+		if not sk:
+			parts.neck.rotation = neck
+			for i in mini(2,parts.arms.size()):
+				parts.arms[i].rotation = Vector3(-.45-swing,0,(2*i-1)*(.44+.6*swing))
+				bend(parts,1,i,.11+.51*swing)
+			return
+		sk.set_bone_pose_rotation(1,pose[0]*Quaternion.from_euler(neck))
+		sk.set_bone_pose_rotation(2,pose[1].slerp(Quaternion(Vector3.RIGHT,.22),snap))
+		sk.set_bone_pose_rotation(13,pose[4]*Quaternion.from_euler(Vector3(.26*swing-.13*bounce,roll*.25*swing,0)))
 		for i in 2:
-			var side := -1.0 if i == 0 else 1.0
-			var flap := sin(u * TAU * 2.5) * swing * 0.42 if duck else 0.0
-			var arm := Vector3(-0.5 - swing + flap, 0, side * (0.5 + swing * 0.52))
-			sk.set_bone_pose_rotation(5+i, pose[2+i].slerp(Quaternion.from_euler(arm), snap))
-	tween.tween_method(fall, 0.0, 1.0, 1.32 if final_hit else 0.62)
+			var side := 2.0*i-1.0
+			var flap := sin(u*TAU*2.5)*swing*.42 if duck else 0.0
+			var arm := Vector3(-.5-swing+flap,0,side*(.5+swing*.52))
+			sk.set_bone_pose_rotation(5+i,pose[2+i].slerp(Quaternion.from_euler(arm),snap))
+			sk.set_bone_pose_rotation(11+i,pose[5+i].slerp(Quaternion(Vector3.RIGHT,.48+.24*side),swing))
+			sk.set_bone_pose_rotation(3+i,pose[7+i]*Quaternion(Vector3.RIGHT,.29*swing-.44*bounce))
+	tween.tween_method(fall,0.0,.85,duration*.85)
+	if on_land.is_valid():
+		tween.tween_callback(on_land)
+	tween.tween_method(fall,.85,1.0,duration*.15)
 	tween.tween_callback(node.queue_free)
+
+# Ritmo, inclinación lateral y giro de hombros. Todas las fases usan segundos
+# de juego, sin números aleatorios que puedan alterar la secuencia de ataques.
+const CHARACTER := {
+	"oso": Vector3(2.35, .074, .146), "pato": Vector3(3.6, .13, .065),
+	"conejo": Vector3(4.5, .05, .09), "muneca": Vector3(1.7, .095, .052),
+	"mono_platillos": Vector3(4.1, .10, .135), "payaso": Vector3(3.3, .138, .128),
+	"robot": Vector3(1.65, .018, .096), "ventrilocuo": Vector3(2.8, .036, .064),
+	"cascanueces": Vector3(2.0, .026, .085), "cascanueces_engranajes": Vector3(2.7, .032, .115),
+	"patito": Vector3(3.2,.09,.08), "pasta": Vector3(2.5,.075,.05), "vater": Vector3(1.4,.015,.02),
+	"huevo": Vector3(2.8,.098,.03), "zanahoria": Vector3(3.5,.062,.07), "jengibre": Vector3(3.9,.070,.06),
+	"muneco_nieve": Vector3(1.6,.062,.045), "reno": Vector3(3.4,.052,.09), "duende": Vector3(4.4,.080,.11),
+	"obrero": Vector3(2.1,.035,.092), "radiocontrol": Vector3(5.2,.012,.02), "oficinista": Vector3(2.8,.026,.067),
+	"hojalata": Vector3(2.2,.022,.09), "camarera": Vector3(3.1,.047,.05), "doctor": Vector3(2.4,.035,.068),
+	"enfermera": Vector3(2.9,.044,.058), "bibliotecaria": Vector3(1.8,.024,.044), "marioneta": Vector3(3.0,.102,.115),
+	"arenoso": Vector3(1.5,.049,.075), "explorador": Vector3(2.5,.034,.105), "gnomo": Vector3(3.2,.068,.07),
+	"unicornio": Vector3(2.9,.047,.065), "dino_felpa": Vector3(2.1,.064,.11), "banista": Vector3(2.4,.072,.062),
+	"buzo": Vector3(1.5,.041,.045), "juguete_roto": Vector3(3.7,.11,.08), "cria_dino": Vector3(4.0,.084,.093),
+	"algodon": Vector3(1.3,.12,.08), "resorte": Vector3(5.0,.092,.084), "acomodador": Vector3(2.7,.051,.056),
+	"oveja": Vector3(2.0,.085,.044), "fantasma": Vector3(1.2,.108,.103), "murcielago": Vector3(4.9,.082,.127),
+	"astronauta": Vector3(1.45,.026,.04), "esqueleto": Vector3(3.65,.054,.106), "caballito": Vector3(2.7,.069,.083),
+	"momiita": Vector3(1.9,.065,.036), "pirata": Vector3(2.2,.079,.12), "loro": Vector3(4.6,.099,.12),
+	"esquiador": Vector3(3.4,.123,.096), "minero": Vector3(2.35,.04,.083), "rex": Vector3(1.4,.04,.08)
+}
+
+static func _add(sk: Skeleton3D, i: int, v: Vector3) -> void:
+	sk.set_bone_pose_rotation(i, sk.get_bone_pose_rotation(i) * Quaternion.from_euler(v))
+
+static func expression(p: Dictionary, b: Dictionary, phase: float, stride: float, t: float, delta: float) -> void:
+	var kind: String = p.character
+	var style: Vector3 = CHARACTER.get(kind, Vector3(2,.05,.08))
+	var tired := smoothstep(.0,.32, .33 - float(b.hp)/maxf(float(b.max),1.0))
+	var beat := t * style.x
+	var breath := sin(beat) + .28*sin(beat*1.65)
+	var shift := style.y * (sin(beat*.68) + .36*sin(beat*1.13)) * (1.0-.65*stride)
+	var hit := recoil(p,b,delta)
+	var lean := hit * (1.0 if p.get("high_hit",false) else .58)
+	if p.has("sprite"):
+		var sp: Sprite3D = p.sprite
+		var cue := float(b.get("release_time",0.0))
+		var load := smoothstep(.0,.32,cue)*(1.0-smoothstep(.35,.48,cue))
+		var snap := smoothstep(.35,.48,cue)*(1.0-smoothstep(.48,.73,cue))
+		var bob := .0
+		match kind:
+			"resorte": bob = .081*sin(beat)-.21*load+.15*snap
+			"marioneta": bob = .034*tanh(4.0*sin(beat))+.08*load
+			"hojalata": bob = -.054*load+.05*snap
+			"radiocontrol": bob = .015*sin(beat*2.0)-.055*load
+			"jengibre": bob = -.084*load+.059*snap
+			"caballito": bob = .034*cos(beat)+.07*load
+			"reno": bob = -.06*load+.079*snap
+			"unicornio": bob = .041*sin(beat)+.096*snap
+			"dino_felpa": bob = .058*load-.068*snap
+		sp.scale.y += bob
+		sp.rotation.z = shift*.55 + hit.z
+		sp.scale.y *= 1.0 + .022*breath - .07*tired
+		sp.modulate *= Color(1.0,1.0-.06*p.stage,1.0-.095*p.stage)
+		return
+	var hip: Node3D = p.hip
+	if not p.has("skel"):
+		# Quitar el acento en la siguiente llamada antes de evaluar la pose local.
+		var neck: Node3D = p.neck
+		p.rest_accent = [hip.rotation,neck.rotation]
+		hip.rotation += Vector3(.075*tired + hit.x*.31, style.z*.45*sin(beat-.4), shift*.54+hit.z*.45)
+		neck.rotation += Vector3(.035*breath+.08*tired, -.55*shift, -shift) + lean
+		return
+	var sk: Skeleton3D = p.skel
+	var cast := float(b.get("ball_time",-1.0))
+	var wind := smoothstep(.39,.84,cast)*(1.0-smoothstep(.86,1.03,cast))
+	var send := smoothstep(.86,1.03,cast)*(1.0-smoothstep(1.06,1.42,cast))
+	var guard := 1.0 - maxf(wind,send)
+	if float(b.get("ey_t",-1)) >= 0 or float(b.get("ey_f",0)) > 0: guard = 0.0
+	var twist := style.z*(sin(phase-.73)*stride + .54*sin(beat-.55)) + .29*wind-.30*send
+	var tilt := shift + .055*stride*sin(phase-.9)
+	var nod := .033*breath + tired*.14 + hit.x*.48
+	match kind:
+		"robot","cascanueces","cascanueces_engranajes":
+			twist = tanh(twist*18.0)*style.z
+			nod *= .38
+		"pato":
+			var puff := (1.0-smoothstep(.08,.39,float(b.get("throw_cd",1)))) if b.get("alt",false) else 0.0
+			nod += -.14*puff + .18*float(b.get("lunge",0))
+			_add(sk,2,Vector3(.34*puff+.52*float(b.get("lunge",0)),0,0))
+		"muneca","ventrilocuo":
+			_add(sk,1,Vector3(0,.085*tanh(4.0*sin(beat*.64)),.14*sin(beat*.56)))
+		"conejo": nod += .065*absf(sin(beat))
+		"payaso": tilt += .09*sin(beat*.57)
+		"mono_platillos": twist += .10*sin(beat*1.5)
+	hip.position.x += .45*shift - .046*wind + .039*send + hit.z*.16
+	hip.rotation.z -= tilt*.42
+	sk.set_bone_pose_rotation(13,Quaternion.from_euler(Vector3(nod,twist+hit.y*.43,tilt+hit.z*.4)))
+	_add(sk,1,Vector3(-.6*nod+.047*sin(beat-.92),-.65*twist,-.76*tilt)+lean)
+	_add(sk,2,Vector3(absf(hit.x)*.6 + tired*(.08+.07*sin(beat*1.72)),0,0))
+	if kind=="oso":
+		var blink := 1.0-smoothstep(.018,.104,absf(fmod(t+1.15,3.17)-1.58))
+		sk.set_bone_pose_scale(18,Vector3(1,1.0-.86*maxf(blink,absf(hit.x)*2.1),1))
+	for i in 2:
+		var side := 2.0*i-1.0
+		var lag := sin(beat-.8+i*.55)
+		var recoil_arm := hit.x * (1.15 if side*hit.y>0 else .24)
+		var lift := .09*lag*guard + recoil_arm
+		if kind=="pato": lift += .28*sin(beat*1.6+i*.5)
+		_add(sk,5+i,Vector3(lift+.13*tired,side*twist*.18,side*(.06*lag+.18*tired)))
+		var flex := -.09*(1.0+lag)*guard if kind in ["oso","conejo","mono_platillos"] else .0
+		_add(sk,9+i,Vector3(flex,side*flex*.5,0))
+		sk.set_bone_pose_rotation(14+i,Quaternion.from_euler(Vector3(.11*lag+.26*send,0,side*(.12*wind-.11*tired))))
+		var ankle := -.76*(sk.get_bone_pose_rotation(7+i).get_euler().x+sk.get_bone_pose_rotation(11+i).get_euler().x+hip.rotation.x)
+		sk.set_bone_pose_rotation(16+i,Quaternion.from_euler(Vector3(ankle,0,-hip.rotation.z)))
+		if p.ears:
+			_add(sk,3+i,Vector3(.11*lag+hit.x,0,-side*(.22*tired+.07*lag+.12*send)))
+
+# 0 textil, 1 madera, 2 chapa, 3 esmalte o plástico.
+static func material_for(kind: String) -> int:
+	match kind:
+		"cascanueces","cascanueces_engranajes","ventrilocuo","marioneta","caballito": return 1
+		"robot","hojalata","radiocontrol","juguete_roto": return 2
+		"muneca","payaso","rex","vater","patito","huevo","esqueleto","pasta","resorte": return 3
+	return 0
+
+static func scar_offset(kind: String) -> Vector2:
+	match kind:
+		"conejo": return Vector2(.085,-.075)
+		"mono_platillos": return Vector2(.105,.025)
+		"muneca": return Vector2(.12,-.025)
+		"robot": return Vector2(-.045,-.045)
+		"cascanueces": return Vector2(.135,.055)
+		"cascanueces_engranajes": return Vector2(.048,-.04)
+		"ventrilocuo": return Vector2(.088,.064)
+		"payaso": return Vector2(-.026,.018)
+	return Vector2.ZERO
+
+static func debris(kind: String) -> Color:
+	match material_for(kind):
+		1: return Color("#C79059")
+		2: return Color("#85ABB4")
+		3: return Color("#EDD1B1")
+	return MeshKit.STUFFING
