@@ -17,7 +17,7 @@ func run():
 				p.hide()
 			else:
 				p.open(i)
-			for j in (5 if DisplayServer.get_name()=="headless" else 15):
+			for j in (5 if DisplayServer.get_name()=="headless" else 8):
 				await process_frame
 			var box = m.hud.menu_box if i == -3 else p.body
 			if box.size.x > 676 or (i == -3 and box.get_global_rect().end.y>1280):

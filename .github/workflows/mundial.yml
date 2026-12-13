@@ -23,7 +23,7 @@ jobs:
       - name: Pantalla vertical
         run: |
           set -o pipefail
-          xvfb-run -a -s '-screen 0 1280x1600x24' "$GODOT" --resolution 720x1280 --rendering-method gl_compatibility --audio-driver Dummy -s tests/panel_mundial.gd |& tee /tmp/capturas.log
+          xvfb-run -a -s '-screen 0 1280x1600x24' "$GODOT" --fixed-fps 30 --resolution 720x1280 --rendering-method gl_compatibility --audio-driver Dummy -s tests/panel_mundial.gd |& tee /tmp/capturas.log
           ! grep -E "SCRIPT ERROR|^ERROR:" /tmp/capturas.log
       - uses: actions/upload-artifact@v4
         if: always()
