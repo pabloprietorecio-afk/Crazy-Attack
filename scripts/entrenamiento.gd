@@ -54,6 +54,9 @@ var time_bar: ProgressBar
 var big_lbl: Label
 var how_box: PanelContainer
 var begin_btn: Button
+var _mode_row: HBoxContainer
+var _modes: Array[Button] = []
+var _prefer_free := false
 var how_lbl: Label
 var end_box: PanelContainer
 var end_title: Label
@@ -364,6 +367,10 @@ func _card(gd: Dictionary) -> Control:
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.custom_minimum_size = Vector2(1, 0)
 	mid.add_child(t)
+	if k == "esquivar":
+		var modes := Hud.lbl("SERIES  ·  BOXEO LIBRE", 21, Color("#80E7FF"), 5)
+		modes.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		mid.add_child(modes)
 	var d := Hud.lbl("%s: %s" % [tr(String(gd["qual"])), bonus_text(k, l)], 22, Color("#C9D6F2"), 5)
 	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -624,6 +631,16 @@ func _build_game() -> void:
 	how_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var briefing := VBoxContainer.new()
 	how_box.add_child(briefing)
+	_mode_row = HBoxContainer.new()
+	_mode_row.add_theme_constant_override("separation", 10)
+	briefing.add_child(_mode_row)
+	for i in 2:
+		var option := Hud.btn("SERIES" if i == 0 else "BOXEO LIBRE", Hud.NAVY, 29)
+		option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		option.custom_minimum_size = Vector2(0, 80)
+		option.pressed.connect(_select_box_mode.bind(i == 1))
+		_modes.append(option)
+		_mode_row.add_child(option)
 	briefing.add_child(how_lbl)
 	begin_btn = Hud.btn("COMENZAR", Hud.C_GAIN, 38)
 	briefing.add_child(begin_btn)
@@ -733,6 +750,9 @@ func _start(k: String, replay_chart := "") -> void:
 	field.visible = true
 	top_box.visible = true
 	end_box.visible = false
+	_mode_row.visible = k == "esquivar"
+	how_box.offset_top = -140 if k == "esquivar" else 20
+	how_box.offset_bottom = 170
 	begin_btn.visible = k in ["punteria", "esquivar"]
 	big_lbl.text = ""
 	big_lbl.visible = not begin_btn.visible
@@ -756,7 +776,7 @@ func _start(k: String, replay_chart := "") -> void:
 		"obstaculos":
 			_obs_init()
 		"esquivar":
-			_esq_init()
+			_select_box_mode(_prefer_free)
 		"marcha":
 			_mar_init(replay_chart)
 		"limpiar":
@@ -805,7 +825,7 @@ func _process(delta: float) -> void:
 				_snd_play("entreno_silbato", -4.0)
 	elif phase == 1:
 		gt += delta
-		if game != "punteria" and game != "marcha":
+		if game != "punteria" and game != "marcha" and not g.get("free_mode", false):
 			time_bar.value = clampf(1.0 - gt / _dur(), 0.0, 1.0)
 	elif game == "punteria":
 		gt += delta   # la mira sigue temblando en el resultado
@@ -830,6 +850,8 @@ func _process(delta: float) -> void:
 
 
 func _dur() -> float:
+	if game == "esquivar" and g.get("free_mode", false):
+		return INF
 	if game == "tiro":
 		return TIRO_SECTION_TIME * Entrenamiento3D.SECTION_COUNT
 	if game == "punteria":
@@ -2429,6 +2451,8 @@ func _box_clear_point() -> void:
 ## El resultado se contabiliza al contacto. Solo se retrasa el cambio visual.
 func _box_point(index: int, total: int, contact: Vector2) -> void:
 	_box_clear_point()
+	# Al cruzarse dos golpes el vuelo nuevo sustituye al anterior.
+	_box_points[1-index].text = str(g.bear_hits if index == 0 else g.hits)
 	if index == 0 and total == BOX_GOAL:
 		contact = field.size * Vector2(0.5, 0.28)
 	var target := _box_points[index]
@@ -2469,6 +2493,9 @@ func _box_result() -> String:
 	return tr("¡VICTORIA!") if g.hits > g.bear_hits else tr("¡GANA EL OSO!")
 
 func _box_clock() -> void:
+	if g.free_mode:
+		score_lbl.text = tr("A 10")
+		return
 	var seconds := ceili(maxf(0, BOX_LIMIT - gt))
 	if seconds != g.seconds:
 		g.seconds = seconds
@@ -2481,14 +2508,179 @@ func _esq_init() -> void:
 		"exchanges": 0, "remaining": 0, "skill": clampi(int(lv.get("esquivar", 0)), 0, MAX_LV),
 		"series": [], "step": 0, "voice": 0, "pending": -1,
 		"dodged": false, "dodges": 0, "counters": 0, "hurt": 0.0, "failed": false}
-	_box_next()
+	g.free_mode = _prefer_free
+	if g.free_mode:
+		_free_init()
+	else:
+		_box_next()
+
+# Dos modalidades dentro de Reflejos. El intento ya adquirido sirve para cualquiera.
+func _select_box_mode(free: bool) -> void:
+	if game != "esquivar" or phase != 0:
+		return
+	_prefer_free = free
+	for i in 2:
+		var selected := i == int(free)
+		Hud._style_btn(_modes[i], Color("#1482AF") if selected else Color("#26385B"),
+			Hud.C_YELLOW if selected else Hud.NAVY, 4)
+	time_bar.value = 1.0
+	how_lbl.text = tr(FREE_HOW) if free else tr(String(_gdef(game).how))
+	_esq_init()
+	_update_score()
+	field.queue_redraw()
+
+
+const FREE_HOW := "Gana quien conecte 10 golpes. Toca cada lado para un directo, desliza arriba para un gancho o hacia fuera para un crochet. Desliza desde el guante que parpadea hacia el centro para esquivar. La barra de energía se recarga al descansar."
+const SLIP_TIME := 0.48
+
+func _free_init() -> void:
+	g.merge({"energy": 1.0, "last": -1, "repeat": 0, "ready": 0.0, "lean_side": -1,
+		"dodge_time": -2.0, "counter_until": -1.0, "rest_until": 0.0, "moving": false})
+	g.order = 0
+	_box_phase(BoxPhase.ORDER, rng.randf_range(0.6, 1.05))
+
+
+func _free_difficulty() -> float:
+	return 0.65 * g.skill / MAX_LV + 0.35 * maxi(g.hits, g.bear_hits) / BOX_GOAL
+
+
+func _free_gesture(side: int, travel: Vector2, inward: float, threshold: float, drag: bool, id: int) -> void:
+	if inward >= maxf(threshold, absf(travel.y)):
+		g.hands.erase(id)
+		if gt >= g.ready and gt - g.dodge_time >= SLIP_TIME:
+			g.lean_side = side
+			g.dodge_time = gt
+			g.ready = gt + 0.26
+		return
+	if drag or gt < g.ready:
+		return
+	var punch := 0
+	if travel.length() > threshold:
+		if -travel.y > absf(travel.x):
+			punch = 1
+		elif -inward > absf(travel.y):
+			punch = 2
+		else:
+			return
+	var gesture := side * 3 + punch
+	var cost_k := 0.28 if punch == 0 else 0.32
+	if gesture == g.last:
+		cost_k += 0.06 * mini(g.repeat + 1, 3)
+	var counter: bool = gt < g.counter_until
+	if not counter and g.energy < cost_k:
+		return
+	g.counter_until = -1.0
+	g.energy = maxf(0, g.energy - (0.10 if counter else cost_k))
+	g.rest_until = gt + BOX_CONTACT[punch]
+	g.ready = gt + BOX_CONTACT[punch] + BOX_RECOVERY[punch]
+	g.repeat = mini(3, g.repeat + 1) if g.last == gesture else 0
+	g.last = gesture
+	# El oso lee las repeticiones, pero al comprometer un golpe queda expuesto.
+	var evade: bool = g.state == BoxPhase.SLIP
+	if g.state == BoxPhase.ORDER and not counter and g.recoil < 0.6:
+		var chance: float = minf(0.92, 0.19 + 0.32 * _free_difficulty() + g.repeat * 0.23)
+		if rng.randf() < chance:
+			evade = true
+			g.order = gesture
+			g.moving = true
+			_box_phase(BoxPhase.SLIP, float(BOX_CONTACT[punch]) + 0.25)
+	g.gloves[side] = {"kind": punch, "time": 0.0, "landed": not evade}
+
+
+func _free_warn(chain: bool) -> void:
+	var skill := _free_difficulty()
+	g.attacker = 1 - g.attacker if chain else rng.randi_range(0, 1)
+	if not chain:
+		g.remaining = int(rng.randf() < 0.16 + 0.52 * skill)
+		if skill > 0.65 and rng.randf() < 0.28:
+			g.remaining += 1
+	else:
+		g.remaining -= 1
+	g.moving = false
+	g.arc = rng.randf() < 0.35 + skill * 0.25
+	g.dodged = false
+	_box_phase(BoxPhase.WARNING, lerpf(0.59, 0.31, skill) + rng.randf_range(-0.035, 0.055))
+
+
+func _free_step(delta: float) -> void:
+	if gt >= g.rest_until:
+		g.energy = minf(1.0, g.energy + delta * 0.215)
+	time_bar.value = g.energy
+	g.recoil = maxf(0.0, g.recoil - delta * 2.35)
+	g.hurt = maxf(0.0, g.hurt - delta * 3.0)
+	# Comparamos los instantes reales dentro del cuadro. Un décimo golpe cierra el intercambio.
+	var due: bool = g.state == BoxPhase.STRIKE and gt >= g.deadline
+	for side in 2:
+		var action: Dictionary = g.gloves[side]
+		if action.is_empty():
+			continue
+		var punch: int = action.kind
+		var contact: float = BOX_CONTACT[punch]
+		var before: float = action.time
+		action.time += delta
+		if before < contact and action.time >= contact and action.landed:
+			if due and g.deadline < gt - (action.time - contact):
+				_free_impact()
+				due = false
+				if g.bear_hits >= BOX_GOAL:
+					return
+			_box_land(side, punch, action)
+			if g.hits >= BOX_GOAL:
+				return
+		if action.time >= contact + BOX_RECOVERY[punch]:
+			action.clear()
+	if due:
+		_free_impact()
+		return
+	if gt < g.deadline:
+		return
+	match g.state:
+		BoxPhase.ORDER, BoxPhase.SLIP:
+			_free_warn(false)
+		BoxPhase.WARNING:
+			_box_phase(BoxPhase.STRIKE, BOX_STRIKE)
+		BoxPhase.RESET:
+			if g.remaining > 0:
+				_free_warn(true)
+			else:
+				var wait := rng.randf_range(0.24, 0.79) * (1.0 - 0.42 * _free_difficulty())
+				_box_phase(BoxPhase.ORDER, wait)
+
+
+func _free_impact() -> void:
+	var age: float = g.deadline - g.dodge_time
+	g.dodged = g.lean_side == g.attacker and age >= 0.035 and age <= SLIP_TIME
+	if g.dodged:
+		g.counter_until = gt + 0.48
+		g.ready = gt
+		g.energy = minf(1.0, g.energy + 0.18)
+	_box_receive()
+	_box_phase(BoxPhase.RESET, 0.50 if g.dodged else 0.34)
+
+
+func _free_hud(sz: Vector2, center: Vector2) -> void:
+	if phase != 1:
+		return
+	if g.state == BoxPhase.RESET and g.dodged:
+		_mar_label("¡CONTRAATACA!", center, 48, Hud.C_GAIN)
+	elif g.state == BoxPhase.SLIP:
+		_mar_label("¡ESQUIVADO!", center, 40, Color("#FFB779"))
+	elif g.energy < 0.28 and g.state == BoxPhase.ORDER:
+		_mar_label("RECUPERA AIRE", center, 38, Hud.C_YELLOW)
+	if g.state == BoxPhase.WARNING:
+		_box_defense(sz)
+	var y := sz.y - _safe_bottom() - 24
+	_mar_label("TOCA · DIRECTO    ↑ GANCHO    HACIA FUERA · CROCHET", Vector2(sz.x * 0.5, y - 36), 25, Color.WHITE)
+	_mar_label("AL CENTRO · ESQUIVA", Vector2(sz.x * 0.5, y), 29, Hud.C_YELLOW)
+
 
 func _box_phase(state: int, duration: float) -> void:
 	g.state = state
 	g.since = gt
 	g.window = duration
 	g.deadline = gt + duration
-	g.hands.clear()
+	if not g.free_mode:
+		g.hands.clear()
 
 func _box_difficulty() -> float:
 	var pressure := maxf(gt / BOX_LIMIT, maxi(g.hits, g.bear_hits) / float(BOX_GOAL))
@@ -2573,6 +2765,39 @@ func _box_rate() -> float:
 	return smoothstep(0.035, 0.095, t) * (0.25 + 0.75 * smoothstep(0.68, 0.96, t))
 
 
+func _box_land(side: int, punch: int, action: Dictionary) -> void:
+	g.hits += 1
+	g.combo += 1
+	g.record = maxi(g.record, g.combo)
+	var contact := _box_pose(side, punch, BOX_CONTACT[punch]).origin
+	if g.hits == BOX_GOAL:
+		g.finish_time = 0.0
+		action.time = BOX_CONTACT[punch]
+		_burst(contact, Color("#ffd497"), 32, 490, 4, 540, 0.65, 1)
+	_box_point(0, g.hits, contact)
+	g.recoil = 1.0
+	g.impact_side = side
+	g.impact_kind = punch
+	g.marks[2 if punch == 1 else side] += 1
+	_snd_play("impacto_" + BOX_PUNCHES[punch].to_lower(), -1.5, 0.64 if g.hits == BOX_GOAL else rng.randf_range(0.94, 1.06))
+	_burst(contact, Hud.C_YELLOW, 12, 210, 8, 0, 0.35, 3)
+
+
+func _box_receive() -> void:
+	g.counters += 1
+	if g.dodged:
+		g.dodges += 1
+		_snd_play("click", -4)
+	else:
+		g.bear_hits += 1
+		g.combo = 0
+		g.hurt = 1.0
+		shake = 0.65
+		_snd_play("impacto_directo", -1, 0.81)
+		var contact := field.size * Vector2(0.5, 0.723) + Vector2(16 if g.attacker == 0 else -16, -335) * _box_scale()
+		_box_point(1, g.bear_hits, contact)
+
+
 func _esq_step(delta: float) -> void:
 	if phase != 1:
 		# Terminar el gesto decisivo durante la pausa anterior al resultado.
@@ -2593,6 +2818,9 @@ func _esq_step(delta: float) -> void:
 					action.time += delta
 					if action.time >= BOX_CONTACT[action.kind] + BOX_RECOVERY[action.kind]:
 						action.clear()
+		return
+	if g.free_mode:
+		_free_step(delta)
 		return
 	_box_clock()
 	# Solo cuentan los contactos anteriores o simultáneos a la campana.
@@ -2615,21 +2843,7 @@ func _esq_step(delta: float) -> void:
 		var before: float = action.time
 		action.time += delta
 		if before < BOX_CONTACT[punch] and action.time >= BOX_CONTACT[punch] and action.landed and g.step == g.series.size() - 1:
-			g.hits += 1
-			g.combo += 1
-			g.record = maxi(g.record, g.combo)
-			var contact := _box_pose(side, punch, BOX_CONTACT[punch]).origin
-			if g.hits == BOX_GOAL:
-				g.finish_time = 0.0
-				action.time = BOX_CONTACT[punch]
-				_burst(contact, Color("#ffd497"), 32, 490, 4, 540, 0.65, 1)
-			_box_point(0, g.hits, contact)
-			g.recoil = 1.0
-			g.impact_side = side
-			g.impact_kind = punch
-			g.marks[2 if punch == 1 else side] += 1
-			_snd_play("impacto_" + BOX_PUNCHES[punch].to_lower(), -1.5, 0.64 if g.hits == BOX_GOAL else rng.randf_range(0.94, 1.06))
-			_burst(contact, Hud.C_YELLOW, 12, 210, 8, 0, 0.35, 3)
+			_box_land(side, punch, action)
 			if g.hits == BOX_GOAL:
 				return
 		if action.time >= BOX_CONTACT[punch] + BOX_RECOVERY[punch]:
@@ -2659,18 +2873,7 @@ func _esq_step(delta: float) -> void:
 		BoxPhase.WARNING:
 			_box_phase(BoxPhase.STRIKE, BOX_STRIKE)
 		BoxPhase.STRIKE:
-			g.counters += 1
-			if g.dodged:
-				g.dodges += 1
-				_snd_play("click", -4)
-			else:
-				g.bear_hits += 1
-				g.combo = 0
-				g.hurt = 1.0
-				shake = 0.65
-				_snd_play("impacto_directo", -1, 0.81)
-				var contact := field.size * Vector2(0.5, 0.723) + Vector2(16 if g.attacker == 0 else -16, -335) * _box_scale()
-				_box_point(1, g.bear_hits, contact)
+			_box_receive()
 			_box_phase(BoxPhase.RESET, BOX_RESET)
 		BoxPhase.RESET:
 			if g.remaining > 0:
@@ -2706,7 +2909,7 @@ func _quiet_coach() -> void:
 
 func _box_input(ev: InputEvent) -> void:
 	var linking: bool = g.state == BoxPhase.CONTACT and g.step + 1 < g.series.size()
-	if g.state not in [BoxPhase.ORDER, BoxPhase.WARNING] and not linking:
+	if not g.free_mode and g.state not in [BoxPhase.ORDER, BoxPhase.WARNING] and not linking:
 		return
 	if linking and g.pending >= 0:
 		return
@@ -2745,6 +2948,9 @@ func _box_input(ev: InputEvent) -> void:
 	var threshold := field.size.x * 0.045
 	if not drag:
 		g.hands.erase(id)
+	if g.free_mode:
+		_free_gesture(side, travel, inward, threshold, drag, id)
+		return
 	if g.state == BoxPhase.WARNING:
 		if not g.dodged and side == g.attacker and inward >= maxf(threshold, absf(travel.y)):
 			g.dodged = true
@@ -2948,7 +3154,10 @@ func _box_bruise(face: Transform2D, p: Vector2, count: int, slope: float, chin :
 # La cadera inicia el desplazamiento y los guantes recuperan la guardia al final.
 # Cada canal llega al máximo cerca del contacto y vuelve a cero con velocidad nula.
 func _box_evade(lag: float) -> float:
-	if g.state != BoxPhase.CONTACT or g.step + 1 >= g.series.size():
+	if g.free_mode:
+		if not g.moving:
+			return 0.0
+	elif g.state != BoxPhase.CONTACT or g.step + 1 >= g.series.size():
 		return 0.0
 	var elapsed: float = gt - g.since
 	var contact: float = BOX_CONTACT[g.order % 3]
@@ -3078,8 +3287,14 @@ func _box_champion(base: Transform2D, warning: float, reach: float, slip: float)
 		guard += Vector2(12 * inward, -27 if inward == away else -11) * cover
 		var target := Vector2(240 + sign_x * 16, 194 - 32 * sin(PI * ext))
 		var pos := (pivot + guard).lerp(target, ext)
+		if active and g.get("arc", false):
+			# Crochet del oso. El hombro acompaña el arco y la mano vuelve a la guardia.
+			pos += Vector2(-sign_x * 76.0, -26.0) * sin(PI * ext)
+			pos.x -= sign_x * 18.0 * load_up
 		var scale_arm := 1.10 + 1.52 * ext + 0.055 * sin(ext * PI)
 		var rot := 0.054 * sin(beat + side) + sign_x * (ext * 0.52 - load_up * 0.16)
+		if active and g.get("arc", false):
+			rot += sign_x * ext * 0.69
 		rot += inward * cover * 0.16
 		scale_arm -= 0.09 * retreat
 		var arm := base * Transform2D(rot, Vector2.ONE * scale_arm, 0, pos).translated_local(-pivot)
@@ -3194,10 +3409,13 @@ func _esq_draw() -> void:
 	elif g.state == BoxPhase.RESET:
 		reach = 1.0 - reset
 	var slip := 0.0
-	if g.state == BoxPhase.SLIP:
+	if g.state == BoxPhase.SLIP and not g.free_mode:
 		slip = g.slip * smoothstep(0, 0.37, t) * (1.0 - smoothstep(0.44, 1, t))
 	var lean := 0.0
-	if defense and g.dodged:
+	if g.free_mode:
+		var age: float = gt - g.dodge_time
+		lean = (1 if g.lean_side == 0 else -1) * smoothstep(0, 0.12, age) * (1.0 - smoothstep(0.37, 0.58, age))
+	elif defense and g.dodged:
 		lean = (1 if g.attacker == 0 else -1) * smoothstep(0, 0.16, gt-g.dodge_time) * (1.0-reset)
 	# El zoom del remate solo afecta al ring, nunca al HUD o a los controles.
 	var saved := _xf
@@ -3248,6 +3466,9 @@ func _esq_draw() -> void:
 		field.draw_rect(Rect2(Vector2.ZERO, sz), Color(1, 0.06, 0.02, 0.26*g.hurt))
 	var center := sz * Vector2(0.5, 0.185)
 	center.y = maxf(center.y, time_bar.global_position.y - field.global_position.y + time_bar.size.y + 88)
+	if g.free_mode:
+		_free_hud(sz, center)
+		return
 	if defense:
 		if g.state == BoxPhase.WARNING:
 			_box_defense(sz)
