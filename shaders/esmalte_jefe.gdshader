@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_back;
 uniform sampler2D grain : filter_linear_mipmap,repeat_enable;
+instance uniform bool fine_detail = true;
 instance uniform float damage = 0.0;
 varying vec3 local_pos;
 
@@ -12,7 +13,7 @@ void fragment() {
 	vec3 base = pow(COLOR.rgb, vec3(2.2));
 	float brass = step(COLOR.b, COLOR.r);
 	vec2 p = local_pos.xy;
-	float grain_r = texture(grain, p*1.6).r;
+	float grain_r = fine_detail ? texture(grain, p*1.6).r : 0.55;
 	float edge = 1.0 - clamp(dot(NORMAL,VIEW),0.0,1.0);
 	float chips = smoothstep(0.88,0.96,grain_r + edge*0.19 + damage*0.038);
 	float cut = abs(p.y-0.65*p.x-0.116+0.011*sin(48.0*p.x));

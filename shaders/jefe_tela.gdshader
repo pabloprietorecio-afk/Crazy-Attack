@@ -9,34 +9,42 @@ uniform float propia;
 uniform bool duck;
 uniform bool colossal;
 instance uniform float flash = 0.0;
+instance uniform bool fine_detail = true;
 instance uniform float damage = 0.0;
+
+varying vec4 rip_uv;
+
+void vertex() {
+	vec2 p = UV2;
+	bool head = p.y > 0.08;
+	bool arm = abs(p.x) > (duck ? 0.185 : 0.205);
+	vec2 center = duck ? vec2(-0.052,0.389) : vec2(-0.133,0.36);
+	vec2 scale = duck ? vec2(0.25,0.21) : vec2(0.34,0.29);
+	vec2 bounds = vec2(0.165,0.13);
+	float stage = 1.0;
+	if (!head && !arm) {
+		center = duck ? vec2(0.0,-0.183) : vec2(-0.025,-0.105);
+		scale = vec2(0.285,0.235);
+		bounds = vec2(0.49,0.30);
+		stage = 2.0;
+	} else if (!head) {
+		center = duck ? vec2(0.23,-0.185) : vec2(-0.315,-0.066);
+		scale = vec2(0.19,0.24);
+		bounds = vec2(0.836,0.15);
+		stage = 3.0;
+	}
+	vec2 q = (p-center)/scale;
+	float edge = max(abs(q.x)/(3.0*bounds.y),abs(q.y)*2.0);
+	float mask = COLOR.r*(1.0-smoothstep(0.82,0.98,edge));
+	rip_uv = vec4(bounds.x+q.x/3.0,0.5-q.y,mask,stage);
+}
 
 void fragment() {
 	vec3 c = texture(albedo_tex, UV).rgb;
 	vec2 p = UV2;
-	// Un solo acceso al atlas. Cada zona ocupa una banda distinta del peluche.
 	if (damage > 0.5) {
-		bool head = p.y > 0.08;
-		bool arm = abs(p.x) > (duck ? 0.185 : 0.205);
-		vec2 center = duck ? vec2(-0.052,0.389) : vec2(-0.133,0.36);
-		vec2 scale = duck ? vec2(0.25,0.21) : vec2(0.34,0.29);
-		vec2 bounds = vec2(0.165,0.13);
-		float stage = 1.0;
-		if (!head && !arm) {
-			center = duck ? vec2(0.0,-0.183) : vec2(-0.025,-0.105);
-			scale = vec2(0.285,0.235);
-			bounds = vec2(0.49,0.30);
-			stage = 2.0;
-		} else if (!head) {
-			center = duck ? vec2(0.23,-0.185) : vec2(-0.315,-0.066);
-			scale = vec2(0.19,0.24);
-			bounds = vec2(0.836,0.15);
-			stage = 3.0;
-		}
-		vec2 q = (p-center)/scale;
-		vec4 patch = texture(tears,vec2(bounds.x+q.x/3.0,0.5-q.y));
-		float edge = max(abs(q.x)/(3.0*bounds.y),abs(q.y)*2.0);
-		c = mix(c,patch.rgb*0.83,patch.a*COLOR.r*step(stage,damage)*(1.0-smoothstep(0.87,1.0,edge)));
+		vec4 patch = texture(tears, rip_uv.xy);
+		c = mix(c,patch.rgb*0.83,patch.a*rip_uv.z*step(rip_uv.w,damage+0.01));
 	}
 	float l = dot(c,vec3(0.299,0.587,0.114));
 	c = clamp(mix(vec3(l),c,saturacion)*brillo,0.0,1.0);
@@ -44,10 +52,15 @@ void fragment() {
 	float fuzz = rim*rim;
 	float enamel = duck ? COLOR.r * smoothstep(0.09,0.15,p.y)*(1.0-smoothstep(0.29,0.34,p.y)) : 0.0;
 	// Contraste de las fibras en reposo. Los mipmaps funden el grano a distancia.
-	float fiber = texture(fibers, p*(duck ? 0.62 : 0.77)).r;
-	float weave = duck ? (fiber-0.63)*2.1 : (fiber-0.85)*3.2;
-	float cloth = 1.0-enamel;
-	c *= 1.0 + clamp(weave,-0.41,0.42)*cloth;
+	if (fine_detail) {
+		float fiber = texture(fibers, p*(duck ? 1.65 : 0.88)).r;
+		float weave = duck ? (fiber-0.63)*1.32 : (fiber-0.85)*2.6;
+		float cloth = 1.0-enamel;
+		if (duck) {
+			cloth *= smoothstep(-0.45,-0.36,p.y);
+		}
+		c *= 1.0 + clamp(weave,-0.35,0.35)*cloth;
+	}
 	ALBEDO = c;
 	ROUGHNESS = mix(0.84,0.36,enamel);
 	SPECULAR = mix(0.17,0.52,enamel);

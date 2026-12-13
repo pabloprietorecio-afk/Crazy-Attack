@@ -1344,6 +1344,7 @@ func setup_level(initial_load: bool = false) -> void:
 		titan.make(d)
 	else:
 		_make_boss(d)
+	_boss_fibers()
 	xrng.seed = level * 15485863 + _dl() * 7919 + seed_offset * 31337
 	_place_brutes(d)
 	_place_giants()
@@ -2546,6 +2547,18 @@ var _adaptive_frames: int = 0
 var _adaptive_good: int = 0
 var _adaptive_slow: int = 0
 
+func _boss_fibers() -> void:
+	for b in bosses:
+		if b.get("dead", false):
+			continue
+		var rig: Dictionary = b["parts"]
+		if rig.has("couture"):
+			var body: MeshInstance3D = rig["meshes"][0]
+			body.set_instance_shader_parameter("fine_detail", _adaptive_scale >= 0.75)
+			if rig.has("enamel"):
+				rig.enamel.set_instance_shader_parameter("fine_detail", _adaptive_scale >= 0.75)
+
+
 func _adaptive_graphics(_delta: float) -> void:
 	if not OS.has_feature("mobile"):
 		return
@@ -2585,6 +2598,7 @@ func _adaptive_graphics(_delta: float) -> void:
 		_adaptive_good = 0
 	if not is_equal_approx(next_scale, _adaptive_scale):
 		_adaptive_scale = next_scale
+		_boss_fibers()
 		var vp := get_viewport()
 		vp.scaling_3d_scale = _adaptive_scale
 		vp.mesh_lod_threshold = 2.0 if next_scale < 0.75 else 1.0
