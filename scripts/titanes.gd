@@ -51,15 +51,7 @@ static func oso_ia_rig() -> Dictionary:
 		mat.set_shader_parameter("propia", 0.11)
 		body.material_override = mat
 	body.extra_cull_margin = 2.0
-	var head_at: BoneAttachment3D = r["head_at"]
-	var eye := MeshInstance3D.new()
-	eye.mesh = MeshKit.sphere(0.026, 14, 8)
-	eye.material_override = MeshKit.glow_mat(Color("#ACFC48"), 2.0)
-	eye.position = (r["eyes"][1] as Vector3) + Vector3(0, -0.022, 0.014)
-	eye.scale = Vector3(1.0, 0.53, 0.7)
-	eye.rotation.z = 0.20
-	eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	head_at.add_child(eye)
+	# El iris se ilumina sobre la propia piel para que no flote al abrir la boca.
 	r["ia_titan"] = true
 	return r
 

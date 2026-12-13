@@ -235,6 +235,7 @@ static func _fabric(parts: Dictionary, kind: String) -> void:
 	for param in ["albedo_tex", "saturacion", "brillo", "propia"]:
 		mat.set_shader_parameter(param, base.get_shader_parameter(param))
 	mat.set_shader_parameter("tears", preload("res://assets/tex/descosidos.webp"))
+	mat.set_shader_parameter("fibers", preload("res://assets/tex/arpillera.png") if kind == "pato" else preload("res://assets/tex/pelo.png"))
 	mat.set_shader_parameter("duck", kind == "pato")
 	mat.set_shader_parameter("colossal", parts.has("ia_titan"))
 	body.material_override = mat
@@ -248,6 +249,8 @@ static func wear(parts: Dictionary, ratio: float) -> void:
 		parts["couture"] = stage
 		var body: MeshInstance3D = parts["meshes"][0]
 		body.set_instance_shader_parameter("damage", float(stage))
+		if parts.has("enamel"):
+			parts["enamel"].set_instance_shader_parameter("damage", float(stage))
 
 ## El retroceso no se reinicia con cada bala de una ráfaga.
 static func recoil(parts: Dictionary, b: Dictionary, delta: float) -> Vector3:

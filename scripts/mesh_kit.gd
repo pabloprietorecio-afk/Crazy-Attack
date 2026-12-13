@@ -3308,6 +3308,12 @@ static func equip_bear(rig: Dictionary, helmet: bool) -> void:
 		_bear_equipment[helmet] = merge([[pieces, T_HARD, toon_mat()]])
 	var gear := MeshInstance3D.new()
 	gear.mesh = _bear_equipment[helmet]
+	if rig.has("couture"):
+		var enamel_mat := ShaderMaterial.new()
+		enamel_mat.shader = preload("res://shaders/esmalte_jefe.gdshader")
+		enamel_mat.set_shader_parameter("grain", preload("res://assets/tex/arpillera.png"))
+		gear.material_override = enamel_mat
+		rig["enamel"] = gear
 	if rig.has("ia"):
 		# El modelo importado usa las unidades del esqueleto original.
 		var socket: Node3D
