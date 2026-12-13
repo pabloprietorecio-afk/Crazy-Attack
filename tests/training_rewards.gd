@@ -20,7 +20,9 @@ func run() -> void:
 		e._start(key)
 		e.phase = 1
 		e.begin_btn.hide()
+		var previous_count := 0
 		if key == "tiro":
+			previous_count = e.g.plan.size()
 			e.g.plan[0].hit_at = 1.0
 			e.g.hits = 1
 			e.g.next = 2
@@ -61,7 +63,7 @@ func run() -> void:
 			continue
 		check(e.phase == 1 and e._continued, key + " resume")
 		match key:
-			"tiro": check(e.g.hits == 1 and e.g.plan.size() < Entrenamiento3D.SECTION_COUNT * 3, "gallery score")
+			"tiro": check(e.g.hits == 1 and e.g.plan.size() < previous_count and e.g.active.is_empty() and e.g.plan.filter(func(t): return not t.friend).size() == e.g.n - 1, "gallery score")
 			"punteria": check(e.g.cur == 1 and e.g.points == 10, "sniper score")
 		e._finish()
 		e._show_end(0, 0)

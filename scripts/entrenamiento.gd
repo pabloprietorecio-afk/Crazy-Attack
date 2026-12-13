@@ -17,7 +17,7 @@ const DUR := 25.0
 const SAVE_KEYS := ["tiro", "punteria", "esquivar", "marcha", "obstaculos", "limpiar"]
 const GAMES := [
 	{"key": "tiro", "name": "IDENTIFICACIÓN 3D", "qual": "Tiro selectivo", "what": "de daño",
-		"how": "Apunta con el joystick o desliza para mirar.\nDispara solo a los peluches y deja pasar a los aliados.", "col": Color("#E8344E")},
+		"how": "Apunta con el joystick o desliza para mirar.\nMantén FUEGO para disparar en ráfaga. Evita a los aliados.", "col": Color("#E8344E")},
 	{"key": "punteria", "name": "PUNTERÍA · SNIPER", "qual": "Pulso firme", "what": "de daño a jefes y gigantes",
 		"how": "Alterna dianas y rescates. Sigue la flecha con el joystick. Mantén el botón para estabilizar la mira y suéltalo para disparar. Detén al peluche antes de que alcance al soldado verde.", "col": Color("#FFC233")},
 	{"key": "esquivar", "name": "BOXEO CON PELUCHES", "qual": "Reflejos", "what": "de bajas por golpes y mordiscos",
@@ -93,6 +93,8 @@ var menu_rewards: VBoxContainer
 var end_rewards: VBoxContainer
 var _pending_ad: String = ""
 var _tiro_3d: Entrenamiento3D
+const Champion := preload("res://scripts/campeon_ring.gd")
+var _champion: Champion
 
 
 func setup(m: Node) -> void:
@@ -459,6 +461,8 @@ func _resume_training() -> void:
 			g.plan = remaining
 			g.next = 0
 			g.target = {}
+			g.active.clear()
+			g.cool = 0.0
 			g.friends = 0
 			g.mag = TIRO_MAG
 			g.reload = 0.0
@@ -776,6 +780,8 @@ func _stop_game() -> void:
 	phase = 2 if game != "" else 0
 	if _tiro_3d:
 		_tiro_3d.set_active(false)
+	if _champion:
+		_champion.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	set_process(false)
 
 
@@ -1340,6 +1346,9 @@ func _input(ev: InputEvent) -> void:
 	if ev is InputEventScreenTouch:
 		var st: InputEventScreenTouch = ev
 		idx = st.index
+		if game == "tiro" and st.canceled:
+			_reset_pad()
+			return
 		if game == "marcha" and st.canceled:
 			_touches.erase(idx)
 			get_viewport().set_input_as_handled()
@@ -1380,6 +1389,8 @@ func _input(ev: InputEvent) -> void:
 			return
 		if game == "tiro" and pos.x < field.size.x * 0.5 and _touches.values().has("joy"):
 			return
+		if game == "tiro" and pos.x >= field.size.x * 0.5 and _touches.values().has("fire"):
+			return
 		if pos.x < field.size.x * 0.5:
 			_touches[idx] = "joy"
 			joy_c = Vector2(clampf(pos.x, JOY_R * 0.8, field.size.x * 0.5 - JOY_R * 0.5), clampf(pos.y, field.size.y * 0.45, field.size.y - JOY_R * 0.8))
@@ -1387,6 +1398,8 @@ func _input(ev: InputEvent) -> void:
 			joy_v = Vector2.ZERO
 		else:
 			_touches[idx] = "fire"
+			if game == "tiro":
+				g.fire_pos = pos
 			fire_down = true
 			fire_hold = 0.0
 			if phase == 1:
@@ -1401,6 +1414,11 @@ func _input(ev: InputEvent) -> void:
 			fire_down = false
 			if phase == 1:
 				_fire_release()
+	elif game == "tiro" and kind == 3 and _touches.get(idx) == "fire":
+		# El mismo pulgar puede seguir al peluche mientras mantiene pulsado.
+		var drift := pos - (g.fire_pos as Vector2)
+		g.fire_pos = pos
+		_tiro_3d.rotate_view(drift * Vector2(0.74, 0.58) / maxf(field.size.x, 1.0))
 	elif kind == 3 and String(_touches.get(idx, "")) == "look":
 		var movement := pos - (g["drag_pos"] as Vector2)
 		g["drag_pos"] = pos
@@ -1484,11 +1502,11 @@ func _draw_pad(fire_label: String, hold_k: float = -1.0) -> void:
 
 # ============================================================ 1. IDENTIFICACIÓN 3D
 
-const TIRO_MAG := 8
-const TIRO_SECTION_TIME := 8.3
+const TIRO_MAG := 16
+const TIRO_INTERVAL := 0.105
+const TIRO_SECTION_TIME := 14.0
 const TIRO_INTRO := 0.67
-const TIRO_BEAT := 2.15
-const TIRO_RISE := 0.27
+const TIRO_RISE := 0.21
 const TIRO_FALL := 0.22
 const TIRO_ENEMIES := ["oso", "conejo", "muneca", "cascanueces"]
 const TIRO_FRIENDS := ["soldado", "sargento", "capitan"]
@@ -1505,26 +1523,48 @@ func _tiro_init() -> void:
 	var allies := TIRO_FRIENDS.duplicate()
 	_tiro_shuffle(enemies)
 	_tiro_shuffle(allies)
+	var total := 0
+	# Cada sala combina apariciones aisladas y parejas escalonadas.
+	var quotas := [0, 1, rng.randi_range(0, 2), 2, rng.randi_range(1, 3), 3]
+	_tiro_shuffle(quotas)
 	for section in Entrenamiento3D.SECTION_COUNT:
-		var sockets := [0, 1, 2]
-		_tiro_shuffle(sockets)
-		# En el primer tramo sale primero un peluche de una de las esquinas.
-		if section == 0 and sockets[0] == 2:
-			sockets.reverse()
-		var ally_beat := rng.randi_range(1 if section == 0 else 0, sockets.size() - 1)
-		for beat in sockets.size():
-			var friend := beat == ally_beat
-			if not friend and enemies.is_empty():
-				enemies = TIRO_ENEMIES.duplicate()
-				_tiro_shuffle(enemies)
-			if friend and allies.is_empty():
-				allies = TIRO_FRIENDS.duplicate()
-				_tiro_shuffle(allies)
-			var art: String = allies.pop_back() if friend else enemies.pop_back()
-			plan.append({"start": section * section_time + TIRO_INTRO + beat * TIRO_BEAT,
-				"section": section, "socket": sockets[beat], "friend": friend, "art": art,
-				"hold": 1.62 - 0.045 * L, "hit_at": -1.0})
-	g = {"plan": plan, "next": 0, "target": {}, "n": plan.size() - Entrenamiento3D.SECTION_COUNT,
+		var waves := 5 + int(section >= 3 or L >= 5)
+		var pairs := rng.randi_range(1, 2) + int(L >= 7)
+		var double_slots := []
+		for i in range(1, waves):
+			double_slots.append(i)
+		_tiro_shuffle(double_slots)
+		double_slots.resize(pairs)
+		var roles := []
+		for i in waves + pairs - 1:
+			roles.append(i < quotas[section])
+		_tiro_shuffle(roles)
+		roles.insert(0 if section == 0 else rng.randi_range(0, roles.size()), false)
+		total += waves + pairs - int(quotas[section])
+		var previous := -1
+		for wave in waves:
+			var sockets := [0, 1, 2]
+			_tiro_shuffle(sockets)
+			if sockets[0] == previous or (section == 0 and wave == 0 and sockets[0] == 2):
+				sockets.reverse()
+			var start := section * section_time + TIRO_INTRO + wave * 9.88 / (waves - 1)
+			if wave > 0 and wave < waves - 1:
+				start += rng.randf_range(-0.12, 0.12)
+			var paired := wave in double_slots
+			for member in (2 if paired else 1):
+				var friend: bool = roles.pop_front()
+				var bag := allies if friend else enemies
+				if bag.is_empty():
+					bag.append_array(TIRO_FRIENDS if friend else TIRO_ENEMIES)
+					_tiro_shuffle(bag)
+				previous = sockets[member]
+				var life := minf(1.86 if paired else 1.70, 9.88 / (waves - 1) - 0.25 - member * 0.29) - L * 0.026
+				plan.append({"start": start + member * 0.29, "section": section,
+					"socket": previous, "friend": friend, "art": bag.pop_back(),
+					"cross": not paired and wave > 0 and previous != 2 and rng.randf() < 0.48,
+					"speed": rng.randf_range(1.6, 3.2), "slide": rng.randf_range(-0.42, 0.42),
+					"hold": life - TIRO_RISE - TIRO_FALL, "hit_at": -1.0})
+	g = {"plan": plan, "next": 0, "active": [], "target": {}, "n": total,
 		"hits": 0, "bulls": 0, "friends": 0, "mag": TIRO_MAG, "reload": 0.0,
 		"cool": 0.0, "recoil": 0.0, "mark": 0.0, "mark_friend": false,
 		"drag_pos": Vector2.ZERO}
@@ -1547,8 +1587,10 @@ func _tiro_step(delta: float) -> void:
 			float(Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_LEFT)),
 			float(Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_UP)))
 		control = (_joy_vel() + keyboard).limit_length()
-	g["cool"] = maxf(float(g["cool"]) - delta, 0.0)
-	g["recoil"] = move_toward(float(g["recoil"]), 0.0, delta * 6.5)
+	# Compensa la fracción de fotograma entre disparos sin acumular ráfagas al volver.
+	var carry := -delta if fire_down and g.reload <= 0 else 0.0
+	g["cool"] = maxf(float(g["cool"]) - delta, carry)
+	g["recoil"] = move_toward(float(g["recoil"]), 0.0, delta * 10.0)
 	g["mark"] = maxf(float(g["mark"]) - delta, 0.0)
 	if float(g["reload"]) > 0.0:
 		g["reload"] = maxf(float(g["reload"]) - delta, 0.0)
@@ -1559,40 +1601,43 @@ func _tiro_step(delta: float) -> void:
 	if phase != 1:
 		return
 
-	var target: Dictionary = g["target"]
-	if not target.is_empty():
-		var age := gt - float(target["start"])
-		var hit_at := float(target["hit_at"])
-		var closing := TIRO_RISE + float(target["hold"])
-		var fold := (gt - hit_at) / TIRO_FALL if hit_at >= 0.0 else 0.0
-		if fold >= 1.0 or (hit_at < 0.0 and age >= closing + TIRO_FALL):
-			if hit_at < 0.0 and not bool(target["friend"]):
+	while g.next < g.plan.size() and gt >= g.plan[g.next].start:
+		g.active.append(g.plan[g.next])
+		g.next += 1
+		_snd_play("clac", -10.0, 1.15)
+	_tiro_3d.hide_card()
+	g.target = {}
+	for i in range(g.active.size() - 1, -1, -1):
+		var target: Dictionary = g.active[i]
+		var age := gt - float(target.start)
+		var closing := TIRO_RISE + float(target.hold)
+		var fold := (gt - float(target.hit_at)) / TIRO_FALL if target.hit_at >= 0 else 0.0
+		if fold >= 1.0 or (target.hit_at < 0 and age >= closing + TIRO_FALL):
+			if target.hit_at < 0 and not target.friend:
 				_float("¡SE ESCAPÓ!", field.size * Entrenamiento3D.RETICLE + Vector2(0, -45), Color("#f9d79c"), 37)
-			g["target"] = {}
-			_tiro_3d.hide_card()
-		else:
-			var extension := smoothstep(0.0, TIRO_RISE, age) * (1.0 - smoothstep(closing, closing + TIRO_FALL, age))
-			if hit_at >= 0.0:
-				extension = float(target["hit_extension"])
-			target["extension"] = extension
-			_tiro_3d.show_card(target["section"], target["socket"], target["art"], extension, fold, sin(age * (2.6 + target.section)) * extension * 0.42)
-			return
-
-	var next: int = g["next"]
-	if next < g["plan"].size():
-		target = g["plan"][next]
-		if gt >= float(target["start"]):
-			g["target"] = target
-			g["next"] = next + 1
-			target["extension"] = 0.0
-			_tiro_3d.show_card(target["section"], target["socket"], target["art"], 0.0, 0.0)
-			_snd_play("clac", -10.0, 1.15)
+			g.active.remove_at(i)
+			continue
+		var extension := smoothstep(0.0, TIRO_RISE, age) * (1.0 - smoothstep(closing, closing + TIRO_FALL, age))
+		if target.hit_at >= 0:
+			extension = target.hit_extension
+			age = target.hit_at - target.start
+		elif g.target.is_empty() or not target.friend:
+			g.target = target
+		target.extension = extension
+		var shift: float = sin(age * target.speed) * extension * target.slide
+		if target.cross:
+			# Cruza al parapeto contrario en vez de volver por donde salió.
+			var path := smoothstep(TIRO_RISE, closing, age)
+			shift = (1.0 if target.socket == 0 else -1.0) * path * lerpf(4.84, 1.86, extension)
+		_tiro_3d.show_card(target.section, target.socket, target.art, extension, fold, shift)
+	if fire_down:
+		_tiro_shoot()
 
 
 func _tiro_shoot() -> void:
 	if float(g["cool"]) > 0.0 or float(g["reload"]) > 0.0:
 		return
-	g["cool"] = 0.17
+	g["cool"] += TIRO_INTERVAL
 	g["mag"] = int(g["mag"]) - 1
 	g["recoil"] = 1.0
 	_snd_play("entreno_disparo", -2.0, rng.randf_range(0.94, 1.06))
@@ -1602,8 +1647,18 @@ func _tiro_shoot() -> void:
 		_snd_play("entreno_recarga", -4.0, 1.15)
 
 	var aim := field.size * Entrenamiento3D.RETICLE
-	var target: Dictionary = g["target"]
-	var impact := _tiro_3d.card_hit() if not target.is_empty() and float(target["hit_at"]) < 0.0 else Vector2.INF
+	var target: Dictionary = {}
+	var impact := Vector2.INF
+	var nearest := INF
+	for candidate in g.active:
+		if candidate.hit_at >= 0:
+			continue
+		var uv := _tiro_3d.card_hit(candidate.socket)
+		var depth := _tiro_3d.distance_to_card(candidate.socket)
+		if uv != Vector2.INF and depth < nearest:
+			nearest = depth
+			target = candidate
+			impact = uv
 	if impact == Vector2.INF:
 		_burst(aim, Color("#e8c99c"), 5, 135.0, 4.0, 380.0, 0.29, 1)
 		return
@@ -1640,7 +1695,11 @@ func _tiro_draw() -> void:
 	var blaster := preload("res://assets/entreno/lanzador.webp")
 	var muzzle := Vector2(size_px.x * 0.49, size_px.y * 0.70 + recoil * 20.0)
 	var gun_size := Vector2(size_px.x * 0.53, size_px.x * 0.53 * blaster.get_height() / blaster.get_width())
-	field.draw_texture_rect(blaster, Rect2(muzzle, gun_size), false)
+	var lower := sin(PI * float(g.reload) / 0.82)
+	muzzle += Vector2(sin(gt * 2.4) * 5 + lower * 56, cos(gt * 4.8) * 4 + lower * 95)
+	_xf_local(muzzle, lower * 0.24 - recoil * 0.048, Vector2.ONE)
+	field.draw_texture_rect(blaster, Rect2(Vector2.ZERO, gun_size), false)
+	_xf_reset()
 	if recoil > 0.66:
 		_star_shape(muzzle + Vector2(gun_size.x * 0.12, gun_size.y * 0.05), (recoil - 0.66) * 100.0, Color("#ffe38b"))
 
@@ -1658,8 +1717,8 @@ func _tiro_draw() -> void:
 	var section := mini(int(gt / section_time), Entrenamiento3D.SECTION_COUNT - 1)
 	var tag := tr("TRAMO %d/%d") % [section + 1, Entrenamiento3D.SECTION_COUNT]
 	var active: Dictionary = g.target
-	if not active.is_empty() and _tiro_3d.cutout.visible:
-		tag += "  ·  %.1f m" % _tiro_3d.camera.global_position.distance_to(_tiro_3d.cutout.global_position)
+	if not active.is_empty():
+		tag += "  ·  %.1f m" % _tiro_3d.distance_to_card(active.socket)
 	var tag_at := Vector2(Hud.S3 + 14.0, 211.0 + _safe_top())
 	var tag_w := _font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 	field.draw_rect(Rect2(tag_at - Vector2(11.0, 29.0), Vector2(tag_w + 22.0, 37.0)), Color(0.08, 0.10, 0.14, 0.82))
@@ -1667,9 +1726,9 @@ func _tiro_draw() -> void:
 
 	var fire := _fire_c()
 	for i in TIRO_MAG:
-		var at := fire + Vector2(-85.0 + i * 22.0, -FIRE_R - 32.0)
+		var at := fire + Vector2(-96.0 + i * 12.0, -FIRE_R - 32.0)
 		var color := Color("#ffd184") if i < int(g["mag"]) else Color("#34404d")
-		field.draw_rect(Rect2(at, Vector2(14.0, 14.0)), color)
+		field.draw_rect(Rect2(at, Vector2(8.0, 16.0)), color)
 	if float(g["reload"]) > 0.0:
 		field.draw_arc(fire, FIRE_R + 14.0, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - float(g["reload"]) / 0.82), 40, Hud.C_YELLOW, 7.0, true)
 	_draw_pad(tr("FUEGO"))
@@ -2410,6 +2469,13 @@ func _box_clock() -> void:
 		score_lbl.text = "%d:%02d" % [floori(seconds / 60.0), seconds % 60]
 
 func _esq_init() -> void:
+	if main == null or main.get("gfx_high"):
+		if not _champion:
+			_champion = Champion.new()
+			add_child(_champion)
+		_champion.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	elif _champion:
+		_champion.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	g = {"hands": {}, "deck": [], "order": -1, "hits": 0, "combo": 0, "record": 0,
 		"gloves": [{}, {}], "recoil": 0.0, "impact_side": 0, "impact_kind": 0,
 		"marks": [0, 0, 0], "bear_hits": 0, "attacker": 0, "seconds": -1,
@@ -2894,12 +2960,26 @@ func _box_champion(base: Transform2D, warning: float, reach: float, slip: float)
 	var hip := Vector2(sway * 0.29, cos(beat * 2) * 3 + dip * 0.32)
 	hip += Vector2(dodge.x * 0.26, maxf(0, dodge.y) * 0.32) * weight
 	var belt := Vector2(sway * 0.38 + dodge.x * weight * 0.36, hip.y)
+	var neck := Vector2(sway * 0.79, dip * 0.83 + cos(beat * 2 - 0.4) * 5)
+	neck += dodge * Vector2(0.71, 0.78) * evade
+	var chin := Vector2(240, 175)
+	var head := Vector2(sway * 0.94, dip * 0.90 + cos(beat * 2 - 0.7) * 5)
+	var tilt := slip * 0.21 + punch_x * 0.004 + sin(beat) * 0.035
+	head += dodge * evade
+	tilt += evade * dodge.x * 0.0021 - retreat * away * 0.09
+	if _champion and _champion.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+		var pulse := 0.0
+		if g.state == BoxPhase.WARNING:
+			pulse = 0.5 + 0.5 * cos((gt - g.since) * TAU * 3.0 / g.window)
+		_champion.pose(gt, hip, neck, head, tilt, g.attacker, warning, reach, cover, pulse, g.marks)
+		field.draw_set_transform_matrix(base)
+		field.draw_texture_rect(_champion.get_texture(), Rect2(-90, -66, 660, 660), false)
+		_xf_reset()
+		return
 	field.draw_set_transform_matrix(base)
 	_box_band(435, 529, Vector2.ZERO, Vector2.ZERO)
 	_box_band(358, 435, hip, Vector2.ZERO)
 	_box_band(306, 358, belt, hip)
-	var neck := Vector2(sway * 0.79, dip * 0.83 + cos(beat * 2 - 0.4) * 5)
-	neck += dodge * Vector2(0.71, 0.78) * evade
 	# El pecho continúa detrás de los guantes incluso al levantar la guardia.
 	_box_piece(PackedVector2Array([Vector2(145, 264), Vector2(313, 264), Vector2(313, 307), Vector2(145, 307)]),
 		Color.WHITE, PackedVector2Array([Vector2(145, 264)+belt, Vector2(313, 264)+belt, Vector2(313, 307)+belt, Vector2(145, 307)+belt]))
@@ -2913,11 +2993,6 @@ func _box_champion(base: Transform2D, warning: float, reach: float, slip: float)
 			Vector2(chest_low[i+1], 265), Vector2(chest_low[i], 265)]), Color.WHITE,
 			PackedVector2Array([Vector2(shoulder[i], 151)+neck, Vector2(shoulder[i+1], 151)+neck,
 			Vector2(waist[i+1], 265)+belt, Vector2(waist[i], 265)+belt]))
-	var chin := Vector2(240, 175)
-	var head := Vector2(sway * 0.94, dip * 0.90 + cos(beat * 2 - 0.7) * 5)
-	var tilt := slip * 0.21 + punch_x * 0.004 + sin(beat) * 0.035
-	head += dodge * evade
-	tilt += evade * dodge.x * 0.0021 - retreat * away * 0.09
 	var face := base * Transform2D(tilt, Vector2.ONE * (1.0 - 0.13 * retreat), 0.0, chin + head).translated_local(-chin)
 	field.draw_set_transform_matrix(face)
 	_box_piece(PackedVector2Array(BOX_HEAD))
@@ -3062,6 +3137,11 @@ func _esq_draw() -> void:
 	var foot := sz * Vector2(0.5, 0.723) + camera
 	var k := _box_scale()
 	_shadow(foot, k * 173, k * 20)
+	for side in [-1, 1]:
+		_shadow(foot + Vector2(side*99*k,0), k*58, k*10, 0.45)
+	for i in 28:
+		var dust := Vector2(fposmod(i*117.7 + 16*sin(gt*0.86+i),sz.x), fposmod(i*211.3-gt*(7+i%9),sz.y*0.68))
+		field.draw_circle(dust + camera*0.32, 1.1 + (i%4)*0.46, Color(1,0.84,0.52,0.24+0.16*sin(gt+i)))
 	var base := _xf * Transform2D(0, Vector2.ONE * k, 0, foot).translated_local(Vector2(-240, -529))
 	_box_champion(base, warning, reach, slip)
 	for side in 2:

@@ -49,6 +49,8 @@ func run() -> void:
 	var g := start_round()
 	check(gym.score_lbl.text == "2:00", "Reloj inicial")
 	check(gym._box_points[0].text == "0" and gym._box_points[1].text == "0", "Contadores iniciales")
+	gym._champion.pose(0.5, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, 0, 0, 0, 1, 0, 0, [1, 0, 0])
+	check(gym._champion.limbs[0].glove.scale.x > 2 and gym._champion.bruises[0].visible, "3D strike and bruise")
 	var first: int = g.order
 	var initial: float = g.window
 	touch(0.25, 0.8, true, 1)

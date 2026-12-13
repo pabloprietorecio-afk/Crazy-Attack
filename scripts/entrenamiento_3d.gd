@@ -2,7 +2,7 @@ class_name Entrenamiento3D
 extends Node
 ## Decorado a escala de los soldaditos. La cámara y las siluetas comparten el mismo mundo.
 
-const SECTION_DEPTH := 17.0
+const SECTION_DEPTH := 20.0
 const SECTION_COUNT := 6
 const RANGE := [5.4, 8.2, 6.8, 10.0, 7.6, 12.2]
 const SOCKET_COUNT := 3
@@ -19,8 +19,7 @@ var viewport: SubViewport
 var camera: Camera3D
 var world: Node3D
 var look := Vector2.ZERO
-var cutout: Node3D
-var card: MeshInstance3D
+var panels: Array[Node3D] = []
 
 var _bag_mesh: ArrayMesh
 var _sun: DirectionalLight3D
@@ -28,8 +27,6 @@ var _spots: Array[Dictionary] = []
 var _covers: Array[AABB] = []
 var _materials: Dictionary = {}
 var _cards: Dictionary = {}
-var _card_mask: Image
-var _card_size := Vector2.ZERO
 var _field_size := Vector2.ZERO
 var _scale := 0.8
 var _quality_ceiling := 0.8
@@ -84,13 +81,17 @@ func move_camera(elapsed: float, section_time: float, control: Vector2, delta: f
 	var travel := 0.0
 	for section in range(1, SECTION_COUNT):
 		travel += smoothstep(section * section_time - 1.25, section * section_time + 0.15, elapsed)
-	var distance := travel * SECTION_DEPTH
+	# Avance lento durante cada encuentro y carrera al cambiar de sala.
+	var progress := -travel
+	for section in SECTION_COUNT:
+		progress += smoothstep(section * section_time, (section + 1) * section_time - 1.25, elapsed)
+	var distance := travel * SECTION_DEPTH - 1.9 * (1.0 - progress)
 	var walking := absf(sin(PI * travel))
 	if control.length_squared() > 0.001:
 		rotate_view(control * Vector2(0.95, 0.70) * delta)
 	elif absf(walking) > 0.08:
 		look = look.move_toward(Vector2.ZERO, delta * 0.6)
-	camera.position = Vector3(0.12 * sin(travel * 1.3), EYE_HEIGHT + sin(elapsed * 15.0) * absf(walking) * 0.035, 0.75 - distance)
+	camera.position = Vector3(0.12 * sin(travel * 1.3) + sin(elapsed * 2.1) * 0.025, EYE_HEIGHT + sin(elapsed * 15.0) * walking * 0.035 + sin(elapsed * 4.2) * 0.012, 0.75 - distance)
 	camera.rotation = Vector3(-look.y + recoil * 0.009, -look.x, walking * 0.013)
 
 
@@ -113,11 +114,12 @@ func show_card(section: int, socket: int, art: String, extension: float, fold: f
 		_cards[art] = {"material": material, "mask": mask, "ratio": float(texture.get_width()) / texture.get_height()}
 	var stencil: Dictionary = _cards[art]
 	var spot: Dictionary = _spots[section * SOCKET_COUNT + socket]
-	if card.material_override != stencil["material"]:
-		_card_mask = stencil["mask"]
-		_card_size = Vector2(CARD_HEIGHT * float(stencil["ratio"]), CARD_HEIGHT)
-		(card.mesh as QuadMesh).size = _card_size
-		card.material_override = stencil["material"]
+	var cutout := panels[socket]
+	var card := cutout.get_child(0) as MeshInstance3D
+	if card.material_override != stencil.material:
+		cutout.set_meta("mask", stencil.mask)
+		(card.mesh as QuadMesh).size = Vector2(CARD_HEIGHT * float(stencil.ratio), CARD_HEIGHT)
+		card.material_override = stencil.material
 	cutout.position = (spot["hidden"] as Vector3).lerp(spot["out"], extension)
 	cutout.position.x += slide
 	cutout.rotation = Vector3(-fold * 1.35, float(spot["angle"]), 0.0)
@@ -125,13 +127,21 @@ func show_card(section: int, socket: int, art: String, extension: float, fold: f
 
 
 func hide_card() -> void:
-	cutout.visible = false
+	for panel in panels:
+		panel.visible = false
+
+
+func distance_to_card(socket: int) -> float:
+	return camera.global_position.distance_to(panels[socket].global_position)
 
 
 ## Intersección de la mira con el recorte. Una pared o una caja delante intercepta el rayo.
-func card_hit() -> Vector2:
+func card_hit(socket: int) -> Vector2:
+	var cutout := panels[socket]
 	if not cutout.visible:
 		return Vector2.INF
+	var _card_mask: Image = cutout.get_meta("mask")
+	var _card_size := ((cutout.get_child(0) as MeshInstance3D).mesh as QuadMesh).size
 	var pixel := Vector2(viewport.size) * RETICLE
 	var origin := camera.project_ray_origin(pixel)
 	var end := origin + camera.project_ray_normal(pixel) * 40.0
@@ -177,10 +187,11 @@ func _build_world() -> void:
 	surroundings.background_color = Color("#8ea6b1")
 	surroundings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	surroundings.ambient_light_color = Color("#edf1ee")
-	surroundings.ambient_light_energy = 0.66
+	surroundings.ambient_light_energy = 0.53
+	surroundings.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	surroundings.fog_enabled = true
 	surroundings.fog_light_color = Color("#9daeb4")
-	surroundings.fog_density = 0.009
+	surroundings.fog_density = 0.014
 	env.environment = surroundings
 	world.add_child(env)
 
@@ -217,24 +228,60 @@ func _build_world() -> void:
 	for slat in 8:
 		_box(Vector3(3.35, 0.08, 0.065), Vector3(0, 0.22 + slat * 0.32, -SECTION_DEPTH * SECTION_COUNT + 0.37), _material(Color("#6d828b")))
 
-	cutout = Node3D.new()
-	cutout.name = "CardboardCutout"
-	world.add_child(cutout)
-	card = MeshInstance3D.new()
-	card.mesh = QuadMesh.new()
-	card.position.y = CARD_HEIGHT * 0.5
-	cutout.add_child(card)
+	for slot in SOCKET_COUNT:
+		var cutout := Node3D.new()
+		panels.append(cutout)
+		world.add_child(cutout)
+		var card := MeshInstance3D.new()
+		card.mesh = QuadMesh.new()
+		card.position.y = CARD_HEIGHT * 0.5
+		cutout.add_child(card)
 	hide_card()
 
 
 func _build_section(section: int) -> void:
 	var z := -section * SECTION_DEPTH
+	# La altura, la cubierta y el color de la luz cambian entre decorados.
 	var wall := _material(SET_COLORS[section], SET_WALLS[section])
 	var frame := _material(Color("#584b3e") if section < 2 else Color("#324b56"))
 	var accent := _material(SET_MARKS[section])
 	var dark := _material(Color("#303c42"))
 	var wood := _material(Color("#d0a977"), "madera_refugio")
 	var line := _material(Color("#dec8a1"))
+	var light := OmniLight3D.new()
+	light.position = Vector3(0, 2.84, z - RANGE[section] + 1.3)
+	light.light_color = Color("#ffce89").lerp(SET_MARKS[section], 0.46)
+	light.light_energy = 2.8
+	light.omni_range = 6.5
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = 16.0
+	light.distance_fade_length = 4.0
+	world.add_child(light)
+	var glow := _material(Color("#ffe4ac"))
+	glow.emission_enabled = true
+	glow.emission = Color("#ffbc60")
+	glow.emission_energy_multiplier = 2.2
+	for arch in 3:
+		var az := z - 4.0 - arch * 4.4
+		for side in [-1, 1]:
+			var x: float = side * 2.82
+			match section:
+				0, 2: # Cerchas de taller y focos suspendidos.
+					_box(Vector3(0.20, 4.4, 0.18), Vector3(x, 2.2, az), frame)
+					_box(Vector3(2.94, 0.16, 0.22), Vector3(x * 0.5, 4.34, az), frame)
+					_box(Vector3(1.18, 0.08, 0.21), Vector3(x * 0.47, 4.21, az), glow)
+				1: # Estanterías de madera.
+					_box(Vector3(0.17, 1.3, 3.8), Vector3(x, 4.36, az), _material(Color.WHITE, "estante_libros"))
+					_box(Vector3(0.44, 0.14, 4.4), Vector3(x, 3.8, az), wood)
+				3:
+					for merlon in 2:
+						_box(Vector3(0.42, 0.68, 1.0), Vector3(x, 4.1, az - merlon * 2.2), wall)
+				4:
+					_box(Vector3(0.22, 5.3, 0.2), Vector3(x, 2.65, az), wood)
+					_box(Vector3(0.94, 1.35, 0.07), Vector3(x * 0.8, 4.48, az), _material(Color.WHITE, "barco_vela"))
+				5:
+					for bulb in 6:
+						_box(Vector3(0.14, 0.16, 0.14), Vector3(x, 3.86, az - bulb * 0.72), glow if bulb % 2 else accent)
 	if _bag_mesh == null:
 		var pieces := [MeshKit.ellip(Vector3.ZERO, Vector3(0.39, 0.13, 0.23), Color("#91885b"), Vector3.ZERO, MeshKit.MATTE, 12)]
 		for side in [-1, 1]:

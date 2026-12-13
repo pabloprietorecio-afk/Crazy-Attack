@@ -82,7 +82,7 @@ func _process(_delta: float) -> bool:
 			_snap(k + "_jugando")
 		if k == "marcha" and (gf == 560 or gf == 800):
 			_snap(k + "_jugando_%d" % gf)
-		if k == "tiro" and gf in [374, 624, 873, 1122, 1371]:
+		if k == "tiro" and gf in [544, 964, 1384, 1804, 2224]:
 			_snap(k + "_tramo_%d" % (1 + floori((gf - 100) / 249.0)))
 		if k == "punteria" and ent.g.cur < 6 and not ent.g.get("_shot_fall", false):
 			var active: Dictionary = ent.g.targets[ent.g.cur]
@@ -135,10 +135,10 @@ func _bot(k: String) -> void:
 				return
 			var stage: Entrenamiento3D = ent.get("_tiro_3d")
 			var vp_size := Vector2(stage.viewport.size)
-			var point := stage.cutout.to_global(Vector3(0.0, Entrenamiento3D.CARD_HEIGHT * 0.52, 0.0))
+			var point := stage.panels[target.socket].to_global(Vector3(0.0, Entrenamiento3D.CARD_HEIGHT * 0.52, 0.0))
 			var offset := stage.camera.unproject_position(point) / vp_size - Entrenamiento3D.RETICLE
 			offset.x *= vp_size.aspect()
-			if offset.length() < 0.024 and stage.card_hit() != Vector2.INF:
+			if offset.length() < 0.024 and stage.card_hit(target.socket) != Vector2.INF:
 				ent.call("_fire_press")
 			else:
 				ent.joy_v = offset.normalized() * clampf(sqrt(offset.length() * 7.0), 0.18, 1.0)
