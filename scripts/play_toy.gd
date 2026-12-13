@@ -2,7 +2,7 @@ extends Node
 
 const W = preload("res://scripts/mundial.gd")
 # Solo recursos creados para com.pabloprieto.crazyattack.
-const ANDROID_READY = false
+const ANDROID_READY = true
 const PROJECT = "163046959259"
 const BOARDS := {
 	"weekly": "CgkIm9Hsst8EEAIQKA",
