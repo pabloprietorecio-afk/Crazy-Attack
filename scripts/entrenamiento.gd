@@ -2429,6 +2429,8 @@ func _box_clear_point() -> void:
 ## El resultado se contabiliza al contacto. Solo se retrasa el cambio visual.
 func _box_point(index: int, total: int, contact: Vector2) -> void:
 	_box_clear_point()
+	if index == 0 and total == BOX_GOAL:
+		contact = field.size * Vector2(0.5, 0.28)
 	var target := _box_points[index]
 	_box_flying.text = str(total)
 	_box_flying.label_settings.font_color = target.label_settings.font_color
@@ -2918,20 +2920,20 @@ func _box_bruise(face: Transform2D, p: Vector2, count: int, slope: float, chin :
 	if count == 0:
 		return
 	var depth := clampf((count - 1) / 3.0, 0.0, 1.0)
-	var radius := lerpf(24.0, 35.0, depth) if not chin else lerpf(18.0, 27.0, depth)
+	var radius := lerpf(24.0, 35.0, depth) if not chin else lerpf(16.0, 22.0, depth)
 	var local := face * Transform2D(slope, Vector2(1, 0.57 if chin else 0.64), 0, p)
 	field.draw_set_transform_matrix(local)
 	for i in 9:
 		var t := i / 8.0
-		var tint := Color("#ce435a").lerp(Color("#48185e"), smoothstep(0, 0.62, t))
-		tint.a = (0.13 + 0.18 * t) * (1.0 + 0.46 * depth)
+		var tint := Color("#af4744").lerp(Color("#47203e"), smoothstep(0, 0.62, t))
+		tint.a = (0.085 + 0.126 * t) * (1.0 + 0.55 * depth)
 		var offset := Vector2(-4 * t, 3 * t)
 		field.draw_circle(offset, radius * (1.12 - 0.095 * i), tint, true, -1, true)
 	# Pequeñas zonas de inflamación rompen el borde circular y dejan ver el tejido.
 	for i in 5:
 		var point := Vector2.from_angle(2.4 * i + slope) * radius * 0.69
-		field.draw_circle(point, radius * (0.29 + i * 0.026), Color(0.39, 0.07, 0.38, 0.22 + depth * 0.16), true, -1, true)
-	field.draw_arc(Vector2(0, 1), radius * 0.81, 0.78, 2.45, 16, Color("#ffab98a8"), 2.8, true)
+		field.draw_circle(point, radius * (0.29 + i * 0.026), Color(0.37, 0.09, 0.22, 0.14 + depth * 0.13), true, -1, true)
+	field.draw_arc(Vector2(0, 1), radius * 0.81, 0.78, 2.45, 16, Color("#ffab985c"), 2.8, true)
 	# Arañazos de largo desigual en los pómulos. Dejar libre la costura del hocico.
 	if not chin:
 		var direction := 1 if slope > 0 else -1
@@ -2939,7 +2941,7 @@ func _box_bruise(face: Transform2D, p: Vector2, count: int, slope: float, chin :
 			var start := Vector2(direction * (7 * i - 10), 6 - 2 * i)
 			var end := start + Vector2(direction * (7 - i), -14 + 3 * i)
 			field.draw_line(start, end, Color("#2a113b"), 5, true)
-			field.draw_line(start + Vector2(1, 1), end + Vector2(1, 1), Color("#ffceac"), 1.6, true)
+			field.draw_line(start + Vector2(1, 1), end + Vector2(1, 1), Color("#e79a76bb"), 1.5, true)
 	field.draw_set_transform_matrix(face)
 
 
@@ -2959,7 +2961,7 @@ func _box_evade(lag: float) -> float:
 # Las cuatro vistas comparten un pivote en la nuca. La posición de cada
 # contusión se expresa en el espacio de la pose para que siga al pómulo.
 func _box_face(face: Transform2D, age: float) -> void:
-	var pose := 1 if fmod(gt + 1.15, 3.17) < 0.095 else 0
+	var pose := 1 if g.state == BoxPhase.ORDER and fmod(gt + 1.15, 3.17) < 0.095 else 0
 	if age < 0.52:
 		pose = 3 if g.impact_kind == 1 else 2
 	elif age < 0.72:
@@ -2973,7 +2975,7 @@ func _box_face(face: Transform2D, age: float) -> void:
 	field.draw_texture_rect_region(BOX_FACES, rect, Rect2(Vector2(pose%2, pose/2)*tile, tile))
 	var left := Vector2(191, 122)
 	var right := Vector2(298, 122)
-	var jaw := Vector2(246, 165)
+	var jaw := Vector2(246, 174)
 	if pose == 2:
 		left = Vector2(242, 119)
 		right = Vector2(340, 108)
@@ -2996,7 +2998,7 @@ func _box_fall(base: Transform2D, t: float) -> void:
 	var w := lerpf(495, 453, drop)
 	var h := w - 46 * drop + 18 * bounce
 	var offset := 19.0 * (1 if g.impact_side == 0 else -1) * (1.0-drop)
-	var bottom := 535.0 - 42*drop - 10*bounce
+	var bottom := 535.0 - 22*drop - 7*bounce
 	var mat := base * Transform2D(0, Vector2(w,h)/tile, 0, Vector2(240+offset-w*0.5,bottom-h))
 	field.draw_set_transform_matrix(mat)
 	field.draw_texture_rect_region(BOX_FALL, Rect2(Vector2.ZERO,tile), Rect2(Vector2(frame%2,frame/2)*tile,tile))
@@ -3059,7 +3061,7 @@ func _box_champion(base: Transform2D, warning: float, reach: float, slip: float)
 	for i in 3:
 		_box_piece(PackedVector2Array([Vector2(chest_top[i], 197), Vector2(chest_top[i+1], 197),
 			Vector2(chest_low[i+1], 265), Vector2(chest_low[i], 265)]), Color.WHITE,
-			PackedVector2Array([Vector2(shoulder[i], 151)+neck, Vector2(shoulder[i+1], 151)+neck,
+			PackedVector2Array([Vector2(shoulder[i], 151 + absf(shoulder[i]-240)*0.46)+neck, Vector2(shoulder[i+1], 151 + absf(shoulder[i+1]-240)*0.46)+neck,
 			Vector2(waist[i+1], 265)+belt, Vector2(waist[i], 265)+belt]))
 	var face := base * Transform2D(tilt, Vector2.ONE * (1.0 - 0.13 * retreat), 0.0, chin + head).translated_local(-chin)
 	_box_face(face, impact_age)
@@ -3209,9 +3211,15 @@ func _esq_draw() -> void:
 	field.draw_texture_rect(preload("res://assets/entreno/ring.webp"), Rect2(camera * 0.16 - sz * 0.05, sz * 1.1), false)
 	var foot := sz * Vector2(0.5, 0.723) + camera
 	var k := _box_scale()
-	_shadow(foot, k * 173, k * 20)
-	for side in [-1, 1]:
-		_shadow(foot + Vector2(side*99*k,0), k*58, k*10, 0.45)
+	var grounded := smoothstep(0.91, 1.18, g.finish_time)
+	var shadow_center := foot - Vector2(0, k * lerpf(3, 73, grounded))
+	for layer in 5:
+		var spread := 1.0 - layer * 0.115
+		_shadow(shadow_center, k * lerpf(178, 223, grounded) * spread,
+			k * lerpf(22, 66, grounded) * spread, 0.105 + grounded * 0.066)
+	if grounded < 1:
+		for side in [-1, 1]:
+			_shadow(foot + Vector2(side*107*k,-5*k), k*54, k*9, 0.34*(1.0-grounded))
 	for i in 28:
 		var dust := Vector2(fposmod(i*117.7 + 16*sin(gt*0.86+i),sz.x), fposmod(i*211.3-gt*(7+i%9),sz.y*0.68))
 		field.draw_circle(dust + camera*0.32, 1.1 + (i%4)*0.46, Color(1,0.84,0.52,0.24+0.16*sin(gt+i)))
