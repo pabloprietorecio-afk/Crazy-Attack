@@ -1,0 +1,33 @@
+name: Capturas del campeonato
+on:
+  push:
+    branches: [codex/mundial-semanal]
+    paths: ['tests/panel_mundial.gd', '.github/workflows/mundial.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capturas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar Godot
+        run: |
+          curl -fsSL --retry 4 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          echo "GODOT=/tmp/godot/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Importar
+        id: import_project
+        run: '"$GODOT" --headless --path . --import > /tmp/import.log 2>&1 || { tail -100 /tmp/import.log; exit 1; }'
+      - name: Pantalla vertical
+        run: |
+          set -o pipefail
+          xvfb-run -a -s '-screen 0 1280x1600x24' "$GODOT" --resolution 720x1280 --rendering-method gl_compatibility --audio-driver Dummy -s tests/panel_mundial.gd |& tee /tmp/capturas.log
+          ! grep -E "SCRIPT ERROR|^ERROR:" /tmp/capturas.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: campeonato
+          path: /tmp/toy-*.png
+          if-no-files-found: error

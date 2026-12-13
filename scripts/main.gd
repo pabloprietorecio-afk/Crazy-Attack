@@ -485,6 +485,12 @@ var zshadow_mesh: Mesh
 var zshadow_mat: StandardMaterial3D
 
 
+const Weekly = preload("res://scripts/mundial.gd")
+var weekly := Weekly.new()
+const Service = preload("res://scripts/expediente.gd")
+var record := {}
+var dossier
+
 func _ready() -> void:
 	var initial_load := get_tree().has_meta("arranque")
 	if initial_load:
@@ -577,6 +583,8 @@ func _ready() -> void:
 	entreno = Entrenamiento.new()
 	entreno.setup(self)
 	hud.root.add_child(entreno)
+	dossier = preload("res://scripts/panel_mundial.gd").new()
+	dossier.install(self)
 	hud.training_pressed.connect(func() -> void: hud.load_screen(entreno.open))
 	entreno.changed.connect(func() -> void:
 		if hud.shop.visible:
@@ -794,9 +802,10 @@ func _load() -> void:
 		vol_music = clamp(float(cf.get_value("s", "vol_music", 1.0)), 0.0, 1.0)
 		vol_fx = clamp(float(cf.get_value("s", "vol_fx", 1.0)), 0.0, 1.0)
 
+	record = Service.read_record(cf,self)
 
 func _save() -> void:
-	if skip_save:
+	if skip_save or weekly.active:
 		return
 	var cf := ConfigFile.new()
 	cf.set_value("p", "campaign_format", 2)
@@ -830,6 +839,7 @@ func _save() -> void:
 	cf.set_value("s", "fps", show_fps)
 	cf.set_value("s", "vol_music", vol_music)
 	cf.set_value("s", "vol_fx", vol_fx)
+	cf.set_value("service","v1",record)
 	cf.save(SAVE_PATH)
 
 
@@ -1175,7 +1185,7 @@ func setup_level(initial_load: bool = false) -> void:
 	# la misma partida con la misma semilla
 	rrng.seed = level * 104723 + _dl() * 17 + seed_offset * 3301
 	var d: Dictionary = DIFF[_dl()]
-	level_len = min(260.0 + level * 22.0, 560.0)
+	level_len = 880.0 if weekly.active else min(260.0 + level * 22.0, 560.0)
 	z_stop = -level_len
 	start_count = 1 + 2 * int(upgrades["cuartel"]) + (3 if corps == "marina" else 0)
 	count = start_count
@@ -1255,7 +1265,10 @@ func setup_level(initial_load: bool = false) -> void:
 	var titan_kind := Titan.kind_for(level) if test_roster.is_empty() else ""
 	if initial_load:
 		await _startup_stage(0.81, "Preparando escenario")
+	var layout_state := rng.state
 	_build_track(not titan_kind.is_empty())
+	if weekly.active:
+		rng.state = layout_state
 	if initial_load:
 		await _startup_stage(0.90, "Preparando misión")
 	# secuencia del nivel: puertas alternadas con acciones (hordas, barriles, obstáculos, casillas, cajas)
@@ -2290,6 +2303,11 @@ func _on_next() -> void:
 
 
 func _on_retry() -> void:
+	if weekly.active:
+		_unpause()
+		weekly.restore(self)
+		weekly.begin(self, Weekly.now())
+		return
 	_unpause()
 	sfx.play("click")
 	setup_level()
@@ -2297,6 +2315,9 @@ func _on_retry() -> void:
 
 
 func _on_menu() -> void:
+	if weekly.active:
+		weekly.restore(self)
+		_save()
 	_unpause()
 	sfx.play("click")
 	sfx.stop_music()
@@ -2339,6 +2360,9 @@ func _notification(what: int) -> void:
 ## Atrás en Android: pausa en partida, continúa si ya está en pausa, vuelve al menú
 ## desde el resultado y solo cierra el juego desde el menú.
 func _on_back() -> void:
+	if dossier and dossier.visible:
+		dossier.hide()
+		return
 	if hud == null:
 		return
 	if hud.is_pause_shown():
@@ -2401,7 +2425,7 @@ func _on_scene(step: int) -> void:
 func _end(won: bool) -> void:
 	if state == State.END:
 		return
-	if not won and count <= 0 and not _revive_used and not autoplay and monet and monet.ads_available():
+	if not weekly.active and not won and count <= 0 and not _revive_used and not autoplay and monet and monet.ads_available():
 		_revive_used = true
 		_resume_state = state
 		state = State.END
@@ -2418,6 +2442,15 @@ func _end(won: bool) -> void:
 	_refresh_specials_hud()
 	sfx.set_tension(0.0)
 	sfx.stop_music()
+	if weekly.active:
+		weekly.finish(self,won)
+		Engine.time_scale = 1.0
+		_save()
+		finished.emit(won)
+		if not autoplay:
+			_on_menu.call_deferred()
+			dossier.show_result.call_deferred()
+		return
 	var d: Dictionary = DIFF[_dl()]
 	var gain: int = 0
 	var stars: int = 0
@@ -2484,6 +2517,7 @@ func _end(won: bool) -> void:
 		"lost": lost_total, "gained": gained_total, "progress": progress,
 		"merits": m_gain, "m_before": m_before, "m_after": merits, "r_before": r_before, "r_after": r_after, "promo": promo,
 		"level": lvl_played, "best_before": best_before, "replay": replay, "tip": tip}
+	Service.mission(self,won,lvl_played,stars)
 	_save()
 	hud.set_top(level, difficulty, coins)
 	finished.emit(won)
@@ -2613,6 +2647,18 @@ func _adaptive_graphics(_delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_adaptive_graphics(delta)
+	if not weekly.active:
+		_simulate(delta)
+		return
+	weekly.carry += delta
+	while weekly.active and weekly.carry + 1e-9 >= Weekly.STEP:
+		weekly.carry -= Weekly.STEP
+		weekly.ticks += 1
+		_simulate(Weekly.STEP)
+		if weekly.active and weekly.ticks >= Weekly.LIMIT:
+			_end(false)
+
+func _simulate(delta: float) -> void:
 	t += delta
 	_step_room_toys(delta)
 	if state in [State.RUN, State.BOSS] and titan != null and titan.phase == "dead":
@@ -2743,7 +2789,7 @@ func _step_squad(delta: float) -> void:
 		# al chocar con el enemigo (horda u oso intermedio) el pelotón se para y pelea quieto
 		var halt: bool = squad_engaged or horde_contact
 		march = move_toward(march, 0.0 if halt else 1.0, delta * (7.0 if halt else 3.0))
-		squad_z -= RUN_SPEED * march * delta
+		squad_z -= (5.0 if weekly.active else RUN_SPEED) * march * delta
 		if squad_z <= z_stop:
 			squad_z = z_stop
 			state = State.BOSS
@@ -3569,7 +3615,7 @@ func _toughen(e: Dictionary, seconds: float) -> void:
 
 
 func _targets() -> Array:
-	var f: int = Engine.get_process_frames()
+	var f: int = -weekly.ticks-2 if weekly.active else Engine.get_process_frames()
 	if f == _tg_frame:
 		return _tg_cache
 	_tg_frame = f
@@ -3901,7 +3947,7 @@ func _kill_boss() -> void:
 	for k in 5:
 		var tf := get_tree().create_timer(0.3 + k * 0.25, true, false, true)
 		tf.timeout.connect(func() -> void:
-			if is_instance_valid(level_root):
+			if is_same(boss, defeated) and is_instance_valid(level_root):
 				Fx.firework(level_root, Vector3(rng.randf_range(-5, 5), rng.randf_range(5, 9), squad_z - rng.randf_range(10, 18)))
 				sfx.play("pop", -4.0, rng.randf_range(1.2, 1.6)))
 	_end(true)
@@ -7475,6 +7521,10 @@ func _boss_toughen(b: Dictionary) -> void:
 	if float(b["hp"]) < floor_hp:
 		b["hp"] = floor_hp
 		b["max"] = floor_hp
+	if weekly.active:
+		b["guard_share"] = 0.4
+		b["hp"] *= 0.4
+		b["max"] = b["hp"]
 	b["fresh"] = false
 
 
@@ -8347,6 +8397,15 @@ func _miles(n: int) -> String:
 
 
 func _on_coins_granted(n: int, _why: String) -> void:
+	if weekly.active:
+		# Compra ya consolidada por facturación durante el reto.
+		if not skip_save:
+			var cf := ConfigFile.new()
+			cf.load(SAVE_PATH)
+			cf.set_value("p","coins",coins+n)
+			cf.save(SAVE_PATH)
+		coins += n
+		return
 	coins += n
 	_save()
 	sfx.play("pickup", -2.0, 1.1)
@@ -13610,3 +13669,6 @@ func _bolt_mesh() -> ArrayMesh:
 		g.append(MeshKit.part(MeshKit.cylinder(0.72, 0.06, 6), Vector3(0, 0, 0.13), Color("#8C5A2B"), Vector3.ONE, Vector3(90, 0, 0), MeshKit.MATTE))
 		bolt_mesh = MeshKit.merge([[g, MeshKit.PLASTIC, MeshKit.toy_mat()]])
 	return bolt_mesh
+
+func _record_training(k: String, data: Dictionary, skill: int) -> void:
+	Service.training(self,k,data,skill)

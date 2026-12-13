@@ -980,6 +980,8 @@ func _finish() -> void:
 	if int(lv[k]) >= GEAR_LEVEL and s > 0:
 		main.training_rewards += 1
 	best[k] = maxi(int(best[k]), _score_num())
+	if not _continued and main and main.has_method("_record_training"):
+		main._record_training(k,g,L)
 	_save()
 	if main and main.has_method("_save"):
 		main.call("_save")
