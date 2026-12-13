@@ -7,7 +7,7 @@ const GOALS := [[1,5,12,25,37],[3,15,36,75,111],[1,5,15,30,50],[1,2,3,5,7],
 
 static func read_record(cf: ConfigFile, m) -> Dictionary:
 	var d := {"since":Time.get_date_string_from_system(true),"recent":[],"practice":{},"earned":[],
-		"wins":0,"streak":0,"sessions":0,"alias":"","archive":[],"best3d":0}
+		"wins":0,"streak":0,"sessions":0,"alias":"","archive":[],"best3d":0,"last_week":0}
 	for key in KEYS:
 		d[key] = 0
 	var old = cf.get_value("service","v1",{})

@@ -450,6 +450,7 @@ var hazard_cd: float = 0.0
 var tile_acc: float = 0.0
 var mat_cache: Dictionary = {}
 var rng := RandomNumberGenerator.new()
+var visual_rng := rng
 var _prog: float = 0.0  # 0 al principio del nivel, 1 al final (rampa de dificultad interna)
 
 # ajustes (se guardan) y fuente de los textos 3D
@@ -489,6 +490,8 @@ const Weekly = preload("res://scripts/mundial.gd")
 var weekly := Weekly.new()
 const Service = preload("res://scripts/expediente.gd")
 var record := {}
+var cloud := preload("res://scripts/nube_toy.gd").new()
+var games := preload("res://scripts/play_toy.gd").new()
 var dossier
 
 func _ready() -> void:
@@ -584,7 +587,13 @@ func _ready() -> void:
 	entreno.setup(self)
 	hud.root.add_child(entreno)
 	dossier = preload("res://scripts/panel_mundial.gd").new()
+	add_child(cloud)
+	add_child(games)
 	dossier.install(self)
+	if not skip_save:
+		games.install(self)
+		if cloud.available() and not FileAccess.file_exists(SAVE_PATH):
+			cloud.queue_save()
 	hud.training_pressed.connect(func() -> void: hud.load_screen(entreno.open))
 	entreno.changed.connect(func() -> void:
 		if hud.shop.visible:
@@ -840,8 +849,9 @@ func _save() -> void:
 	cf.set_value("s", "vol_music", vol_music)
 	cf.set_value("s", "vol_fx", vol_fx)
 	cf.set_value("service","v1",record)
-	cf.save(SAVE_PATH)
-
+	cf.set_value("service","date", Weekly.now())
+	if cf.save(SAVE_PATH)==OK and cloud.is_inside_tree():
+		cloud.queue_save()
 
 func _on_settings(sound: bool, vib: bool) -> void:
 	sound_on = sound
@@ -1180,6 +1190,9 @@ func setup_level(initial_load: bool = false) -> void:
 	titan = null
 	b_pos.clear(); b_vel.clear(); b_life.clear(); b_dmg.clear(); b_col.clear(); b_sp.clear()
 	rng.seed = level * 7919 + _dl() * 31 + seed_offset * 104729
+	visual_rng = RandomNumberGenerator.new() if weekly.active else rng
+	if weekly.active:
+		visual_rng.seed = seed_offset * 3571
 	wrng.seed = level * 92821 + _dl() * 13 + seed_offset * 7177
 	# 5 dic: rrng no tenía semilla y mueve el bamboleo de los osos rodando: el bot no repetía
 	# la misma partida con la misma semilla
@@ -2304,9 +2317,13 @@ func _on_next() -> void:
 
 func _on_retry() -> void:
 	if weekly.active:
+		if weekly.week != Weekly.period(Weekly.now()):
+			_on_menu()
+			dossier.open(-1)
+			return
 		_unpause()
 		weekly.restore(self)
-		weekly.begin(self, Weekly.now())
+		weekly.begin(self, Weekly.now(),weekly.player)
 		return
 	_unpause()
 	sfx.play("click")
@@ -2444,6 +2461,8 @@ func _end(won: bool) -> void:
 	sfx.stop_music()
 	if weekly.active:
 		weekly.finish(self,won)
+		if weekly.result.official:
+			games.finish()
 		Engine.time_scale = 1.0
 		_save()
 		finished.emit(won)
@@ -2654,6 +2673,9 @@ func _process(delta: float) -> void:
 	while weekly.active and weekly.carry + 1e-9 >= Weekly.STEP:
 		weekly.carry -= Weekly.STEP
 		weekly.ticks += 1
+		if weekly.ticks%30 == 1:
+			var seconds := ceili((Weekly.LIMIT-weekly.ticks)/30.0)
+			hud.prog_label.text = "%s · %d:%02d" % [tr("Práctica local" if weekly.player.is_empty() else "Campeonato mundial"),seconds/60,seconds%60]
 		_simulate(Weekly.STEP)
 		if weekly.active and weekly.ticks >= Weekly.LIMIT:
 			_end(false)
@@ -2945,7 +2967,7 @@ func _step_zombies(delta: float) -> void:
 					# oso y, sin compensarlo, el oso moría antes de la pelea cuerpo a cuerpo
 					if zb.get("brute", false):
 						_toughen(zb, float(DIFF[_dl()]["brute_t"]))
-						sfx.play("gr" + str(1 + rng.randi() % 3), 0.0, 0.6)
+						sfx.play("gr" + str(1 + visual_rng.randi() % 3), 0.0, 0.6)
 					else:
 						_toughen(zb, float(DIFF[_dl()]["mini_t"]) * 8.0 / RUN_SPEED)
 						sfx.say("oso_grande", 2)
@@ -2956,31 +2978,31 @@ func _step_zombies(delta: float) -> void:
 					if groups[gi]["look"] in ["muneco_nieve", "duende"] and Dioramas.SURFACES.has(theme) and count >= 5 and -squad_z > level_len * 0.18 and sky_drops.is_empty() and _calm_now(true):
 						zb["toy_windup"] = 0.0
 						zb["toy_payload"] = "regalo" if groups[gi]["look"] == "duende" else "nieve"
-					sfx.play("growl", -4.0, rng.randf_range(0.85, 1.15), 0.3)
+					sfx.play("growl", -4.0, visual_rng.randf_range(0.85, 1.15), 0.3)
 					# cada tanda se anuncia con su sonido (la muñeca da miedo; los peluches, en masa)
 					var look: String = String(groups[gi]["look"])
 					if sfx.has("toy_" + look):
 						sfx.play("toy_" + look, -1.0, 1.0, 0.6)
 					if look == "oso":
 						# los osos llegan gruñendo, con el gemido de la masa por debajo
-						sfx.play("osos", -2.0, rng.randf_range(0.92, 1.06), 1.5)
-						sfx.play("horda", -10.0, rng.randf_range(0.95, 1.05), 1.5)
+						sfx.play("osos", -2.0, visual_rng.randf_range(0.92, 1.06), 1.5)
+						sfx.play("horda", -10.0, visual_rng.randf_range(0.95, 1.05), 1.5)
 						growl_t = 1.2
 					elif look == "cascanueces":
 						# castañeteo de dientes de madera, redoble y gritos de terror
-						sfx.play("cascanueces", -2.0, rng.randf_range(0.95, 1.05), 1.5)
+						sfx.play("cascanueces", -2.0, visual_rng.randf_range(0.95, 1.05), 1.5)
 						if not nut_shout:
 							nut_shout = true
 							hud.shout_text("¡CASCANUECES!", Color("#FF5A4E"), 64)
 					elif Locales.has(look):
 						var ld: Dictionary = Locales.def(look)
 						var snd: String = String(ld.get("sound", ""))
-						sfx.play(snd if snd != "" and sfx.has(snd) else "horda", -2.0, rng.randf_range(0.95, 1.05), 1.5)
+						sfx.play(snd if snd != "" and sfx.has(snd) else "horda", -2.0, visual_rng.randf_range(0.95, 1.05), 1.5)
 						if not _local_shout.has(look):
 							_local_shout[look] = true
 							hud.shout_text(String(ld.get("shout", "")), Color("#FF5A4E"), 64)
 					else:
-						sfx.play("muneca" if look == "muneca" else "conejos", -3.0, rng.randf_range(0.95, 1.05), 1.5)
+						sfx.play("muneca" if look == "muneca" else "conejos", -3.0, visual_rng.randf_range(0.95, 1.05), 1.5)
 			else:
 				if ahead < 60.0:
 					_animate_bear(zb, delta, 0.15)
@@ -3013,7 +3035,7 @@ func _step_zombies(delta: float) -> void:
 		if not zb["lunged"] and dist < 6.5 and not zb["big"]:
 			zb["lunged"] = true
 			zb["lunge"] = 0.6
-			sfx.play("growl2", -6.0, rng.randf_range(0.9, 1.3), 0.15)
+			sfx.play("growl2", -6.0, visual_rng.randf_range(0.9, 1.3), 0.15)
 		var lunge: float = max(float(zb["lunge"]) - delta, 0.0)
 		zb["lunge"] = lunge
 		var sp: float = float(zb["speed"]) * lurch * (2.4 if lunge > 0.0 else 1.0)
@@ -3152,7 +3174,7 @@ func _step_zombies(delta: float) -> void:
 	if growl_t <= 0.0 and (bear_near or not big_active.is_empty()):
 		growl_t = rng.randf_range(0.6, 1.6)
 		var big_g: bool = not big_active.is_empty() and (not bear_near or rng.randf() < 0.4)
-		sfx.play(["gr1", "gr2", "gr3"][rng.randi() % 3], -2.0 if big_g else -8.0, rng.randf_range(0.62, 0.75) if big_g else rng.randf_range(0.9, 1.25), 0.25)
+		sfx.play(["gr1", "gr2", "gr3"][visual_rng.randi() % 3], -2.0 if big_g else -8.0, visual_rng.randf_range(0.62, 0.75) if big_g else visual_rng.randf_range(0.9, 1.25), 0.25)
 	if not big_active.is_empty() and state == State.RUN:
 		hud.set_boss(String(big_active["name"]), float(big_active["hp"]) / float(big_active["max"]), int(ceil(float(big_active["hp"]))), _head_screen(big_active, 3.6 if big_active["parts"].has("toon") else 2.6))
 	elif state == State.RUN:
@@ -3451,12 +3473,12 @@ func _boss_throw(kind: String, k: int = 0, held: MeshInstance3D = null) -> void:
 	if kind == "disco":
 		pballs.back()["vx"] = (1.0 if k % 2 == 0 else -1.0) * rng.randf_range(3.6, 5.0)
 		boss["lunge"] = 0.4
-		sfx.play("mono_disco", -2.0, rng.randf_range(0.95, 1.08), 0.1)
+		sfx.play("mono_disco", -2.0, visual_rng.randf_range(0.95, 1.08), 0.1)
 		return
 	if kind == "engranaje":
 		boss["lunge"] = 0.4
 		boss["squash"] = 0.6
-		sfx.play("engr_ruedas", -2.0, rng.randf_range(0.95, 1.05), 0.2)
+		sfx.play("engr_ruedas", -2.0, visual_rng.randf_range(0.95, 1.05), 0.2)
 		return
 	if kind == "patito":
 		pballs.back()["quiet"] = k > 0
@@ -3707,7 +3729,7 @@ func _step_fire(delta: float) -> void:
 		if flashes < 3:
 			flashes += 1
 			fx.emit(from, Fx.K_SPARK, [Color(3.0, 2.4, 0.8)], 1, 0.0, 0.5, 0.06, 0.0, 0.0, 2.2, 0.0)
-		sfx.play("pew", -16.0, rng.randf_range(0.9, 1.15), 0.06)
+		sfx.play("pew", -16.0, visual_rng.randf_range(0.9, 1.15), 0.06)
 	# bazuca: corchos-cohete con estela que explotan en área
 	if bazooka_lv > 0:
 		rocket_acc += delta * bazooka_lv * clamp(0.6 + count * 0.01, 0.6, 2.2)
@@ -3819,7 +3841,7 @@ func _step_bullets(delta: float) -> void:
 				_sp_hit = bool(b_sp[i])
 				_damage(struck, float(b_dmg[i]), contact)
 				_sp_hit = false
-				sfx.play("fump", -12.0, rng.randf_range(0.9, 1.1), 0.05)
+				sfx.play("fump", -12.0, visual_rng.randf_range(0.9, 1.1), 0.05)
 		i -= 1
 	var mm: MultiMesh = bullets_mm.multimesh
 	var n: int = min(b_pos.size(), MAX_BULLETS)
@@ -3862,7 +3884,7 @@ func _kill_zombie(zb: Dictionary, by_bullet: bool) -> void:
 	Flames.burn(node.global_position, 0.3 * node.scale.x, 2.6 if big else 2.0)
 	node.queue_free()
 	_group_dec(int(zb["group"]))
-	sfx.play("rip", -4.0, rng.randf_range(0.85, 1.2), 0.05)
+	sfx.play("rip", -4.0, visual_rng.randf_range(0.85, 1.2), 0.05)
 	if by_bullet:
 		kills += 1
 		combo = combo + 1 if combo_timer > 0.0 else 1
@@ -3948,8 +3970,8 @@ func _kill_boss() -> void:
 		var tf := get_tree().create_timer(0.3 + k * 0.25, true, false, true)
 		tf.timeout.connect(func() -> void:
 			if is_same(boss, defeated) and is_instance_valid(level_root):
-				Fx.firework(level_root, Vector3(rng.randf_range(-5, 5), rng.randf_range(5, 9), squad_z - rng.randf_range(10, 18)))
-				sfx.play("pop", -4.0, rng.randf_range(1.2, 1.6)))
+				Fx.firework(level_root, Vector3(visual_rng.randf_range(-5, 5), visual_rng.randf_range(5, 9), squad_z - visual_rng.randf_range(10, 18)))
+				sfx.play("pop", -4.0, visual_rng.randf_range(1.2, 1.6)))
 	_end(true)
 
 
@@ -4056,7 +4078,7 @@ func _soldier_deaths(n: int) -> void:
 		var o: Vector3 = offs[nv - 1 - k]
 		Fx.plastic_bits(level_root, Vector3(squad_x, 0.3, squad_z) + o, 5)
 		_add_corpse(Vector3(squad_x, 0.0, squad_z) + o)
-	sfx.play("clac", -6.0, rng.randf_range(0.9, 1.2), 0.04)
+	sfx.play("clac", -6.0, visual_rng.randf_range(0.9, 1.2), 0.04)
 
 
 ## Soldados muertos aplastados que se quedan en el camino (ronda 10, petición de Pablo). Un
@@ -4126,7 +4148,7 @@ func _sync_soldiers(delta: float) -> void:
 	var nr: int = int(ranks[0]) + int(ranks[1])
 	var n: int = clampi(count - nr, 0, MAX_VISIBLE)
 	while offs.size() < n:
-		offs.append(Vector3(rng.randf_range(-0.2, 0.2), 0, rng.randf_range(-0.2, 0.2)))
+		offs.append(Vector3(visual_rng.randf_range(-0.2, 0.2), 0, visual_rng.randf_range(-0.2, 0.2)))
 		pops.append(0.0)
 	while offs.size() > n:
 		offs.pop_back()
@@ -4832,9 +4854,9 @@ func _animate_bear_base(zb: Dictionary, delta: float, move: float) -> void:
 ## Voz del conejo jefe (ElevenLabs, ronda 13): una de sus cuatro tomas.
 func _bunny_voice(vol_db: float = 0.0) -> void:
 	if sfx.eleven:
-		sfx.play("jc%d" % (1 + rng.randi() % 4), vol_db, rng.randf_range(0.96, 1.04))
+		sfx.play("jc%d" % (1 + visual_rng.randi() % 4), vol_db, visual_rng.randf_range(0.96, 1.04))
 	else:
-		sfx.play("conejos", vol_db, rng.randf_range(0.72, 0.8))
+		sfx.play("conejos", vol_db, visual_rng.randf_range(0.72, 0.8))
 
 
 ## Alarido de un jefe (furia o derrota): el conejo con su voz, los demás con el rugido corto.
@@ -4843,11 +4865,11 @@ func _boss_cry(b: Dictionary) -> void:
 		"conejo":
 			_bunny_voice()
 		"ventrilocuo":
-			sfx.play("ventri_risa", 0.0, rng.randf_range(0.95, 1.05))
+			sfx.play("ventri_risa", 0.0, visual_rng.randf_range(0.95, 1.05))
 		"mono_platillos":
-			sfx.play("mono_chillido", 0.0, rng.randf_range(0.95, 1.05))
+			sfx.play("mono_chillido", 0.0, visual_rng.randf_range(0.95, 1.05))
 		"pato":
-			sfx.play("pato_graznido", 0.0, rng.randf_range(0.95, 1.05))
+			sfx.play("pato_graznido", 0.0, visual_rng.randf_range(0.95, 1.05))
 		"cascanueces_engranajes":
 			sfx.play("engr_cuerda", 0.0, 0.8)
 			sfx.play("cascanueces", -3.0, 0.75)
@@ -4860,7 +4882,7 @@ func _boss_cry(b: Dictionary) -> void:
 func _roar(zb: Dictionary) -> void:
 	zb["roared"] = true
 	zb["roar"] = 1.6
-	sfx.play("rugido", 2.0, rng.randf_range(0.95, 1.03))
+	sfx.play("rugido", 2.0, visual_rng.randf_range(0.95, 1.03))
 	# ronda 16 (Pablo: bajar el resto del sonido mientras ruge «no queda bien»): sin sfx.duck
 	shake = max(shake, 0.7)
 	fov_kick = 5.0
@@ -5156,7 +5178,7 @@ func _step_hazards(delta: float) -> void:
 			var before: int = count
 			count = max(count - lost, 0)
 			_soldier_deaths(min(before - count, 5))
-			sfx.play("thud", -2.0, rng.randf_range(0.9, 1.1))
+			sfx.play("thud", -2.0, visual_rng.randf_range(0.9, 1.1))
 			sfx.voice("oh", -3.0, 2.5)
 			shake = max(shake, 0.22)
 			_vibrate(35)
@@ -5179,7 +5201,7 @@ func _step_tiles(delta: float) -> void:
 					var c: Color = Color("#F2F2E6") if tl["kind"] == "glue" else Color("#B6FF3B")
 					Fx.sparks(level_root, Vector3(squad_x + rng.randf_range(-r, r), 0.3, squad_z + rng.randf_range(-r, r)), c, 4)
 			if rng.randf() < delta * 8.0:
-				sfx.play("squelch" if tl["kind"] == "glue" else "clac", -8.0, rng.randf_range(0.8, 1.3), 0.08)
+				sfx.play("squelch" if tl["kind"] == "glue" else "clac", -8.0, visual_rng.randf_range(0.8, 1.3), 0.08)
 
 
 # ------------------------------------------------------------ brutos y gigantes de los lados
@@ -6330,7 +6352,7 @@ func _step_planes(delta: float) -> void:
 			continue
 		if not node.visible:
 			node.visible = true
-			sfx.play("avion", 2.0, rng.randf_range(0.95, 1.05))
+			sfx.play("avion", 2.0, visual_rng.randf_range(0.95, 1.05))
 		var x: float = float(pl["x"]) + dir * PLANE_SPEED * delta
 		pl["x"] = x
 		node.position = Vector3(x, PLANE_Y + sin(t * 3.0) * 0.15, float(pl["z"]))
@@ -6376,7 +6398,7 @@ func _release_ball(dr: Dictionary, from: Vector3) -> void:
 	dr["from"] = from
 	dr["state"] = 1
 	dr["t"] = 0.0
-	sfx.play("silbido", -4.0, rng.randf_range(0.9, 1.1), 0.1)
+	sfx.play("silbido", -4.0, visual_rng.randf_range(0.9, 1.1), 0.1)
 
 
 func _step_sky_drops(delta: float) -> void:
@@ -6417,7 +6439,7 @@ func _ball_land(dr: Dictionary) -> void:
 	Fx.smoke(level_root, c + Vector3(0, 0.3, 0), 12)
 	fx.emit(c + Vector3(0, 0.2, 0), Fx.K_PUFF, [Color("#D9C2A0"), Color("#BFA886")], 10, 2.0, 5.0, 0.6, -1.0, 0.2, 0.9, 2.5)
 	Fx.confetti(level_root, c + Vector3(0, 0.5, 0), MeshKit.STUFFING, 10, 0.8)
-	sfx.play("thud", 4.0, rng.randf_range(0.6, 0.75))
+	sfx.play("thud", 4.0, visual_rng.randf_range(0.6, 0.75))
 	sfx.play("squelch", -2.0, 0.8, 0.05)
 	shake = max(shake, 0.45)
 	_vibrate(50)
@@ -6931,7 +6953,7 @@ func _throw_grenade(to: Vector3) -> void:
 	ring.position = Vector3(to.x, 0.07, to.z)
 	var dist: float = Vector2(to.x - from.x, to.z - from.z).length()
 	nades.append({"node": node, "ring": ring, "from": from, "to": to, "t": 0.0, "dur": 0.95 + dist * 0.02, "apex": 3.0 + dist * 0.14})
-	sfx.play("clac", -4.0, rng.randf_range(0.8, 0.95), 0.05)
+	sfx.play("clac", -4.0, visual_rng.randf_range(0.8, 0.95), 0.05)
 	sfx.play("whisper", -10.0, 1.4, 0.1)
 
 
@@ -6940,7 +6962,7 @@ func _grenade_blast(p: Vector3) -> void:
 	Fx.smoke(level_root, p, 12)
 	Fx.confetti(level_root, p + Vector3(0, 0.3, 0), Color("#9BC53D"), 14, 1.2)
 	fx.emit(p + Vector3(0, 0.6, 0), Fx.K_PUFF, [Color(3.0, 1.5, 0.4), Color(2.6, 0.9, 0.2), Color(3.0, 2.2, 0.8)], 14, 2.0, 5.5, 0.45, -1.0, 0.7, 2.2, 3.0)
-	sfx.play("boom", -1.0, rng.randf_range(0.8, 0.95), 0.05)
+	sfx.play("boom", -1.0, visual_rng.randf_range(0.8, 0.95), 0.05)
 	shake = max(shake, 0.3)
 	_vibrate(30)
 	var dmg: float = max(20.0 + level * 6.0, dps() * 0.12) * (1.0 + gun_bonus)
@@ -7113,7 +7135,7 @@ func _heavy_minigun(delta: float, firing: bool) -> void:
 			flashed = true
 			fx.emit(muzzle, Fx.K_SPARK, [Color(4.0, 3.2, 1.2), Color(3.6, 2.2, 0.6)], 3, 0.5, 3.0, 0.07, 0.0, 0.0, 3.0, 0.0)
 			fx.emit(muzzle + Vector3(0.3, 0.1, 0.9), Fx.K_CONFETTI, [Color("#E0B040"), Color("#F2CF6A")], 1, 2.5, 4.0, 0.5, -14.0, 0.7, 0.55, 0.5)
-			sfx.play("pew", -8.0, rng.randf_range(1.25, 1.4), 0.04)
+			sfx.play("pew", -8.0, visual_rng.randf_range(1.25, 1.4), 0.04)
 
 
 ## Lanzallamas: corto alcance y en cono; quema a todo lo que pille delante
@@ -7141,15 +7163,16 @@ func _heavy_flamer(delta: float, firing: bool) -> void:
 	# chorro de fuego: bocanadas que salen disparadas hacia delante y se abren
 	if Flames.inst:
 		var n: int = 5 if Engine.get_frames_per_second() > 40 else 3
+		var puff_rng := visual_rng
 		for k in n:
-			var sp: float = rng.randf_range(15.0, 20.0)
-			var v := Vector3(rng.randf_range(-3.0, 3.0), rng.randf_range(0.4, 2.0), -sp)
-			var u0: float = rng.randf() * 0.25
-			Flames.inst.puff(muzzle + v * u0 * 0.05, v, rng.randf_range(1.4, 2.4), rng.randf_range(0.42, 0.58), rng.randf_range(1.2, 1.6))
+			var sp: float = puff_rng.randf_range(15.0, 20.0)
+			var v := Vector3(puff_rng.randf_range(-3.0, 3.0), puff_rng.randf_range(0.4, 2.0), -sp)
+			var u0: float = puff_rng.randf() * 0.25
+			Flames.inst.puff(muzzle + v * u0 * 0.05, v, puff_rng.randf_range(1.4, 2.4), puff_rng.randf_range(0.42, 0.58), puff_rng.randf_range(1.2, 1.6))
 	heavy["flame_snd"] = float(heavy["flame_snd"]) - delta
 	if float(heavy["flame_snd"]) <= 0.0:
 		heavy["flame_snd"] = 0.12
-		sfx.play("flame", -4.0, rng.randf_range(0.9, 1.1), 0.08)
+		sfx.play("flame", -4.0, visual_rng.randf_range(0.9, 1.1), 0.08)
 	var fdps: float = max(dps() * 0.22, 8.0 + level * 3.0)
 	for tg in _flame_targets(p):
 		var dmg: float = fdps * delta * (0.35 if is_same(tg, boss) or tg.get("big", false) else 1.0)
@@ -7582,7 +7605,7 @@ func _tag_in(inn: Dictionary) -> void:
 	if inn["look"] == "conejo":
 		_bunny_voice()
 	elif inn["look"] == "ventrilocuo":
-		sfx.play("ventri_risa", 1.0, rng.randf_range(0.95, 1.05))
+		sfx.play("ventri_risa", 1.0, visual_rng.randf_range(0.95, 1.05))
 	elif inn["look"] == "mono_platillos":
 		sfx.play("mono_platillazo", -2.0, 1.0)
 		sfx.play("mono_chillido", 0.0, 1.0)
@@ -7834,7 +7857,7 @@ func _cone_fire(c: Dictionary) -> void:
 	c["wall"] = wall
 	if not boss.is_empty():
 		boss["squash"] = 0.8
-	sfx.play("grito_muneca", 2.0, rng.randf_range(0.95, 1.05))
+	sfx.play("grito_muneca", 2.0, visual_rng.randf_range(0.95, 1.05))
 	# ronda 16: tampoco baja el resto del sonido con el grito de la muñeca (Pablo)
 	shake = max(shake, 0.5)
 	_vibrate(90)
@@ -8021,7 +8044,7 @@ func _bunny_leap_start(who: String = "conejo") -> void:
 	boss["squash"] = 1.0
 	if who == "pato":
 		# pato descosido: aletea, grazna y se lanza en picado sobre el centro del pelotón
-		sfx.play("pato_aleteo", 0.0, rng.randf_range(0.95, 1.05))
+		sfx.play("pato_aleteo", 0.0, visual_rng.randf_range(0.95, 1.05))
 		var sp: Vector2 = _head_screen(boss, float(boss.get("head_h", 2.5)))
 		if sp.x >= 0.0:
 			hud.float_text("¡EN PICADO!", sp + Vector2(0, 80), Hud.C_LOSS, Hud.F_H2)
@@ -8817,7 +8840,7 @@ func _crush_small(p: Vector3, hx: float, hz: float, snd: String) -> void:
 		var rr: float = float(zb["r"]) * 0.3
 		if absf(zp.x - p.x) < hx + rr and absf(zp.z - p.z) < hz + rr:
 			_kill_zombie(zb, true)
-			sfx.play(snd, -4.0, rng.randf_range(0.8, 1.05), 0.08)
+			sfx.play(snd, -4.0, visual_rng.randf_range(0.8, 1.05), 0.08)
 			shake = max(shake, 0.12)
 
 
@@ -9049,7 +9072,7 @@ func _bomber_drops(pl: Dictionary) -> void:
 	node.position = from
 	bombs.append({"node": node, "from": from, "to": to, "t": 0.0, "dur": 0.62})
 	if k % 3 == 0:
-		sfx.play("silbido", -6.0, rng.randf_range(1.2, 1.4), 0.1)
+		sfx.play("silbido", -6.0, visual_rng.randf_range(1.2, 1.4), 0.1)
 
 
 func _step_bombs(delta: float) -> void:
@@ -9077,12 +9100,12 @@ func _bomb_blast(p: Vector3) -> void:
 	fx.emit(p + Vector3(0, 0.8, 0), Fx.K_PUFF, [Color(3.0, 1.5, 0.4), Color(2.6, 0.9, 0.2), Color(3.0, 2.2, 0.8)], 14, 2.5, 7.0, 0.55, -1.5, 0.9, 2.6, 3.0)
 	Fx.smoke(level_root, p, 10)
 	Flames.burn(p, 1.4, 1.4)
-	sfx.play("boom", 0.0, rng.randf_range(0.75, 0.95), 0.05)
+	sfx.play("boom", 0.0, visual_rng.randf_range(0.75, 0.95), 0.05)
 	shake = max(shake, 0.5)
 	fov_kick = max(fov_kick, 2.5)
 	_vibrate(45)
 	var lk: Dictionary = _road_look()
-	_road_decal("socavon", 2, Color(1, 1, 1).lerp(lk["tint"], 0.4), Vector2(2.6, 2.6), Vector3(p.x, 0.036, p.z), rng.randf() * TAU, 0.12)
+	_road_decal("socavon", 2, Color(1, 1, 1).lerp(lk["tint"], 0.4), Vector2(2.6, 2.6), Vector3(p.x, 0.036, p.z), visual_rng.randf() * TAU, 0.12)
 	for zb in zombies:
 		if zb["dead"] or squad_z - float((zb["pos"] as Vector3).z) > 70.0:
 			continue
@@ -9136,7 +9159,7 @@ func _step_bowl(delta: float) -> void:
 			fov_kick = max(fov_kick, 4.0)
 			_vibrate(90)
 			var lk: Dictionary = _road_look()
-			_road_decal("grieta_estrella", 0, lk["tint"], Vector2(4.2, 4.2), Vector3(land.x, 0.041, land.z), rng.randf() * TAU, 0.2)
+			_road_decal("grieta_estrella", 0, lk["tint"], Vector2(4.2, 4.2), Vector3(land.x, 0.041, land.z), visual_rng.randf() * TAU, 0.2)
 			_spawn_wave(Vector3(land.x, 0.0, land.z), 1.0, true)
 		return
 	# rueda hacia delante: se apunta con el pelotón (la bola se le va arrimando poco a poco)
@@ -9157,7 +9180,7 @@ func _step_bowl(delta: float) -> void:
 	bowl["snd"] = float(bowl["snd"]) - delta
 	if float(bowl["snd"]) <= 0.0:
 		bowl["snd"] = 1.1
-		sfx.play("bola", 2.0, rng.randf_range(0.95, 1.05))
+		sfx.play("bola", 2.0, visual_rng.randf_range(0.95, 1.05))
 	if randf() < 0.6:
 		fx.emit_dir(Vector3(x + randf_range(-0.8, 0.8), 0.15, z + BOWL_R * 0.8), Fx.K_PUFF, [Color("#D8D2C8"), Color("#BDB6AA")], 1, Vector3(0, 0.8, 2.0), 0.6, 0.5, 0.5, 1.2, 2.5)
 	_bowl_hits(node.position)
@@ -9190,7 +9213,7 @@ func _bowl_hits(p: Vector3) -> void:
 			bowl["kills"] = int(bowl["kills"]) + 1
 			hits += 1
 	if hits > 0:
-		sfx.play("pleno", -2.0 + min(hits, 4) * 1.0, rng.randf_range(0.9, 1.1), 0.12)
+		sfx.play("pleno", -2.0 + min(hits, 4) * 1.0, visual_rng.randf_range(0.9, 1.1), 0.12)
 		shake = max(shake, 0.25)
 	if not boss.is_empty() and not boss["dead"] and boss["active"] and not bool(bowl["boss_hit"]):
 		var bp: Vector3 = boss["pos"]
@@ -9292,7 +9315,7 @@ func _fire_fw_rocket(base: Vector3) -> void:
 	fw_rockets.append({"node": node, "from": from, "side": rng.randf_range(-2.0, 2.0), "to": to, "tg": tg, "t": 0.0,
 		"dur": 0.8 + dist * 0.012, "col": col})
 	fx.emit(from, Fx.K_SPARK, [Color(col.r * 3.0, col.g * 3.0, col.b * 3.0), Color(3, 3, 3)], 6, 1.0, 4.0, 0.2, 0.0, 0.6, 1.2, 1.0)
-	sfx.play("rocket", -9.0, rng.randf_range(1.5, 1.8), 0.05)
+	sfx.play("rocket", -9.0, visual_rng.randf_range(1.5, 1.8), 0.05)
 
 
 func _step_fw_rockets(delta: float) -> void:
@@ -9328,7 +9351,7 @@ func _fw_burst(p: Vector3, col: Color) -> void:
 	fx.emit(p, Fx.K_SPARK, [hdr], 24, 2.5, 4.0, 1.1, -2.0, 0.0, 1.5, 1.2)
 	fx.emit(p, Fx.K_CONFETTI, [col, col.lightened(0.4), Color("#FFFFFF")], 10, 2.0, 5.0, 1.0, -8.0, 0.3, 0.9, 1.2)
 	fx.emit(p, Fx.K_PUFF, [Color("#F2EEE8"), col.lightened(0.6)], 3, 0.5, 1.5, 0.6, 0.5, 0.3, 1.4, 2.5)
-	sfx.play("fw_pop", -3.0, rng.randf_range(0.85, 1.2), 0.04)
+	sfx.play("fw_pop", -3.0, visual_rng.randf_range(0.85, 1.2), 0.04)
 	shake = max(shake, 0.18)
 	var g := Vector3(p.x, 0.0, p.z)
 	for zb in zombies:
@@ -9419,7 +9442,7 @@ func _step_tank_air(delta: float) -> void:
 	_vibrate(90)
 	_spawn_wave(p, 1.0, true)
 	var lk: Dictionary = _road_look()
-	_road_decal("grieta_estrella", 0, lk["tint"], Vector2(4.6, 4.6), Vector3(p.x, 0.041, p.z), rng.randf() * TAU, 0.2)
+	_road_decal("grieta_estrella", 0, lk["tint"], Vector2(4.6, 4.6), Vector3(p.x, 0.041, p.z), visual_rng.randf() * TAU, 0.2)
 	_landing_hit(p, 5.0, 0.12)
 
 
@@ -9479,8 +9502,8 @@ func _step_hero_air(delta: float) -> void:
 	node.position = p
 	node.rotation = Vector3.ZERO
 	var lk: Dictionary = _road_look()
-	_road_decal("grieta_estrella", 0, lk["tint"], Vector2(5.5, 5.5), Vector3(p.x, 0.041, p.z), rng.randf() * TAU, 0.15)
-	_road_decal("socavon", 2, Color(1, 1, 1).lerp(lk["tint"], 0.4), Vector2(2.4, 2.4), Vector3(p.x, 0.036, p.z), rng.randf() * TAU, 0.1)
+	_road_decal("grieta_estrella", 0, lk["tint"], Vector2(5.5, 5.5), Vector3(p.x, 0.041, p.z), visual_rng.randf() * TAU, 0.15)
+	_road_decal("socavon", 2, Color(1, 1, 1).lerp(lk["tint"], 0.4), Vector2(2.4, 2.4), Vector3(p.x, 0.036, p.z), visual_rng.randf() * TAU, 0.1)
 	_spawn_wave(p, 1.0, true)
 	Fx.sparks(level_root, p + Vector3(0, 0.6, 0), Color("#FFD23F"), 80)
 	fx.emit(p + Vector3(0, 0.3, 0), Fx.K_PUFF, [Color(2.6, 2.1, 0.7), Color(2.2, 1.7, 0.5), Color("#F2EEE8")], 20, 5.0, 10.0, 0.6, 0.0, 0.05, 1.8, 3.0)
@@ -9714,7 +9737,7 @@ func _step_hero(delta: float) -> void:
 			if not flashed:
 				flashed = true
 				fx.emit(muzzle, Fx.K_SPARK, [Color(3.4, 2.8, 0.9)], 3, 0.5, 2.5, 0.08, 0.0, 0.0, 3.2, 0.0)
-				sfx.play("pew", -9.0, rng.randf_range(0.7, 0.8), 0.05)
+				sfx.play("pew", -9.0, visual_rng.randf_range(0.7, 0.8), 0.05)
 		hero["rk"] = float(hero["rk"]) - delta
 		if float(hero["rk"]) <= 0.0:
 			hero["rk"] = 1.3
@@ -9966,7 +9989,7 @@ func _step_jeep(delta: float) -> void:
 			if not flashed:
 				flashed = true
 				fx.emit(muzzle, Fx.K_SPARK, [Color(3.4, 2.6, 0.8), Color(3.0, 2.0, 0.6)], 3, 0.5, 2.5, 0.07, 0.0, 0.0, 2.6, 0.0)
-				sfx.play("pew", -10.0, rng.randf_range(0.6, 0.7), 0.05)
+				sfx.play("pew", -10.0, visual_rng.randf_range(0.6, 0.7), 0.05)
 	_crush_small(p, 1.1 * JEEP_SC * 0.8, 1.9, "thud")
 
 
@@ -10176,7 +10199,7 @@ func _dog_bite(tg: Dictionary) -> void:
 	var tp: Vector3 = tg["pos"]
 	dog["pounce"] = 0.25
 	fx.emit(tp + Vector3(0, 0.6, 0), Fx.K_CONFETTI, [tg.get("color", Color.WHITE), Color("#F2EEE8")], 10, 2.0, 5.0, 0.6, -10.0, 0.5, 1.0, 1.0)
-	sfx.play("mordisco", 0.0, rng.randf_range(0.9, 1.15), 0.05)
+	sfx.play("mordisco", 0.0, visual_rng.randf_range(0.9, 1.15), 0.05)
 	if is_same(tg, boss):
 		_damage(tg, float(boss["max"]) * float(DIFF[_dl()]["mis_boss"]) * 0.04)
 		dog["bite_cd"] = 0.4
@@ -10195,7 +10218,7 @@ func _dog_bite(tg: Dictionary) -> void:
 				_damage(zb, float(zb["hp"]) + 1.0)
 				extra += 1
 	if rng.randf() < 0.3:
-		sfx.play("guau", -4.0, rng.randf_range(0.95, 1.1), 0.6)
+		sfx.play("guau", -4.0, visual_rng.randf_range(0.95, 1.1), 0.6)
 
 
 func _step_dog(delta: float) -> void:
@@ -10232,7 +10255,7 @@ func _step_dog(delta: float) -> void:
 				return
 			var lid: Node3D = dog["lid"]
 			lid.reparent(level_root, true)
-			debris.append({"node": lid, "vel": Vector3(rng.randf_range(-2.0, 2.0), 11.0, 2.0), "spin": Vector3(6, 2, 4), "life": 1.3, "scale": lid.scale})
+			debris.append({"node": lid, "vel": Vector3(visual_rng.randf_range(-2.0, 2.0), 11.0, 2.0), "spin": Vector3(6, 2, 4), "life": 1.3, "scale": lid.scale})
 			fx.emit(spot + Vector3(0, 1.0, 0), Fx.K_CONFETTI, [Color("#C08A4E"), Color("#8A5A2B"), Color("#FFD23F")], 30, 4.0, 9.0, 1.0, -12.0, 0.6, 1.3, 1.0)
 			Fx.smoke(level_root, spot + Vector3(0, 0.6, 0), 10)
 			sfx.play("guau", 4.0)
@@ -10552,7 +10575,7 @@ func _drone_blast(p: Vector3) -> void:
 	Fx.sparks(level_root, p + Vector3(0, 0.3, 0), Color("#FFB03B"), 26)
 	Fx.smoke(level_root, p, 6)
 	fx.emit(p + Vector3(0, 0.5, 0), Fx.K_PUFF, [Color(3.0, 1.5, 0.4), Color(2.6, 0.9, 0.2), Color(3.0, 2.2, 0.8)], 8, 1.5, 4.0, 0.35, -1.0, 0.6, 1.6, 3.0)
-	sfx.play("boom", -6.0, rng.randf_range(1.15, 1.35), 0.05)
+	sfx.play("boom", -6.0, visual_rng.randf_range(1.15, 1.35), 0.05)
 	shake = max(shake, 0.12)
 	var dmg: float = max(18.0 + level * 5.0, dps() * 0.12) * (1.0 + gun_bonus)
 	for tg in _targets():
@@ -10721,7 +10744,7 @@ func _step_medic(delta: float) -> void:
 	var sq := Vector3(squad_x, 1.0, squad_z)
 	fx.emit(sq, Fx.K_SPARK, [Color(0.6, 3.2, 1.4), Color(2.4, 3.2, 2.4), Color(1.0, 3.0, 1.0)], 18, 1.0, 3.0, 0.8, 2.5, 0.8, 1.6, 2.0)
 	fx.emit(p + Vector3(0, 1.4, 0), Fx.K_CONFETTI, [Color("#4BE08A"), Color("#F7F3E8")], 6, 1.0, 2.5, 0.8, -4.0, 0.8, 1.0, 1.0)
-	sfx.play("cura", -3.0, rng.randf_range(0.97, 1.05))
+	sfx.play("cura", -3.0, visual_rng.randf_range(0.97, 1.05))
 
 
 # -- ingeniero: corre por delante del pelotón y monta una torreta que dispara hasta que el
@@ -10861,8 +10884,8 @@ func _step_eng(delta: float) -> void:
 		eng["clank"] = float(eng["clank"]) - delta
 		if float(eng["clank"]) <= 0.0:
 			eng["clank"] = 0.15
-			sfx.play("clac", -3.0, rng.randf_range(0.55, 0.75))
-			fx.emit(spot + Vector3(rng.randf_range(-0.5, 0.5), 0.9, 0.4) * TURRET_SC, Fx.K_SPARK, [Color(4.0, 3.4, 1.4), Color(3.4, 3.4, 4.0)], 6, 1.5, 4.0, 0.25, -6.0, 0.6, 1.2, 1.0)
+			sfx.play("clac", -3.0, visual_rng.randf_range(0.55, 0.75))
+			fx.emit(spot + Vector3(visual_rng.randf_range(-0.5, 0.5), 0.9, 0.4) * TURRET_SC, Fx.K_SPARK, [Color(4.0, 3.4, 1.4), Color(3.4, 3.4, 4.0)], 6, 1.5, 4.0, 0.25, -6.0, 0.6, 1.2, 1.0)
 		if k < 1.0:
 			return
 		tur.scale = Vector3.ONE * TURRET_SC
@@ -10896,7 +10919,7 @@ func _step_eng(delta: float) -> void:
 				if not flashed:
 					flashed = true
 					fx.emit(muzzle, Fx.K_SPARK, [Color(3.4, 2.6, 0.8), Color(3.0, 2.0, 0.6)], 3, 0.5, 2.5, 0.07, 0.0, 0.0, 2.4, 0.0)
-					sfx.play("pew", -11.0, rng.randf_range(0.75, 0.85), 0.05)
+					sfx.play("pew", -11.0, visual_rng.randf_range(0.75, 0.85), 0.05)
 					gun.position.z = 0.06
 		gun.position.z = move_toward(gun.position.z, 0.0, delta * 0.6)
 		# la recoge cuando la primera fila del pelotón llega a ella
@@ -11055,7 +11078,7 @@ func _fire_shell(from: Vector3, to: Vector3) -> void:
 	# fogonazo y humo por la boca del tubo
 	fx.emit(from, Fx.K_SPARK, [Color(3.4, 2.4, 0.9), Color(3.0, 1.6, 0.5)], 8, 1.0, 4.0, 0.14, 0.0, 0.8, 1.6, 2.0)
 	fx.emit(from, Fx.K_PUFF, [Color("#F2EEE8"), Color("#C9C2B8"), Color("#B0A898")], 5, 0.6, 2.4, 0.7, 0.6, 0.8, 1.2, 2.2)
-	sfx.play("mortero", 0.0, rng.randf_range(0.92, 1.06), 0.05)
+	sfx.play("mortero", 0.0, visual_rng.randf_range(0.92, 1.06), 0.05)
 	shake = max(shake, 0.12)
 	_vibrate(20)
 
@@ -11078,7 +11101,7 @@ func _step_shells(delta: float) -> void:
 		fx.emit(p, Fx.K_PUFF, [Color("#EDEAE4"), Color("#D5D0C8")], 1, 0.1, 0.4, 0.5, 0.4, 0.2, 0.9, 2.0)
 		if not bool(g["whistle"]) and u > 0.4:
 			g["whistle"] = true
-			sfx.play("silbido", -6.0, rng.randf_range(1.15, 1.3), 0.05)
+			sfx.play("silbido", -6.0, visual_rng.randf_range(1.15, 1.3), 0.05)
 		var ring: MeshInstance3D = g["ring"]
 		ring.set_instance_shader_parameter("fade", 0.55 + 0.45 * sin(float(g["t"]) * 18.0))
 		ring.scale = Vector3.ONE * lerp(1.2, 1.0, u)
@@ -11097,13 +11120,13 @@ func _mortar_blast(p: Vector3) -> void:
 	fx.emit(p + Vector3(0, 0.8, 0), Fx.K_PUFF, [Color(3.0, 1.5, 0.4), Color(2.6, 0.9, 0.2), Color(3.0, 2.2, 0.8)], 16, 2.5, 7.5, 0.55, -1.5, 0.9, 2.8, 3.0)
 	fx.emit(p + Vector3(0, 0.3, 0), Fx.K_CONFETTI, [Color("#6B4A2E"), Color("#8A6A44"), Color("#4A3420")], 16, 3.0, 8.0, 1.0, -14.0, 0.8, 0.9, 1.2)
 	Fx.smoke(level_root, p, 12)
-	sfx.play("boom", 1.0, rng.randf_range(0.7, 0.85), 0.05)
+	sfx.play("boom", 1.0, visual_rng.randf_range(0.7, 0.85), 0.05)
 	shake = max(shake, 0.45)
 	fov_kick = max(fov_kick, 2.0)
 	_vibrate(40)
 	_spawn_wave(p + Vector3(0, 0.05, 0), MORTAR_R + 0.6, true, 0.7)
 	var lk: Dictionary = _road_look()
-	_road_decal("socavon", 2, Color(1, 1, 1).lerp(lk["tint"], 0.4), Vector2(3.0, 3.0), Vector3(p.x, 0.036, p.z), rng.randf() * TAU, 0.12)
+	_road_decal("socavon", 2, Color(1, 1, 1).lerp(lk["tint"], 0.4), Vector2(3.0, 3.0), Vector3(p.x, 0.036, p.z), visual_rng.randf() * TAU, 0.12)
 	var dmg: float = max(40.0 + level * 10.0, dps() * 0.3) * (1.0 + gun_bonus)
 	for tg in _targets():
 		if tg["dead"] or tg.has("reward"):
@@ -11161,7 +11184,7 @@ func _fire_rocket(from: Vector3, vel: Vector3 = Vector3.ZERO, dmg: float = -1.0,
 	var v := Vector3(rng.randf_range(-0.4, 0.4), 2.2, -17.0) if vel == Vector3.ZERO else vel
 	var life: float = RANGE / 17.0 + 0.2 if vel == Vector3.ZERO else RANGE / max(-v.z, 4.0) + 0.3
 	rockets.append({"node": node, "pos": from, "vel": v, "life": life, "dmg": (8.0 + level * 3.0) * (1.0 + gun_bonus) if dmg < 0.0 else dmg, "big_k": big_k, "boss_frac": boss_frac, "sp": _sp_launch})
-	sfx.play("rocket", -3.0, rng.randf_range(0.85, 1.0), 0.08)
+	sfx.play("rocket", -3.0, visual_rng.randf_range(0.85, 1.0), 0.08)
 
 
 func _step_rockets(delta: float) -> void:
@@ -11203,7 +11226,7 @@ func _explode(p: Vector3, dmg: float, big_k: float = 1.0, boss_frac: float = 0.0
 	Fx.confetti(level_root, p, Color("#FFE23B"), 24, 1.4)
 	Fx.smoke(level_root, p, 9)
 	fx.emit(p + Vector3(0, 0.4, 0), Fx.K_PUFF, [Color(3.0, 1.5, 0.4), Color(2.6, 0.9, 0.2), Color(3.0, 2.2, 0.8)], 8, 1.5, 3.5, 0.35, -1.0, 0.5, 1.6, 3.0)
-	sfx.play("boom", -4.0, rng.randf_range(0.9, 1.15), 0.05)
+	sfx.play("boom", -4.0, visual_rng.randf_range(0.9, 1.15), 0.05)
 	shake = max(shake, 0.16)
 	for tg in _targets():
 		if tg["dead"]:
@@ -11319,7 +11342,7 @@ func _scatter_parts(zb: Dictionary, power: float) -> void:
 			continue
 		n3.reparent(level_root, true)
 		var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.8, 1.6), rng.randf_range(-0.6, 0.6)).normalized()
-		debris.append({"node": n3, "vel": dir * rng.randf_range(4.0, 8.0) * power, "spin": Vector3(rng.randf_range(-12, 12), rng.randf_range(-12, 12), rng.randf_range(-12, 12)), "life": 1.3, "scale": n3.scale})
+		debris.append({"node": n3, "vel": dir * visual_rng.randf_range(4.0, 8.0) * power, "spin": Vector3(visual_rng.randf_range(-12, 12), visual_rng.randf_range(-12, 12), visual_rng.randf_range(-12, 12)), "life": 1.3, "scale": n3.scale})
 
 
 func _step_debris(delta: float) -> void:
@@ -11689,7 +11712,7 @@ func _stomp(zb: Dictionary, foot: int) -> void:
 	var d: float = Vector2(fp.x - squad_x, fp.z - squad_z).length()
 	if d < 30.0:
 		shake = max(shake, 0.25 * (1.0 - d / 30.0) * (sc / 4.0))
-		sfx.play("thud", -2.0 - d * 0.3, rng.randf_range(0.55, 0.7), 0.12)
+		sfx.play("thud", -2.0 - d * 0.3, visual_rng.randf_range(0.55, 0.7), 0.12)
 		if d < 14.0:
 			_vibrate(15)
 
@@ -12092,7 +12115,7 @@ func _swipe_start(a: Dictionary) -> void:
 		"muneca":
 			sfx.play("growl2", -4.0, 1.25, 0.2)
 		_:
-			sfx.play("growl", -2.0, rng.randf_range(0.66, 0.74), 0.2)
+			sfx.play("growl", -2.0, visual_rng.randf_range(0.66, 0.74), 0.2)
 	# brillo en las garras al cargar
 	var node: Node3D = a["node"]
 	Fx.sparks(level_root, p + Vector3(s * node.scale.x * 0.35, node.scale.y * 0.75, 1.0), Color("#FFFFFF"), 14)
@@ -12113,7 +12136,7 @@ func _swipe_hit(a: Dictionary) -> void:
 	var f: float = clamp((minf(hi, z1) - maxf(lo, z0)) / maxf(hi - lo, 0.01), 0.0, 1.0)
 	f *= _dodge_ratio(func(p: Vector3) -> bool: return p.x >= z0 and p.x <= z1)
 	_swipe_fx(a)
-	sfx.play("zarpazo", 0.0, rng.randf_range(0.92, 1.05))
+	sfx.play("zarpazo", 0.0, visual_rng.randf_range(0.92, 1.05))
 	shake = max(shake, 0.45)
 	if f <= 0.05 or count <= 0:
 		return
@@ -12125,7 +12148,7 @@ func _swipe_hit(a: Dictionary) -> void:
 	shake = max(shake, 0.8)
 	fov_kick = max(fov_kick, 3.0)
 	_vibrate(80)
-	sfx.play("v_dolor", -3.0, rng.randf_range(0.95, 1.1), 0.3)
+	sfx.play("v_dolor", -3.0, visual_rng.randf_range(0.95, 1.1), 0.3)
 
 
 ## Estela de las tres garras (cintas blancas que se apagan) y tres zarpazos marcados en el suelo.
@@ -12421,7 +12444,7 @@ func _step_laser(delta: float) -> bool:
 		if float(boss.get("lz_fx", 0.0)) <= 0.0:
 			boss["lz_fx"] = 0.05
 			Fx.sparks(level_root, hit_p + Vector3(0, 0.3, 0), Color("#FF5A3A"), 10)
-			_road_decal("socavon", 2, Color(0.15, 0.08, 0.06), Vector2(1.4, 1.4), Vector3(lx + rng.randf_range(-0.2, 0.2), 0.05, hit_p.z), rng.randf() * TAU, 0.05)
+			_road_decal("socavon", 2, Color(0.15, 0.08, 0.06), Vector2(1.4, 1.4), Vector3(lx + visual_rng.randf_range(-0.2, 0.2), 0.05, hit_p.z), visual_rng.randf() * TAU, 0.05)
 		else:
 			boss["lz_fx"] = float(boss["lz_fx"]) - delta
 		if lt - delta < charge:
@@ -12476,7 +12499,7 @@ func _laser_hit(lx: float) -> void:
 	Fx.smoke(level_root, Vector3(lx, 0.4, squad_z), 8)
 	shake = max(shake, 0.6)
 	_vibrate(70)
-	sfx.play("v_grito", -5.0, rng.randf_range(0.95, 1.1), 0.3)
+	sfx.play("v_grito", -5.0, visual_rng.randf_range(0.95, 1.1), 0.3)
 
 
 # ------------------------------------------------------------ ojo-granada del oso jefe
@@ -12625,7 +12648,7 @@ func _eye_rip(b: Dictionary, e: Dictionary) -> void:
 	var hp: Vector3 = (node as Node3D).global_position
 	Fx.confetti(level_root, hp, Color("#F4F1EA"), 22, 0.8)
 	Fx.sparks(level_root, hp, Color("#FF5F3B"), 14)
-	sfx.play("arranque", -2.0, rng.randf_range(0.95, 1.05), 0.2)
+	sfx.play("arranque", -2.0, visual_rng.randf_range(0.95, 1.05), 0.2)
 	b["squash"] = 0.5
 	shake = maxf(shake, 0.15)
 
@@ -12712,8 +12735,8 @@ func _eye_blast(e: Dictionary) -> void:
 	# bola de fuego por encima del pelotón (a ras de suelo la tapaban los soldados)
 	fx.emit(to + Vector3(0, 1.6, 0), Fx.K_PUFF, [Color(3.0, 1.5, 0.4), Color(2.6, 0.9, 0.2), Color(3.0, 2.2, 0.8)], 30, 3.0, 9.0, 0.55, -1.0, 0.8, 3.6, 3.0)
 	fx.emit(to + Vector3(0, 2.6, 0), Fx.K_PUFF, [Color(0.35, 0.3, 0.32), Color(0.5, 0.44, 0.45)], 12, 1.5, 4.0, 1.1, -0.5, 1.0, 3.2, 2.0)
-	_road_decal("socavon", 2, Color(0.2, 0.12, 0.1), Vector2(3.0, 3.0), Vector3(to.x, 0.05, to.z), rng.randf() * TAU, 0.06)
-	sfx.play("boom", 2.0, rng.randf_range(0.7, 0.8), 0.05)
+	_road_decal("socavon", 2, Color(0.2, 0.12, 0.1), Vector2(3.0, 3.0), Vector3(to.x, 0.05, to.z), visual_rng.randf() * TAU, 0.06)
+	sfx.play("boom", 2.0, visual_rng.randf_range(0.7, 0.8), 0.05)
 	shake = maxf(shake, 0.6)
 	fov_kick = 4.0
 	_vibrate(100)
@@ -13148,7 +13171,7 @@ var duck_mesh: ArrayMesh
 func _clap_start() -> void:
 	boss["clap_t"] = 0.0
 	boss["clap_hit"] = false
-	sfx.play("mono_chillido", -2.0, rng.randf_range(0.95, 1.05))
+	sfx.play("mono_chillido", -2.0, visual_rng.randf_range(0.95, 1.05))
 	var sp: Vector2 = _head_screen(boss, float(boss.get("head_h", 2.4)))
 	if sp.x >= 0.0:
 		hud.float_text("¡PLATILLAZO!", sp + Vector2(0, 80), Hud.C_LOSS, Hud.F_H2)
@@ -13170,7 +13193,7 @@ func _step_clap(delta: float) -> bool:
 			boss["clap_hit"] = true
 			var c: Vector3 = boss["pos"]
 			_spawn_wave(c, float(boss["r"]) * 0.6, false, CLAP_POWER)
-			sfx.play("mono_platillazo", 2.0, rng.randf_range(0.96, 1.04))
+			sfx.play("mono_platillazo", 2.0, visual_rng.randf_range(0.96, 1.04))
 			Fx.sparks(level_root, c + Vector3(0, float(boss.get("head_h", 2.4)) * 1.6, 1.0), Color("#FFD23F"), 40)
 			shake = maxf(shake, 0.7)
 			fov_kick = 4.0
@@ -13249,7 +13272,7 @@ func _duck_row() -> void:
 		(b["node"] as Node3D).position = b.get("beak",p)
 		k += 1
 	boss["lunge"] = 0.5
-	sfx.play("pato_patitos", 0.0, rng.randf_range(0.95, 1.05))
+	sfx.play("pato_patitos", 0.0, visual_rng.randf_range(0.95, 1.05))
 	var sp: Vector2 = _head_screen(boss, float(boss.get("head_h", 2.5)))
 	if sp.x >= 0.0:
 		hud.float_text("¡PATITOS!", sp + Vector2(0, 80), Hud.C_LOSS, Hud.F_H2)

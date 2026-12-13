@@ -142,6 +142,7 @@ jobs:
           unzip -q -o ~/godot-dl/templates/android_source.zip -d android/build
           echo -n "${GODOT_VERSION}.stable" > android/.build_version
           touch android/build/.gdignore
+          python3 android_plugins/play_games/install.py
           grep -rhoE "(compileSdk|minSdk|targetSdk)[A-Za-z]* *[:=] *['\"]?[0-9.]+" android/build/config.gradle android/build/build.gradle 2>/dev/null | sort -u || true
           sed -i "s/^gradle_build\/use_gradle_build=.*/gradle_build\/use_gradle_build=true/" export_presets.cfg
           grep "^gradle_build" export_presets.cfg

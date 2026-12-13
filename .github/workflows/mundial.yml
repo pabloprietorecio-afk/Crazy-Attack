@@ -4,6 +4,9 @@ on:
     branches: [codex/mundial-semanal]
     paths: ['tests/panel_mundial.gd', '.github/workflows/mundial.yml']
   workflow_dispatch:
+concurrency:
+  group: capturas-mundial-${{ github.ref }}
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:

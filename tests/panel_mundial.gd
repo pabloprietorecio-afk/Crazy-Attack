@@ -9,10 +9,13 @@ func run():
 	root.add_child(m)
 	var p = m.dossier
 	for lang in Idioma.codes():
+		if lang!="es" and DisplayServer.get_name()!="headless":
+			continue
 		TranslationServer.set_locale(lang)
 		m._on_lang_changed()
 		p.refresh()
 		for i in [-3,-1,0,1,2,3,4,5]:
+			root.disable_3d = i!=-3
 			if i == -3:
 				p.hide()
 			else:
@@ -27,4 +30,6 @@ func run():
 				if DisplayServer.get_name()!="headless":
 					await RenderingServer.frame_post_draw
 					root.get_texture().get_image().save_png("/tmp/toy-%d.png"%i)
+	m.queue_free()
+	await process_frame
 	quit()

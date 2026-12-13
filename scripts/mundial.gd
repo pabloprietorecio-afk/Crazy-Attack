@@ -6,6 +6,7 @@ const VERSION := 1
 const ROOMS := ["bano","cocina","cuarto"]
 const STEP := 1.0 / 30
 const LIMIT := 9000
+var player := ""
 var original := {}
 var week := 0
 var ticks := 0
@@ -32,10 +33,11 @@ static func points(win: bool, frames: int, alive: int, route: int, damage: int) 
 		return 1000000 + (LIMIT - clampi(frames,0,LIMIT))*1000 + clampi(alive,0,999)
 	return clampi(route,0,999)*1000 + clampi(damage,0,999)
 
-func begin(m, at: int) -> void:
+func begin(m, at: int, account := "") -> void:
 	if active:
 		return
 	active = true
+	player = account
 	started = at
 	monotonic = Time.get_ticks_msec()
 	week = period(at)
@@ -72,9 +74,11 @@ func finish(m, win: bool) -> void:
 	var value := points(win,ticks,m.count,route,damage)
 	var key := "%d-%d" % [VERSION,week]
 	var old := int(m.record.practice.get(key,0))
+	if not player.is_empty():
+		old = m.games.best()
 	var valid := valid_end(now(),Time.get_ticks_msec()-monotonic,VERSION)
-	if valid:
+	if valid and player.is_empty():
 		m.record.practice[key] = maxi(old,value)
-	result = {"win":win,"score":value,"before":old,"best":m.record.practice.get(key,0),
+	result = {"official":not player.is_empty(),"win":win,"score":value,"before":old,"best":m.record.practice.get(key,0),
 		"route":route,"damage":1000 if win else damage,"alive":m.count,"ticks":ticks,"valid":valid}
 	restore(m)
