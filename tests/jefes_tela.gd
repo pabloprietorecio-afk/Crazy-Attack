@@ -14,13 +14,68 @@ func run() -> void:
 		for i in 4:
 			Motion.wear(rig, 1.0 - i * 0.25)
 			assert(rig.couture == i)
+		Motion.wear(rig, 0.45)
+		assert(rig.couture == 3)
 		var b := {"dead": false, "flash": 1.0}
 		Motion.recoil(rig, b, 0.01)
 		assert(Motion.recoil(rig, b, 0.08).length() > 0.1)
 		b.flash = 0.0
 		assert(Motion.recoil(rig, b, 1.0) == Vector3.ZERO)
-		Motion.knockout(rig, key == "oso")
-		await create_timer(1.45).timeout
-		assert(not is_instance_valid(rig.root))
+		if key == "titan":
+			rig.root.free()
+		else:
+			Motion.knockout(rig, key == "oso")
+			await create_timer(1.45).timeout
+			assert(not is_instance_valid(rig.root))
 		print("OK ", key)
+	var game = load("res://scenes/main.tscn").instantiate()
+	game.skip_save = true
+	root.add_child(game)
+	for i in 25:
+		await process_frame
+	for level in [1, 5, 7, 10]:
+		game.test_roster = ["pato"] if level == 7 else []
+		game.level = level
+		game.difficulty = 1
+		game.setup_level()
+		game.autoplay = true
+		game.start_run()
+		game.squad_z = game.z_stop
+		game.state = game.State.BOSS
+		var titan = game.titan
+		if titan:
+			titan._reveal()
+			titan._start_fight()
+		if level == 7:
+			var first = game.boss
+			first.hp = first.max * 0.09
+			game._damage(first, first.max)
+			assert(first.dead and game.boss.look == "pato")
+			assert(Engine.time_scale == 1.0)
+			# Aislar el relevo de la horda omitida al saltar al final de la misión.
+			game.set_process(false)
+			for i in 45:
+				game._step_boss(1.0 / 30.0)
+				await process_frame
+			assert(not is_instance_valid(first.node))
+			assert(game.boss.active)
+			game.set_process(true)
+		# Forzar el último tramo de la pelea dentro del límite de daño por ráfaga.
+		game.boss.hp = game.boss.max * 0.09
+		game._damage(game.boss, game.boss.max)
+		assert(game.boss.dead)
+		for i in 400:
+			await process_frame
+			if game.state == game.State.END and Engine.time_scale == 1.0 and (titan or not is_instance_valid(game.boss.node)):
+				break
+		print("VICTORIA ",level," ",game.result_won," estado ",game.state," suelo ",titan.land_done if titan else true," velocidad ",Engine.time_scale)
+		assert(game.state == game.State.END and game.result_won)
+		assert(not titan or titan.land_done)
+		assert(Engine.time_scale == 1.0)
+	game.queue_free()
+	await process_frame
+	await process_frame
+	# Con FPS fijos el mezclador de audio sigue usando tiempo real.
+	OS.delay_msec(350)
+	await process_frame
 	quit()

@@ -245,7 +245,7 @@ static func _fabric(parts: Dictionary, kind: String) -> void:
 
 static func wear(parts: Dictionary, ratio: float) -> void:
 	var stage := int(ratio <= 0.75) + int(ratio <= 0.50) + int(ratio <= 0.25)
-	if stage != parts["couture"]:
+	if stage > parts["couture"]: # El descanso recupera vida, pero no cose la tela.
 		parts["couture"] = stage
 		var body: MeshInstance3D = parts["meshes"][0]
 		body.set_instance_shader_parameter("damage", float(stage))
