@@ -751,7 +751,7 @@ func _start(k: String, replay_chart := "") -> void:
 	top_box.visible = true
 	end_box.visible = false
 	_mode_row.visible = k == "esquivar"
-	how_box.offset_top = -140 if k == "esquivar" else 20
+	how_box.offset_top = 20
 	how_box.offset_bottom = 170
 	begin_btn.visible = k in ["punteria", "esquivar"]
 	big_lbl.text = ""
@@ -2524,6 +2524,7 @@ func _select_box_mode(free: bool) -> void:
 		Hud._style_btn(_modes[i], Color("#1482AF") if selected else Color("#26385B"),
 			Hud.C_YELLOW if selected else Hud.NAVY, 4)
 	time_bar.value = 1.0
+	how_box.offset_bottom = 170
 	how_lbl.text = tr(FREE_HOW) if free else tr(String(_gdef(game).how))
 	_esq_init()
 	_update_score()
@@ -2535,7 +2536,8 @@ const SLIP_TIME := 0.48
 
 func _free_init() -> void:
 	g.merge({"energy": 1.0, "last": -1, "repeat": 0, "ready": 0.0, "lean_side": -1,
-		"dodge_time": -2.0, "counter_until": -1.0, "rest_until": 0.0, "moving": false})
+		"dodge_time": -2.0, "center_at": INF, "tired_until": -1.0,
+		"counter_until": -1.0, "rest_until": 0.0, "moving": false})
 	g.order = 0
 	_box_phase(BoxPhase.ORDER, rng.randf_range(0.6, 1.05))
 
@@ -2549,6 +2551,7 @@ func _free_gesture(side: int, travel: Vector2, inward: float, threshold: float, 
 		g.hands.erase(id)
 		if gt >= g.ready and gt - g.dodge_time >= SLIP_TIME:
 			g.lean_side = side
+			g.center_at = INF
 			g.dodge_time = gt
 			g.ready = gt + 0.26
 		return
@@ -2568,7 +2571,11 @@ func _free_gesture(side: int, travel: Vector2, inward: float, threshold: float, 
 		cost_k += 0.06 * mini(g.repeat + 1, 3)
 	var counter: bool = gt < g.counter_until
 	if not counter and g.energy < cost_k:
+		g.tired_until = gt + 0.35
 		return
+	# Volver al centro al conectar, incluso en un directo tras esquivar.
+	g.center_at = gt
+	g.tired_until = -1.0
 	g.counter_until = -1.0
 	g.energy = maxf(0, g.energy - (0.10 if counter else cost_k))
 	g.rest_until = gt + BOX_CONTACT[punch]
@@ -2654,6 +2661,9 @@ func _free_impact() -> void:
 		g.counter_until = gt + 0.48
 		g.ready = gt
 		g.energy = minf(1.0, g.energy + 0.18)
+	else:
+		# Encajar un golpe resta aire. La esquiva siempre está disponible sin energía.
+		g.energy = maxf(0.0, g.energy - 0.13)
 	_box_receive()
 	_box_phase(BoxPhase.RESET, 0.50 if g.dodged else 0.34)
 
@@ -2661,13 +2671,13 @@ func _free_impact() -> void:
 func _free_hud(sz: Vector2, center: Vector2) -> void:
 	if phase != 1:
 		return
-	if g.state == BoxPhase.RESET and g.dodged:
+	if gt < g.counter_until:
 		_mar_label("¡CONTRAATACA!", center, 48, Hud.C_GAIN)
 	elif g.state == BoxPhase.SLIP:
 		_mar_label("¡ESQUIVADO!", center, 40, Color("#FFB779"))
-	elif g.energy < 0.28 and g.state == BoxPhase.ORDER:
+	elif gt < g.tired_until or (g.energy < 0.28 and g.state == BoxPhase.ORDER):
 		_mar_label("RECUPERA AIRE", center, 38, Hud.C_YELLOW)
-	if g.state == BoxPhase.WARNING:
+	if g.state == BoxPhase.WARNING and (g.lean_side != g.attacker or gt - g.dodge_time > SLIP_TIME):
 		_box_defense(sz)
 	var y := sz.y - _safe_bottom() - 24
 	_mar_label("TOCA · DIRECTO    ↑ GANCHO    HACIA FUERA · CROCHET", Vector2(sz.x * 0.5, y - 36), 25, Color.WHITE)
@@ -3291,6 +3301,10 @@ func _box_champion(base: Transform2D, warning: float, reach: float, slip: float)
 			# Crochet del oso. El hombro acompaña el arco y la mano vuelve a la guardia.
 			pos += Vector2(-sign_x * 76.0, -26.0) * sin(PI * ext)
 			pos.x -= sign_x * 18.0 * load_up
+		if active and g.free_mode and g.lean_side == side:
+			var age: float = gt - g.dodge_time
+			var bypass := smoothstep(0.0, 0.16, age) * (1.0 - smoothstep(0.37, 0.58, age))
+			pos.x -= sign_x * 106.0 * ext * bypass
 		var scale_arm := 1.10 + 1.52 * ext + 0.055 * sin(ext * PI)
 		var rot := 0.054 * sin(beat + side) + sign_x * (ext * 0.52 - load_up * 0.16)
 		if active and g.get("arc", false):
@@ -3408,13 +3422,17 @@ func _esq_draw() -> void:
 		warning = 1.0 - reach
 	elif g.state == BoxPhase.RESET:
 		reach = 1.0 - reset
+		if g.free_mode and g.dodged:
+			# Retirar el guante que pasó de largo antes del contraataque.
+			reach = 1.0 - smoothstep(0.0, 0.44, t)
 	var slip := 0.0
 	if g.state == BoxPhase.SLIP and not g.free_mode:
 		slip = g.slip * smoothstep(0, 0.37, t) * (1.0 - smoothstep(0.44, 1, t))
 	var lean := 0.0
 	if g.free_mode:
-		var age: float = gt - g.dodge_time
+		var age: float = gt - g.dodge_time + maxf(g.finish_time, 0.0)
 		lean = (1 if g.lean_side == 0 else -1) * smoothstep(0, 0.12, age) * (1.0 - smoothstep(0.37, 0.58, age))
+		lean *= 1.0 - smoothstep(0.0, 0.14, gt - g.center_at)
 	elif defense and g.dodged:
 		lean = (1 if g.attacker == 0 else -1) * smoothstep(0, 0.16, gt-g.dodge_time) * (1.0-reset)
 	# El zoom del remate solo afecta al ring, nunca al HUD o a los controles.
