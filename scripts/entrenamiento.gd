@@ -93,8 +93,6 @@ var menu_rewards: VBoxContainer
 var end_rewards: VBoxContainer
 var _pending_ad: String = ""
 var _tiro_3d: Entrenamiento3D
-const Champion := preload("res://scripts/campeon_ring.gd")
-var _champion: Champion
 
 
 func setup(m: Node) -> void:
@@ -780,8 +778,6 @@ func _stop_game() -> void:
 	phase = 2 if game != "" else 0
 	if _tiro_3d:
 		_tiro_3d.set_active(false)
-	if _champion:
-		_champion.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	set_process(false)
 
 
@@ -828,7 +824,7 @@ func _process(delta: float) -> void:
 			_lim_step(delta)
 	if phase == 1 and (gt >= _dur() or (game == "esquivar" and maxi(g.hits, g.bear_hits) >= BOX_GOAL)):
 		_finish()
-	_step_parts(delta)
+	_step_parts(delta * _box_rate() if game == "esquivar" else delta)
 	shake = maxf(shake - delta * 2.5, 0.0)
 	field.queue_redraw()
 
@@ -966,6 +962,10 @@ func _finish() -> void:
 	if main and main.has_method("_save"):
 		main.call("_save")
 	changed.emit()
+	if k == "esquivar" and g.finish_time >= 0:
+		# La puntuación y los premios ya están guardados. Solo queda la presentación.
+		g.finish_level = before
+		return
 	_snd_play("entreno_silbato", -6.0)
 	var attempt := _attempt_id
 	get_tree().create_timer(0.8, true, false, true).timeout.connect(func() -> void:
@@ -2438,6 +2438,10 @@ func _box_point(index: int, total: int, contact: Vector2) -> void:
 	_box_flying.scale = Vector2.ONE * 0.65
 	_box_flying.show()
 	_box_flight = create_tween()
+	if index == 0 and total == BOX_GOAL:
+		_box_flying.hide()
+		_box_flight.tween_interval(1.05)
+		_box_flight.tween_callback(_box_flying.show)
 	_box_flight.tween_property(_box_flying, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_box_flight.tween_interval(0.06)
 	_box_flight.tween_method(func(t: float) -> void:
@@ -2469,15 +2473,8 @@ func _box_clock() -> void:
 		score_lbl.text = "%d:%02d" % [floori(seconds / 60.0), seconds % 60]
 
 func _esq_init() -> void:
-	if main == null or main.get("gfx_high"):
-		if not _champion:
-			_champion = Champion.new()
-			add_child(_champion)
-		_champion.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	elif _champion:
-		_champion.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	g = {"hands": {}, "deck": [], "order": -1, "hits": 0, "combo": 0, "record": 0,
-		"gloves": [{}, {}], "recoil": 0.0, "impact_side": 0, "impact_kind": 0,
+		"gloves": [{}, {}], "finish_time": -1.0, "recoil": 0.0, "impact_side": 0, "impact_kind": 0,
 		"marks": [0, 0, 0], "bear_hits": 0, "attacker": 0, "seconds": -1,
 		"exchanges": 0, "remaining": 0, "skill": clampi(int(lv.get("esquivar", 0)), 0, MAX_LV),
 		"series": [], "step": 0, "voice": 0, "pending": -1,
@@ -2565,11 +2562,30 @@ func _box_miss(side: int) -> void:
 	_box_phase(BoxPhase.SLIP, 0.54)
 	_update_score()
 
+const BOX_FINALE := 2.08
+
+func _box_rate() -> float:
+	var t: float = g.finish_time
+	if t < 0:
+		return 1.0
+	return smoothstep(0.035, 0.095, t) * (0.25 + 0.75 * smoothstep(0.68, 0.96, t))
+
+
 func _esq_step(delta: float) -> void:
 	if phase != 1:
 		# Terminar el gesto decisivo durante la pausa anterior al resultado.
 		if phase == 2 and not end_box.visible:
-			g.recoil = maxf(0.0, g.recoil - delta * 3.2)
+			if g.finish_time >= 0:
+				var previous: float = g.finish_time
+				g.finish_time += delta
+				if previous < 1.16 and g.finish_time >= 1.16:
+					_snd_play("impacto_directo", -6.0, 0.55)
+				if g.finish_time >= BOX_FINALE:
+					_snd_play("entreno_silbato", -6.0)
+					_show_end(_stars_won, g.finish_level)
+					return
+				delta *= _box_rate()
+			g.recoil = maxf(0.0, g.recoil - delta * 2.35)
 			for action: Dictionary in g.gloves:
 				if not action.is_empty():
 					action.time += delta
@@ -2587,7 +2603,7 @@ func _esq_step(delta: float) -> void:
 			g.voice = maxi(g.voice, g.step)
 			_speak_punch(g.series[g.voice])
 			g.voice += 1
-	g.recoil = maxf(0.0, g.recoil - delta * 3.2)
+	g.recoil = maxf(0.0, g.recoil - delta * 2.35)
 	g.hurt = maxf(0.0, g.hurt - delta * 3.0)
 	for side in 2:
 		var action: Dictionary = g.gloves[side]
@@ -2601,13 +2617,19 @@ func _esq_step(delta: float) -> void:
 			g.combo += 1
 			g.record = maxi(g.record, g.combo)
 			var contact := _box_pose(side, punch, BOX_CONTACT[punch]).origin
+			if g.hits == BOX_GOAL:
+				g.finish_time = 0.0
+				action.time = BOX_CONTACT[punch]
+				_burst(contact, Color("#ffd497"), 32, 490, 4, 540, 0.65, 1)
 			_box_point(0, g.hits, contact)
 			g.recoil = 1.0
 			g.impact_side = side
 			g.impact_kind = punch
 			g.marks[2 if punch == 1 else side] += 1
-			_snd_play("impacto_" + BOX_PUNCHES[punch].to_lower(), -1.5, rng.randf_range(0.94, 1.06))
+			_snd_play("impacto_" + BOX_PUNCHES[punch].to_lower(), -1.5, 0.64 if g.hits == BOX_GOAL else rng.randf_range(0.94, 1.06))
 			_burst(contact, Hud.C_YELLOW, 12, 210, 8, 0, 0.35, 3)
+			if g.hits == BOX_GOAL:
+				return
 		if action.time >= BOX_CONTACT[punch] + BOX_RECOVERY[punch]:
 			action.clear()
 	if gt < g.deadline or (gt >= BOX_LIMIT and g.state != BoxPhase.STRIKE):
@@ -2864,8 +2886,8 @@ func _box_pose(side: int, punch: int, elapsed: float) -> Transform2D:
 # Piezas del campeón en los píxeles de la ilustración original (480 × 529).
 # Los apoyos se quedan en la lona. Cadera, cintura y cabeza siguen arcos distintos.
 const BOX_CHAMP := preload("res://assets/entreno/campeon.webp")
-const BOX_HEAD := [Vector2(70, 0), Vector2(400, 0), Vector2(400, 116), Vector2(340, 168),
-	Vector2(304, 169), Vector2(273, 193), Vector2(213, 194), Vector2(194, 161), Vector2(157, 150), Vector2(125, 155), Vector2(70, 106)]
+const BOX_FACES := preload("res://assets/entreno/rostros.webp")
+const BOX_FALL := preload("res://assets/entreno/caida.webp")
 const BOX_ARMS := [
 	[Vector2(59, 201), Vector2(109, 192), Vector2(115, 177), Vector2(133, 157), Vector2(154, 149),
 	Vector2(175, 150), Vector2(194, 158), Vector2(209, 175), Vector2(215, 195), Vector2(213, 216),
@@ -2934,6 +2956,57 @@ func _box_evade(lag: float) -> float:
 	return smoothstep(start, peak, elapsed) * (1.0 - smoothstep(release, g.window, elapsed))
 
 
+# Las cuatro vistas comparten un pivote en la nuca. La posición de cada
+# contusión se expresa en el espacio de la pose para que siga al pómulo.
+func _box_face(face: Transform2D, age: float) -> void:
+	var pose := 1 if fmod(gt + 1.15, 3.17) < 0.095 else 0
+	if age < 0.52:
+		pose = 3 if g.impact_kind == 1 else 2
+	elif age < 0.72:
+		pose = 1
+	var mirror: bool = pose == 2 and g.impact_side == 1
+	if mirror:
+		face = face * Transform2D(0, Vector2(-1, 1), 0, Vector2(480, 0))
+	field.draw_set_transform_matrix(face)
+	var tile := BOX_FACES.get_size() * 0.5
+	var rect := Rect2(111, -24, 258, 240)
+	field.draw_texture_rect_region(BOX_FACES, rect, Rect2(Vector2(pose%2, pose/2)*tile, tile))
+	var left := Vector2(191, 122)
+	var right := Vector2(298, 122)
+	var jaw := Vector2(246, 165)
+	if pose == 2:
+		left = Vector2(242, 119)
+		right = Vector2(340, 108)
+		jaw = Vector2(303, 163)
+	elif pose == 3:
+		left = Vector2(181, 82)
+		right = Vector2(304, 82)
+		jaw = Vector2(246, 144)
+	_box_bruise(face, left, g.marks[int(mirror)], 0.19)
+	_box_bruise(face, right, g.marks[int(not mirror)], -0.19)
+	_box_bruise(face, jaw, g.marks[2], 0.0, true)
+
+
+func _box_fall(base: Transform2D, t: float) -> void:
+	# Los pies se mantienen cerca de la lona mientras la cadera cae hacia atrás.
+	var frame := 0 if t < 0.98 else (1 if t < 1.16 else (2 if t < 1.40 else 3))
+	var tile := BOX_FALL.get_size() * 0.5
+	var drop := smoothstep(0.8, 1.23, t)
+	var bounce := sin(PI * clampf((t - 1.16) / 0.30, 0, 1))
+	var w := lerpf(495, 453, drop)
+	var h := w - 46 * drop + 18 * bounce
+	var offset := 19.0 * (1 if g.impact_side == 0 else -1) * (1.0-drop)
+	var bottom := 535.0 - 42*drop - 10*bounce
+	var mat := base * Transform2D(0, Vector2(w,h)/tile, 0, Vector2(240+offset-w*0.5,bottom-h))
+	field.draw_set_transform_matrix(mat)
+	field.draw_texture_rect_region(BOX_FALL, Rect2(Vector2.ZERO,tile), Rect2(Vector2(frame%2,frame/2)*tile,tile))
+	var center: Vector2 = [Vector2(333,113),Vector2(323,211),Vector2(327,210),Vector2(315,219)][frame]
+	_box_bruise(mat, center + Vector2(-59,9), g.marks[0], 0.16)
+	_box_bruise(mat, center + Vector2(59,7), g.marks[1], -0.16)
+	_box_bruise(mat, center + Vector2(0,55), g.marks[2], 0, true)
+	_xf_reset()
+
+
 func _box_champion(base: Transform2D, warning: float, reach: float, slip: float) -> void:
 	var beat := gt * 5.2
 	var impact_age := 1.0 - float(g.recoil)
@@ -2954,7 +3027,8 @@ func _box_champion(base: Transform2D, warning: float, reach: float, slip: float)
 			var turn := smoothstep(0.08, 0.86, (gt - g.since) / g.window)
 			dodge = Vector2(away * lerpf(60, -55, turn), 91)
 	var sign_x := 1.0 if g.attacker == 0 else -1.0
-	var punch_x: float = hit * (1 if g.impact_side == 0 else -1) * (44 if g.impact_kind == 2 else 16)
+	var direction := 1.0 if g.impact_side == 0 else -1.0
+	var punch_x: float = hit * direction * (50 if g.impact_kind == 2 else 22)
 	var dip: float = absf(slip) * 43 + warning * 12 - hit * (34 if g.impact_kind == 1 else 8)
 	var sway := sin(beat * 0.63) * 12 + slip * 94 + sign_x * (reach * 34 - warning * 17) + punch_x
 	var hip := Vector2(sway * 0.29, cos(beat * 2) * 3 + dip * 0.32)
@@ -2964,18 +3038,12 @@ func _box_champion(base: Transform2D, warning: float, reach: float, slip: float)
 	neck += dodge * Vector2(0.71, 0.78) * evade
 	var chin := Vector2(240, 175)
 	var head := Vector2(sway * 0.94, dip * 0.90 + cos(beat * 2 - 0.7) * 5)
-	var tilt := slip * 0.21 + punch_x * 0.004 + sin(beat) * 0.035
+	var rebound := sin(PI * smoothstep(0.53, 1, impact_age))
+	var tilt := slip * 0.21 + sin(beat) * 0.035
+	tilt += direction * (hit * (0.33 if g.impact_kind == 2 else 0.18) - rebound * 0.07)
+	head += Vector2(direction * (hit * 16 - rebound * 9), -hit * (18 if g.impact_kind == 1 else 4))
 	head += dodge * evade
 	tilt += evade * dodge.x * 0.0021 - retreat * away * 0.09
-	if _champion and _champion.render_target_update_mode != SubViewport.UPDATE_DISABLED:
-		var pulse := 0.0
-		if g.state == BoxPhase.WARNING:
-			pulse = 0.5 + 0.5 * cos((gt - g.since) * TAU * 3.0 / g.window)
-		_champion.pose(gt, hip, neck, head, tilt, g.attacker, warning, reach, cover, pulse, g.marks)
-		field.draw_set_transform_matrix(base)
-		field.draw_texture_rect(_champion.get_texture(), Rect2(-90, -66, 660, 660), false)
-		_xf_reset()
-		return
 	field.draw_set_transform_matrix(base)
 	_box_band(435, 529, Vector2.ZERO, Vector2.ZERO)
 	_box_band(358, 435, hip, Vector2.ZERO)
@@ -2994,11 +3062,7 @@ func _box_champion(base: Transform2D, warning: float, reach: float, slip: float)
 			PackedVector2Array([Vector2(shoulder[i], 151)+neck, Vector2(shoulder[i+1], 151)+neck,
 			Vector2(waist[i+1], 265)+belt, Vector2(waist[i], 265)+belt]))
 	var face := base * Transform2D(tilt, Vector2.ONE * (1.0 - 0.13 * retreat), 0.0, chin + head).translated_local(-chin)
-	field.draw_set_transform_matrix(face)
-	_box_piece(PackedVector2Array(BOX_HEAD))
-	_box_bruise(face, Vector2(181, 136), g.marks[0], 0.19)
-	_box_bruise(face, Vector2(304, 139), g.marks[1], -0.19)
-	_box_bruise(face, Vector2(246, 178), g.marks[2], 0.0, true)
+	_box_face(face, impact_age)
 	for i in 2:
 		var side: int = g.attacker if i == 1 else 1 - g.attacker
 		var active := i == 1
@@ -3008,6 +3072,7 @@ func _box_champion(base: Transform2D, warning: float, reach: float, slip: float)
 		var guard := neck * 0.9 + Vector2(4 * sin(beat + side * PI), 6 * cos(beat + side * PI) - 5)
 		guard += Vector2(-sign_x * 15 * load_up, 10 * load_up - (0 if active else 18 * (warning + reach)))
 		var inward := 1.0 if side == 0 else -1.0
+		guard += Vector2(-inward * 12, 28) * hit
 		guard += Vector2(12 * inward, -27 if inward == away else -11) * cover
 		var target := Vector2(240 + sign_x * 16, 194 - 32 * sin(PI * ext))
 		var pos := (pivot + guard).lerp(target, ext)
@@ -3132,6 +3197,14 @@ func _esq_draw() -> void:
 	var lean := 0.0
 	if defense and g.dodged:
 		lean = (1 if g.attacker == 0 else -1) * smoothstep(0, 0.16, gt-g.dodge_time) * (1.0-reset)
+	# El zoom del remate solo afecta al ring, nunca al HUD o a los controles.
+	var saved := _xf
+	if g.finish_time >= 0:
+		var closeup := smoothstep(0.0, 0.43, g.finish_time) * (1.0 - smoothstep(0.58, 1.12, g.finish_time))
+		var anchor := sz * Vector2(0.5, 0.45)
+		var zoom := 1.0 + 0.39 * closeup
+		_xf = saved * Transform2D(0, Vector2.ONE * zoom, 0, anchor * (1.0 - zoom))
+		_xf_reset()
 	var camera := Vector2(-lean * sz.x * 0.26, -absf(lean) * sz.y * 0.045)
 	field.draw_texture_rect(preload("res://assets/entreno/ring.webp"), Rect2(camera * 0.16 - sz * 0.05, sz * 1.1), false)
 	var foot := sz * Vector2(0.5, 0.723) + camera
@@ -3143,7 +3216,11 @@ func _esq_draw() -> void:
 		var dust := Vector2(fposmod(i*117.7 + 16*sin(gt*0.86+i),sz.x), fposmod(i*211.3-gt*(7+i%9),sz.y*0.68))
 		field.draw_circle(dust + camera*0.32, 1.1 + (i%4)*0.46, Color(1,0.84,0.52,0.24+0.16*sin(gt+i)))
 	var base := _xf * Transform2D(0, Vector2.ONE * k, 0, foot).translated_local(Vector2(-240, -529))
-	_box_champion(base, warning, reach, slip)
+	var fin: float = g.finish_time
+	if fin >= 0.8:
+		_box_fall(base, fin)
+	else:
+		_box_champion(base, warning, reach, slip)
 	for side in 2:
 		var action: Dictionary = g.gloves[side]
 		if not action.is_empty():
@@ -3155,6 +3232,8 @@ func _esq_draw() -> void:
 		field.draw_set_transform_matrix(_xf * pose)
 		field.draw_texture_rect(glove, Rect2(-glove_size * 0.5, glove_size), false)
 		_xf_reset()
+	_xf = saved
+	_xf_reset()
 	if phase == 2:
 		return
 	if g.hurt > 0:

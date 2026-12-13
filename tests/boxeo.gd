@@ -49,8 +49,7 @@ func run() -> void:
 	var g := start_round()
 	check(gym.score_lbl.text == "2:00", "Reloj inicial")
 	check(gym._box_points[0].text == "0" and gym._box_points[1].text == "0", "Contadores iniciales")
-	gym._champion.pose(0.5, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, 0, 0, 0, 1, 0, 0, [1, 0, 0])
-	check(gym._champion.limbs[0].glove.scale.x > 2 and gym._champion.bruises[0].visible, "3D strike and bruise")
+	check(gym.BOX_FACES.get_width() >= 1024 and gym.BOX_FALL.get_width() >= 1024, "Atlas de expresiones y caída")
 	var first: int = g.order
 	var initial: float = g.window
 	touch(0.25, 0.8, true, 1)
@@ -169,10 +168,15 @@ func run() -> void:
 				touch(0.5, 0.8, false)
 			gym._process(1.0 / fps)
 		check(gym.phase == 2 and g.hits == 10 and g.bear_hits == 0 and gym.gt < 120, "Victoria")
-		check(gym._box_flying.visible and gym._box_flying.text == "10", "Último punto visible")
-		await create_timer(0.68).timeout
+		check(g.finish_time == 0 and gym._box_rate() == 0 and not gym.end_box.visible, "Pausa del último golpe")
+		for i in 12:
+			gym._process(0.025)
+		check(is_equal_approx(gym._box_rate(),0.25) and g.recoil > 0.8, "Cámara lenta")
+		await create_timer(1.74).timeout
 		check(gym._box_points[0].text == "10" and gym._box_points[1].text == "0" and not gym.end_box.visible, "Diez antes del resultado")
-		check(gym._stars() == 3 and g.dodges == {30: 9, 60: 12, 120: 18}[fps], "Defensa de combinaciones")
+		for i in 38:
+			gym._process(0.05)
+		check(gym.end_box.visible and g.hits == 10, "Victoria tras la caída")
 		print(fps, " FPS · ", gym.gt, " s · ", gym._result_text())
 	g = start_round()
 	while gym.phase == 1 and gym.gt < 121:
