@@ -2,9 +2,26 @@ extends Node
 
 const W = preload("res://scripts/mundial.gd")
 # Solo recursos creados para com.pabloprieto.crazyattack.
-const PROJECT = ""
-const BOARDS := {"weekly":"","stars":"","boss":"","titan":"","box":"","best3d":""}
-const ACHIEVEMENTS := []
+const ANDROID_READY = false
+const PROJECT = "163046959259"
+const BOARDS := {
+	"weekly": "CgkIm9Hsst8EEAIQKA",
+	"stars": "CgkIm9Hsst8EEAIQKQ",
+	"boss": "CgkIm9Hsst8EEAIQKg",
+	"titan": "CgkIm9Hsst8EEAIQKw",
+	"box": "CgkIm9Hsst8EEAIQLQ",
+	"best3d": "CgkIm9Hsst8EEAIQLg"
+}
+const ACHIEVEMENTS := [
+	"CgkIm9Hsst8EEAIQAA", "CgkIm9Hsst8EEAIQHA", "CgkIm9Hsst8EEAIQEg", "CgkIm9Hsst8EEAIQFQ", "CgkIm9Hsst8EEAIQCA",
+	"CgkIm9Hsst8EEAIQBg", "CgkIm9Hsst8EEAIQBw", "CgkIm9Hsst8EEAIQHQ", "CgkIm9Hsst8EEAIQJA", "CgkIm9Hsst8EEAIQFA",
+	"CgkIm9Hsst8EEAIQBA", "CgkIm9Hsst8EEAIQDw", "CgkIm9Hsst8EEAIQGg", "CgkIm9Hsst8EEAIQBQ", "CgkIm9Hsst8EEAIQEw",
+	"CgkIm9Hsst8EEAIQJw", "CgkIm9Hsst8EEAIQIA", "CgkIm9Hsst8EEAIQFg", "CgkIm9Hsst8EEAIQCg", "CgkIm9Hsst8EEAIQHg",
+	"CgkIm9Hsst8EEAIQCw", "CgkIm9Hsst8EEAIQIQ", "CgkIm9Hsst8EEAIQAQ", "CgkIm9Hsst8EEAIQAw", "CgkIm9Hsst8EEAIQIw",
+	"CgkIm9Hsst8EEAIQGA", "CgkIm9Hsst8EEAIQEA", "CgkIm9Hsst8EEAIQFw", "CgkIm9Hsst8EEAIQAg", "CgkIm9Hsst8EEAIQCQ",
+	"CgkIm9Hsst8EEAIQHw", "CgkIm9Hsst8EEAIQJQ", "CgkIm9Hsst8EEAIQGw", "CgkIm9Hsst8EEAIQIg", "CgkIm9Hsst8EEAIQDQ",
+	"CgkIm9Hsst8EEAIQJg", "CgkIm9Hsst8EEAIQEQ", "CgkIm9Hsst8EEAIQDA", "CgkIm9Hsst8EEAIQGQ", "CgkIm9Hsst8EEAIQDg",
+]
 const PATH := "user://toy_rank.cfg"
 var api
 var m
@@ -19,7 +36,7 @@ var next_sync := 0
 
 func install(game) -> void:
 	m = game
-	if PROJECT.is_empty() or not Engine.has_singleton("ToyGames"):
+	if not ANDROID_READY or PROJECT.is_empty() or not Engine.has_singleton("ToyGames"):
 		return
 	api = Engine.get_singleton("ToyGames")
 	config.load(PATH)

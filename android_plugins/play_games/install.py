@@ -7,8 +7,8 @@ game = here.parents[1]
 build = game / 'android/build'
 config = (game/'scripts/play_toy.gd').read_text()
 app = re.search(r'^const PROJECT = "([0-9]*)"', config, re.M)[1]
-if not app:
-    print("Play Games disabled (project not linked)")
+if not app or 'const ANDROID_READY = true' not in config.splitlines():
+    print("Play Games disabled (Android OAuth pending)")
     exit(0)
 main = build/'src/main'
 manifest = main/'AndroidManifest.xml'
