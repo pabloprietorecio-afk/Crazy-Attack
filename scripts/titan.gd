@@ -754,15 +754,11 @@ func die() -> void:
 	m._vibrate(300)
 	Engine.time_scale = 0.45
 	m.hud.shout_text("¡DERRIBADO!", Color("#FFE23B"), 80)
+	if rig.has("couture"):
+		BossMotion.wear(rig, 0.0)
 	for k in 4:
 		var p: Vector3 = _chest_pos() + Vector3(randf_range(-4, 4), randf_range(-3, 3), 0)
-		Fx.confetti(m.level_root, p, MeshKit.STUFFING, 80, 3.0)
-	# la misión se gana cuando acaba de caer (antes, la pantalla de resultado taparía la caída)
-	var tr: SceneTreeTimer = m.get_tree().create_timer(4.4, true, false, true)
-	tr.timeout.connect(func() -> void:
-		Engine.time_scale = 1.0
-		if is_instance_valid(m) and m.titan == self:
-			m._end(true))
+		Fx.confetti(m.level_root, p, MeshKit.STUFFING, 32, 3.0)
 
 
 func _step_dead(delta: float) -> void:
@@ -770,11 +766,20 @@ func _step_dead(delta: float) -> void:
 	dead_t += delta
 	var u: float = clamp(dead_t / 2.2, 0.0, 1.0)
 	var fall: float = u * u * u
+	if not land_done:
+		Engine.time_scale = lerpf(0.45, 1.0, smoothstep(0.45, 1.95, dead_t))
 	node.rotation.x = -1.45 * fall
+	if rig.has("couture"):
+		node.rotation.z = 0.10 * sin(PI * u)
 	roar_t = -1.0
 	_pose(delta)
 	if u >= 1.0 and not land_done:
 		land_done = true
+		# El resultado espera al contacto, incluso con FPS bajos o pausa.
+		var owner = m
+		m.get_tree().create_timer(0.95, false).timeout.connect(func() -> void:
+			if is_instance_valid(owner) and owner.titan == self:
+				owner._end(true))
 		Engine.time_scale = 1.0
 		var land := Vector3(0, floor_y + 1.0, root_z - float(info["chest"]) * S * 1.3)
 		_sound("titan_caida", 4.0, 1.0)
@@ -788,7 +793,7 @@ func _step_dead(delta: float) -> void:
 		for k in 6:
 			var tf: SceneTreeTimer = m.get_tree().create_timer(0.2 + k * 0.3, true, false, true)
 			tf.timeout.connect(func() -> void:
-				if is_instance_valid(m.level_root):
+				if is_instance_valid(m) and m.titan == self and is_instance_valid(m.level_root):
 					Fx.firework(m.level_root, Vector3(randf_range(-6, 6), randf_range(7, 12), m.squad_z - randf_range(12, 22)))
 					m.sfx.play("pop", -4.0, randf_range(1.2, 1.6)))
 
@@ -945,8 +950,11 @@ func _pose(delta: float) -> void:
 			var cur: Quaternion = sk.get_bone_pose_rotation(5 + i)
 			var want := Quaternion.from_euler(Vector3(float(arm_x[i]), 0.0, float(arm_z[i])))
 			sk.set_bone_pose_rotation(5 + i, cur.slerp(want, k10))
+		var kick := BossMotion.recoil(rig, b, delta)
+		if phase == "dead" and rig.has("couture"):
+			neck_x += -0.36 * sin(PI * clampf(dead_t / 1.3, 0.0, 1.0)) + 0.22 * smoothstep(1.6, 2.2, dead_t)
 		var hc: Quaternion = sk.get_bone_pose_rotation(1)
-		sk.set_bone_pose_rotation(1, hc.slerp(Quaternion.from_euler(Vector3(neck_x, neck_y, 0.0)), k10))
+		sk.set_bone_pose_rotation(1, hc.slerp(Quaternion.from_euler(Vector3(neck_x, neck_y, 0.0) + kick), k10))
 		sk.set_bone_pose_rotation(2, Quaternion.from_euler(Vector3(minf(jaw_open, 0.24), 0, 0)))
 	else:
 		hn.position.y = float(rig["foot_y"]) + hip_y_off
@@ -1020,6 +1028,9 @@ func camera(normal: Array) -> Array:
 		var fall := smoothstep(0.4, 2.2, dead_t)
 		top = lerpf(top, floor_y + S * 0.36, fall)
 		face_z -= S * 0.95 * fall
+		if rig.has("couture"):
+			pos.x += 2.6 * sin(PI * clampf(dead_t / 2.4, 0.0, 1.0))
+			pos.y += 3.0 * fall
 	var upper := atan2(top - pos.y, maxf(pos.z - face_z, 1.0))
 	var lower := atan2(-pos.y, dolly - 1.5)
 	var pitch := lerpf(lower, upper, 0.55)

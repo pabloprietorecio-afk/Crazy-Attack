@@ -3,6 +3,8 @@ extends RefCounted
 static var _limbs: Dictionary = {}
 
 static func prepare(parts: Dictionary, kind: String) -> void:
+	if parts.has("ia") and kind in ["oso", "pato"] and not parts.has("couture"):
+		_fabric(parts, kind)
 	if parts.has("ia") or parts.has("sprite") or parts.has("boss_joints"):
 		return
 	if not parts.has("arms") or not parts.has("legs"):
@@ -223,3 +225,72 @@ static func duck_release(parts: Dictionary, load: float, elapsed: float) -> void
 		wing.rotation.z += (-1.0 if i == 0 else 1.0) * 0.25 * load
 		bend(parts, 0, i, -0.12 - load * 0.22)
 		bend(parts, 1, i, 0.08 + load * 0.12)
+
+## El material original se comparte con otros personajes. Sólo se sustituye en este cuerpo.
+static func _fabric(parts: Dictionary, kind: String) -> void:
+	var body: MeshInstance3D = parts["meshes"][0]
+	var base: ShaderMaterial = body.get_active_material(0)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/jefe_tela.gdshader")
+	for param in ["albedo_tex", "saturacion", "brillo", "propia"]:
+		mat.set_shader_parameter(param, base.get_shader_parameter(param))
+	mat.set_shader_parameter("tears", preload("res://assets/tex/descosidos.webp"))
+	mat.set_shader_parameter("duck", kind == "pato")
+	mat.set_shader_parameter("colossal", parts.has("ia_titan"))
+	body.material_override = mat
+	parts["couture"] = 0
+	parts["kick_age"] = 1.0
+	parts["kick_side"] = 1.0
+
+static func wear(parts: Dictionary, ratio: float) -> void:
+	var stage := int(ratio <= 0.75) + int(ratio <= 0.50) + int(ratio <= 0.25)
+	if stage != parts["couture"]:
+		parts["couture"] = stage
+		var body: MeshInstance3D = parts["meshes"][0]
+		body.set_instance_shader_parameter("damage", float(stage))
+
+## El retroceso no se reinicia con cada bala de una ráfaga.
+static func recoil(parts: Dictionary, b: Dictionary, delta: float) -> Vector3:
+	if not parts.has("couture"):
+		return Vector3.ZERO
+	var big := parts.has("ia_titan")
+	var age := float(parts["kick_age"]) + delta / (0.63 if big else 0.38)
+	if age >= 1.0 and b["flash"] >= 0.95 and not b["dead"]:
+		age = 0.0
+		parts["kick_side"] *= -1.0
+	parts["kick_age"] = age
+	if age >= 1.0:
+		return Vector3.ZERO
+	var pulse := sin(age * TAU) * (1.0 - age) * (0.78 if big else 1.0)
+	var side: float = parts["kick_side"]
+	return Vector3(-0.23, side * 0.19, side * 0.13) * pulse
+
+## El relevo sigue jugando a velocidad normal. El último KO se alarga hasta
+## justo antes del panel de victoria. Tween ligado al nodo de esta partida.
+static func knockout(parts: Dictionary, final_hit: bool) -> void:
+	var node: Node3D = parts["root"]
+	var sk: Skeleton3D = parts["skel"]
+	var duck: bool = parts["ia"] == "pato"
+	wear(parts, 0.0)
+	var start := node.rotation
+	var pose: Array[Quaternion] = []
+	for i in [1, 2, 5, 6]:
+		pose.append(sk.get_bone_pose_rotation(i))
+	var tween := node.create_tween().set_ignore_time_scale(true)
+	var fall := func(u: float) -> void:
+		var snap := smoothstep(0.0, 0.24, u)
+		var drop := smoothstep(0.26, 0.91, u)
+		var swing := sin(PI * drop)
+		var bounce := sin(PI * smoothstep(0.91, 1.0, u))
+		var roll := (0.92 if duck else -0.22) * drop
+		node.rotation = start + Vector3(-0.15*snap - (0.69 if duck else 1.04)*drop + 0.09*bounce, 0.17*swing, roll)
+		var neck := Vector3(-0.42*snap + 0.74*drop, 0.26*swing, -0.18*snap)
+		sk.set_bone_pose_rotation(1, pose[0] * Quaternion.from_euler(neck))
+		sk.set_bone_pose_rotation(2, pose[1].slerp(Quaternion(Vector3.RIGHT, 0.22), snap))
+		for i in 2:
+			var side := -1.0 if i == 0 else 1.0
+			var flap := sin(u * TAU * 2.5) * swing * 0.42 if duck else 0.0
+			var arm := Vector3(-0.5 - swing + flap, 0, side * (0.5 + swing * 0.52))
+			sk.set_bone_pose_rotation(5+i, pose[2+i].slerp(Quaternion.from_euler(arm), snap))
+	tween.tween_method(fall, 0.0, 1.0, 1.32 if final_hit else 0.62)
+	tween.tween_callback(node.queue_free)

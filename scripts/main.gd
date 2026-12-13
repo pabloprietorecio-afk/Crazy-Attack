@@ -2598,7 +2598,10 @@ func _process(delta: float) -> void:
 	_adaptive_graphics(delta)
 	t += delta
 	_step_room_toys(delta)
-	if state == State.RUN and flank != null and flank.step(delta):
+	if state in [State.RUN, State.BOSS] and titan != null and titan.phase == "dead":
+		# La pelea ha terminado. No quedan ataques ni bajas durante la caída.
+		titan.step(delta)
+	elif state == State.RUN and flank != null and flank.step(delta):
 		# ataque por el flanco: la marcha se para y solo se apunta (scripts/flanco.gd)
 		_step_road(delta)
 		_update_weapons_hud()
@@ -3843,14 +3846,21 @@ func _kill_boss() -> void:
 	shake = 1.0
 	_vibrate(300)
 	Engine.time_scale = 0.3
-	for k in 4:
-		Fx.confetti(level_root, p + Vector3(rng.randf_range(-1.5, 1.5), rng.randf_range(-1, 1), 0), MeshKit.STUFFING, 70, 1.8)
-	Fx.sparks(level_root, p, Color("#B6FF3B"), 60)
-	_scatter_parts(boss, 2.0)
-	Flames.burn(node.global_position, 0.28 * node.scale.x, 3.5)
-	node.queue_free()
+	if boss["parts"].has("couture"):
+		BossMotion.knockout(boss["parts"], true)
+		Fx.confetti(level_root, p, MeshKit.STUFFING, 46, 1.45)
+	else:
+		for k in 4:
+			Fx.confetti(level_root, p + Vector3(rng.randf_range(-1.5, 1.5), rng.randf_range(-1, 1), 0), MeshKit.STUFFING, 70, 1.8)
+		Fx.sparks(level_root, p, Color("#B6FF3B"), 60)
+		_scatter_parts(boss, 2.0)
+		Flames.burn(node.global_position, 0.28 * node.scale.x, 3.5)
+		node.queue_free()
 	var tr := get_tree().create_timer(1.0, true, false, true)
-	tr.timeout.connect(func() -> void: Engine.time_scale = 1.0)
+	var defeated := boss
+	tr.timeout.connect(func() -> void:
+		if is_same(boss, defeated):
+			Engine.time_scale = 1.0)
 	for k in 5:
 		var tf := get_tree().create_timer(0.3 + k * 0.25, true, false, true)
 		tf.timeout.connect(func() -> void:
@@ -5198,6 +5208,11 @@ func _animate_ia(zb: Dictionary, delta: float, move: float) -> void:
 	var u := fmod(float(zb["walk"]) + (delta * 0.9 if eat > 0.0 else float(zb["gait_cycles"])), 1.0)
 	zb["walk"] = u
 	_pose_ia(zb, p, u, eat, clamp(move, 0.0, 1.5))
+	if p.has("couture"):
+		var kick := BossMotion.recoil(p, zb, delta)
+		var sk: Skeleton3D = p["skel"]
+		sk.set_bone_pose_rotation(1, sk.get_bone_pose_rotation(1) * Quaternion.from_euler(kick))
+		sk.set_bone_pose_rotation(2, sk.get_bone_pose_rotation(2) * Quaternion(Vector3.RIGHT, absf(kick.x) * 0.55))
 	var fl: float = max(float(zb["flash"]) - delta * 8.0, 0.0)
 	if fl != float(zb["flash"]) or fl > 0.0:
 		for mi in p["meshes"]:
@@ -7976,11 +7991,15 @@ func _boss_ko() -> void:
 	sfx.play("boom", 2.0)
 	shake = 0.9
 	_vibrate(200)
-	for k in 3:
-		Fx.confetti(level_root, p + Vector3(rng.randf_range(-1.5, 1.5), rng.randf_range(-1, 1), 0), MeshKit.STUFFING, 60, 1.6)
-	_scatter_parts(b, 2.0)
-	Flames.burn(node.global_position, 0.28 * node.scale.x, 3.0)
-	node.queue_free()
+	if b["parts"].has("couture"):
+		BossMotion.knockout(b["parts"], false)
+		Fx.confetti(level_root, p, MeshKit.STUFFING, 46, 1.45)
+	else:
+		for k in 3:
+			Fx.confetti(level_root, p + Vector3(rng.randf_range(-1.5, 1.5), rng.randf_range(-1, 1), 0), MeshKit.STUFFING, 60, 1.6)
+		_scatter_parts(b, 2.0)
+		Flames.burn(node.global_position, 0.28 * node.scale.x, 3.0)
+		node.queue_free()
 	if b.has("leap"):
 		(b["leap"]["ring"] as Node3D).queue_free()
 		b.erase("leap")
@@ -11146,6 +11165,8 @@ func _damage(tg: Dictionary, dmg: float) -> void:
 	if is_same(tg, boss):
 		if difficulty == PESADILLA and not _special_weapon_used and _bosses_left() == 1:
 			boss["hp"] = maxf(float(boss["hp"]), float(boss["max"]) * 0.15)
+		if boss["parts"].has("couture"):
+			BossMotion.wear(boss["parts"], float(boss["hp"]) / maxf(float(boss["max"]), 1.0))
 		if float(boss["hp"]) <= 0.0:
 			_kill_boss()
 	elif tg.has("giant"):

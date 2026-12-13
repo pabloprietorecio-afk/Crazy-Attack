@@ -2442,7 +2442,7 @@ static func _ia_pivots(sp: Dictionary) -> Array:
 		piv.append(Vector3(leg.x, lerpf(leg.y, -0.47, 0.50), leg.z + 0.012))
 	return piv
 
-static func _ia_skin(mesh: Mesh, sp: Dictionary) -> ArrayMesh:
+static func _ia_skin(mesh: Mesh, sp: Dictionary, textile: bool) -> ArrayMesh:
 	var out := ArrayMesh.new()
 	var cn: Array = sp["cuello"]
 	var bo: Array = sp["boca"]
@@ -2455,6 +2455,18 @@ static func _ia_skin(mesh: Mesh, sp: Dictionary) -> ArrayMesh:
 	for si in mesh.get_surface_count():
 		var arr: Array = mesh.surface_get_arrays(si)
 		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		# Proyección de los descosidos en reposo. Sigue los huesos sin deslizarse.
+		if textile:
+			var cloth := PackedVector2Array()
+			var front := PackedColorArray()
+			front.resize(vs.size())
+			cloth.resize(vs.size())
+			for i in vs.size():
+				var v := vs[i]
+				cloth[i] = Vector2(v.x, v.y)
+				front[i] = Color(smoothstep(-0.02, 0.035, v.z), 1.0, 1.0)
+			arr[Mesh.ARRAY_COLOR] = front
+			arr[Mesh.ARRAY_TEX_UV2] = cloth
 		var bones := PackedInt32Array()
 		var wts := PackedFloat32Array()
 		bones.resize(vs.size() * 4)
@@ -2561,7 +2573,7 @@ static func ia_rig(key: String) -> Dictionary:
 		mesh = mesh.duplicate()
 		for si in mesh.get_surface_count():
 			mesh.surface_set_material(si, mat)
-		mesh = _ia_skin(mesh, sp)
+		mesh = _ia_skin(mesh, sp, key in ["oso", "pato"])
 		_toon_bear_cache[ck] = {"mesh": mesh, "k": k, "off": off}
 		_toon_bear_cache[ck]["soles"] = _sole_supports(mesh)
 		sc.free()
