@@ -1,6 +1,13 @@
 package com.pabloprieto.crazyattack.games;
 
 import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.ImageDecoder;
+import android.net.Uri;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import com.google.android.gms.games.PlayGames;
 import com.google.android.gms.games.leaderboard.LeaderboardVariant;
 import com.google.android.gms.games.PlayGamesSdk;
@@ -23,8 +30,78 @@ public final class ToyGames extends GodotPlugin {
         Set<SignalInfo> signals = new HashSet<>();
         signals.add(new SignalInfo("games_result", String.class, String.class));
         signals.add(new SignalInfo("cloud_result", String.class, String.class, String.class, String.class));
+        signals.add(new SignalInfo("portrait_result", String.class));
         return signals;
     }
+    private static final int PORTRAIT = 9032;
+
+    private void portraitResult(String jpeg) {
+        runOnRenderThread(() -> emitSignal("portrait_result", jpeg));
+    }
+
+    // Works without Play Games login or permission to browse the media library.
+    @UsedByGodot public void pickPortrait() {
+        Activity activity = getActivity();
+        if (activity == null) { portraitResult(""); return; }
+        activity.runOnUiThread(() -> {
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                try {
+                    Intent photos = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES)
+                        .setType("image/*");
+                    activity.startActivityForResult(photos, PORTRAIT);
+                    return;
+                } catch (android.content.ActivityNotFoundException | SecurityException ignored) {
+                    // Fall back to the system document picker on devices without Photos.
+                }
+            }
+            try {
+                Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+                activity.startActivityForResult(picker, PORTRAIT);
+            } catch (RuntimeException e) {
+                portraitResult("");
+            }
+        });
+    }
+
+    @Override public void onMainActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode != PORTRAIT || resultCode != Activity.RESULT_OK) return;
+        Activity activity = getActivity();
+        if (activity == null || data == null || data.getData() == null) {
+            portraitResult("");
+            return;
+        }
+        ContentResolver resolver = activity.getContentResolver();
+        Uri uri = data.getData();
+        new Thread(() -> {
+            try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                Bitmap bitmap = thumbnail(resolver, uri);
+                if (bitmap == null) { portraitResult(""); return; }
+                try {
+                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 94, out)) {
+                        portraitResult("");
+                        return;
+                    }
+                    portraitResult(android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP));
+                } finally {
+                    bitmap.recycle();
+                }
+            } catch (Exception | OutOfMemoryError e) {
+                portraitResult("");
+            }
+        }, "ServicePortrait").start();
+    }
+
+    private static Bitmap thumbnail(ContentResolver resolver, Uri uri) throws IOException {
+        return ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri),
+                (decoder, info, source) -> {
+                    decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                    int w = info.getSize().getWidth(), h = info.getSize().getHeight();
+                    float scale = Math.min(1f, 1280f / Math.max(w, h));
+                    decoder.setTargetSize(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)));
+                });
+    }
+
     private void report(String event, String value) {
         runOnRenderThread(() -> emitSignal("games_result", event, value));
     }

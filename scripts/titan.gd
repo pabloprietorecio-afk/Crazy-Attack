@@ -487,6 +487,9 @@ func _next_attack() -> void:
 	att_n += 1
 	var cd: float = float(m.DIFF[m._dl()]["ball_cd"])
 	var recovery := 0.90 if reinforced_bear else 1.15
+	# Pesadilla exige esquivar antes, sin alargar los duelos de pelotones mermados.
+	if m.difficulty == 2 and ft < 45.0:
+		recovery = 1.0
 	att_cd = cd * recovery * randf_range(0.85, 1.15)
 	# La silueta puede acercarse unos metros durante la pelea sin invadir el pelotón.
 	if att_n % 4 == 0 and root_z < stand_z + COMBAT_ADVANCE - 0.5:
