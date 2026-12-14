@@ -17,9 +17,8 @@ const BossMotion := preload("res://scripts/boss_motion.gd")
 ## Ganchos en main.gd: setup_level, _step_squad, _step_boss, _update_camera, _kill_boss,
 ## _step_fire y _bot (pocos y pequeños, para no pisar el trabajo de los otros hilos).
 
-## Vida: segundos de fuego del pelotón real, como los jefes (boss_t), por este factor. Con 1,5 la
-## pelea de prueba (misión 5, Recreo, bot sin fallos) duraba 47 s y el pelotón caía de 207 a 46.
-const FIGHT_K := 1.0
+## En Normal, reforzar tanto la vida base como la calculada según el pelotón.
+const NORMAL_HP_MULTIPLIER := 1.20
 const BLOCK_R := 2.2
 const RAIN_R := 1.8
 const CHUNK := 6.0           # trozos de regla que se rompen a su paso (metros)
@@ -451,9 +450,9 @@ func _start_fight() -> void:
 	var strength: float = m._fight_dps()
 	if m.count > 1000:
 		strength *= (1000.0 + 0.5 * (m.count - 1000)) / m.count
-	var floor_hp: float = strength * float(m.DIFF[m._dl()]["boss_t"]) * FIGHT_K
-	if reinforced_bear:
-		floor_hp = maxf(floor_hp, float(b["hp"])) * 1.14
+	var floor_hp: float = strength * float(m.DIFF[m._dl()]["boss_t"])
+	if m.difficulty == 1:
+		floor_hp = maxf(floor_hp, float(b["hp"])) * NORMAL_HP_MULTIPLIER
 	if float(b["hp"]) < floor_hp:
 		b["hp"] = floor_hp
 		b["max"] = floor_hp
