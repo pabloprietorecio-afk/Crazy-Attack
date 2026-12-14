@@ -592,8 +592,9 @@ func _stick_local(pos: Vector2) -> Vector2:
 func _stick_press(id: int, pos: Vector2, pressed: bool) -> bool:
 	if pressed and pointer == -2:
 		var local := _stick_local(pos)
-		if local.distance_to(stick.size * 0.5) <= stick.size.x * 0.46:
+		if local.distance_to(stick.size * 0.5) <= AimStick.RADIUS:
 			pointer = id
+			stick.origin = local
 			_set_stick(local)
 			return true
 	elif not pressed and pointer == id:
@@ -606,11 +607,15 @@ func cancel_aim_input() -> void:
 	pointer = -2
 	if is_instance_valid(stick):
 		stick.axis = Vector2.ZERO
+		stick.origin = stick.size * 0.5
 		stick.queue_redraw()
 
 
 func _set_stick(local: Vector2) -> void:
-	stick.axis = ((local - stick.size * 0.5) / (stick.size.x * AimStick.TRAVEL)).limit_length()
+	# Como en identificación 3D, el centro acompaña al dedo al superar el radio.
+	var offset := (local - stick.origin).limit_length(AimStick.RADIUS)
+	stick.origin = local - offset
+	stick.axis = offset / AimStick.RADIUS
 	stick.queue_redraw()
 
 
@@ -627,9 +632,11 @@ func _step_aim(delta: float) -> void:
 		_bot_aim(delta)
 		aim = aim.lerp(aim_goal.clamp(lower, upper), minf(delta * 22.0, 1.0))
 	elif stick != null:
-		# La dirección sigue el eje del mando y el desplazamiento cesa al soltarlo.
-		var movement := stick.axis * minf(vs.x, vs.y) * AIM_WIDTHS_PER_SECOND
-		aim = (aim + movement * delta).clamp(lower, upper)
+		# Misma curva y umbral de reposo que _joy_vel y move_camera en el entrenamiento.
+		var control := stick.axis * stick.axis.length()
+		if control.length_squared() > 0.001:
+			var movement := control * minf(vs.x, vs.y) * AIM_WIDTHS_PER_SECOND
+			aim = (aim + movement * delta).clamp(lower, upper)
 		aim_goal = aim
 	if mira:
 		mira.position = aim - mira.size * 0.5
@@ -955,13 +962,14 @@ class Mira extends Control:
 
 
 class AimStick extends Control:
-	const TRAVEL := 0.27
+	const RADIUS := Entrenamiento.JOY_R
+	var origin := Vector2.ZERO
 	var axis := Vector2.ZERO
 	var cue_time := 0.0
 
 	func _draw() -> void:
-		var center := size * 0.5
-		var radius := size.x * 0.46
+		var center := origin
+		var radius := RADIUS
 		var rim := Color("#55F3FF")
 		draw_circle(center, radius + 3.0, Color("#07101C"), true, -1.0, true)
 		if cue_time < 2.0:
@@ -972,7 +980,7 @@ class AimStick extends Control:
 		for k in 4:
 			var dir := Vector2.RIGHT.rotated(k * PI * 0.5)
 			draw_line(center + dir * radius * 0.67, center + dir * radius * 0.85, rim, 4.0, true)
-		var thumb := center + axis * size.x * TRAVEL
+		var thumb := center + axis * radius
 		draw_circle(thumb, radius * 0.40, Color("#07101C"), true, -1.0, true)
 		draw_circle(thumb, radius * 0.34, Color("#E0FAFF"), true, -1.0, true)
 
@@ -988,12 +996,12 @@ func _ui(on: bool) -> void:
 			stick.z_index = 24
 			hud.add_child(stick)
 			stick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-		var viewport_width: float = m.get_viewport().get_visible_rect().size.x
-		var diameter := clampf(viewport_width * 0.28, 138.0, 216.0)
+		var diameter := 2.0 * AimStick.RADIUS
 		stick.offset_left = m.hud._safe_side + 16.0
 		stick.offset_right = stick.offset_left + diameter
 		stick.offset_bottom = minf(-166.0, m.hud.weapons.offset_top - 10.0)
 		stick.offset_top = stick.offset_bottom - diameter
+		cancel_aim_input()
 		stick.cue_time = 0.0
 		stick.queue_redraw()
 		stick.show()
