@@ -104,6 +104,9 @@ var result_next: Button
 var result_menu: Button
 # graduación del jugador (ronda 14)
 var rank_card: Control
+var rank_button: Button
+var rank_badge: Grados.Divisa
+var rank_caption: Label
 var rank_divisa: Grados.Divisa
 var rank_name_lbl: Label
 var rank_bar: ProgressBar
@@ -697,10 +700,44 @@ func _build_menu() -> void:
 		_click()
 		show_options())
 	oh.add_child(opt_open)
-	var play := btn("¡A LA CARGA!", C_GREEN, F_H1)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 12)
+	v.add_child(actions)
+	rank_button = _build_rank_button()
+	actions.add_child(rank_button)
+	var play := btn("¡A LA CARGA!", C_GREEN, 46)
+	play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	play.custom_minimum_size = Vector2(0, 140)
 	play.pressed.connect(func() -> void: play_pressed.emit())
-	v.add_child(play)
+	actions.add_child(play)
+
+
+func _build_rank_button() -> Button:
+	var b := btn("", C_CARD)
+	b.custom_minimum_size = Vector2(228, 124)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var row := HBoxContainer.new()
+	b.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 14
+	row.offset_right = -14
+	row.offset_bottom = -8
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rank_badge = Grados.Divisa.new()
+	rank_badge.custom_minimum_size.x = 44
+	rank_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(rank_badge)
+	var labels := VBoxContainer.new()
+	labels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	labels.alignment = BoxContainer.ALIGNMENT_CENTER
+	labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(labels)
+	rank_caption = lbl("Soldado raso", 23, C_YELLOW, 5)
+	rank_caption.autowrap_mode = TextServer.AUTOWRAP_WORD
+	rank_caption.resized.connect(_fit_rank_caption)
+	labels.add_child(rank_caption)
+	labels.add_child(lbl("Expediente", 21, Color.WHITE, 5))
+	return b
 
 
 func _on_diff(i: int) -> void:
@@ -771,8 +808,23 @@ func _next_text(merits: int) -> String:
 	return tr("%d / %d méritos para %s") % [int(pr[0]), int(pr[1]), tr(Grados.rank_name(i + 1))]
 
 
+func _fit_rank_caption() -> void:
+	if rank_caption.size.x <= 0:
+		return
+	var font := rank_caption.get_theme_font("font")
+	var pixels := 23
+	for word in rank_caption.text.split(" "):
+		while pixels > 14 and font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x > rank_caption.size.x:
+			pixels -= 1
+	rank_caption.label_settings.font_size = pixels
+
+
 func set_rank(i: int, merits: int) -> void:
 	rank_divisa.rank = i
+	rank_badge.rank = i
+	rank_caption.text = tr(Grados.rank_name(i))
+	_fit_rank_caption()
+	rank_button.accessibility_name = tr("Mi historial militar") + ", " + rank_caption.text
 	rank_name_lbl.text = tr(Grados.rank_name(i)).to_upper()
 	var pr: Array = Grados.progress(merits)
 	rank_bar.value = 1.0 if int(pr[1]) <= 0 else float(pr[0]) / float(pr[1])

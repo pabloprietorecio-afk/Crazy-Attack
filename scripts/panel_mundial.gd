@@ -32,10 +32,7 @@ func install(game) -> void:
 	var menu: VBoxContainer = h.menu_box
 	menu.get_child(0).custom_minimum_size.y = 185
 	menu.add_theme_constant_override("separation",12)
-	var history := Hud.btn("Mi historial militar",Hud.C_CARD,27)
-	history.pressed.connect(open.bind(0))
-	menu.add_child(history)
-	menu.move_child(history,2)
+	h.rank_button.pressed.connect(open.bind(0))
 	var badge := Button.new()
 	badge.flat = true
 	badge.pressed.connect(open.bind(0))
