@@ -27,6 +27,7 @@ const GAMES := [
 ]
 const NOTE_FALL := 1.5        # segundos que tarda una bota en bajar hasta la raya
 const WIN_PERFECT := 0.075
+const WIN_TAP := 0.28
 const WIN_GOOD := 0.16
 const ESQ_LIVES := 4          # cascos de «esquiva peluches»: 0-1 golpes = 3 estrellas
 
@@ -3523,8 +3524,8 @@ func _esq_draw() -> void:
 const MARCH_CATALOG = preload("res://assets/audio/entreno_marcha_catalog.json")
 const MAR_DIRECTIONS := {"T": Vector2.ZERO, "U": Vector2.UP, "D": Vector2.DOWN, "L": Vector2.LEFT, "R": Vector2.RIGHT}
 const MAR_HELP := [
-	"Toca una vez el aro de tu carril cuando el centro de la diana coincida con el centro del aro.",
-	"Si llegan tres dianas seguidas, da tres toques: uno por cada diana al llegar al aro.",
+	"Toca la diana mientras baja. También puedes tocar su carril cuando se acerque al aro.",
+	"Si ves tres dianas seguidas, toca cada una una vez.",
 	"Dos dianas doradas unidas llegan juntas. Toca sus dos aros a la vez, con un dedo en cada uno.",
 	"Cuando una flecha llegue a su aro, desliza en la dirección que indica. Puedes empezar el gesto en cualquier punto de la botonera inferior.",
 ]
@@ -3700,7 +3701,7 @@ func _mar_step(delta: float) -> void:
 		_march_countermelody(st)
 		time_bar.value = clampf(1.0 - st / float(g["dur"]), 0.0, 1.0)
 		for n in g["notes"]:
-			if int(n["res"]) < 0 and st > float(n["t"]) + WIN_GOOD:
+			if int(n["res"]) < 0 and st > float(n["t"]) + (WIN_TAP if n.gesture == Vector2.ZERO else WIN_GOOD):
 				n["res"] = 0
 				_mar_miss(int(n["lane"]))
 		if not _music.playing and bool(g["started"]):
@@ -3725,8 +3726,45 @@ func _mar_miss(lane: int) -> void:
 	_update_score()
 
 
+func _mar_note_y(dt: float, line_y: float, track_height: float, pad_radius: float) -> float:
+	return line_y + minf(-dt / NOTE_FALL * track_height, pad_radius * 0.32)
+
+
+func _mar_target_at(pos: Vector2, now: float) -> Dictionary:
+	var line_y := _mar_line()
+	var height := line_y - 214.0 - _safe_top()
+	var radius := minf(79.0, field.size.x * 0.108)
+	var nearest := {}
+	var distance := radius * 0.85
+	for note in g.notes:
+		if note.res >= 0:
+			continue
+		var dt := float(note.t) - now
+		if note.gesture != Vector2.ZERO:
+			# En la botonera, espera la dirección si hay una flecha a tiempo.
+			if pos.y >= line_y - MAR_PAD_TOP and absf(dt) <= WIN_GOOD:
+				return {}
+			continue
+		if note.kind == "par":
+			continue
+		if dt > NOTE_FALL or dt < -WIN_TAP:
+			continue
+		var center := Vector2(_mar_lane_x(note.lane), _mar_note_y(dt, line_y, height, radius))
+		var d := pos.distance_to(center)
+		if d < distance:
+			distance = d
+			nearest = note
+	return nearest
+
+
 func _mar_pointer(index: int, kind: int, pos: Vector2) -> void:
 	if kind == 1:
+		var now := _song_time()
+		var target := _mar_target_at(pos, now)
+		if not target.is_empty():
+			_touches.erase(index)
+			_mar_hit(target, absf(float(target.t) - now) <= WIN_PERFECT)
+			return
 		_touches[index] = {"start": pos, "time": _song_time(), "lane": clampi(floori(pos.x * 3 / field.size.x), 0, 2)}
 		return
 	if not _touches.has(index):
@@ -3754,7 +3792,7 @@ func _mar_gesture(lane: int, gesture: Vector2, across_pads := false) -> void:
 		if n.res >= 0:
 			continue
 		var d := absf(st - float(n.t))
-		if d > WIN_GOOD:
+		if d > (WIN_TAP if gesture == Vector2.ZERO and n.gesture == Vector2.ZERO else WIN_GOOD):
 			continue
 		# En la botonera manda la dirección de la flecha y luego la proximidad al pulso.
 		# Los toques conservan su carril, incluso en parejas y redobles.
@@ -3767,8 +3805,7 @@ func _mar_gesture(lane: int, gesture: Vector2, across_pads := false) -> void:
 			priority = rank
 			best_d = d
 			best_n = n
-	var win: float = WIN_GOOD * (0.75 if not best_n.is_empty() and String(best_n["kind"]) == "redoble" else 1.0)
-	if best_n.is_empty() or best_d > win:
+	if best_n.is_empty():
 		# toque sin nada que tocar: traspiés (no cuenta como fallo, pero desafina un poco)
 		_mar_impact(lane, -1)
 		_snd_play("entreno_pisada", -14.0, 0.8)
@@ -3780,9 +3817,13 @@ func _mar_gesture(lane: int, gesture: Vector2, across_pads := false) -> void:
 		_mar_miss(lane)
 		_mar_judge("GESTO INCORRECTO", Hud.C_LOSS)
 		return
+	_mar_hit(best_n, best_d <= WIN_PERFECT)
+
+
+func _mar_hit(best_n: Dictionary, perfect: bool) -> void:
+	var lane := int(best_n.lane)
 	var kind: String = best_n["kind"]
 	g["combo"] = int(g["combo"]) + 1
-	var perfect: bool = best_d <= WIN_PERFECT * (0.8 if kind == "redoble" else 1.0)
 	_mar_impact(lane, 2 if perfect else 1)
 	_snd_play("entreno_redoble" if kind == "redoble" else "entreno_pisada",
 		-6.0 if perfect else -10.0, rng.randf_range(0.97, 1.03))
@@ -3946,7 +3987,7 @@ func _mar_tracks(st: float, notes: Array) -> void:
 		var lane := int(n["lane"])
 		if n["res"] < 0:
 			proximity[lane] = maxf(proximity[lane], 1.0 - absf(dt) / 0.46)
-		visible_notes.append({"note": n, "dt": dt, "p": Vector2(_mar_lane_x(lane), line_y + minf(-dt / NOTE_FALL * lanes_height, pad_radius * 0.32))})
+		visible_notes.append({"note": n, "dt": dt, "p": Vector2(_mar_lane_x(lane), _mar_note_y(dt, line_y, lanes_height, pad_radius))})
 
 	for lane in 3:
 		var col: Color = MAR_LANE_COLORS[lane]

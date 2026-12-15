@@ -86,5 +86,15 @@ func run() -> void:
 	training._mar_pointer(0, 1, origin)
 	training._mar_pointer(0, 2, origin + Vector2.UP * 65)
 	check(arrow.res == 2, "swipe between buttons")
+	var target := {"gesture": Vector2.ZERO, "lane": 0, "kind": "redoble", "res": -1, "t": 3.0}
+	training.g.notes = [target]
+	training.g.song_end = 3.0 - training.NOTE_FALL * 0.5
+	var mid_y := (214.0 + training._safe_top() + training._mar_line()) * 0.5
+	var falling := Vector2(training._mar_lane_x(0) + 10, mid_y)
+	var before := int(training.g.good)
+	training._mar_pointer(0, 1, falling)
+	check(target.res == 1, "direct hit on falling target on press")
+	training._mar_pointer(0, 2, falling)
+	check(training.g.good == before + 1, "one score per direct tap")
 	print("March repertoire: 7 charts x 11 levels, failures=", failures)
 	quit(1 if failures else 0)
