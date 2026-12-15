@@ -1,0 +1,60 @@
+name: Subir el AAB a Google Play (pruebas)
+
+# Sube a una pista de prueba el AAB firmado que produce la CI (artefacto Toy-Soldier-Z-play-<run>), sin recompilar.
+# Usa la cuenta de servicio del secret GOOGLE_PLAY_SA: necesita en Play Console el permiso «Publicar versiones en pistas
+# de prueba». «comprobar» solo verifica el acceso, sin subir nada. Producción no está en esta lista a propósito.
+# Para la cerrada (alpha) se puede dar version_code de un AAB ya subido a interna y se asigna sin resubirlo.
+on:
+  workflow_dispatch:
+    inputs:
+      pista:
+        description: 'Pista de Google Play'
+        type: choice
+        options: [comprobar, internal, alpha]
+        default: comprobar
+      run_id:
+        description: 'Id de la ejecución de CI de la que tomar el AAB (vacío: la última de main que acabó bien)'
+        type: string
+        default: ''
+      version_code:
+        description: 'versionCode ya subido a Play para asignarlo a la pista sin resubir el AAB (vacío: subir el del artefacto)'
+        type: string
+        default: ''
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar el AAB de la CI
+        if: ${{ inputs.pista != 'comprobar' && inputs.version_code == '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN="${{ inputs.run_id }}"
+          if [ -z "$RUN" ]; then
+            RUN=$(gh run list -w "Build Android APK (Godot 4)" -b main -s success -L 1 --json databaseId -q '.[0].databaseId')
+          fi
+          NUM=$(gh run view "$RUN" --json number -q '.number')
+          echo "AAB de la ejecución $RUN (número $NUM)"
+          mkdir -p dl
+          gh run download "$RUN" -n "Toy-Soldier-Z-play-$NUM" -D dl
+          ls -la dl
+          echo "AAB=$(ls dl/*.aab | head -n 1)" >> "$GITHUB_ENV"
+      - id: gauth
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GOOGLE_PLAY_SA }}
+          create_credentials_file: true
+          export_environment_variables: true
+      - name: Subir a Google Play
+        env:
+          PLAY_TRACK: ${{ inputs.pista }}
+          VERSION_CODE: ${{ inputs.version_code }}
+          NOTES_DIR: play/whatsnew
+        run: |
+          pip install -q google-auth requests
+          python3 .github/scripts/play_upload.py
