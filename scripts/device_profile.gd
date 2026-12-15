@@ -13,7 +13,7 @@ extends RefCounted
 ## Gráficos ALTOS tras el aviso de Opciones.
 
 const LOW_SCORE := 2
-const WEAK_GPU := ["powervr ge8", "mali-t", "adreno (tm) 5", "adreno 5", "adreno (tm) 610",
+const WEAK_GPU := ["powervr ge8", "powervr rogue ge8", "mali-t", "adreno (tm) 5", "adreno 5", "adreno (tm) 610",
 	"adreno (tm) 612", "mali-g52", "mali-g57"]
 ## Escala 3D inicial en gama baja con NORMALES y techo del adaptador en NORMALES.
 const LOW_INITIAL_SCALE := 0.65
@@ -71,6 +71,13 @@ static func low_cut(low_end: bool, gfx_high: bool) -> bool:
 ## NORMALES y el resto en ALTOS (como hasta ahora).
 static func default_gfx_high(low_end: bool, has_saved: bool, saved: bool) -> bool:
 	return saved if has_saved else not low_end
+
+
+## Los guardados antiguos no distinguían ALTOS por defecto de una elección explícita.
+static func should_offer_normals(low_end: bool, config: ConfigFile) -> bool:
+	return low_end and bool(config.get_value("s", "gfx_high", false)) \
+		and not bool(config.get_value("s", "gfx_low_warned", false)) \
+		and bool(config.get_value("s", "offer_normal_graphics", true))
 
 
 ## Techo de la resolución dinámica según el ajuste elegido.

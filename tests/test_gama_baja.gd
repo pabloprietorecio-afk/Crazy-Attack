@@ -10,6 +10,7 @@ var hechos := 0
 func _initialize() -> void:
 	# Criterio: el gama baja tipo Vivo (3 GB, GPU débil) clasifica; un gama alta no.
 	_ok(DeviceProfile.classify("Android", 8, 3072, "PowerVR Rogue GE8320").low, "3 GB + PowerVR GE8320: gama baja")
+	_ok(DeviceProfile.classify("Android", 8, 4096, "PowerVR Rogue GE8320").low, "4 GB + Rogue GE8320: detectar por GPU")
 	_ok(DeviceProfile.classify("Android", 8, 3072, "").low, "3 GB solo: gama baja")
 	_ok(DeviceProfile.classify("Android", 4, 4096, "").low, "4 GB + 4 núcleos: gama baja")
 	_ok(DeviceProfile.classify("Android", 8, 8192, "Mali-G52").low, "GPU débil sola: gama baja")
@@ -25,6 +26,17 @@ func _initialize() -> void:
 	_ok(DeviceProfile.default_gfx_high(false, false, false), "gama alta sin elección: ALTOS")
 	_ok(DeviceProfile.default_gfx_high(true, true, true), "gama baja con ALTOS guardado: se respeta")
 	_ok(not DeviceProfile.default_gfx_high(false, true, false), "gama alta con NORMALES guardado: se respeta")
+
+	var config := ConfigFile.new()
+	_ok(not DeviceProfile.should_offer_normals(true, config), "instalación nueva: sin aviso")
+	config.set_value("s", "gfx_high", true)
+	_ok(DeviceProfile.should_offer_normals(true, config), "guardado antiguo en ALTOS: ofrecer NORMALES")
+	_ok(not DeviceProfile.should_offer_normals(false, config), "gama alta: sin aviso")
+	config.set_value("s", "gfx_high", false)
+	_ok(not DeviceProfile.should_offer_normals(true, config), "ya usa NORMALES: sin aviso")
+	config.set_value("s", "gfx_high", true)
+	config.set_value("s", "offer_normal_graphics", false)
+	_ok(not DeviceProfile.should_offer_normals(true, config), "mantener ALTOS: no repetir el aviso")
 
 	# Recorte solo en gama baja con NORMALES.
 	_ok(DeviceProfile.low_cut(true, false), "gama baja + NORMALES: recorte")

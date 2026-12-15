@@ -460,6 +460,7 @@ var eleven_on: bool = true   # sonidos de ElevenLabs retocados (false: los anter
 var gfx_high: bool = true   # gráficos ALTOS: antialiasing 4x, sombras suaves y con más detalle, filtrado 16x
 var low_end: bool = false   # gama baja detectada (DeviceProfile): sin elección guardada arranca en NORMALES
 var gfx_low_warned: bool = false   # aviso ya enseñado al forzar ALTOS en gama baja (una sola vez)
+var _offer_normal_graphics := false
 var _saved_adaptive_scale: float = 0.0   # escala 3D aprendida en sesiones anteriores (0: ninguna)
 var show_fps: bool = false  # contador de imágenes por segundo en la esquina (para medir en el móvil)
 var ui_font: Font
@@ -555,6 +556,7 @@ func _ready() -> void:
 		gfx_high = high
 		show_fps = fps
 		if changed:
+			_offer_normal_graphics = false
 			# al cambiar de ajuste se parte de la escala inicial de ese ajuste, no de la aprendida
 			_adaptive_initialized = false
 			_saved_adaptive_scale = 0.0
@@ -642,9 +644,34 @@ func _ready() -> void:
 		else:
 			sel.drop_now()
 
+	if _offer_normal_graphics and _app_start():
+		if is_instance_valid(lang_sel):
+			lang_sel.closed.connect(_show_graphics_offer, CONNECT_ONE_SHOT)
+		elif is_instance_valid(title_intro):
+			title_intro.finished.connect(_show_graphics_offer, CONNECT_ONE_SHOT)
+		else:
+			_show_graphics_offer()
 	if initial_load:
 		set_process(true)
 		startup_ready.emit()
+
+
+func _show_graphics_offer() -> void:
+	var dialog := ConfirmationDialog.new()
+	dialog.title = tr("Gráficos")
+	dialog.dialog_text = tr("Recomendamos usar gráficos normales para que el juego vaya más fluido en este móvil.")
+	dialog.dialog_autowrap = true
+	dialog.ok_button_text = tr("Usar normales")
+	dialog.cancel_button_text = tr("Mantener altos")
+	dialog.confirmed.connect(func() -> void:
+		hud.gfx_changed.emit(false, show_fps)
+		dialog.queue_free())
+	dialog.canceled.connect(func() -> void:
+		_offer_normal_graphics = false
+		_save()
+		dialog.queue_free())
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(mini(420, int(get_viewport().get_visible_rect().size.x * 0.9)), 160))
 
 
 func _startup_stage(progress: float, stage: String) -> void:
@@ -822,6 +849,7 @@ func _load() -> void:
 		gfx_high = DeviceProfile.default_gfx_high(low_end, cf.has_section_key("s", "gfx_high"),
 			bool(cf.get_value("s", "gfx_high", true)))
 		gfx_low_warned = bool(cf.get_value("s", "gfx_low_warned", false))
+		_offer_normal_graphics = DeviceProfile.should_offer_normals(low_end, cf)
 		_saved_adaptive_scale = float(cf.get_value("s", "adaptive_scale", 0.0))
 		show_fps = bool(cf.get_value("s", "fps", false))
 		vol_music = clamp(float(cf.get_value("s", "vol_music", 1.0)), 0.0, 1.0)
@@ -862,6 +890,7 @@ func _save() -> void:
 	cf.set_value("s", "eleven", eleven_on)
 	cf.set_value("s", "gfx_high", gfx_high)
 	cf.set_value("s", "gfx_low_warned", gfx_low_warned)
+	cf.set_value("s", "offer_normal_graphics", _offer_normal_graphics)
 	cf.set_value("s", "adaptive_scale", _adaptive_scale if _adaptive_initialized else _saved_adaptive_scale)
 	cf.set_value("s", "fps", show_fps)
 	cf.set_value("s", "vol_music", vol_music)

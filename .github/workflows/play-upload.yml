@@ -13,7 +13,7 @@ on:
         options: [comprobar, internal, alpha]
         default: comprobar
       run_id:
-        description: 'Id de la ejecución de CI de la que tomar el AAB (vacío: la última de main que acabó bien)'
+        description: 'Id de la ejecución de CI de la que tomar el AAB (vacío: la compilación correcta del commit actual de main)'
         type: string
         default: ''
       version_code:
@@ -32,11 +32,17 @@ jobs:
       - name: Descargar el AAB de la CI
         if: ${{ inputs.pista != 'comprobar' && inputs.version_code == '' }}
         env:
+          REQUESTED_RUN: ${{ inputs.run_id }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          RUN="${{ inputs.run_id }}"
+          RUN="$REQUESTED_RUN"
           if [ -z "$RUN" ]; then
-            RUN=$(gh run list -w "Build Android APK (Godot 4)" -b main -s success -L 1 --json databaseId -q '.[0].databaseId')
+            [[ "$GITHUB_REF" == "refs/heads/main" ]] || { echo "::error::Selecciona main para la subida automática"; exit 1; }
+            RUN=$(gh run list -w build-apk.yml -b main --commit "$GITHUB_SHA" -s success -L 1 --json databaseId -q '.[0].databaseId // empty')
+            [[ -n "$RUN" ]] || { echo "::error::Todavía no hay una compilación correcta para $GITHUB_SHA"; exit 1; }
+          elif [[ ! "$RUN" =~ ^[0-9]+$ ]]; then
+            echo "::error::El identificador de ejecución debe ser numérico"
+            exit 1
           fi
           NUM=$(gh run view "$RUN" --json number -q '.number')
           echo "AAB de la ejecución $RUN (número $NUM)"
