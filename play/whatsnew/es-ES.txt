@@ -1,0 +1,1 @@
+Gráficos adaptados a móviles de gama baja: detección automática, arranque de partida más ligero y aviso al forzar gráficos altos.
