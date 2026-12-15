@@ -1,0 +1,66 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+BAL nivel=1 dif=Siesta GANA soldados=122 max=364 estrellas=2 peluches=27/27 perdidos=242/363 t=75.7s botones=78 fase=jefe pelea=28.7s llega=364 vida_jefe_final=-0.0%
+BAL nivel=2 dif=Siesta GANA soldados=87 max=199 estrellas=3 peluches=33/29 perdidos=191/277 t=81.2s botones=76 fase=jefe pelea=22.1s llega=199 vida_jefe_final=-0.0%
+BAL nivel=3 dif=Siesta GANA soldados=276 max=526 estrellas=3 peluches=48/45 perdidos=270/545 t=83.9s botones=172 fase=jefe pelea=20.8s llega=472 vida_jefe_final=-0.0%
+BAL nivel=4 dif=Siesta GANA soldados=209 max=388 estrellas=3 peluches=57/55 perdidos=204/412 t=86.0s botones=160 fase=jefe pelea=19.2s llega=388 vida_jefe_final=-0.0%
+BAL nivel=5 dif=Siesta GANA soldados=223 max=495 estrellas=3 peluches=65/64 perdidos=313/535 t=95.2s botones=180 fase=jefe pelea=32.1s llega=397 vida_jefe_final=-0.0%
+BAL nivel=6 dif=Siesta GANA soldados=605 max=1908 estrellas=2 peluches=90/82 perdidos=1412/2016 t=104.3s botones=361 fase=jefe pelea=38.9s llega=1908 vida_jefe_final=-0.0%
+BAL nivel=7 dif=Siesta GANA soldados=466 max=1470 estrellas=2 peluches=108/101 perdidos=1201/1666 t=105.6s botones=328 fase=jefe pelea=36.0s llega=1470 vida_jefe_final=-0.0%
+BAL nivel=8 dif=Siesta GANA soldados=327 max=880 estrellas=2 peluches=108/98 perdidos=721/1047 t=119.4s botones=280 fase=jefe pelea=37.8s llega=880 vida_jefe_final=-0.0%
+BAL nivel=9 dif=Siesta GANA soldados=1251 max=2005 estrellas=3 peluches=131/124 perdidos=900/2150 t=100.7s botones=751 fase=jefe pelea=24.4s llega=2005 vida_jefe_final=-0.2%
+BAL nivel=10 dif=Siesta GANA soldados=3235 max=4903 estrellas=3 peluches=128/119 perdidos=2861/6095 t=106.9s botones=1551 fase=jefe pelea=26.8s llega=4903 vida_jefe_final=-0.1%
+BAL nivel=1 dif=Recreo PIERDE soldados=0 max=272 estrellas=0 peluches=35/38 perdidos=276/277 t=103.8s botones=26 fase=jefe pelea=56.3s llega=272 vida_jefe_final=2.8%
+BAL nivel=2 dif=Recreo GANA soldados=71 max=203 estrellas=2 peluches=17/14 perdidos=169/239 t=80.5s botones=183 fase=jefe pelea=18.9s llega=159 vida_jefe_final=-0.0%
+BAL nivel=3 dif=Recreo GANA soldados=29 max=222 estrellas=1 peluches=38/39 perdidos=288/316 t=92.0s botones=123 fase=jefe pelea=35.9s llega=222 vida_jefe_final=-0.0%
+BAL nivel=4 dif=Recreo GANA soldados=66 max=175 estrellas=2 peluches=50/55 perdidos=225/290 t=90.2s botones=259 fase=jefe pelea=16.0s llega=135 vida_jefe_final=-0.0%
+BAL nivel=5 dif=Recreo GANA soldados=26 max=350 estrellas=1 peluches=67/74 perdidos=577/602 t=191.9s botones=195 fase=jefe pelea=121.2s llega=350 vida_jefe_final=-0.0%
+BAL nivel=6 dif=Recreo GANA soldados=24 max=311 estrellas=1 peluches=107/104 perdidos=367/390 t=125.6s botones=268 fase=jefe pelea=58.4s llega=242 vida_jefe_final=-0.0%
+BAL nivel=7 dif=Recreo PIERDE soldados=0 max=379 estrellas=0 peluches=75/97 perdidos=655/655 t=66.9s botones=56 fase=camino pelea=0.0s llega=0
+BAL nivel=8 dif=Recreo PIERDE soldados=0 max=122 estrellas=0 peluches=38/126 perdidos=172/172 t=40.9s botones=28 fase=camino pelea=0.0s llega=0
+BAL nivel=9 dif=Recreo PIERDE soldados=0 max=102 estrellas=0 peluches=81/192 perdidos=179/179 t=54.7s botones=60 fase=camino pelea=0.0s llega=0
+BAL nivel=10 dif=Recreo PIERDE soldados=0 max=363 estrellas=0 peluches=50/172 perdidos=499/499 t=53.5s botones=37 fase=camino pelea=0.0s llega=0
+BAL nivel=1 dif=Pesadilla PIERDE soldados=0 max=299 estrellas=0 peluches=44/47 perdidos=298/298 t=91.4s botones=35 fase=jefe pelea=41.3s llega=276 vida_jefe_final=39.8%
+BAL nivel=2 dif=Pesadilla PIERDE soldados=0 max=39 estrellas=0 peluches=25/52 perdidos=39/40 t=39.0s botones=20 fase=camino pelea=0.0s llega=0
+BAL nivel=3 dif=Pesadilla PIERDE soldados=0 max=136 estrellas=0 peluches=60/60 perdidos=165/166 t=101.3s botones=48 fase=jefe pelea=42.3s llega=91 vida_jefe_final=25.8%
+BAL nivel=4 dif=Pesadilla PIERDE soldados=0 max=54 estrellas=0 peluches=20/98 perdidos=98/98 t=34.0s botones=16 fase=camino pelea=0.0s llega=0
+BAL nivel=5 dif=Pesadilla GANA soldados=6 max=143 estrellas=1 peluches=48/62 perdidos=223/228 t=320.5s botones=236 fase=jefe pelea=253.1s llega=12 vida_jefe_final=-0.0%
+BAL nivel=6 dif=Pesadilla PIERDE soldados=0 max=254 estrellas=0 peluches=42/73 perdidos=545/545 t=68.7s botones=33 fase=camino pelea=0.0s llega=0
+BAL nivel=7 dif=Pesadilla PIERDE soldados=0 max=230 estrellas=0 peluches=80/104 perdidos=465/464 t=80.9s botones=64 fase=camino pelea=0.0s llega=0
+BAL nivel=8 dif=Pesadilla PIERDE soldados=0 max=137 estrellas=0 peluches=43/149 perdidos=215/214 t=51.2s botones=34 fase=camino pelea=0.0s llega=0
+BAL nivel=9 dif=Pesadilla PIERDE soldados=0 max=156 estrellas=0 peluches=91/200 perdidos=233/234 t=63.0s botones=72 fase=camino pelea=0.0s llega=0
+BAL nivel=10 dif=Pesadilla PIERDE soldados=0 max=192 estrellas=0 peluches=76/155 perdidos=290/290 t=67.5s botones=60 fase=camino pelea=0.0s llega=0
+BAL resumen (error del bot 0%): 30 partidas, 0 timeouts, victorias por dificultad { "Siesta": 10, "Recreo": 5, "Pesadilla": 1 }
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+BAL nivel=1 dif=Siesta GANA soldados=169 max=456 estrellas=2 peluches=27/27 perdidos=287/455 t=70.8s botones=96 fase=jefe pelea=23.8s llega=456 vida_jefe_final=-0.0%
+BAL nivel=2 dif=Siesta GANA soldados=70 max=177 estrellas=2 peluches=34/29 perdidos=137/206 t=79.7s botones=71 fase=jefe pelea=20.6s llega=129 vida_jefe_final=-0.0%
+BAL nivel=3 dif=Siesta GANA soldados=182 max=533 estrellas=2 peluches=49/45 perdidos=385/566 t=90.6s botones=136 fase=jefe pelea=27.4s llega=478 vida_jefe_final=-0.0%
+BAL nivel=4 dif=Siesta GANA soldados=169 max=374 estrellas=3 peluches=57/55 perdidos=229/397 t=86.7s botones=144 fase=jefe pelea=19.8s llega=374 vida_jefe_final=-0.0%
+BAL nivel=5 dif=Siesta GANA soldados=150 max=326 estrellas=3 peluches=63/64 perdidos=232/381 t=97.6s botones=150 fase=jefe pelea=32.0s llega=260 vida_jefe_final=-0.0%
+BAL nivel=6 dif=Siesta GANA soldados=397 max=1607 estrellas=2 peluches=92/82 perdidos=1280/1676 t=107.0s botones=280 fase=jefe pelea=41.7s llega=1607 vida_jefe_final=-0.1%
+BAL nivel=7 dif=Siesta GANA soldados=396 max=1071 estrellas=2 peluches=111/101 perdidos=849/1244 t=109.1s botones=303 fase=jefe pelea=36.1s llega=1071 vida_jefe_final=-0.0%
+BAL nivel=8 dif=Siesta GANA soldados=361 max=923 estrellas=2 peluches=107/98 perdidos=724/1084 t=118.1s botones=293 fase=jefe pelea=36.6s llega=923 vida_jefe_final=-0.1%
+BAL nivel=9 dif=Siesta GANA soldados=755 max=1341 estrellas=3 peluches=128/124 perdidos=716/1470 t=106.8s botones=551 fase=jefe pelea=29.5s llega=1341 vida_jefe_final=-0.1%
+BAL nivel=10 dif=Siesta GANA soldados=714 max=2155 estrellas=2 peluches=126/119 perdidos=1817/2530 t=121.5s botones=466 fase=jefe pelea=33.6s llega=1246 vida_jefe_final=-0.0%
+BAL nivel=1 dif=Recreo PIERDE soldados=0 max=124 estrellas=0 peluches=32/38 perdidos=143/143 t=92.4s botones=24 fase=jefe pelea=43.5s llega=124 vida_jefe_final=15.7%
+BAL nivel=2 dif=Recreo GANA soldados=33 max=181 estrellas=2 peluches=17/14 perdidos=221/253 t=89.9s botones=154 fase=jefe pelea=28.6s llega=181 vida_jefe_final=-0.2%
+BAL nivel=3 dif=Recreo PIERDE soldados=0 max=76 estrellas=0 peluches=26/39 perdidos=87/88 t=48.1s botones=19 fase=camino pelea=0.0s llega=0
+BAL nivel=4 dif=Recreo GANA soldados=30 max=172 estrellas=2 peluches=53/55 perdidos=216/245 t=89.8s botones=237 fase=jefe pelea=18.2s llega=62 vida_jefe_final=-0.0%
+BAL nivel=5 dif=Recreo GANA soldados=24 max=309 estrellas=1 peluches=64/74 perdidos=569/592 t=198.4s botones=189 fase=jefe pelea=126.9s llega=309 vida_jefe_final=-0.0%
+BAL nivel=6 dif=Recreo PIERDE soldados=0 max=33 estrellas=0 peluches=14/104 perdidos=35/35 t=23.5s botones=10 fase=camino pelea=0.0s llega=0
+BAL nivel=7 dif=Recreo PIERDE soldados=0 max=259 estrellas=0 peluches=73/97 perdidos=361/360 t=59.4s botones=54 fase=camino pelea=0.0s llega=0
+BAL nivel=8 dif=Recreo PIERDE soldados=0 max=400 estrellas=0 peluches=75/126 perdidos=502/502 t=64.6s botones=56 fase=camino pelea=0.0s llega=0
+BAL nivel=9 dif=Recreo PIERDE soldados=0 max=69 estrellas=0 peluches=83/192 perdidos=91/93 t=52.9s botones=62 fase=camino pelea=0.0s llega=0
+BAL nivel=10 dif=Recreo PIERDE soldados=0 max=47 estrellas=0 peluches=15/172 perdidos=45/46 t=24.3s botones=11 fase=camino pelea=0.0s llega=0
+BAL nivel=1 dif=Pesadilla PIERDE soldados=0 max=64 estrellas=0 peluches=17/47 perdidos=82/83 t=38.4s botones=13 fase=camino pelea=0.0s llega=0
+BAL nivel=2 dif=Pesadilla PIERDE soldados=0 max=24 estrellas=0 peluches=12/52 perdidos=28/29 t=28.8s botones=9 fase=camino pelea=0.0s llega=0
+BAL nivel=3 dif=Pesadilla PIERDE soldados=0 max=26 estrellas=0 peluches=1/60 perdidos=31/31 t=20.6s botones=0 fase=camino pelea=0.0s llega=0
+BAL nivel=4 dif=Pesadilla PIERDE soldados=0 max=34 estrellas=0 peluches=8/98 perdidos=35/35 t=22.9s botones=6 fase=camino pelea=0.0s llega=0
+BAL nivel=5 dif=Pesadilla PIERDE soldados=0 max=49 estrellas=0 peluches=24/62 perdidos=64/66 t=30.6s botones=19 fase=camino pelea=0.0s llega=0
+BAL nivel=6 dif=Pesadilla PIERDE soldados=0 max=30 estrellas=0 peluches=12/73 perdidos=27/29 t=19.8s botones=9 fase=camino pelea=0.0s llega=0
+BAL nivel=7 dif=Pesadilla PIERDE soldados=0 max=30 estrellas=0 peluches=7/104 perdidos=33/33 t=21.7s botones=5 fase=camino pelea=0.0s llega=0
+BAL nivel=8 dif=Pesadilla PIERDE soldados=0 max=133 estrellas=0 peluches=41/149 perdidos=214/213 t=51.2s botones=32 fase=camino pelea=0.0s llega=0
+BAL nivel=9 dif=Pesadilla PIERDE soldados=0 max=35 estrellas=0 peluches=13/200 perdidos=42/43 t=23.1s botones=10 fase=camino pelea=0.0s llega=0
+BAL nivel=10 dif=Pesadilla PIERDE soldados=0 max=38 estrellas=0 peluches=13/155 perdidos=44/44 t=24.8s botones=10 fase=camino pelea=0.0s llega=0
+BAL resumen (error del bot 30%): 30 partidas, 0 timeouts, victorias por dificultad { "Siesta": 10, "Recreo": 3, "Pesadilla": 0 }
