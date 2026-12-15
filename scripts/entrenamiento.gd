@@ -53,6 +53,8 @@ var _box_flight: Tween
 var time_bar: ProgressBar
 var big_lbl: Label
 var how_box: PanelContainer
+var march_next: Button
+var march_page := 0
 var begin_btn: Button
 var _mode_row: HBoxContainer
 var _modes: Array[Button] = []
@@ -642,13 +644,19 @@ func _build_game() -> void:
 		_modes.append(option)
 		_mode_row.add_child(option)
 	briefing.add_child(how_lbl)
+	march_next = Hud.btn("SIGUIENTE", Hud.NAVY, 32)
+	briefing.add_child(march_next)
+	march_next.pressed.connect(func() -> void: _mar_show_page(march_page + 1))
 	begin_btn = Hud.btn("COMENZAR", Hud.C_GAIN, 38)
 	briefing.add_child(begin_btn)
 	begin_btn.pressed.connect(func() -> void:
 		begin_btn.hide()
 		how_box.hide()
-		cd = 1.0
-		_pop_big("1"))
+		if game == "marcha":
+			cd = 0.0
+		else:
+			cd = 1.0
+			_pop_big("1"))
 	# resultado
 	end_box = PanelContainer.new()
 	var es := Hud.flat(Color("#24345C"), 34, Hud.NAVY, 6)
@@ -753,7 +761,8 @@ func _start(k: String, replay_chart := "") -> void:
 	_mode_row.visible = k == "esquivar"
 	how_box.offset_top = 20
 	how_box.offset_bottom = 170
-	begin_btn.visible = k in ["punteria", "esquivar"]
+	march_next.hide()
+	begin_btn.visible = k in ["punteria", "esquivar", "marcha"]
 	big_lbl.text = ""
 	big_lbl.visible = not begin_btn.visible
 	how_box.visible = true
@@ -3513,8 +3522,13 @@ func _esq_draw() -> void:
 
 const MARCH_CATALOG = preload("res://assets/audio/entreno_marcha_catalog.json")
 const MAR_DIRECTIONS := {"T": Vector2.ZERO, "U": Vector2.UP, "D": Vector2.DOWN, "L": Vector2.LEFT, "R": Vector2.RIGHT}
+const MAR_HELP := [
+	"Toca una vez el aro de tu carril cuando el centro de la diana coincida con el centro del aro.",
+	"Si llegan tres dianas seguidas, da tres toques: uno por cada diana al llegar al aro.",
+	"Dos dianas doradas unidas llegan juntas. Toca sus dos aros a la vez, con un dedo en cada uno.",
+	"Cuando una flecha llegue a su aro, desliza en la dirección que indica. Puedes empezar el gesto en cualquier punto de la botonera inferior.",
+]
 const MAR_GOLD := Color("#ffd079")
-const MAR_VIOLET := Color("#e0a6ff")
 const MAR_LANE_COLORS := [Color("#ffb965"), Color("#69e6bc"), Color("#73c9ff")]
 const MAR_IMPACT_TIME := 0.38
 const MAR_PAD_TOP := 115.0
@@ -3616,9 +3630,17 @@ func _mar_init(chart_id := "") -> void:
 		"count": 0, "impacts": [], "stumble": {}, "started": false, "dur": (cin + int(meta.beats)) * beat + 1.6,
 		"judge": "", "judge_t": 0.0, "combo": 0, "health": 1.0, "salute": 0.0, "vista": 0.0, "stomp": 0.0, "roll": 0.0}
 	title_lbl.text = (tr("MARCHA: %s") % tr(String(g["title"])).to_upper()) + (" II" if chart_id != key else "")
-	how_lbl.text = tr(String(_gdef("marcha")["how"]))
-	cd = 1.6   # un momento para leer, luego entra la baqueta
+	how_box.offset_top = -245
+	how_box.offset_bottom = -100
+	_mar_show_page(0)
 	_reset_pad()
+
+
+func _mar_show_page(page: int) -> void:
+	march_page = page
+	how_lbl.text = "%d/%d  %s" % [page + 1, MAR_HELP.size(), tr(MAR_HELP[page])]
+	march_next.visible = page + 1 < MAR_HELP.size()
+	g["demo_start"] = Time.get_ticks_msec()
 
 
 func _song_time() -> float:
@@ -3857,7 +3879,22 @@ func _mar_draw() -> void:
 	var dy: float = sy + 10.0
 	_draw_sprite("res://assets/toon/soldado_run", 0, int(beat_ph * 6.0) if march_on else 0, Vector2(dx, dy), 140.0)
 	_mar_drum(Vector2(dx, dy - 76.0), st / beat if march_on else -1.0, float(g["roll"]) > 0.0)
-	_mar_tracks(st)
+	if phase == 0 and begin_btn.visible:
+		_mar_demo()
+	else:
+		_mar_tracks(st, g.notes)
+
+
+func _mar_demo() -> void:
+	var elapsed := fmod((Time.get_ticks_msec() - int(g.demo_start)) * 0.001, 2.8)
+	var kind: String = ["paso", "redoble", "par", "paso"][march_page]
+	var lanes: Array = [[0], [1, 1, 1], [0, 2], [2]][march_page]
+	var notes := []
+	for i in lanes.size():
+		var at := NOTE_FALL + (float(g.beat) * 0.25 * i if march_page == 1 else 0.0)
+		notes.append({"t": at, "lane": lanes[i], "kind": kind, "res": -1,
+			"gesture": Vector2.UP if march_page == 3 else Vector2.ZERO})
+	_mar_tracks(elapsed, notes)
 
 
 func _mar_drum(p: Vector2, beat_position: float, rolling: bool) -> void:
@@ -3892,7 +3929,7 @@ func _mar_drum(p: Vector2, beat_position: float, rolling: bool) -> void:
 		field.draw_circle(tip, 4.0, head, true, -1.0, true)
 
 
-func _mar_tracks(st: float) -> void:
+func _mar_tracks(st: float, notes: Array) -> void:
 	var line_y := _mar_line()
 	var top_y := 214.0 + _safe_top()
 	var lanes_height := line_y - top_y
@@ -3902,7 +3939,7 @@ func _mar_tracks(st: float) -> void:
 	var pad_radius := minf(79.0, field.size.x * 0.108)
 	var proximity := [0.0, 0.0, 0.0]
 	var visible_notes: Array[Dictionary] = []
-	for n in g["notes"]:
+	for n in notes:
 		var dt := float(n["t"]) - st
 		if dt > NOTE_FALL or dt < -0.3 or int(n["res"]) > 0:
 			continue
@@ -3929,7 +3966,7 @@ func _mar_tracks(st: float) -> void:
 			field.draw_line(Vector2(x - 16.0, y), Vector2(x + 16.0, y), Color(col, 0.28 * (1.0 - t_next / NOTE_FALL)), 3.0, true)
 		_mar_pad(Vector2(x, line_y), pad_radius, lane, proximity[lane])
 
-	# Los enlaces se dibujan debajo de todas las fichas para que las parejas y series se lean.
+	# Los enlaces se dibujan debajo de todas las fichas para que se lean las parejas simultáneas.
 	var prev: Dictionary = {}
 	for v in visible_notes:
 		var n: Dictionary = v["note"]
@@ -3941,17 +3978,16 @@ func _mar_tracks(st: float) -> void:
 				var op: Vector2 = prev["p"]
 				if kind == "par" and other["kind"] == kind and is_equal_approx(float(other["t"]), float(n["t"])):
 					_mar_link(op, p, MAR_GOLD)
-				elif kind == "redoble" and other["kind"] == kind and n["lane"] == other["lane"] and float(n["t"]) - float(other["t"]) < float(g["beat"]) * 0.33:
-					_mar_link(op, p, MAR_VIOLET)
+
 			prev = v
 	for i in range(visible_notes.size() - 1, -1, -1):
 		var v: Dictionary = visible_notes[i]
 		var n: Dictionary = v["note"]
 		var lane: int = n["lane"]
 		var kind: String = n["kind"]
-		var col: Color = MAR_GOLD if kind == "par" else MAR_VIOLET if kind == "redoble" else MAR_LANE_COLORS[lane]
+		var col: Color = MAR_GOLD if kind == "par" else MAR_LANE_COLORS[lane]
 		var nearness := clampf(1.0 - float(v["dt"]) / NOTE_FALL, 0.0, 1.0)
-		var radius := pad_radius * (0.50 if kind == "redoble" else 0.68) * lerpf(0.82, 1.0, nearness)
+		var radius := pad_radius * 0.68
 		_mar_note(v["p"], radius, col, kind, n.gesture, 0.22 if n["res"] == 0 else minf(nearness * 5.0 + 0.28, 1.0))
 
 	_mar_impacts(line_y, pad_radius)

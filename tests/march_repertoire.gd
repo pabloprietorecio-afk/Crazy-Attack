@@ -17,6 +17,18 @@ func run() -> void:
 	var training: Entrenamiento = main.entreno
 	training.open()
 	training._start("marcha")
+	for page in range(training.MAR_HELP.size()):
+		training._process(2.0)
+		check(training.phase == 0 and not training.g.started, "music waits for start")
+		check(training.march_page == page and training.how_box.visible, "visible tutorial page")
+		if page + 1 < training.MAR_HELP.size():
+			training.march_next.pressed.emit()
+	check(not training.march_next.visible, "final tutorial page")
+	training.begin_btn.pressed.emit()
+	training._process(0.01)
+	check(training.g.started and not training.how_box.visible, "start from tutorial")
+	training._music.stop()
+	training.set_process(false)
 	for level in range(11):
 		training.L = level
 		training._march_bag.clear()
