@@ -27,6 +27,8 @@ var ranks: Array = []          # sargentos y capitanes de salida que forman (0 =
 var _fort: Node3D
 var _cam: Camera3D
 var _sun: DirectionalLight3D
+var _env: Environment
+var _low_cut: bool = false   # gama baja con NORMALES: sin MSAA ni glow ni sombras, al 70 % de resolución
 var _t: float = 0.0
 var _since: int = 0            # nivel al que pertenecen las piezas que se están montando
 var _pop: int = 0              # nivel recién comprado: sus piezas aparecen creciendo
@@ -76,8 +78,18 @@ func set_active(on: bool) -> void:
 	render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 
 
-func set_quality(high: bool) -> void:
-	msaa_3d = Viewport.MSAA_4X if high else Viewport.MSAA_2X
+func set_quality(high: bool, low_cut: bool = false) -> void:
+	_low_cut = low_cut
+	msaa_3d = Viewport.MSAA_DISABLED if low_cut else (Viewport.MSAA_4X if high else Viewport.MSAA_2X)
+	if _env:
+		_env.glow_enabled = not low_cut
+	if _sun:
+		_sun.shadow_enabled = not low_cut
+
+
+## Factor de resolución del SubViewport (hud.gd lo multiplica por los píxeles reales).
+func render_scale() -> float:
+	return 0.7 if _low_cut else 1.0
 
 
 ## Vuelve a montar el fuerte si ha cambiado algo (nivel, cuerpos o rangos)
@@ -122,7 +134,7 @@ func _build_world() -> void:
 	env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 0.95
-	env.glow_enabled = true
+	env.glow_enabled = not _low_cut
 	env.glow_intensity = 0.5
 	env.glow_hdr_threshold = 1.0
 	env.adjustment_enabled = true
@@ -131,11 +143,12 @@ func _build_world() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	_env = env
 	_sun = DirectionalLight3D.new()
 	_sun.rotation_degrees = Vector3(-55, -32, 0)
 	_sun.light_color = Color(1.0, 0.93, 0.82)
 	_sun.light_energy = 1.15
-	_sun.shadow_enabled = true
+	_sun.shadow_enabled = not _low_cut
 	_sun.directional_shadow_max_distance = 22.0
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	_sun.shadow_blur = 0.8

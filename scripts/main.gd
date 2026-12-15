@@ -458,6 +458,9 @@ var sound_on: bool = true
 var vibration_on: bool = true
 var eleven_on: bool = true   # sonidos de ElevenLabs retocados (false: los anteriores, sintetizados)
 var gfx_high: bool = true   # gráficos ALTOS: antialiasing 4x, sombras suaves y con más detalle, filtrado 16x
+var low_end: bool = false   # gama baja detectada (DeviceProfile): sin elección guardada arranca en NORMALES
+var gfx_low_warned: bool = false   # aviso ya enseñado al forzar ALTOS en gama baja (una sola vez)
+var _saved_adaptive_scale: float = 0.0   # escala 3D aprendida en sesiones anteriores (0: ninguna)
 var show_fps: bool = false  # contador de imágenes por segundo en la esquina (para medir en el móvil)
 var ui_font: Font
 # marcador del pelotón: cambios que se muestran como +N / -N y estrellas del final
@@ -548,8 +551,16 @@ func _ready() -> void:
 	hud.resume_pressed.connect(resume_game)
 	hud.settings_changed.connect(_on_settings)
 	hud.gfx_changed.connect(func(high: bool, fps: bool) -> void:
+		var changed := high != gfx_high
 		gfx_high = high
 		show_fps = fps
+		if changed:
+			# al cambiar de ajuste se parte de la escala inicial de ese ajuste, no de la aprendida
+			_adaptive_initialized = false
+			_saved_adaptive_scale = 0.0
+			if high and low_end and not gfx_low_warned:
+				gfx_low_warned = true
+				hud.toast(tr("Gráficos ALTOS en gama baja: el juego puede ir lento"))
 		_apply_gfx()
 		_save())
 	hud.shop_opened.connect(func() -> void: hud.load_screen(_on_shop_open))
@@ -740,6 +751,8 @@ func _show_title_intro() -> IntroTitulo:
 # ------------------------------------------------------------ guardado
 
 func _load() -> void:
+	low_end = bool(DeviceProfile.detect().get("low", false))
+	gfx_high = DeviceProfile.default_gfx_high(low_end, false, true)
 	var cf := ConfigFile.new()
 	if cf.load(SAVE_PATH) == OK:
 		level = maxi(int(cf.get_value("p", "level", 1)), 1)
@@ -806,7 +819,10 @@ func _load() -> void:
 		sound_on = bool(cf.get_value("s", "sound", true))
 		vibration_on = bool(cf.get_value("s", "vibration", true))
 		eleven_on = bool(cf.get_value("s", "eleven", true))
-		gfx_high = bool(cf.get_value("s", "gfx_high", true))
+		gfx_high = DeviceProfile.default_gfx_high(low_end, cf.has_section_key("s", "gfx_high"),
+			bool(cf.get_value("s", "gfx_high", true)))
+		gfx_low_warned = bool(cf.get_value("s", "gfx_low_warned", false))
+		_saved_adaptive_scale = float(cf.get_value("s", "adaptive_scale", 0.0))
 		show_fps = bool(cf.get_value("s", "fps", false))
 		vol_music = clamp(float(cf.get_value("s", "vol_music", 1.0)), 0.0, 1.0)
 		vol_fx = clamp(float(cf.get_value("s", "vol_fx", 1.0)), 0.0, 1.0)
@@ -845,6 +861,8 @@ func _save() -> void:
 	cf.set_value("s", "vibration", vibration_on)
 	cf.set_value("s", "eleven", eleven_on)
 	cf.set_value("s", "gfx_high", gfx_high)
+	cf.set_value("s", "gfx_low_warned", gfx_low_warned)
+	cf.set_value("s", "adaptive_scale", _adaptive_scale if _adaptive_initialized else _saved_adaptive_scale)
 	cf.set_value("s", "fps", show_fps)
 	cf.set_value("s", "vol_music", vol_music)
 	cf.set_value("s", "vol_fx", vol_fx)
@@ -870,20 +888,26 @@ func _apply_settings() -> void:
 ## NORMALES deja lo de la 0.1.54 (las texturas al doble de resolución se quedan en los dos).
 func _apply_gfx() -> void:
 	var vp: Viewport = get_viewport()
-	if OS.has_feature("mobile") and _adaptive_frames == 0 and not _adaptive_initialized:
+	# gama baja con NORMALES: recorte extra (sin MSAA ni glow, sin sombras del sol; quedan las de
+	# mancha). En gama alta NORMALES sigue como siempre, y forzar ALTOS en gama baja lo restaura todo.
+	var cut := DeviceProfile.low_cut(low_end, gfx_high)
+	if OS.has_feature("mobile") and not _adaptive_initialized:
 		_adaptive_initialized = true
 		var modest := OS.get_processor_count() <= 4 or RenderingServer.get_current_rendering_method() == "gl_compatibility"
-		_adaptive_scale = 0.70 if modest else (1.0 if gfx_high else 0.8)
+		_adaptive_scale = DeviceProfile.initial_scale(low_end, gfx_high, modest, _saved_adaptive_scale)
 		vp.scaling_3d_scale = _adaptive_scale
-	vp.msaa_3d = Viewport.MSAA_4X if gfx_high else Viewport.MSAA_2X
+	vp.msaa_3d = Viewport.MSAA_DISABLED if cut else (Viewport.MSAA_4X if gfx_high else Viewport.MSAA_2X)
 	# 8x y no 16x: en las GPU Mali el filtrado anisótropo N cuesta hasta N veces más por muestra
 	# (hoja de referencia de Arm) y en el ordenador 16x añadía un 40 % al tiempo de dibujo
 	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_8X if gfx_high else Viewport.ANISOTROPY_4X
-	RenderingServer.directional_shadow_atlas_set_size(4096 if gfx_high else 2048, true)
+	RenderingServer.directional_shadow_atlas_set_size(1024 if cut else (4096 if gfx_high else 2048), true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(
 		RenderingServer.SHADOW_QUALITY_SOFT_LOW if gfx_high else RenderingServer.SHADOW_QUALITY_HARD)
 	if sun_light:
+		sun_light.shadow_enabled = not cut
 		sun_light.shadow_blur = 0.8 if gfx_high else 0.6
+	if env_res:
+		env_res.glow_enabled = not cut
 	Fx.set_quality(gfx_high)
 	# piezas redondas con más lados (se nota al montar el siguiente nivel)
 	MeshKit.seg_k = 1.5 if gfx_high else 1.0
@@ -891,7 +915,8 @@ func _apply_gfx() -> void:
 	if hud:
 		hud.set_gfx(gfx_high, show_fps)
 		if hud.cuartel:
-			hud.cuartel.set_quality(gfx_high)
+			hud.cuartel.set_quality(gfx_high, cut)
+			hud._layout_cq()
 
 
 func upgrade_cost(key: String) -> int:
@@ -2634,13 +2659,13 @@ func _adaptive_graphics(_delta: float) -> void:
 	var fps: float = float(_adaptive_frames) / _adaptive_elapsed
 	_adaptive_elapsed = 0.0
 	_adaptive_frames = 0
-	var ceiling: float = 1.0 if gfx_high else 0.8
+	var ceiling: float = DeviceProfile.scale_ceiling(gfx_high)
 	var next_scale: float = minf(_adaptive_scale, ceiling)
 	var target := Entrenamiento3D.sample_target_fps()
 	if fps < target * 0.8:
 		_adaptive_slow += 1
 		if _adaptive_slow >= 2 or fps < target * 0.55:
-			next_scale = maxf(0.55, next_scale - 0.10)
+			next_scale = maxf(DeviceProfile.MIN_SCALE, next_scale - 0.10)
 			_adaptive_slow = 0
 		_adaptive_good = 0
 	elif fps >= target * 0.95:
@@ -2658,7 +2683,7 @@ func _adaptive_graphics(_delta: float) -> void:
 		var vp := get_viewport()
 		vp.scaling_3d_scale = _adaptive_scale
 		vp.mesh_lod_threshold = 2.0 if next_scale < 0.75 else 1.0
-		vp.msaa_3d = Viewport.MSAA_DISABLED if next_scale < 0.75 else (Viewport.MSAA_4X if gfx_high and next_scale >= 0.95 else Viewport.MSAA_2X)
+		vp.msaa_3d = Viewport.MSAA_DISABLED if next_scale < 0.75 or DeviceProfile.low_cut(low_end, gfx_high) else (Viewport.MSAA_4X if gfx_high and next_scale >= 0.95 else Viewport.MSAA_2X)
 		if sun_light:
 			sun_light.directional_shadow_max_distance = lerpf(48.0, 110.0, inverse_lerp(0.55, 1.0, next_scale))
 		Fx.set_quality(gfx_high and next_scale >= 0.75)
