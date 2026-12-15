@@ -560,6 +560,7 @@ func _ready() -> void:
 			# al cambiar de ajuste se parte de la escala inicial de ese ajuste, no de la aprendida
 			_adaptive_initialized = false
 			_saved_adaptive_scale = 0.0
+			_adaptive_raise_pending = false
 			if high and low_end and not gfx_low_warned:
 				gfx_low_warned = true
 				hud.toast(tr("Gráficos ALTOS en gama baja: el juego puede ir lento"))
@@ -2336,6 +2337,14 @@ func _on_play() -> void:
 
 
 func start_run() -> void:
+	if _adaptive_raise_pending:
+		_apply_adaptive_scale(minf(DeviceProfile.scale_ceiling(gfx_high), _adaptive_scale + 0.05))
+	_adaptive_raise_pending = false
+	_adaptive_good = 0
+	_adaptive_slow = 0
+	_adaptive_elapsed = 0.0
+	_adaptive_frames = 0
+	_adaptive_last_us = Time.get_ticks_usec()
 	state = State.RUN
 	hud.show_play()
 	_refresh_specials_hud()
@@ -2653,6 +2662,7 @@ var _adaptive_elapsed: float = 0.0
 var _adaptive_frames: int = 0
 var _adaptive_good: int = 0
 var _adaptive_slow: int = 0
+var _adaptive_raise_pending := false
 
 func _boss_fibers() -> void:
 	for b in bosses:
@@ -2692,6 +2702,7 @@ func _adaptive_graphics(_delta: float) -> void:
 	var next_scale: float = minf(_adaptive_scale, ceiling)
 	var target := Entrenamiento3D.sample_target_fps()
 	if fps < target * 0.8:
+		_adaptive_raise_pending = false
 		_adaptive_slow += 1
 		if _adaptive_slow >= 2 or fps < target * 0.55:
 			next_scale = maxf(DeviceProfile.MIN_SCALE, next_scale - 0.10)
@@ -2701,21 +2712,26 @@ func _adaptive_graphics(_delta: float) -> void:
 		_adaptive_slow = 0
 		_adaptive_good += 1
 		if _adaptive_good >= 4:
-			next_scale = minf(ceiling, next_scale + 0.05)
+			_adaptive_raise_pending = _adaptive_scale < ceiling
 			_adaptive_good = 0
 	else:
 		_adaptive_slow = 0
 		_adaptive_good = 0
-	if not is_equal_approx(next_scale, _adaptive_scale):
-		_adaptive_scale = next_scale
-		_boss_fibers()
-		var vp := get_viewport()
-		vp.scaling_3d_scale = _adaptive_scale
-		vp.mesh_lod_threshold = 2.0 if next_scale < 0.75 else 1.0
-		vp.msaa_3d = Viewport.MSAA_DISABLED if next_scale < 0.75 or DeviceProfile.low_cut(low_end, gfx_high) else (Viewport.MSAA_4X if gfx_high and next_scale >= 0.95 else Viewport.MSAA_2X)
-		if sun_light:
-			sun_light.directional_shadow_max_distance = lerpf(48.0, 110.0, inverse_lerp(0.55, 1.0, next_scale))
-		Fx.set_quality(gfx_high and next_scale >= 0.75)
+	_apply_adaptive_scale(next_scale)
+
+
+func _apply_adaptive_scale(next_scale: float) -> void:
+	if is_equal_approx(next_scale, _adaptive_scale):
+		return
+	_adaptive_scale = next_scale
+	_boss_fibers()
+	var vp := get_viewport()
+	vp.scaling_3d_scale = _adaptive_scale
+	vp.mesh_lod_threshold = 2.0 if next_scale < 0.75 else 1.0
+	vp.msaa_3d = Viewport.MSAA_DISABLED if next_scale < 0.75 or DeviceProfile.low_cut(low_end, gfx_high) else (Viewport.MSAA_4X if gfx_high and next_scale >= 0.95 else Viewport.MSAA_2X)
+	if sun_light:
+		sun_light.directional_shadow_max_distance = lerpf(48.0, 110.0, inverse_lerp(0.55, 1.0, next_scale))
+	Fx.set_quality(gfx_high and next_scale >= 0.75)
 
 
 func _process(delta: float) -> void:
