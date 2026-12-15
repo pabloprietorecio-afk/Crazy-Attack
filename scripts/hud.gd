@@ -1771,6 +1771,7 @@ func _layout_cq() -> void:
 	var k: float = 1.0
 	if vis.x > 0.0 and win.x > 0:
 		k = clamp(float(win.x) / vis.x, 1.0, 2.0)
+	k *= cuartel.render_scale()   # gama baja: el fuerte se dibuja al 70 % y se estira
 	cuartel.size = Vector2i(int(vis.x * k), int((_safe_top + vh) * k))
 
 
