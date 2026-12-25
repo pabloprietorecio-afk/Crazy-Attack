@@ -60,7 +60,6 @@ func _ready() -> void:
 	_load_state()
 	if Ads.available():
 		_ads = Ads.new()
-		_ads.start()
 	if Engine.has_singleton("GodotGooglePlayBilling"):
 		var bc_script = load("res://addons/GodotGooglePlayBilling/BillingClient.gd")
 		if bc_script:
@@ -78,8 +77,17 @@ func _ready() -> void:
 			_billing.start_connection()
 
 
+var loading: Callable
+
+
 func _process(_delta: float) -> void:
+	if loading.is_valid() and loading.call():
+		return
 	if _ads == null or _ad_busy or Time.get_ticks_msec() < _next_prepare:
+		return
+	if not _ads.started():
+		if not _blocked():
+			_ads.start()
 		return
 	_next_prepare = Time.get_ticks_msec() + 1000
 	_ads.prepare(not no_ads and _missions >= INTER_FROM - 1)

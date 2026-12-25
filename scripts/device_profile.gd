@@ -53,12 +53,19 @@ static func detect() -> Dictionary:
 	if mem.has("physical"):
 		ram_mb = int(int(mem["physical"]) / 1048576)
 	var gpu := RenderingServer.get_video_adapter_name()
+	var native := hardware_plugin()
+	if native != null and native.has_method("deviceRamMb"):
+		var native_ram := int(native.call("deviceRamMb"))
+		if native_ram > 0:
+			ram_mb = native_ram
 	var out := classify(OS.get_name(), OS.get_processor_count(), ram_mb, gpu)
 	out["os"] = OS.get_name()
 	out["model"] = OS.get_model_name()
 	out["cores"] = OS.get_processor_count()
 	out["ram_mb"] = ram_mb
 	out["gpu"] = gpu
+	if native != null and native.has_method("isLowRamDevice") and bool(native.call("isLowRamDevice")):
+		out["low"] = true
 	return out
 
 
@@ -97,3 +104,74 @@ static func initial_scale(low_end: bool, gfx_high: bool, modest: bool, saved_sca
 	if modest:
 		return 0.70
 	return scale_ceiling(gfx_high)
+
+## Mismo presupuesto conservador que A Tank Story 0.2.101. No se toca el motor
+## gráfico del dispositivo: la compatibilidad de otro juego no demuestra un fallo aquí.
+const TIER_LOW := 0
+const TIER_MEDIUM := 1
+const TIER_UPPER := 2
+const TIER_HIGH := 3
+
+static func performance_tier(os_name: String, cores: int, ram_mb: int, gpu: String, compatibility: bool = false) -> int:
+	if os_name != "Android":
+		return TIER_HIGH
+	if compatibility or (cores > 0 and cores <= 4) or (ram_mb > 0 and ram_mb < 3500):
+		return TIER_LOW
+	var name := gpu.to_lower().replace("(tm)", "").replace("(r)", "").replace("  ", " ").replace("mali ", "mali-")
+	for weak in WEAK_GPU + ["adreno 505", "adreno 506", "adreno 509", "adreno 510", "adreno 610", "adreno 612", "adreno 613", "adreno 616", "adreno 618", "adreno 619", "adreno 710", "mali-g31", "mali-g51", "powervr"]:
+		if name.contains(weak):
+			return TIER_LOW
+	if ram_mb < 5500 or cores < 7:
+		return TIER_MEDIUM
+	for fast in ["adreno 730", "adreno 740", "adreno 750", "adreno 830", "adreno 840", "immortalis-g715", "immortalis-g720", "immortalis-g925", "immortalis-g1"]:
+		if name.contains(fast):
+			return TIER_HIGH
+	for upper in ["adreno 640", "adreno 650", "adreno 660", "adreno 720", "adreno 725", "adreno 732", "mali-g68", "mali-g77", "mali-g78", "mali-g610", "mali-g710", "mali-g715", "mali-g720"]:
+		if name.contains(upper):
+			return TIER_UPPER
+	return TIER_MEDIUM
+
+static func target_fps(tier: int, refresh: float) -> int:
+	if tier == TIER_HIGH:
+		return 60
+	return 45 if tier == TIER_UPPER and absf(refresh - 90.0) < 3.0 else 30
+
+static func mobile_initial_scale(tier: int, high: bool, learned: float) -> float:
+	var budget: float = [0.65, 0.80, 0.90, 1.0][clampi(tier, TIER_LOW, TIER_HIGH)]
+	return clampf(learned if learned > 0.0 else budget, MIN_SCALE, minf(scale_ceiling(high), budget))
+
+## Una sola política para arranque, cambios de ajustes y reducción durante la misión.
+static func render_budget(scale: float, high: bool, cut: bool) -> Dictionary:
+	var detail := high and scale >= 0.75
+	return {
+		"msaa": Viewport.MSAA_DISABLED if cut or scale < 0.75 else (Viewport.MSAA_4X if high and scale >= 0.95 else Viewport.MSAA_2X),
+		"detail": detail,
+		"shadows": not cut and scale >= 0.65,
+		"glow": not cut and scale >= 0.75,
+		"lod": 2.0 if scale < 0.75 else 1.0,
+		"shadow_distance": lerpf(20.0, 32.0, inverse_lerp(MIN_SCALE, 1.0, scale)),
+		"particles": 1.0 if scale >= 0.95 and not cut else (0.55 if scale >= 0.75 and not cut else 0.3)
+	}
+
+
+static func hardware_plugin() -> Object:
+	if OS.get_name() == "Android" and Engine.has_singleton("ToyGames"):
+		return Engine.get_singleton("ToyGames")
+	return null
+
+
+static func pressure() -> Dictionary:
+	var native := hardware_plugin()
+	return {
+		"thermal": int(native.call("thermalStatus")) if native != null and native.has_method("thermalStatus") else -1,
+		"memory": bool(native.call("isMemoryPressure")) if native != null and native.has_method("isMemoryPressure") else false
+	}
+
+
+## No elevamos detalle por enfriarse en mitad de la partida. Solo impone un techo.
+static func pressure_scale(scale: float, thermal: int, memory: bool) -> float:
+	if memory or thermal >= 4:
+		return minf(scale, MIN_SCALE)
+	if thermal >= 3:
+		return minf(scale, 0.65)
+	return scale

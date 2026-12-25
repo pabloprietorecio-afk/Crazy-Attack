@@ -189,9 +189,10 @@ static func falling_mesh(kind: String) -> Mesh:
 	return Scenery.toy([Scenery.P(MeshKit.sphere(1.0, 20, 12), Vector3.ZERO, Color.SNOW)])
 
 ## Piezas fotográficas situadas en el mundo. Cada textura se carga sólo en su misión.
-static func dress(parent: Node3D, theme: String, length: float) -> void:
+static func dress(parent: Node3D, theme: String, length: float, staged: bool = false) -> void:
 	var is_new := SURFACES.has(theme)
 	var layers := 3 if is_new else 1
+	var deadline := Time.get_ticks_usec() + 8000
 	for i in layers:
 		var key := "%s_%d" % [theme, i] if is_new else theme
 		var art := load("res://assets/dioramas/%s.webp" % key) as Texture2D
@@ -232,6 +233,9 @@ static func dress(parent: Node3D, theme: String, length: float) -> void:
 				prop.position = Vector3(15, -0.1, -51)
 			z -= step
 			count += 1
+			if staged and Time.get_ticks_usec() >= deadline:
+				await parent.get_tree().process_frame
+				deadline = Time.get_ticks_usec() + 8000
 
 
 static func locomotive() -> ArrayMesh:

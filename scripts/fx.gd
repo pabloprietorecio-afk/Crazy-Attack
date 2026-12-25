@@ -13,6 +13,7 @@ static var inst: Fx
 ## gráficos ALTOS: fuego y humo de las explosiones con bocanadas de ruido (Flames) en vez de esferas
 static var high: bool = true
 
+var _applied_high := -1
 var _mm: Array = []         # MultiMesh por tipo
 var pos := PackedVector3Array()
 var vel := PackedVector3Array()
@@ -63,8 +64,9 @@ func _ready() -> void:
 ## a la resolución del móvil). Son MultiMesh: el coste extra son triángulos, no llamadas de dibujo.
 static func set_quality(high_q: bool) -> void:
 	high = high_q
-	if inst == null or inst._mm.size() < 3:
+	if inst == null or inst._mm.size() < 3 or inst._applied_high == int(high_q):
 		return
+	inst._applied_high = int(high_q)
 	var puff: SphereMesh = (inst._mm[K_PUFF] as MultiMesh).mesh
 	puff.radial_segments = 16 if high_q else 8
 	puff.rings = 8 if high_q else 4

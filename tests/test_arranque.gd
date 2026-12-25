@@ -53,7 +53,7 @@ func _initialize() -> void:
 	for n in main.find_children("*", "OsoSplash", true, false):
 		oso += 1
 	_ok(oso == 0, "el juego no repite el sello")
-	var m: Dictionary = main.sprite_sets.get("oso", {}).get("walk", {})
+	var m: Dictionary = main.sprite_sets.get("oso3d", {}).get("walk", {})
 	_ok(m.has("path") and main._anim_tex(m) != null, "las hojas se cargan cuando hacen falta")
 	print("%d comprobaciones, %d fallos" % [hechos, fallos])
 	if fallos == 0:

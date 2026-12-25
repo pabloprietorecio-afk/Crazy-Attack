@@ -14,6 +14,8 @@ var _splash_done := false
 var _carga: PantallaCarga
 var _carga_layer: CanvasLayer
 var _main_added := false
+var _request_started := false
+var _failed := false
 ## Tarea (en otro hilo) que prepara los sonidos sintetizados mientras tanto (Sfx.prebuild).
 var _sfx_task := -1
 
@@ -22,7 +24,7 @@ func _ready() -> void:
 	_migrate_saves()
 	Idioma.start()
 	get_tree().set_meta("arranque", true)
-	ResourceLoader.load_threaded_request(MAIN, "", true)
+	get_viewport().disable_3d = true
 	_carga_layer = CanvasLayer.new()
 	_carga_layer.layer = 101
 	add_child(_carga_layer)
@@ -36,10 +38,16 @@ func _ready() -> void:
 	splash.finished.connect(func() -> void:
 		_splash_done = true
 		layer.queue_free())
+	# Primero pintar el sello. En móvil no saturar el pool con subhilos de importación.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_request_started = true
+	if ResourceLoader.load_threaded_request(MAIN, "PackedScene", not OS.has_feature("mobile")) != OK:
+		_show_failure()
 
 
 func _process(_delta: float) -> void:
-	if _main_added:
+	if _main_added or not _request_started or _failed:
 		return
 	var prog: Array = []
 	var st := ResourceLoader.load_threaded_get_status(MAIN, prog)
@@ -57,20 +65,30 @@ func _process(_delta: float) -> void:
 		await get_tree().process_frame
 		_mount()
 	elif st == ResourceLoader.THREAD_LOAD_FAILED or st == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-		_main_added = true
-		push_error("arranque: no se pudo cargar %s, se carga a la vieja usanza" % MAIN)
+		_show_failure()
+
+
+func _show_failure() -> void:
+	if _failed:
+		return
+	_failed = true
+	_carga.show_failure(func() -> void:
 		get_tree().remove_meta("arranque")
-		get_tree().change_scene_to_file(MAIN)
+		get_tree().reload_current_scene())
 
 
 func _mount() -> void:
 	var ps: PackedScene = ResourceLoader.load_threaded_get(MAIN)
+	if ps == null:
+		_show_failure()
+		return
 	var main := ps.instantiate()
 	main.connect("startup_progress", _carga.update_progress)
 	# el juego se monta debajo de la pantalla de carga (capa 101, por encima de todo lo del juego)
 	get_tree().root.add_child(main)
 	await Signal(main, "startup_ready")
 	get_tree().current_scene = main
+	get_viewport().disable_3d = false
 	_carga.update_progress(1.0, "CARGANDO")
 	await get_tree().process_frame
 	await get_tree().process_frame

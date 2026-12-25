@@ -458,6 +458,8 @@ var sound_on: bool = true
 var vibration_on: bool = true
 var eleven_on: bool = true   # sonidos de ElevenLabs retocados (false: los anteriores, sintetizados)
 var gfx_high: bool = true   # gráficos ALTOS: antialiasing 4x, sombras suaves y con más detalle, filtrado 16x
+var performance_tier: int = DeviceProfile.TIER_HIGH
+var _building_level := false
 var low_end: bool = false   # gama baja detectada (DeviceProfile): sin elección guardada arranca en NORMALES
 var gfx_low_warned: bool = false   # aviso ya enseñado al forzar ALTOS en gama baja (una sola vez)
 var _offer_normal_graphics := false
@@ -505,7 +507,7 @@ func _ready() -> void:
 		await _startup_stage(0.64, "Preparando pelotón")
 	Idioma.start()
 	_load()
-	MeshKit.seg_k = 1.5 if gfx_high else 1.0
+	MeshKit.seg_k = 1.5 if gfx_high and (not OS.has_feature("mobile") or performance_tier >= DeviceProfile.TIER_UPPER) else 1.0
 	ui_font = load("res://assets/fonts/LilitaOne-Regular.ttf")
 	sfx = Sfx.new()
 	add_child(sfx)
@@ -564,7 +566,10 @@ func _ready() -> void:
 			if high and low_end and not gfx_low_warned:
 				gfx_low_warned = true
 				hud.toast(tr("Gráficos ALTOS en gama baja: el juego puede ir lento"))
-		_apply_gfx()
+		if changed:
+			_apply_gfx()
+		else:
+			hud.set_gfx(gfx_high, show_fps)
 		_save())
 	hud.shop_opened.connect(func() -> void: hud.load_screen(_on_shop_open))
 	hud.shop_buy.connect(_on_shop_buy)
@@ -574,6 +579,7 @@ func _ready() -> void:
 	monet = Monetizacion.new()
 	monet.skip_save = skip_save   # las pruebas no gastan el cupo de anuncios del día
 	monet.blocked = func() -> bool: return state == State.RUN or state == State.BOSS
+	monet.loading = func() -> bool: return _building_level or _has_loading_cover() or get_tree().has_meta("arranque") and get_tree().current_scene != self
 	add_child(monet)
 	monet.coins_granted.connect(_on_coins_granted)
 	monet.ad_rewarded.connect(_on_ad_rewarded)
@@ -677,6 +683,8 @@ func _show_graphics_offer() -> void:
 
 func _startup_stage(progress: float, stage: String) -> void:
 	startup_progress.emit(progress, stage)
+	if hud and hud.loading_cover and hud.loading_cover.visible:
+		hud.update_loading(progress, stage)
 	await get_tree().process_frame
 	await get_tree().process_frame
 
@@ -779,7 +787,11 @@ func _show_title_intro() -> IntroTitulo:
 # ------------------------------------------------------------ guardado
 
 func _load() -> void:
-	low_end = bool(DeviceProfile.detect().get("low", false))
+	var hardware := DeviceProfile.detect()
+	performance_tier = DeviceProfile.performance_tier(OS.get_name(), int(hardware.cores), int(hardware.ram_mb), String(hardware.gpu), RenderingServer.get_current_rendering_method() == "gl_compatibility")
+	low_end = bool(hardware.low) or (OS.has_feature("mobile") and performance_tier == DeviceProfile.TIER_LOW)
+	if low_end and OS.has_feature("mobile"):
+		performance_tier = DeviceProfile.TIER_LOW
 	gfx_high = DeviceProfile.default_gfx_high(low_end, false, true)
 	var cf := ConfigFile.new()
 	if cf.load(SAVE_PATH) == OK:
@@ -917,36 +929,56 @@ func _apply_settings() -> void:
 ## filtrado anisótropo 8x en el suelo, humo más redondo y hojas de sprites algo más nítidas.
 ## NORMALES deja lo de la 0.1.54 (las texturas al doble de resolución se quedan en los dos).
 func _apply_gfx() -> void:
-	var vp: Viewport = get_viewport()
-	# gama baja con NORMALES: recorte extra (sin MSAA ni glow, sin sombras del sol; quedan las de
-	# mancha). En gama alta NORMALES sigue como siempre, y forzar ALTOS en gama baja lo restaura todo.
 	var cut := DeviceProfile.low_cut(low_end, gfx_high)
 	if OS.has_feature("mobile") and not _adaptive_initialized:
 		_adaptive_initialized = true
-		var modest := OS.get_processor_count() <= 4 or RenderingServer.get_current_rendering_method() == "gl_compatibility"
-		_adaptive_scale = DeviceProfile.initial_scale(low_end, gfx_high, modest, _saved_adaptive_scale)
-		vp.scaling_3d_scale = _adaptive_scale
-	vp.msaa_3d = Viewport.MSAA_DISABLED if cut else (Viewport.MSAA_4X if gfx_high else Viewport.MSAA_2X)
-	# 8x y no 16x: en las GPU Mali el filtrado anisótropo N cuesta hasta N veces más por muestra
-	# (hoja de referencia de Arm) y en el ordenador 16x añadía un 40 % al tiempo de dibujo
-	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_8X if gfx_high else Viewport.ANISOTROPY_4X
-	RenderingServer.directional_shadow_atlas_set_size(1024 if cut else (4096 if gfx_high else 2048), true)
-	RenderingServer.directional_soft_shadow_filter_set_quality(
-		RenderingServer.SHADOW_QUALITY_SOFT_LOW if gfx_high else RenderingServer.SHADOW_QUALITY_HARD)
-	if sun_light:
-		sun_light.shadow_enabled = not cut
-		sun_light.shadow_blur = 0.8 if gfx_high else 0.6
-	if env_res:
-		env_res.glow_enabled = not cut
-	Fx.set_quality(gfx_high)
-	# piezas redondas con más lados (se nota al montar el siguiente nivel)
-	MeshKit.seg_k = 1.5 if gfx_high else 1.0
-	RenderingServer.global_shader_parameter_set("sprite_lod_bias", -0.4 if gfx_high else 0.0)
+		_adaptive_scale = DeviceProfile.mobile_initial_scale(performance_tier, gfx_high, _saved_adaptive_scale)
+		var pressure := DeviceProfile.pressure()
+		_adaptive_scale = DeviceProfile.pressure_scale(_adaptive_scale, int(pressure.thermal), bool(pressure.memory))
+	if OS.has_feature("mobile"):
+		Engine.max_fps = _fps_budget(_adaptive_scale)
+	else:
+		_adaptive_scale = 1.0
+	_apply_render_budget(_adaptive_scale)
 	if hud:
 		hud.set_gfx(gfx_high, show_fps)
 		if hud.cuartel:
-			hud.cuartel.set_quality(gfx_high, cut)
+			hud.cuartel.set_quality(gfx_high and _adaptive_scale >= 0.95, cut or _adaptive_scale < 0.75)
 			hud._layout_cq()
+
+
+func _apply_render_budget(scale: float) -> void:
+	var vp := get_viewport()
+	var cut := DeviceProfile.low_cut(low_end, gfx_high)
+	var budget := DeviceProfile.render_budget(scale, gfx_high, cut)
+	if OS.has_feature("mobile"):
+		if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+			vp.scaling_3d_scale = scale
+		var cap := _fps_budget(scale)
+		if Engine.max_fps == 0 or cap < Engine.max_fps or state not in [State.RUN, State.BOSS]:
+			Engine.max_fps = cap
+	vp.msaa_3d = int(budget.msaa)
+	vp.mesh_lod_threshold = float(budget.lod)
+	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_8X if budget.detail else Viewport.ANISOTROPY_4X
+	# El atlas se reserva al cambiar de ajuste, nunca en mitad de la partida.
+	if not _building_level and state != State.RUN and state != State.BOSS:
+		RenderingServer.directional_shadow_atlas_set_size(1024 if not budget.shadows else (4096 if budget.detail else 2048), true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if budget.detail else RenderingServer.SHADOW_QUALITY_HARD)
+	if sun_light:
+		sun_light.shadow_enabled = bool(budget.shadows)
+		sun_light.shadow_blur = 0.8 if budget.detail else 0.6
+		sun_light.directional_shadow_max_distance = float(budget.shadow_distance)
+	if env_res:
+		env_res.glow_enabled = bool(budget.glow)
+	Fx.set_quality(bool(budget.detail))
+	MeshKit.seg_k = 1.5 if budget.detail else 1.0
+	RenderingServer.global_shader_parameter_set("sprite_lod_bias", -0.4 if budget.detail else 0.0)
+	Ambiente.density = float(budget.particles)
+	# La densidad de partículas ambientales se aplica en el siguiente montaje: no se reinician en plena partida.
+
+
+func _fps_budget(scale: float) -> int:
+	return 30 if scale < 0.75 else DeviceProfile.target_fps(performance_tier, DisplayServer.screen_get_refresh_rate())
 
 
 func upgrade_cost(key: String) -> int:
@@ -1185,6 +1217,7 @@ func _build_squad_nodes() -> void:
 # ------------------------------------------------------------ nivel
 
 func setup_level(initial_load: bool = false) -> void:
+	_building_level = true
 	_attempt += 1
 	_revive_used = false
 	_resume_state = -1
@@ -1334,7 +1367,7 @@ func setup_level(initial_load: bool = false) -> void:
 	if initial_load:
 		await _startup_stage(0.81, "Preparando escenario")
 	var layout_state := rng.state
-	_build_track(not titan_kind.is_empty())
+	await _build_track(not titan_kind.is_empty(), initial_load)
 	if weekly.active:
 		rng.state = layout_state
 	if initial_load:
@@ -1453,15 +1486,18 @@ func setup_level(initial_load: bool = false) -> void:
 	hud.set_heavy("", 0, 0)
 	_refresh_specials_hud()
 	sfx.set_tension(0.0)
+	_building_level = false
 
 
-func _build_track(has_titan: bool) -> void:
+func _build_track(has_titan: bool, staged: bool = false) -> void:
 	var total: float = level_len + 140.0
 	var scenery_total := level_len + Titan.START_BACK + 62.0 if has_titan else total
 	cam.far = 500.0 if has_titan else 400.0
 	# rincón de la casa de este nivel (ronda 10): cuarto, arenero, ciudad de bloques o selva
 	theme = scene_pick if scene_pick != "" else Scenery.theme_for(level)
 	_release_unused_atlases(theme)
+	if OS.has_feature("mobile"):
+		Scenery.trim_render_caches(48 if bool(DeviceProfile.pressure().memory) else 96)
 	room_toys.clear()
 	var room: bool = theme == "cuarto"
 	_apply_theme_env(theme)
@@ -1478,9 +1514,13 @@ func _build_track(has_titan: bool) -> void:
 	# tiene sus propios adornos
 	var slots: Array = _toy_slots(total) if room else []
 	if not room:
-		Scenery.new(level_root, scenery_total, level * 7717 + _dl() * 131 + seed_offset * 7).build(theme)
-	Dioramas.dress(level_root, theme, scenery_total)
-	_build_room_toys(slots)
+		await Scenery.new(level_root, scenery_total, level * 7717 + _dl() * 131 + seed_offset * 7).build(theme, staged)
+	if staged:
+		await _startup_stage(0.84, "Preparando escenario")
+	await Dioramas.dress(level_root, theme, scenery_total, staged)
+	if staged:
+		await _startup_stage(0.87, "Preparando escenario")
+	await _build_room_toys(slots, staged)
 	# la pista es una pasarela elevada (una regla gigante sobre el cuarto); el suelo y los
 	# juguetes del decorado quedan abajo, para dar profundidad como un puente
 	var low := Node3D.new()
@@ -1642,7 +1682,8 @@ func _near_slot(slots: Array, x: float, z: float, r: float) -> bool:
 	return false
 
 
-func _build_room_toys(slots: Array) -> void:
+func _build_room_toys(slots: Array, staged: bool = false) -> void:
+	var deadline := Time.get_ticks_usec() + 8000
 	for sl in slots:
 		var rig: Dictionary = Plush.make(String(sl["kind"]), int(sl["var"]))
 		var node: Node3D = rig["root"]
@@ -1657,6 +1698,9 @@ func _build_room_toys(slots: Array) -> void:
 			gi.visibility_range_end = 150.0
 		room_toys.append({"node": node, "rig": rig, "side": sl["side"], "yaw": yaw, "z": float(sl["z"]),
 			"wob": sl["wob"], "lag": sl["lag"]})
+		if staged and Time.get_ticks_usec() >= deadline:
+			await get_tree().process_frame
+			deadline = Time.get_ticks_usec() + 8000
 
 
 func _step_room_toys(delta: float) -> void:
@@ -2338,7 +2382,11 @@ func _on_play() -> void:
 
 func start_run() -> void:
 	if _adaptive_raise_pending:
-		_apply_adaptive_scale(minf(DeviceProfile.scale_ceiling(gfx_high), _adaptive_scale + 0.05))
+		_apply_adaptive_scale(minf(DeviceProfile.mobile_initial_scale(performance_tier, gfx_high, 0.0), _adaptive_scale + 0.05))
+	if OS.has_feature("mobile"):
+		var pressure := DeviceProfile.pressure()
+		_apply_adaptive_scale(DeviceProfile.pressure_scale(_adaptive_scale, int(pressure.thermal), bool(pressure.memory)))
+		Engine.max_fps = _fps_budget(_adaptive_scale)
 	_adaptive_raise_pending = false
 	_adaptive_good = 0
 	_adaptive_slow = 0
@@ -2374,14 +2422,14 @@ func start_run() -> void:
 
 ## Tras ganar se pasa por el cuartel (5 dic); su ¡A LA CARGA! empieza la misión siguiente
 func _on_next() -> void:
-	_on_menu()
+	await _on_menu()
 	_on_shop_open()
 
 
 func _on_retry() -> void:
 	if weekly.active:
 		if weekly.week != Weekly.period(Weekly.now()):
-			_on_menu()
+			await _on_menu()
 			dossier.open(-1)
 			return
 		_unpause()
@@ -2390,7 +2438,7 @@ func _on_retry() -> void:
 		return
 	_unpause()
 	sfx.play("click")
-	setup_level()
+	await setup_level(_has_loading_cover())
 	start_run()
 
 
@@ -2403,7 +2451,7 @@ func _on_menu() -> void:
 	sfx.stop_music()
 	sfx.set_tension(0.0)
 	state = State.MENU
-	setup_level()
+	await setup_level(_has_loading_cover())
 	_refresh_menu()
 	hud.show_menu(level)
 
@@ -2434,12 +2482,21 @@ func _notification(what: int) -> void:
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			_on_back()
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
+			_adaptive_last_us = Time.get_ticks_usec()
 			pause_game()
+		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
+			_adaptive_last_us = Time.get_ticks_usec()
 
 
 ## Atrás en Android: pausa en partida, continúa si ya está en pausa, vuelve al menú
 ## desde el resultado y solo cierra el juego desde el menú.
+func _has_loading_cover() -> bool:
+	return is_instance_valid(hud) and is_instance_valid(hud.loading_cover) and hud.loading_cover.visible
+
+
 func _on_back() -> void:
+	if _building_level or _has_loading_cover():
+		return
 	if dossier and dossier.visible:
 		dossier.hide()
 		return
@@ -2450,7 +2507,7 @@ func _on_back() -> void:
 	elif state == State.RUN or state == State.BOSS:
 		pause_game()
 	elif hud.is_result_shown():
-		_on_menu()
+		hud.load_screen(_on_menu)
 	elif hud.is_missions_shown():
 		hud.hide_missions()
 	elif hud.is_options_shown():
@@ -2465,7 +2522,7 @@ func _on_difficulty(i: int) -> void:
 	sfx.play("click")
 	difficulty = i
 	_save()
-	setup_level()
+	await setup_level(_has_loading_cover())
 	_refresh_menu()
 
 
@@ -2475,7 +2532,7 @@ func _on_mission(lv: int) -> void:
 	sfx.play("click")
 	level = clampi(lv, 1, level_top)
 	_save()
-	setup_level()
+	await setup_level(_has_loading_cover())
 	_refresh_menu()
 	hud.show_menu(level)
 
@@ -2486,7 +2543,7 @@ func _on_tip_play(lv: int) -> void:
 	sfx.play("click")
 	level = clampi(lv, 1, level_top)
 	_save()
-	setup_level()
+	await setup_level(_has_loading_cover())
 	start_run()
 
 
@@ -2498,7 +2555,7 @@ func _on_scene(step: int) -> void:
 	var i: int = opts.find(scene_pick)
 	scene_pick = String(opts[posmod(i + step, opts.size())])
 	_save()
-	setup_level()
+	await setup_level(_has_loading_cover())
 	_refresh_menu()
 
 
@@ -2636,11 +2693,15 @@ func show_result_now() -> void:
 # ------------------------------------------------------------ entrada
 
 func _input(event: InputEvent) -> void:
+	if _building_level or _has_loading_cover():
+		return
 	if state == State.RUN and flank != null and flank.input(event):
 		get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _building_level or _has_loading_cover():
+		return
 	if state != State.RUN and state != State.BOSS:
 		return
 	if flank != null and flank.busy():
@@ -2685,33 +2746,42 @@ func _adaptive_graphics(_delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	var delta := float(now - _adaptive_last_us) / 1000000.0
 	_adaptive_last_us = now
-	if (state != State.RUN and state != State.BOSS) or delta > 0.5 or get_tree().paused:
+	if (state != State.RUN and state != State.BOSS) or _building_level or get_tree().paused or delta < 0.0:
 		_adaptive_elapsed = 0.0
 		_adaptive_frames = 0
 		_adaptive_good = 0
 		_adaptive_slow = 0
 		return
-	_adaptive_elapsed += delta
+	_adaptive_elapsed += minf(delta, 1.0)
 	_adaptive_frames += 1
 	if _adaptive_elapsed < 3.0:
 		return
 	var fps: float = float(_adaptive_frames) / _adaptive_elapsed
 	_adaptive_elapsed = 0.0
 	_adaptive_frames = 0
-	var ceiling: float = DeviceProfile.scale_ceiling(gfx_high)
+	var ceiling: float = DeviceProfile.mobile_initial_scale(performance_tier, gfx_high, 0.0)
 	var next_scale: float = minf(_adaptive_scale, ceiling)
+	var pressure := DeviceProfile.pressure()
+	var thermal := int(pressure.thermal)
+	var memory := bool(pressure.memory)
+	if thermal >= 3 or memory:
+		_adaptive_raise_pending = false
+		_adaptive_good = 0
+		_adaptive_slow = 0
+		_apply_adaptive_scale(DeviceProfile.pressure_scale(next_scale, thermal, memory))
+		return
 	var target := Entrenamiento3D.sample_target_fps()
-	if fps < target * 0.8:
+	if fps < target * 0.8 or thermal >= 2:
 		_adaptive_raise_pending = false
 		_adaptive_slow += 1
 		if _adaptive_slow >= 2 or fps < target * 0.55:
 			next_scale = maxf(DeviceProfile.MIN_SCALE, next_scale - 0.10)
 			_adaptive_slow = 0
 		_adaptive_good = 0
-	elif fps >= target * 0.95:
+	elif fps >= target * 0.95 and thermal < 2:
 		_adaptive_slow = 0
 		_adaptive_good += 1
-		if _adaptive_good >= 4:
+		if _adaptive_good >= 20:
 			_adaptive_raise_pending = _adaptive_scale < ceiling
 			_adaptive_good = 0
 	else:
@@ -2725,16 +2795,12 @@ func _apply_adaptive_scale(next_scale: float) -> void:
 		return
 	_adaptive_scale = next_scale
 	_boss_fibers()
-	var vp := get_viewport()
-	vp.scaling_3d_scale = _adaptive_scale
-	vp.mesh_lod_threshold = 2.0 if next_scale < 0.75 else 1.0
-	vp.msaa_3d = Viewport.MSAA_DISABLED if next_scale < 0.75 or DeviceProfile.low_cut(low_end, gfx_high) else (Viewport.MSAA_4X if gfx_high and next_scale >= 0.95 else Viewport.MSAA_2X)
-	if sun_light:
-		sun_light.directional_shadow_max_distance = lerpf(48.0, 110.0, inverse_lerp(0.55, 1.0, next_scale))
-	Fx.set_quality(gfx_high and next_scale >= 0.75)
+	_apply_render_budget(next_scale)
 
 
 func _process(delta: float) -> void:
+	if _building_level or _has_loading_cover():
+		return
 	_adaptive_graphics(delta)
 	if not weekly.active:
 		_simulate(delta)
@@ -11571,7 +11637,9 @@ func _load_sprite_sets() -> void:
 			anims[anim] = m
 		if not anims.is_empty():
 			sprite_sets[set_name] = anims
-	_preload_sheets.call_deferred()
+	# En Android se calienta solo el reparto de la misión, no todos los atlas a la vez.
+	if not OS.has_feature("mobile"):
+		_preload_sheets.call_deferred()
 
 
 ## Pide en segundo plano (otros hilos) todas las hojas que aún no están cargadas, para que al salir un personaje
@@ -11800,7 +11868,7 @@ func _sprite_death(zb: Dictionary) -> void:
 		var m: Dictionary = sprite_sets[set_name]["die"]
 		var frames: int = int(m["frames"])
 		var dur: float = float(frames) / max(float(m["fps"]), 1.0)
-		var tw := create_tween()
+		var tw := sp.create_tween()
 		tw.tween_method(func(v: float) -> void: sp.frame = clampi(int(v), 0, frames - 1), 0.0, float(frames - 1), dur * 0.7)
 		# arde: se ennegrece mientras dura el fuego y se hunde en cenizas
 		tw.tween_property(sp, "modulate", Color(0.22, 0.17, 0.14), 1.2)
@@ -11815,7 +11883,7 @@ func _sprite_death(zb: Dictionary) -> void:
 	sp2.global_position = node.global_position
 	sp2.scale = node.scale
 	sp2.modulate = Color(2.0, 2.0, 2.0)
-	var tw2 := create_tween()
+	var tw2 := sp2.create_tween()
 	tw2.tween_property(sp2, "scale", node.scale * Vector3(1.3, 0.55, 1.0), 0.1)
 	# arde un par de segundos: se carboniza y se consume
 	tw2.tween_property(sp2, "modulate", Color(0.22, 0.17, 0.14), 0.9)

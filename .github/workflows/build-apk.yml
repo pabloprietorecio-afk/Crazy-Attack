@@ -69,6 +69,14 @@ jobs:
       - name: Importar el proyecto
         run: $GODOT --headless --path . --import 2>&1 | tail -30 || true
 
+      - name: Presupuesto gráfico y carga por etapas
+        run: |
+          set -o pipefail
+          for script in tests/test_gama_baja.gd tests/test_arranque.gd tests/test_render_budget.gd; do
+            timeout 90 "$GODOT" --headless --path . -s "$script" 2>&1 | tee /tmp/render-budget.log
+            if grep -Eq 'SCRIPT ERROR|Parse Error|Compile Error' /tmp/render-budget.log; then exit 1; fi
+          done
+
       - name: Joystick y audio del cañón lateral
         run: $GODOT --headless --path . -s tests/flanco_controles.gd
 

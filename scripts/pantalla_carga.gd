@@ -159,3 +159,20 @@ func _round_rect(r: Rect2, rad: float, col: Color) -> void:
 	sb.set_corner_radius_all(int(rad))
 	sb.anti_aliasing = true
 	draw_style_box(sb, r)
+
+
+## Un error de recursos no debe dejar un «Cargando» infinito ni bloquear el hilo con una carga síncrona.
+func show_failure(retry: Callable) -> void:
+	_stage_text = "No se pudo cargar el juego"
+	var btn := Button.new()
+	btn.text = tr("REINTENTAR")
+	btn.add_theme_font_size_override("font_size", int(size.x * 0.045))
+	add_child(btn)
+	btn.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	btn.offset_left = -size.x * 0.26
+	btn.offset_right = size.x * 0.26
+	btn.offset_top = -size.y * 0.17
+	btn.offset_bottom = -size.y * 0.08
+	btn.pressed.connect(func() -> void:
+		btn.disabled = true
+		retry.call())

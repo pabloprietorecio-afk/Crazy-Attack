@@ -24,6 +24,7 @@ var corps_have: Array = []
 var corps_worn: String = ""
 var ranks: Array = []          # sargentos y capitanes de salida que forman (0 = sargento, 1 = capitán)
 
+var lazy_build := false
 var _fort: Node3D
 var _cam: Camera3D
 var _sun: DirectionalLight3D
@@ -67,12 +68,21 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	if not lazy_build:
+		_ensure_built()
+
+
+func _ensure_built() -> void:
+	if _env != null:
+		return
 	_build_world()
 	rebuild()
 
 
 ## Lo llama la interfaz al enseñar u ocultar el cuartel: solo se dibuja mientras se ve.
 func set_active(on: bool) -> void:
+	if on:
+		_ensure_built()
 	if on and render_target_update_mode == SubViewport.UPDATE_DISABLED:
 		_intro_t = 0.0
 	render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED

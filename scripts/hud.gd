@@ -317,16 +317,18 @@ static func _style_btn(b: Button, c: Color, border: Color = NAVY, bw: int = 6) -
 
 
 var loading_cover: ColorRect
+var loading_message: Label
 
 func load_screen(action: Callable) -> void:
 	if loading_cover and loading_cover.visible:
 		return
 	if not loading_cover:
 		loading_cover = ColorRect.new()
-		loading_cover.color = Color(0.04, 0.07, 0.13, 0.8)
+		loading_cover.color = Color(0.04, 0.07, 0.13, 1.0)
 		root.add_child(loading_cover)
 		loading_cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var message := lbl(tr("Cargando recursos") + "…", F_H2, C_YELLOW)
+		loading_message = message
 		loading_cover.add_child(message)
 		message.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -334,11 +336,21 @@ func load_screen(action: Callable) -> void:
 		message.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	loading_cover.move_to_front()
 	loading_cover.show()
+	get_viewport().disable_3d = true
+	update_loading(0.0, "Cargando recursos")
 	# Dejar que se presente el aviso antes de construir el escenario en el hilo principal.
 	await get_tree().process_frame
 	await get_tree().process_frame
-	action.call()
+	await action.call()
+	update_loading(1.0, "Preparando misión")
+	get_viewport().disable_3d = shop.visible
+	await get_tree().process_frame
 	loading_cover.hide()
+
+
+func update_loading(progress: float, stage: String) -> void:
+	if is_instance_valid(loading_message):
+		loading_message.text = "%s… %d %%" % [tr(stage), roundi(progress * 100.0)]
 
 
 func _click() -> void:
@@ -1591,6 +1603,7 @@ func _build_shop() -> void:
 	shop.add_child(shade)
 	# el fuerte: se dibuja solo mientras se ve el cuartel y a la resolución real de la pantalla
 	cuartel = Cuartel.new()
+	cuartel.lazy_build = true
 	add_child(cuartel)
 	cq_view = TextureRect.new()
 	cq_view.texture = cuartel.get_texture()
@@ -1782,7 +1795,7 @@ func _on_cq_visibility() -> void:
 	if sfx:
 		sfx.call("cuartel_chants", on)
 	# con el cuartel delante no hace falta dibujar el escenario de detrás
-	get_viewport().disable_3d = on
+	get_viewport().disable_3d = on or (is_instance_valid(loading_cover) and loading_cover.visible)
 
 
 func show_shop() -> void:

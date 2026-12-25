@@ -7,6 +7,7 @@ extends Node3D
 
 const THEMES := ["hielo", "caverna", "fondo_marino", "bano", "mercado", "aldea", "japones", "bosque_luz", "egipto", "museo", "navidad", "cine", "encantada", "volcan", "cocina", "fabrica", "libreria", "polo", "cojines", "cuarto", "relojero", "selva", "jardin"]
 
+static var density := 1.0
 var _cam_ref: Camera3D = null
 
 
@@ -44,9 +45,9 @@ func setup(theme: String) -> void:
 
 func _layer(n: int, life: float, box: Vector3, at: Vector3, dir: Vector3, v0: float, v1: float, s0: float, s1: float, c: Color, glow: float, bubble: bool) -> void:
 	var p := CPUParticles3D.new()
-	p.amount = n
+	p.amount = maxi(1, roundi(n * density))
 	p.lifetime = life
-	p.preprocess = life
+	p.preprocess = life * density
 	p.local_coords = false
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	p.emission_box_extents = box

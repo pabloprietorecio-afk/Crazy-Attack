@@ -120,7 +120,7 @@ func _init(parent: Node3D, total_len: float, seed_v: int) -> void:
 	r.seed = seed_v
 
 
-func build(theme: String) -> void:
+func build(theme: String, staged: bool = false) -> void:
 	match theme:
 		"arenero":
 			_sandbox()
@@ -173,7 +173,7 @@ func build(theme: String) -> void:
 		_:
 			Dioramas.build(self, theme)
 	_extras(theme)
-	_finish()
+	await _finish(staged)
 
 
 # ------------------------------------------------------------ utilidades
@@ -269,7 +269,8 @@ func _put(name: String, t: Transform3D) -> void:
 	_items[name].append(t)
 
 
-func _finish() -> void:
+func _finish(staged: bool = false) -> void:
+	var deadline := Time.get_ticks_usec() + 8000
 	for name in _types:
 		var items: Array = _items[name]
 		if items.is_empty():
@@ -298,6 +299,9 @@ func _finish() -> void:
 				mi.visibility_range_end = float(ty["range"])
 				mi.visibility_range_end_margin = 8.0
 			root.add_child(mi)
+			if staged and Time.get_ticks_usec() >= deadline:
+				await root.get_tree().process_frame
+				deadline = Time.get_ticks_usec() + 8000
 
 
 func _mesh(mesh: Mesh, mat: Material, pos: Vector3, shadow: bool = false) -> MeshInstance3D:
@@ -1682,3 +1686,11 @@ static func _dino_mesh(c: Color, dark: Color) -> ArrayMesh:
 	for i in 5:
 		p.append(P(MeshKit.cylinder(0.22, 0.32, 4, 0.0), Vector3(0, 2.85 - absf(float(i) - 2.0) * 0.12, 0.6 - float(i) * 0.45), dark, Vector3(0.6, 1.0, 1.0), Vector3(0, 45, 0)))
 	return toy(p)
+
+
+## Las mallas vivas conservan sus referencias. Limita solo la caché reutilizable.
+static func trim_render_caches(capacity: int) -> void:
+	while _mesh_cache.size() > capacity:
+		_mesh_cache.erase(_mesh_cache.keys()[0])
+	while _mat_cache.size() > capacity:
+		_mat_cache.erase(_mat_cache.keys()[0])
